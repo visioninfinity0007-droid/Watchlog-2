@@ -1,19 +1,9 @@
 #!/usr/bin/env python3
 """WatchLog agent entrypoint with Analytics Studio runtime.
 
-Why a wrapper instead of duplicating the core agent: the proven recorder/event
-collector remains in watchlog_agent.py. This entrypoint adds one independent
-outbound analytics worker, then delegates every existing CLI command to the
-core agent. The production PyInstaller build points here.
-
-The analytics worker:
-- polls a versioned ruleset from Supabase over the existing outbound path;
-- stores a local config copy for internet outages;
-- samples only cameras that have enabled analytics rules;
-- reuses the packaged local YOLO detector;
-- emits measurements through a separate SQLite spool;
-- services customer-requested one-off configuration snapshots;
-- never exposes the recorder or opens an inbound listener.
+The proven recorder/event collector remains in watchlog_agent.py. This entrypoint
+adds the Analytics Studio worker and the analytics-aware first-run wizard while
+preserving every existing CLI command and the outbound-only security model.
 """
 
 from __future__ import annotations
@@ -21,6 +11,7 @@ from __future__ import annotations
 import base64
 import configparser
 import io
+import json
 import os
 import sys
 import threading
@@ -31,6 +22,7 @@ import requests
 from PIL import Image
 
 import analytics
+import analytics_setup
 import watchlog_agent as core
 from drivers import DriverError
 from spool import Spool
@@ -63,8 +55,18 @@ class Config(core.Config):
                                           state_dir / "analytics_config.json")
         self.analytics_spool_path = Path(get("analytics_spool_file") or
                                          state_dir / "analytics_spool.sqlite")
+        self.analytics_bootstrap_marker = Path(get("analytics_bootstrap_marker") or
+                                                state_dir / "analytics_bootstrap_sent.json")
         self.analytics_poll_seconds = max(10, int(get("analytics_poll_seconds") or 30))
         self.analytics_upload_seconds = max(5, int(get("analytics_upload_seconds") or 15))
+        self.bootstrap_site_type = str(get("site_type") or "").strip()
+        try:
+            raw_profiles = get("camera_profiles_json") or "[]"
+            self.bootstrap_camera_profiles = json.loads(raw_profiles)
+            if not isinstance(self.bootstrap_camera_profiles, list):
+                self.bootstrap_camera_profiles = []
+        except (TypeError, json.JSONDecodeError):
+            self.bootstrap_camera_profiles = []
 
 
 def analytics_upload_once(cloud: core.Cloud, state: dict, spool: Spool) -> int:
@@ -89,6 +91,35 @@ def _open_analytics_driver(cfg):
     core.log(f"analytics: recorder ready via {driver.name}: "
              f"{info.vendor} {info.model or ''}".rstrip())
     return driver
+
+
+def _send_bootstrap_once(cloud, state, cfg):
+    """Send site/camera classifications captured by the installer exactly once."""
+    if cfg.analytics_bootstrap_marker.exists():
+        return
+    if not cfg.bootstrap_site_type and not cfg.bootstrap_camera_profiles:
+        # Older install: there is nothing to bootstrap. Marking prevents a
+        # pointless RPC on every restart; the portal can configure it later.
+        cfg.analytics_bootstrap_marker.parent.mkdir(parents=True, exist_ok=True)
+        cfg.analytics_bootstrap_marker.write_text(
+            json.dumps({"site_id": state.get("site_id"), "skipped": True}),
+            encoding="utf-8")
+        return
+    res = cloud.call("wl_agent_bootstrap_analytics",
+                     p_agent_id=state["agent_id"],
+                     p_agent_key=state["agent_key"],
+                     p_site_type=cfg.bootstrap_site_type or "custom",
+                     p_camera_profiles=cfg.bootstrap_camera_profiles)
+    cfg.analytics_bootstrap_marker.parent.mkdir(parents=True, exist_ok=True)
+    cfg.analytics_bootstrap_marker.write_text(json.dumps({
+        "site_id": state.get("site_id"),
+        "sent_at": core.iso(core.now_utc()),
+        "version": res.get("version"),
+        "updated_cameras": res.get("updated_cameras", 0),
+    }, indent=2), encoding="utf-8")
+    core.log("analytics: installer profile synced: "
+             f"site={cfg.bootstrap_site_type or 'custom'}, "
+             f"{res.get('updated_cameras', 0)} camera(s)")
 
 
 def _service_snapshot_requests(cloud, state, driver, requests_list):
@@ -131,6 +162,14 @@ def analytics_worker(cfg: Config, state: dict, detector, stop: threading.Event) 
     engine.configure(cached.get("config"))
     if cached.get("config"):
         core.log(f"analytics: loaded cached config v{version}")
+
+    try:
+        _send_bootstrap_once(cloud, state, cfg)
+        # Force a fresh server config after bootstrap changed site/camera metadata.
+        version = 0
+    except (RuntimeError, requests.RequestException) as e:
+        core.log("analytics: installer profile sync will retry next restart: "
+                 + str(e).splitlines()[0][:180])
 
     driver = None
     next_config = 0.0
@@ -304,6 +343,7 @@ def enhanced_cmd_run(cfg: Config, state: dict, cloud: core.Cloud, once: bool,
 
 def _cleanup_analytics(cfg):
     for p in (cfg.analytics_config_path, cfg.analytics_spool_path,
+              cfg.analytics_bootstrap_marker,
               cfg.analytics_spool_path.with_name(cfg.analytics_spool_path.name + "-wal"),
               cfg.analytics_spool_path.with_name(cfg.analytics_spool_path.name + "-shm")):
         try:
@@ -318,6 +358,11 @@ def main():
     core.AGENT_VERSION = AGENT_VERSION
     core.Config = Config
     core.cmd_run = enhanced_cmd_run
+    # The core main() resolves setup_wizard.run from the module at runtime,
+    # so this swaps only the first-run UX; recorder discovery/test stays in
+    # the proven setup_wizard implementation.
+    core.setup_wizard.run = analytics_setup.run
+
     was_reset = "--reset" in sys.argv
     was_status = "--status" in sys.argv
     core.main()
@@ -329,6 +374,8 @@ def main():
         elif was_status:
             cached = analytics.load_config(cfg.analytics_config_path)
             core.log(f"analytics  config v{cached.get('version', 0)} at {cfg.analytics_config_path}")
+            core.log("analytics  installer profile " +
+                     ("synced" if cfg.analytics_bootstrap_marker.exists() else "pending"))
             if cfg.analytics_spool_path.exists():
                 sp = Spool(cfg.analytics_spool_path)
                 core.log(f"analytics  {sp.count()} measurements queued at {cfg.analytics_spool_path}")
