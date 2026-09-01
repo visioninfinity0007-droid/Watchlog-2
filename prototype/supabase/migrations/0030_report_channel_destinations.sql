@@ -1,65 +1,24 @@
 -- =====================================================================
--- 0030 - Separate destinations for WhatsApp + Email report delivery
+-- 0030 - Correct WhatsApp + Email recipient modelling
 --
--- The original report_recipients model allowed channel='both' but had only
--- one destination column. A phone number cannot also be an email address.
--- This migration makes the contract literal: a 'both' recipient owns one
--- WhatsApp destination and one email destination, and the reporter sends each
--- channel to the correct address.
+-- report_recipients originally allowed channel='both' but stored only one
+-- destination. A phone number cannot also be an email address. Rather than
+-- complicating the delivery table, 'both' is now represented by two atomic
+-- recipient routes: one whatsapp row and one email row. This fits the existing
+-- sender and its idempotency key exactly: one channel + one real destination.
 --
--- Existing 'both' rows could only have been created as normalized phone
--- numbers by wl_add_recipient(), so they are converted to 'whatsapp'. That
--- preserves the channel that actually worked rather than pretending an email
--- address existed. The customer can then re-add the recipient as 'both' with
--- both destinations through the corrected portal form.
+-- Legacy 'both' rows could only have been created as normalized phone numbers
+-- by the old wl_add_recipient() function, so they are converted to whatsapp.
+-- That preserves the route that actually worked. Users can re-add a correct
+-- WhatsApp + Email preference through the updated portal.
 -- =====================================================================
 
-alter table public.report_recipients
-  add column if not exists whatsapp_destination text,
-  add column if not exists email_destination text;
-
--- Backfill the two unambiguous legacy shapes.
 update public.report_recipients
-   set whatsapp_destination = destination
- where channel = 'whatsapp' and whatsapp_destination is null;
-
-update public.report_recipients
-   set email_destination = lower(destination)
- where channel = 'email' and email_destination is null;
-
--- Legacy 'both' was phone-only in practice: the old RPC stripped all
--- non-digits for both, then tried to use that same number as an email.
-update public.report_recipients
-   set channel = 'whatsapp',
-       whatsapp_destination = destination,
-       email_destination = null
+   set channel = 'whatsapp'
  where channel = 'both';
 
--- Replace the old uniqueness rule with one that understands the two channel
--- destinations. Empty strings are normalized to null by the RPC below.
-drop index if exists public.report_recipients_unique;
-create unique index if not exists report_recipients_delivery_unique
-  on public.report_recipients (
-    tenant_id,
-    coalesce(site_id, '00000000-0000-0000-0000-000000000000'::uuid),
-    channel,
-    coalesce(whatsapp_destination, ''),
-    coalesce(email_destination, '')
-  );
-
-alter table public.report_recipients
-  drop constraint if exists report_recipients_destinations_valid;
-alter table public.report_recipients
-  add constraint report_recipients_destinations_valid check (
-    (channel = 'whatsapp' and whatsapp_destination is not null and email_destination is null)
-    or
-    (channel = 'email' and email_destination is not null and whatsapp_destination is null)
-    or
-    (channel = 'both' and whatsapp_destination is not null and email_destination is not null)
-  );
-
--- New API used by the portal. It accepts the destinations explicitly so the
--- browser can never smuggle one value into both delivery channels.
+-- The corrected API accepts both destinations explicitly. For channel='both'
+-- it creates two rows in one transaction, so the preference is all-or-nothing.
 create or replace function public.wl_add_recipient_v2(
   p_channel text,
   p_whatsapp_destination text default null,
@@ -73,10 +32,10 @@ set search_path = public
 as $$
 declare
   v_tenant uuid := wl_my_tenant();
-  v_id uuid;
   v_wa text := nullif(regexp_replace(coalesce(p_whatsapp_destination, ''), '[^0-9]', '', 'g'), '');
   v_email text := nullif(lower(btrim(coalesce(p_email_destination, ''))), '');
-  v_display text;
+  v_created int := 0;
+  v_rows int := 0;
 begin
   if v_tenant is null then
     raise exception 'not a member of any tenant';
@@ -89,8 +48,6 @@ begin
     if v_wa is null or length(v_wa) < 10 then
       raise exception 'WhatsApp number must be in international form, digits only, e.g. 923001234567';
     end if;
-  else
-    v_wa := null;
   end if;
 
   if p_channel in ('email', 'both') then
@@ -98,8 +55,6 @@ begin
        or position('.' in split_part(v_email, '@', 2)) = 0 then
       raise exception 'valid email address expected';
     end if;
-  else
-    v_email := null;
   end if;
 
   if p_site_id is not null
@@ -107,31 +62,32 @@ begin
     raise exception 'that site does not belong to your account';
   end if;
 
-  v_display := case p_channel
-    when 'whatsapp' then v_wa
-    when 'email' then v_email
-    else v_wa || ' / ' || v_email
-  end;
-
-  insert into report_recipients (
-    tenant_id, site_id, name, channel, destination,
-    whatsapp_destination, email_destination
-  ) values (
-    v_tenant, p_site_id, nullif(btrim(coalesce(p_name, '')), ''), p_channel,
-    v_display, v_wa, v_email
-  )
-  on conflict do nothing
-  returning id into v_id;
-
-  if v_id is null then
-    return jsonb_build_object('ok', true, 'created', false,
-                              'note', 'that recipient already exists');
+  if p_channel in ('whatsapp', 'both') then
+    insert into report_recipients (tenant_id, site_id, name, channel, destination)
+    values (v_tenant, p_site_id, nullif(btrim(coalesce(p_name, '')), ''), 'whatsapp', v_wa)
+    on conflict do nothing;
+    get diagnostics v_rows = row_count;
+    v_created := v_created + v_rows;
   end if;
-  return jsonb_build_object('ok', true, 'created', true, 'id', v_id);
+
+  if p_channel in ('email', 'both') then
+    insert into report_recipients (tenant_id, site_id, name, channel, destination)
+    values (v_tenant, p_site_id, nullif(btrim(coalesce(p_name, '')), ''), 'email', v_email)
+    on conflict do nothing;
+    get diagnostics v_rows = row_count;
+    v_created := v_created + v_rows;
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'created', v_created > 0,
+    'created_count', v_created,
+    'note', case when v_created = 0 then 'that recipient already exists' else null end
+  );
 end $$;
 
--- Keep the original API for older portal builds, but stop accepting the
--- impossible one-destination 'both' shape.
+-- Keep the original API for an older cached portal build, but make the broken
+-- one-destination 'both' form fail clearly instead of sending email to a phone.
 create or replace function public.wl_add_recipient(
   p_destination text,
   p_channel text default 'whatsapp',
@@ -144,7 +100,7 @@ set search_path = public
 as $$
 begin
   if p_channel = 'both' then
-    raise exception 'WhatsApp + Email requires separate phone and email destinations; update the portal and try again';
+    raise exception 'WhatsApp + Email requires separate phone and email destinations; refresh the portal and try again';
   end if;
   return public.wl_add_recipient_v2(
     p_channel,
@@ -155,39 +111,8 @@ begin
   );
 end $$;
 
-create or replace function public.wl_recipients()
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = public
-as $$
-declare v_tenant uuid := wl_my_tenant();
-begin
-  if v_tenant is null then return '[]'::jsonb; end if;
-  return coalesce((
-    select jsonb_agg(jsonb_build_object(
-      'id', r.id,
-      'name', r.name,
-      'channel', r.channel,
-      'destination', r.destination,
-      'whatsapp_destination', r.whatsapp_destination,
-      'email_destination', r.email_destination,
-      'enabled', r.enabled,
-      'site', s.name,
-      'site_id', r.site_id
-    ) order by r.created_at)
-    from report_recipients r
-    left join sites s on s.id = r.site_id
-    where r.tenant_id = v_tenant
-  ), '[]'::jsonb);
-end $$;
-
 revoke all on function public.wl_add_recipient_v2(text,text,text,text,uuid) from public, anon;
 grant execute on function public.wl_add_recipient_v2(text,text,text,text,uuid) to authenticated;
 
--- Reassert the existing surface grants after CREATE OR REPLACE.
 revoke all on function public.wl_add_recipient(text,text,text,uuid) from public, anon;
 grant execute on function public.wl_add_recipient(text,text,text,uuid) to authenticated;
-revoke all on function public.wl_recipients() from public, anon;
-grant execute on function public.wl_recipients() to authenticated;
