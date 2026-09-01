@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""WatchLog report-runner, the scheduled entry point for the daily report.
+"""WatchLog report and document service.
 
-Architecture:
-
-    n8n Schedule Trigger -> POST /run/<token> -> this service -> daily_report.run()
-
-Analytics Studio extends the existing report payload. The core reporter remains
-unchanged and is wrapped here so scheduled production delivery gains the Site
-Intelligence section without creating a second delivery implementation.
+The scheduled endpoint creates one immutable report per site/day, archives the
+branded PDF, then optionally delivers configured channels. A lightweight
+background worker materializes pending invoices and accepted agreements so
+commercial documents appear in the tenant portal without waiting for the next
+daily report run.
 """
 from __future__ import annotations
 
@@ -16,22 +14,44 @@ import io
 import json
 import os
 import sys
+import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import daily_report  # noqa: E402
 import analytics_reporting  # noqa: E402
+from documents import materialize_pending  # noqa: E402
 
-# Preserve the proven original renderers, then layer analytics on top.
-_BASE_COMPOSE = daily_report.compose
+# Email HTML still uses the proven base template, with Analytics Studio layered
+# into it once. The WhatsApp/plain-text compose path already includes analytics.
 _BASE_RENDER_HTML = daily_report.render_html
-daily_report.compose = lambda report: analytics_reporting.compose(_BASE_COMPOSE, report)
 daily_report.render_html = lambda report, portal_url="#": analytics_reporting.render_html(
     _BASE_RENDER_HTML, report, portal_url)
 
 TOKEN = os.environ.get("REPORT_RUNNER_TOKEN", "")
 SEND = os.environ.get("REPORT_SEND", "false").strip().lower() in ("1", "true", "yes")
 PORT = int(os.environ.get("PORT", "8630"))
+MATERIALIZER_SECONDS = max(15, int(os.environ.get("DOCUMENT_MATERIALIZER_SECONDS", "60")))
+
+
+def _materializer_loop():
+    try:
+        import psycopg
+    except ImportError:
+        print("document materializer disabled: psycopg missing", flush=True)
+        return
+    while True:
+        try:
+            with psycopg.connect(daily_report.dsn(), connect_timeout=30, sslmode="require") as conn:
+                made = materialize_pending(conn)
+                if made:
+                    print(f"document materializer: created {made} document(s)", flush=True)
+        except Exception as e:  # noqa: BLE001
+            # Do not kill the report service if a migration is still rolling out
+            # or the database is briefly unavailable. The next poll retries.
+            print(f"document materializer retry: {type(e).__name__}: {str(e)[:220]}", flush=True)
+        time.sleep(MATERIALIZER_SECONDS)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -44,9 +64,14 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        self._json(200, {"service": "watchlog-report-runner", "ok": True,
-                         "analytics": True,
-                         "mode": "send" if SEND else "dry-run"})
+        self._json(200, {
+            "service": "watchlog-report-runner",
+            "ok": True,
+            "analytics": True,
+            "documents": True,
+            "document_materializer_seconds": MATERIALIZER_SECONDS,
+            "mode": "send" if SEND else "dry-run",
+        })
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]
@@ -63,13 +88,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         log = buf.getvalue()
         summary = [ln.strip() for ln in log.splitlines()
-                   if "sent," in ln and "skipped" in ln]
+                   if "report document(s) archived" in ln]
         self._json(200, {
             "ok": rc == 0,
             "mode": "send" if SEND else "dry-run",
             "analytics": True,
+            "documents": True,
             "summary": summary[-1] if summary else "",
-            "log_tail": log[-4000:],
+            "log_tail": log[-5000:],
         })
 
     def log_message(self, *a):
@@ -77,9 +103,13 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
-    print(f"watchlog-report-runner on :{PORT} "
-          f"(analytics=on; mode={'send' if SEND else 'DRY-RUN'}; token={'set' if TOKEN else 'MISSING'})",
-          flush=True)
+    threading.Thread(target=_materializer_loop, name="watchlog-document-materializer", daemon=True).start()
+    print(
+        f"watchlog-report-runner on :{PORT} "
+        f"(analytics=on; documents=on; mode={'send' if SEND else 'DRY-RUN'}; "
+        f"token={'set' if TOKEN else 'MISSING'})",
+        flush=True,
+    )
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
 
 
