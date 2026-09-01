@@ -1,11 +1,10 @@
 """Analytics-aware first-run setup extension.
 
-The core setup_wizard owns recorder discovery/authentication. This module wraps
-that proven path and adds the business context WatchLog needs after the recorder
-has been proven: site type and what each discovered camera watches.
-
-Advanced lines, zones and schedules are intentionally configured in the portal,
-where a customer can work against a still image instead of a terminal window.
+The core setup_wizard owns recorder discovery and recorder authentication. This
+module wraps that proven path and adds the business context WatchLog needs after
+the recorder connection has already been proven: site type and what each camera
+is responsible for. Lines, zones, and reusable schedules stay in the portal,
+where the customer can configure them against a real camera still.
 """
 
 from __future__ import annotations
@@ -13,7 +12,11 @@ from __future__ import annotations
 import json
 
 import setup_wizard as base
-from drivers import DriverError, autodetect
+from drivers import autodetect
+
+# Capture the original function before analytics_agent swaps setup_wizard.run.
+# Without this saved reference, the wrapper would call itself recursively.
+BASE_RUN = base.run
 
 SITE_TYPES = [
     ("retail", "Retail store"),
@@ -54,10 +57,12 @@ DEFAULTS_BY_SITE = {
 }
 
 
-def _choose(title, items, default_index=1):
+def _choose(title, items, default_index=None):
     print(f"\n  {title}\n")
-    for i, (_key, label) in enumerate(items, 1):
-        print(f"    {i:>2}. {label}")
+    for index, (_key, label) in enumerate(items, 1):
+        print(f"    {index:>2}. {label}")
+    if default_index is None:
+        default_index = len(items)
     while True:
         raw = base.ask("Choose", str(default_index))
         if raw.isdigit() and 1 <= int(raw) <= len(items):
@@ -66,41 +71,46 @@ def _choose(title, items, default_index=1):
 
 
 def _purpose_default(channel_name, site_type):
-    n = (channel_name or "").lower()
+    name = (channel_name or "").lower()
     heuristics = [
-        (("gate", "entry", "entrance", "door"), "main_gate"),
         (("load", "dock", "bay"), "loading_bay"),
         (("till", "checkout", "cash", "counter"), "checkout_till"),
         (("reception", "lobby"), "reception"),
         (("parking", "car park"), "parking"),
         (("perimeter", "boundary", "fence"), "perimeter"),
         (("corridor", "hall"), "corridor"),
+        (("gate",), "main_gate"),
+        (("entry", "entrance", "door"), "entrance_exit"),
     ]
     for words, purpose in heuristics:
-        if any(w in n for w in words):
+        if any(word in name for word in words):
             return purpose
     return DEFAULTS_BY_SITE.get(site_type, "custom")
 
 
 def _purpose_index(key):
-    for i, (k, _label) in enumerate(PURPOSES, 1):
-        if k == key:
-            return i
+    for index, (candidate, _label) in enumerate(PURPOSES, 1):
+        if candidate == key:
+            return index
     return len(PURPOSES)
 
 
+def _purpose_label(key):
+    return next((label for candidate, label in PURPOSES if candidate == key), key)
+
+
 def _classify_cameras(values, site_type):
-    print("\n  Camera roles tell WatchLog what each view is responsible for.")
-    print("  You can change these later and draw detailed lines/zones in the portal.\n")
+    print("\n  WatchLog can suggest a purpose from the recorder's camera names.")
+    print("  You can fine-tune every camera later in Analytics Studio.\n")
     driver = None
     try:
         driver, _info = autodetect(values["nvr_url"], values["nvr_username"],
                                    values["nvr_password"], timeout=8,
-                                   log=lambda _m: None)
+                                   log=lambda _message: None)
         channels = driver.list_channels()
-    except (DriverError, Exception) as e:  # noqa: BLE001
-        print(f"  Could not re-read camera names ({type(e).__name__}).")
-        print("  That is not fatal; camera roles can be assigned in the portal.")
+    except Exception as error:
+        print(f"  Could not re-read camera names ({type(error).__name__}).")
+        print("  That is not fatal. Camera purposes can be assigned in the portal.")
         return []
     finally:
         if driver:
@@ -109,40 +119,60 @@ def _classify_cameras(values, site_type):
             except Exception:
                 pass
 
-    profiles = []
-    for idx, cam in enumerate(channels, 1):
-        name = cam.name or f"Camera {cam.channel}"
-        suggested = _purpose_default(name, site_type)
-        print(f"\n  Camera {idx}/{len(channels)}: channel {cam.channel}  {name}")
-        key = _choose("What does this camera watch?", PURPOSES,
-                      _purpose_index(suggested))
-        profiles.append({
-            "channel": str(cam.channel),
+    suggestions = []
+    for camera in channels:
+        name = camera.name or f"Camera {camera.channel}"
+        suggestions.append({
+            "channel": str(camera.channel),
             "name": name,
-            "purpose": key,
+            "purpose": _purpose_default(name, site_type),
             "analytics_enabled": True,
         })
+
+    if not suggestions:
+        return []
+
+    print("  Suggested camera roles:")
+    for profile in suggestions:
+        print(f"    ch{profile['channel']:<4} {profile['name']:<24} "
+              f"-> {_purpose_label(profile['purpose'])}")
+
+    if base.ask_yes("\n  Use these suggested roles", True):
+        if not base.ask_yes("Review any camera individually now", False):
+            return suggestions
+
+    profiles = []
+    for index, profile in enumerate(suggestions, 1):
+        print(f"\n  Camera {index}/{len(suggestions)}: channel "
+              f"{profile['channel']}  {profile['name']}")
+        suggested = profile["purpose"]
+        if base.ask_yes(f"Use suggested role '{_purpose_label(suggested)}'", True):
+            purpose = suggested
+        else:
+            purpose = _choose("What does this camera watch?", PURPOSES,
+                              _purpose_index(suggested))
+        profiles.append({**profile, "purpose": purpose})
     return profiles
 
 
 def run(cfg_path, supabase_url, publishable_key, enrollment_code):
-    values = base.run(cfg_path, supabase_url, publishable_key, enrollment_code)
+    values = BASE_RUN(cfg_path, supabase_url, publishable_key, enrollment_code)
     if not values:
         return values
 
     print("\n  ---------------------------------------------")
     print("     WatchLog  -  monitoring setup")
     print("  ---------------------------------------------")
-    print("\n  The recorder is connected. Now tell WatchLog what kind of")
-    print("  operation this is so the portal can recommend useful monitoring.")
+    print("\n  The recorder connection is proven. Now tell WatchLog what kind of")
+    print("  operation this is so the portal starts with useful recommendations.")
 
-    site_type = _choose("What kind of site is this?", SITE_TYPES, 2)
+    site_type = _choose("What kind of site is this?", SITE_TYPES, len(SITE_TYPES))
     profiles = _classify_cameras(values, site_type)
 
     values["site_type"] = site_type
-    # INI values are one line. JSON is compact and contains no recorder secret.
     values["camera_profiles_json"] = json.dumps(profiles, separators=(",", ":"))
     print("\n  Hardware setup is complete.")
-    print("  After the agent connects, open WatchLog > Analytics to draw lines,")
-    print("  zones and schedules for Visitor Flow, Vehicle Flow and other goals.")
+    print("  The agent will run in the background and sync these camera roles.")
+    print("  Open WatchLog > Analytics Studio to draw monitoring lines, zones,")
+    print("  schedules, and incident rules against a current camera still.")
     return values
