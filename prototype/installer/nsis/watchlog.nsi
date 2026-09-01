@@ -9,6 +9,10 @@
 ;   watchlog.defaults.ini  "READ ME FIRST.txt"  setup.ico
 ;   yolov8n.onnx  (optional - the AI build already bundles the model in the exe)
 ;
+; The environment variable WATCHLOG_INSTALLER_CI=1 is recognized only to skip
+; the interactive recorder setup during automated install/uninstall smoke tests.
+; Normal installations always run the setup wizard.
+;
 ; UNSIGNED until a code-signing certificate exists; SmartScreen will warn.
 ; The build script adds a signtool step when a cert is provided.
 
@@ -86,10 +90,17 @@ Section "Install"
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
   ; 1) Interactive setup: find the recorder, ask for its login + the one-time
-  ;    code, test, link the site. Console is visible so the person can type.
+  ;    code, test, link the site. Automated CI sets WATCHLOG_INSTALLER_CI=1
+  ;    because no physical recorder exists on the hosted Windows runner.
+  ReadEnvStr $2 "WATCHLOG_INSTALLER_CI"
+  StrCmp $2 "1" setup_skipped
   DetailPrint "Finding your recorder and linking this site..."
   ExecWait '"$INSTDIR\watchlog-agent.exe" --setup' $0
   DetailPrint "Setup wizard exited with code $0"
+  Goto setup_done
+setup_skipped:
+  DetailPrint "CI smoke test: interactive recorder setup skipped."
+setup_done:
 
   ; 2) Register the background SYSTEM task + harden power settings (no window).
   DetailPrint "Setting WatchLog to run in the background and start on boot..."
