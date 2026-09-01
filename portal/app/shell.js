@@ -9,12 +9,11 @@ const TABS = [
   ["Incidents", "/incidents/"],
   ["Analytics", "/analytics/"],
   ["Reports", "/reports/"],
+  ["Documents", "/documents/"],
   ["Team", "/team/"],
   ["Settings", "/settings/"],
 ];
 
-/** The shared top bar + primary navigation. Used on every signed-in page so
- *  the portal reads as one product, not a set of disconnected screens. */
 export function Nav({ active, email, right }) {
   const [platform,setPlatform]=useState(null);
   useEffect(()=>{let live=true;(async()=>{const {data}=await supabase().rpc("wl_platform_me");if(live&&data?.role)setPlatform(data);})();return()=>{live=false;};},[]);
