@@ -57,12 +57,15 @@ export default function AnalyticsOverview() {
   const sites = studio?.sites || [];
   const daily = overview?.daily || [];
   const summary = overview?.summary || {};
+  const selected = siteId ? sites.find((s) => s.id === siteId) : null;
+  const hasRetail = selected ? selected.site_type === "retail" : sites.some((s) => s.site_type === "retail");
   const metrics = [
     metric("Visitors in", summary.visitor_in, "Entrance line crossings"),
     metric("Visitors out", summary.visitor_out, "Exit line crossings"),
     metric("Vehicles in", summary.vehicles_in, "Cars + motorcycles"),
     metric("Zone entries", summary.zone_entries, "Configured areas"),
     metric("After hours", summary.after_hours, "Outside configured schedules"),
+    ...(hasRetail ? [metric("Checkout peak", summary.checkout_peak, "People present in checkout zone")]: []),
   ];
 
   const coverage = useMemo(() => sites.flatMap((s) => (s.cameras || []).map((c) => ({
@@ -80,12 +83,12 @@ export default function AnalyticsOverview() {
       <Nav active="Analytics" email={email} right={
         <>
           <select value={siteId} onChange={(e) => setSiteId(e.target.value)}
-                  style={{ width: "auto", margin: 0 }}>
+                  aria-label="Filter analytics by site" style={{ width: "auto", margin: 0 }}>
             <option value="">All sites</option>
             {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
           <select value={days} onChange={(e) => setDays(Number(e.target.value))}
-                  style={{ width: "auto", margin: 0 }}>
+                  aria-label="Analytics date range" style={{ width: "auto", margin: 0 }}>
             <option value={1}>24 hours</option>
             <option value={7}>7 days</option>
             <option value={30}>30 days</option>
@@ -104,13 +107,13 @@ export default function AnalyticsOverview() {
             <p>See the operational signals your cameras are responsible for, not just a list of motion events.</p>
           </div>
           <div className={styles.actions}>
-            <a className="button" href="/analytics/studio/">Configure monitoring</a>
+            <a className={styles.primaryLink} href="/analytics/studio/">Configure monitoring</a>
           </div>
         </div>
 
         {error && <div className="err">{error}</div>}
         {loading ? <div className={styles.card}>Loading analytics...</div> : <>
-          <section className={styles.grid5}>
+          <section className={styles.grid5} aria-label="Analytics summary">
             {metrics.map((m) => <div className={styles.metric} key={m.label}>
               <div className={styles.metricLabel}>{m.label}</div>
               <div className={styles.metricValue}>{m.value}</div>
@@ -130,8 +133,8 @@ export default function AnalyticsOverview() {
                   <path d={vehiclePath} className={styles.chartVehicle} />
                 </svg>
                 <div className={styles.legend}>
-                  <span><i style={{ background: "var(--color-violet)" }} />Visitors in</span>
-                  <span><i style={{ background: "#1748d3" }} />Vehicles in</span>
+                  <span><i style={{ background: "var(--color-violet-bright)" }} />Visitors in</span>
+                  <span><i style={{ background: "#72d4ff" }} />Vehicles in</span>
                 </div>
               </> : <div className={styles.empty}>
                 No analytics measurements yet. Configure a camera and let the Site Agent collect the first crossings or zone activity.
