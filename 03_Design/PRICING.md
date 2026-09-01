@@ -1,83 +1,50 @@
-# WatchLog — Pricing (draft v1)
+# WatchLog Pricing
 
-**Placeholder, for building the pricing page and the portal's plan
-records. Not validated against a single real buyer.** Change it freely —
-the point is to unblock the build, not to settle the commercials.
+This file is the repository source of truth for the commercial plan structure currently published by WatchLog and enforced by the billing alignment test.
 
-Currency PKR, per month, ex-tax.
+Currency: PKR. Standard billing interval: monthly, per site. Standard plans are month-to-month with no long-term commitment. A 14-day free trial is available without a payment card.
 
----
+## Current plans
 
-## The tiers
+| | Starter | Growth | Enterprise |
+|---|---:|---:|---:|
+| Price | PKR 6,000 / site / month | PKR 12,000 / site / month | Talk to us |
+| Cameras per site | Up to 8 | Up to 24 | Unlimited, commercially agreed |
+| Daily WatchLog report | Included | Included | Included |
+| Incident still retention | 7 days | 30 days | 90 days |
+| Site health | Included | Included | Included |
+| Analytics Studio | Included | Included | Included |
+| Team members | Unlimited | Unlimited | Unlimited |
+| Multi-site operation | Available | Available | Available |
+| Standard agreement | Month-to-month | Month-to-month | Order-specific |
 
-| | **Starter** | **Standard** | **Enterprise** |
-|---|---|---|---|
-| **Price** | **PKR 2,500** /site/month | **PKR 2,000** /site/month | talk to us |
-| Sites | 1 | 2 – 10 | unlimited |
-| Cameras per site | up to 8 | up to 24 | unlimited |
-| Daily report | yes | yes | yes |
-| Incident stills | 7 days | 30 days | 90 days, negotiable |
-| Site health alerts | yes | yes | yes |
-| Users | 2 | 10 | unlimited |
-| Multi-site view | — | yes | yes |
-| WhatsApp delivery | yes | yes | yes |
-| Support | email | email + WhatsApp | named contact |
-| Setup help | self-serve | remote assisted | on-site |
+## System enforcement
 
-**Free trial: 14 days, no card.** The trial has to be long enough to
-include a weekend — most sites are quietest then, and the contrast is
-what makes the daily report land.
+Pricing values are mirrored into `billing_plans` through the billing migrations and are validated against the WordPress pricing page by `prototype/tests/test_pricing_alignment.py`.
 
----
+Snapshot retention is enforced by `wl_prune_snapshots_by_plan()`:
 
-## Why it is shaped this way
+- Starter: 7 days
+- Growth: 30 days
+- Enterprise: 90 days
+- Trial or unrecognised plan: 14 days
 
-**Per site, not per camera.** Cameras are how the customer counts, but
-sites are what actually cost us: one agent, one connection, one report.
-Camera counts are a band inside the tier so a 30-camera warehouse does
-not pay 30×, which would price us above the value.
+The retention job deletes snapshot bytes only. Incident/event history and generated daily report documents are not deleted by that policy.
 
-**The volume break is real, not decorative.** A second site costs us
-almost nothing beyond the first, so PKR 2,000 at scale is honest rather
-than a discount trick.
+## Billing and documents
 
-**Retention is the upgrade lever.** Image storage is the one genuinely
-variable cost, and 7 → 30 → 90 days is a difference customers understand
-without explanation.
+A successful payment creates an authoritative payment transaction and subscription state. The SaaS operations layer then creates an invoice record and the document materializer produces a branded PDF in the tenant document library.
 
-**No per-event or per-alert pricing, ever.** A customer who is charged
-per incident is a customer who turns cameras off. That would break the
-product's whole premise.
+The customer portal keeps three permanent document categories:
 
----
+- Daily reports
+- Invoices
+- Service agreements / order forms
 
-## What must be true before this goes on a public page
+Standard plan acceptance records the customer legal name, selected plan, Terms version and acceptance timestamp. Enterprise orders may use a separate negotiated agreement.
 
-1. **Retention must be enforced in code before it is sold.**
-   `wl_prune_snapshots()` currently defaults to 14 days / 5,000 images
-   for everyone. Selling 7/30/90 means making retention per-tier and
-   proving it runs. Publishing a number the system does not enforce is
-   the kind of thing that ends a contract.
+## External provider boundaries
 
-2. **Billing does not exist.** Safepay or Switch, plus KYC, plus the
-   lead time that is outside our control. Until then the honest page says
-   "contact us" rather than showing a checkout that isn't there.
+The billing model and sandbox path are product-owned and testable without a live merchant account. The production Switch adapter requires the provider API contract and credentials before a real charge can be accepted.
 
-3. **The camera bands need a sanity check against a real site.** 8 and 24
-   are guesses. A single AKSS site would settle it.
-
-4. **These numbers have not been tested on anyone.** They are anchored on
-   the PKR 5,000/month platform fee already in the AKSS engagement — one
-   data point, from a client who is also the pilot. Before this is
-   printed, put it in front of three prospects who are not AKSS.
-
----
-
-## Open questions for the owner
-
-- Is the trial self-serve, or does every trial get a human install visit?
-  That answers whether the funnel is product-led or sales-led, and it
-  changes the whole marketing site.
-- Annual pricing with a discount, or monthly only?
-- Does the reseller case (a security company managing client sites) get
-  its own tier? That is AKSS's own use case and the most likely channel.
+WhatsApp and email are delivery channels for the already-generated daily report. Their provider credentials do not affect report calculation, report PDF generation, report archiving, invoice generation or contract generation.
