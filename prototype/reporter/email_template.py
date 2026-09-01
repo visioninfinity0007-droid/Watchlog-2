@@ -30,15 +30,15 @@ import html as _html
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-# Brand (design-tokens/tokens/color.json — kept in sync by hand here because
-# email needs literal hex, not CSS variables).
+# Brand values are kept in sync with design tokens by the test suite because
+# email needs literal hex values instead of CSS variables.
 VIOLET = "#5B21FF"
 INK = "#0B0B0F"
 MUTED = "#6B7280"
 CANVAS = "#F4F4F7"
 CARD = "#FFFFFF"
 LINE = "#E7E7EE"
-AMBER = "#8F5300"      # fault text, light-surface variant (WCAG-checked)
+AMBER = "#8F5300"
 AMBER_BG = "#FDF6EC"
 
 FRIENDLY = {
@@ -73,9 +73,6 @@ def _hhmm(ts, tz: str) -> str:
 
 
 def subject(report: dict) -> str:
-    # The subject is a plain-text header. Strip angle brackets so a
-    # hostile site/camera name can never carry markup into any surface that
-    # later renders the subject (e.g. the <title>).
     site = (str(report.get("site") or "Site")
             .replace("<", " ").replace(">", " ").strip()) or "Site"
     total = int(report.get("total_events") or 0)
@@ -84,9 +81,9 @@ def subject(report: dict) -> str:
     except Exception:  # noqa: BLE001
         d = str(report.get("date"))
     if total == 0:
-        return f"WatchLog — {site} — quiet night, {d}"
+        return f"WatchLog | {site} | quiet night, {d}"
     tail = f"{total:,} event" + ("" if total == 1 else "s")
-    return f"WatchLog — {site} — {tail}, {d}"
+    return f"WatchLog | {site} | {tail}, {d}"
 
 
 def _row(label_html: str, value_html: str) -> str:
@@ -115,7 +112,6 @@ def render_html(report: dict, portal_url: str = "#") -> str:
     portal = _e(portal_url)
     date_h = _pretty_date(report.get("date"))
 
-    # Hero
     if total == 0:
         hero = (
             f'<div style="font-size:30px;line-height:1.2;font-weight:700;color:{INK};">'
@@ -187,22 +183,18 @@ def render_html(report: dict, portal_url: str = "#") -> str:
         f'<table role="presentation" width="560" cellpadding="0" cellspacing="0" '
         f'style="max-width:560px;width:100%;background:{CARD};border:1px solid {LINE};'
         f'border-radius:16px;overflow:hidden;font-family:{FONT};">'
-        # header
         f'<tr><td style="background:{VIOLET};padding:20px 24px;">'
         f'<div style="color:#fff;font-size:20px;font-weight:800;letter-spacing:-.02em;">'
         f'WatchLog</div>'
         f'<div style="color:#E9E1FF;font-size:13px;margin-top:2px;">Daily report</div>'
         f'</td></tr>'
-        # site + date
         f'<tr><td style="padding:22px 24px 0;">'
         f'<div style="font-size:16px;font-weight:700;color:{INK};">{site}</div>'
         f'<div style="color:{MUTED};font-size:14px;margin-top:2px;">{date_h} '
         f'&middot; {_e(tz)}</div></td></tr>'
-        # hero
         f'<tr><td style="padding:16px 24px 4px;">{hero}</td></tr>'
         f'{sections}'
         f'{cta}'
-        # footer
         f'<tr><td style="padding:18px 24px;border-top:1px solid {LINE};">'
         f'<div style="color:{MUTED};font-size:12px;line-height:1.5;">'
         f'You are receiving this because you are a WatchLog report recipient for '
