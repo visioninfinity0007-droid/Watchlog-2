@@ -9,7 +9,7 @@ $signup = esc_url(watchlog_signup_url());
     <nav class="crumbs" aria-label="Breadcrumb" style="justify-content:center"><a href="<?php echo esc_url(home_url('/')); ?>">Home</a><span class="sep">/</span><span>Pricing</span></nav>
     <span class="eyebrow">Pricing</span>
     <h1>Priced per site, in rupees.</h1>
-    <p class="lead measure" style="margin-inline:auto">No setup fee, no hardware to buy, no contract.
+    <p class="lead measure" style="margin-inline:auto">No setup fee, no hardware to buy, no long-term commitment.
       Start free for 14 days, no card. If WatchLog doesn't work with your recorder, you'll know within
       minutes of installing.</p>
   </div>
@@ -61,12 +61,14 @@ $signup = esc_url(watchlog_signup_url());
 
 <section class="cloud">
   <div class="wrap">
-    <div class="sec-head center"><span class="eyebrow">Good to know</span><h2>The honest small print.</h2></div>
+    <div class="sec-head center"><span class="eyebrow">Good to know</span><h2>The small print, in plain language.</h2></div>
     <div class="faq">
       <div class="faq-item"><button aria-expanded="false">Is there really no card for the trial? <?php echo watchlog_icon('chevron',20,'caret'); ?></button>
         <div class="faq-a">Correct. The 14-day trial needs no card. It exists so you can prove WatchLog works with your recorder before paying, not after.</div></div>
       <div class="faq-item"><button aria-expanded="false">What happens when the trial ends? <?php echo watchlog_icon('chevron',20,'caret'); ?></button>
-        <div class="faq-a">Reporting pauses until you subscribe. Your recorded events and history are kept (nothing is deleted), so paying later picks up where you left off.</div></div>
+        <div class="faq-a">Reporting pauses until you subscribe. Your recorded events and history are kept, so paying later picks up where you left off.</div></div>
+      <div class="faq-item"><button aria-expanded="false">Is there a long-term contract? <?php echo watchlog_icon('chevron',20,'caret'); ?></button>
+        <div class="faq-a">Standard plans are month-to-month. Your account keeps an accepted WatchLog service agreement and Terms version as the commercial record, but there is no long-term lock-in unless an Enterprise order says otherwise.</div></div>
       <div class="faq-item"><button aria-expanded="false">Can I cancel any time? <?php echo watchlog_icon('chevron',20,'caret'); ?></button>
         <div class="faq-a">Yes. Billing is monthly, per site, in advance. Cancel and reporting continues to the end of the paid month.</div></div>
       <div class="faq-item"><button aria-expanded="false">Is anything metered or charged per event? <?php echo watchlog_icon('chevron',20,'caret'); ?></button>
