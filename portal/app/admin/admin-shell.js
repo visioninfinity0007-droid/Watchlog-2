@@ -8,6 +8,7 @@ const TABS = [
   ["Tenants", "/admin/tenants/"],
   ["Operations", "/admin/operations/"],
   ["Billing", "/admin/billing/"],
+  ["Documents", "/admin/documents/"],
   ["Audit", "/admin/audit/"],
   ["Admins", "/admin/admins/"],
 ];
@@ -21,40 +22,18 @@ export async function requirePlatformAdmin() {
   return { session, admin: data };
 }
 
-export function canOperate(role) {
-  return role === "platform_owner" || role === "platform_admin";
-}
-
-export function isOwner(role) {
-  return role === "platform_owner";
-}
-
+export function canOperate(role) { return role === "platform_owner" || role === "platform_admin"; }
+export function isOwner(role) { return role === "platform_owner"; }
 export function roleLabel(role) {
-  return ({
-    platform_owner: "Platform owner",
-    platform_admin: "Platform admin",
-    platform_support: "Platform support",
-  })[role] || "Platform user";
+  return ({platform_owner:"Platform owner",platform_admin:"Platform admin",platform_support:"Platform support"})[role] || "Platform user";
 }
 
 export function AdminNav({ active, admin }) {
-  async function signOut() {
-    await supabase().auth.signOut();
-    location.replace("/login/");
-  }
+  async function signOut() { await supabase().auth.signOut(); location.replace("/login/"); }
   return <header className="topbar">
-    <a href="/admin/" className="brandlink">
-      <Mark size={26} />
-      <b>WatchLog</b>
-      <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".08em", color: "var(--color-violet-bright)" }}>PLATFORM</span>
-    </a>
-    <nav className="nav">
-      {TABS.filter(([label]) => label !== "Admins" || admin?.role === "platform_owner").map(([label, href]) =>
-        <a key={href} href={href} className={"navlink" + (active === label ? " active" : "")}>{label}</a>)}
-    </nav>
-    <span className="spacer" />
-    {admin?.has_tenant && <a href="/dashboard/" className="navlink hide-sm">Customer portal</a>}
-    <span className="muted hide-sm" style={{ fontSize: "var(--font-size-xs)" }}>{admin?.email}</span>
-    <button className="ghost small" onClick={signOut}>Sign out</button>
+    <a href="/admin/" className="brandlink"><Mark size={26}/><b>WatchLog</b><span style={{fontSize:11,fontWeight:700,letterSpacing:".08em",color:"var(--color-violet-bright)"}}>PLATFORM</span></a>
+    <nav className="nav">{TABS.filter(([label])=>label!=="Admins"||admin?.role==="platform_owner").map(([label,href])=><a key={href} href={href} className={"navlink"+(active===label?" active":"")}>{label}</a>)}</nav>
+    <span className="spacer"/>{admin?.has_tenant&&<a href="/dashboard/" className="navlink hide-sm">Customer portal</a>}
+    <span className="muted hide-sm" style={{fontSize:"var(--font-size-xs)"}}>{admin?.email}</span><button className="ghost small" onClick={signOut}>Sign out</button>
   </header>;
 }
