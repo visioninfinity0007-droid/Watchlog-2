@@ -15,6 +15,14 @@ function statusPill(s) {
   return <span className={"pill " + cls}>{s}</span>;
 }
 
+const EMPTY_FORM = {
+  whatsapp_destination: "",
+  email_destination: "",
+  channel: "whatsapp",
+  name: "",
+  site_id: "",
+};
+
 export default function Reports() {
   const [email, setEmail] = useState("");
   const [recips, setRecips] = useState(null);
@@ -23,7 +31,7 @@ export default function Reports() {
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ destination: "", channel: "whatsapp", name: "", site_id: "" });
+  const [form, setForm] = useState(EMPTY_FORM);
 
   const load = useCallback(async () => {
     const g = await requireTenant();
@@ -44,16 +52,22 @@ export default function Reports() {
   async function add(e) {
     e.preventDefault();
     setBusy(true); setErr(""); setNote("");
-    const { data, error } = await supabase().rpc("wl_add_recipient", {
-      p_destination: form.destination.trim(),
+    const { data, error } = await supabase().rpc("wl_add_recipient_v2", {
       p_channel: form.channel,
+      p_whatsapp_destination: form.channel === "email" ? null : form.whatsapp_destination.trim(),
+      p_email_destination: form.channel === "whatsapp" ? null : form.email_destination.trim(),
       p_name: form.name.trim() || null,
       p_site_id: form.site_id || null,
     });
     setBusy(false);
     if (error) { setErr(say(error)); return; }
     if (data && data.created === false) setNote(data.note || "That recipient already exists.");
-    else { setNote("Recipient added."); setForm({ destination: "", channel: "whatsapp", name: "", site_id: "" }); }
+    else {
+      setNote(form.channel === "both"
+        ? "WhatsApp and email delivery routes added."
+        : "Recipient added.");
+      setForm(EMPTY_FORM);
+    }
     load();
   }
   async function toggle(id, enabled) {
@@ -65,6 +79,9 @@ export default function Reports() {
     load();
   }
 
+  const wantsWhatsApp = form.channel === "whatsapp" || form.channel === "both";
+  const wantsEmail = form.channel === "email" || form.channel === "both";
+
   return (
     <div className="shell">
       <Nav active="Reports" email={email} />
@@ -75,26 +92,36 @@ export default function Reports() {
         <h2>Add a recipient</h2>
         <div className="card">
           <form className="row" onSubmit={add}>
-            <div className="field" style={{ maxWidth: 170 }}>
+            <div className="field" style={{ maxWidth: 180 }}>
               <label>Channel</label>
               <select value={form.channel}
                       onChange={(e) => setForm({ ...form, channel: e.target.value })}>
                 {CHANNELS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
             </div>
-            <div className="field">
-              <label>{form.channel === "email" ? "Email address" :
-                      form.channel === "both" ? "Number, then edit for email" : "WhatsApp number"}</label>
-              <input required value={form.destination}
-                     placeholder={form.channel === "email" ? "name@company.com" : "923001234567"}
-                     onChange={(e) => setForm({ ...form, destination: e.target.value })} />
-            </div>
-            <div className="field" style={{ maxWidth: 150 }}>
+            {wantsWhatsApp && (
+              <div className="field">
+                <label>WhatsApp number</label>
+                <input required value={form.whatsapp_destination}
+                       placeholder="923001234567"
+                       inputMode="tel"
+                       onChange={(e) => setForm({ ...form, whatsapp_destination: e.target.value })} />
+              </div>
+            )}
+            {wantsEmail && (
+              <div className="field">
+                <label>Email address</label>
+                <input required type="email" value={form.email_destination}
+                       placeholder="name@company.com"
+                       onChange={(e) => setForm({ ...form, email_destination: e.target.value })} />
+              </div>
+            )}
+            <div className="field" style={{ maxWidth: 160 }}>
               <label>Name (optional)</label>
               <input value={form.name} placeholder="Control room"
                      onChange={(e) => setForm({ ...form, name: e.target.value })} />
             </div>
-            <div className="field" style={{ maxWidth: 170 }}>
+            <div className="field" style={{ maxWidth: 180 }}>
               <label>Site</label>
               <select value={form.site_id}
                       onChange={(e) => setForm({ ...form, site_id: e.target.value })}>
@@ -107,8 +134,9 @@ export default function Reports() {
             </button>
           </form>
           <p className="muted" style={{ fontSize: "var(--font-size-xs)", margin: "8px 0 0" }}>
-            WhatsApp numbers are international, digits only (e.g. 923001234567). The daily summary
-            goes out each morning per site timezone.
+            WhatsApp numbers use international format, digits only (for example 923001234567).
+            Choosing WhatsApp + Email creates one delivery route for each channel, so each report goes
+            to the correct phone number and email address. Reports run each morning per site timezone.
           </p>
         </div>
 
