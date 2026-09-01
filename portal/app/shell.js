@@ -6,6 +6,7 @@ import { supabase } from "../lib/supabase";
 const TABS = [
   ["Overview", "/dashboard/"],
   ["Incidents", "/incidents/"],
+  ["Analytics", "/analytics/"],
   ["Reports", "/reports/"],
   ["Team", "/team/"],
   ["Settings", "/settings/"],
