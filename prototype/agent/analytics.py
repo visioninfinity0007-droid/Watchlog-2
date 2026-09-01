@@ -1,12 +1,13 @@
 """WatchLog local analytics engine.
 
-This module deliberately contains no cloud code and no recorder code. It accepts
-object detections from the existing on-site YOLO detector, tracks them with a
-small centroid tracker, and evaluates business monitoring rules.
+The engine is deliberately local-only and has no cloud or recorder code. It
+accepts detections from the packaged on-site object detector, keeps a short
+per-camera centroid track, and turns movement into business measurements.
 
-The tracker is intentionally NOT re-identification. A track lives only for a
-few seconds on one camera and exists to avoid counting the same person/car on
-every sampled frame. No face embeddings or biometric identity are produced.
+Tracking is not identification. A track exists only for a few seconds on one
+camera so the same visible object is not counted once per sampled frame. No
+face embeddings, biometric identifiers, or cross-camera re-identification are
+created.
 """
 
 from __future__ import annotations
@@ -20,8 +21,10 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 TRACK_TTL_SECONDS = 8.0
+RULE_STATE_TTL_SECONDS = 30.0
 MATCH_DISTANCE = 0.16
 LINE_EPSILON = 0.002
+SEGMENT_EPSILON = 1e-9
 
 
 def iso(dt: datetime) -> str:
@@ -38,6 +41,33 @@ def center(box, frame_size):
 def line_side(p, a, b):
     """Signed 2D cross product: which side of directed line a->b is p?"""
     return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+
+
+def _orientation(a, b, c):
+    return line_side(c, a, b)
+
+
+def _between(a, b, x, eps=SEGMENT_EPSILON):
+    return min(a, b) - eps <= x <= max(a, b) + eps
+
+
+def _on_segment(a, b, p):
+    return (abs(_orientation(a, b, p)) <= SEGMENT_EPSILON
+            and _between(a[0], b[0], p[0])
+            and _between(a[1], b[1], p[1]))
+
+
+def segments_intersect(a, b, c, d):
+    """Whether finite segment a-b intersects finite segment c-d."""
+    o1, o2 = _orientation(a, b, c), _orientation(a, b, d)
+    o3, o4 = _orientation(c, d, a), _orientation(c, d, b)
+    if ((o1 > SEGMENT_EPSILON and o2 < -SEGMENT_EPSILON)
+            or (o1 < -SEGMENT_EPSILON and o2 > SEGMENT_EPSILON)):
+        if ((o3 > SEGMENT_EPSILON and o4 < -SEGMENT_EPSILON)
+                or (o3 < -SEGMENT_EPSILON and o4 > SEGMENT_EPSILON)):
+            return True
+    return (_on_segment(a, b, c) or _on_segment(a, b, d)
+            or _on_segment(c, d, a) or _on_segment(c, d, b))
 
 
 def point_in_polygon(point, polygon):
@@ -61,7 +91,14 @@ def point_in_polygon(point, polygon):
 
 def _hm(value):
     hh, mm = str(value).split(":", 1)
-    return int(hh) * 60 + int(mm)
+    hh, mm = int(hh), int(mm)
+    if not (0 <= hh <= 23 and 0 <= mm <= 59):
+        raise ValueError("invalid time")
+    return hh * 60 + mm
+
+
+def _day_key(index):
+    return ["mon", "tue", "wed", "thu", "fri", "sat", "sun"][index % 7]
 
 
 def schedule_contains(schedule_json, when: datetime, timezone_name: str) -> bool:
@@ -70,8 +107,9 @@ def schedule_contains(schedule_json, when: datetime, timezone_name: str) -> bool
     Canonical JSON:
       {"days":{"mon":[["08:00","18:00"]], ...}}
 
-    Overnight windows are supported, e.g. 22:00 -> 06:00.
-    An empty/missing schedule means always active.
+    Overnight windows are supported correctly across day boundaries. A Monday
+    22:00 to 06:00 window therefore includes Tuesday at 02:00. An empty or
+    missing schedule means always active.
     """
     if not schedule_json or not schedule_json.get("days"):
         return True
@@ -79,22 +117,38 @@ def schedule_contains(schedule_json, when: datetime, timezone_name: str) -> bool
         local = when.astimezone(ZoneInfo(timezone_name or "Asia/Karachi"))
     except Exception:
         local = when.astimezone(ZoneInfo("Asia/Karachi"))
-    key = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"][local.weekday()]
-    windows = (schedule_json.get("days") or {}).get(key) or []
+
+    days = schedule_json.get("days") or {}
     minute = local.hour * 60 + local.minute
-    for raw in windows:
+    today = local.weekday()
+
+    # Windows declared on the current day.
+    for raw in days.get(_day_key(today)) or []:
         if not isinstance(raw, (list, tuple)) or len(raw) != 2:
             continue
         try:
             start, end = _hm(raw[0]), _hm(raw[1])
         except Exception:
             continue
-        if start <= end:
-            if start <= minute < end:
-                return True
-        else:  # overnight window
-            if minute >= start or minute < end:
-                return True
+        if start == end:
+            # Equal endpoints mean a full-day window. This is less surprising
+            # than silently treating 00:00 -> 00:00 as disabled.
+            return True
+        if start < end and start <= minute < end:
+            return True
+        if start > end and minute >= start:
+            return True
+
+    # Early-morning tail of an overnight window declared yesterday.
+    for raw in days.get(_day_key(today - 1)) or []:
+        if not isinstance(raw, (list, tuple)) or len(raw) != 2:
+            continue
+        try:
+            start, end = _hm(raw[0]), _hm(raw[1])
+        except Exception:
+            continue
+        if start > end and minute < end:
+            return True
     return False
 
 
@@ -138,40 +192,39 @@ class CentroidTracker:
 
     def update(self, channel: str, detections: list, frame_size, when: datetime):
         bucket = self._tracks.setdefault(str(channel), {})
-        # Expire old tracks first.
-        dead = [k for k, t in bucket.items()
-                if (when - t.last_seen).total_seconds() > self.ttl]
-        for k in dead:
-            del bucket[k]
+        dead = [key for key, track in bucket.items()
+                if (when - track.last_seen).total_seconds() > self.ttl]
+        for key in dead:
+            del bucket[key]
 
         observations = [(d.label, center(d.box, frame_size), d) for d in detections]
         unused = set(bucket)
         matched = []
-        for label, pt, det in observations:
+        for label, point, detection in observations:
             best = None
             best_dist = self.max_distance
             for key in list(unused):
-                tr = bucket[key]
-                if tr.label != label:
+                track = bucket[key]
+                if track.label != label:
                     continue
-                dist = math.dist(pt, tr.point)
-                if dist < best_dist:
-                    best, best_dist = key, dist
+                distance = math.dist(point, track.point)
+                if distance < best_dist:
+                    best, best_dist = key, distance
             if best is None:
                 self._counter += 1
                 best = f"{channel}:{label}:{self._counter}"
-                bucket[best] = Track(best, label, pt, when, when)
+                bucket[best] = Track(best, label, point, when, when)
             else:
-                tr = bucket[best]
-                tr.point = pt
-                tr.last_seen = when
+                track = bucket[best]
+                track.point = point
+                track.last_seen = when
                 unused.discard(best)
-            matched.append((bucket[best], det))
+            matched.append((bucket[best], detection))
         return matched
 
     def active(self, channel: str, label: str | None = None):
         values = list(self._tracks.get(str(channel), {}).values())
-        return [t for t in values if label is None or t.label == label]
+        return [track for track in values if label is None or track.label == label]
 
 
 class AnalyticsEngine:
@@ -188,31 +241,35 @@ class AnalyticsEngine:
         self.config = config or None
         self.schedules = {str(s["id"]): s for s in (config or {}).get("schedules", [])}
         self.cameras = {str(c["channel"]): c for c in (config or {}).get("cameras", [])}
-        # Rule state from an old config must not leak into new geometry.
+        # A geometry/config change invalidates previous crossing state.
         self.state.clear()
         self.occupancy.clear()
 
     def sample_plan(self):
-        """List (channel, minimum sampling seconds) for enabled configured cameras."""
+        """List (channel, minimum sampling seconds) for enabled cameras."""
         plan = []
-        for ch, cam in self.cameras.items():
-            rules = [r for r in cam.get("rules", []) if r.get("enabled", True)]
-            if not rules:
+        for channel, camera in self.cameras.items():
+            rules = [rule for rule in camera.get("rules", []) if rule.get("enabled", True)]
+            # Health is platform-level and does not require video inference.
+            infer_rules = [rule for rule in rules if rule.get("rule_type") != "health"]
+            if not infer_rules:
                 continue
-            interval = min(max(0.5, float(r.get("sample_seconds") or 2.0)) for r in rules)
-            plan.append((ch, interval))
+            interval = min(max(0.5, float(rule.get("sample_seconds") or 2.0))
+                           for rule in infer_rules)
+            plan.append((channel, interval))
         return plan
 
     def _schedule_allows(self, rule, when):
         sid = rule.get("schedule_id")
         if not sid:
-            # An after-hours rule without a schedule cannot define "after hours".
+            # An after-hours rule without a schedule cannot define after hours.
             return rule.get("rule_type") != "schedule_activity"
-        sch = self.schedules.get(str(sid))
-        if not sch or not sch.get("enabled", True):
+        schedule = self.schedules.get(str(sid))
+        if not schedule or not schedule.get("enabled", True):
             return True
-        inside = schedule_contains(sch.get("schedule") or {}, when,
-                                   sch.get("timezone") or (self.config or {}).get("timezone") or "Asia/Karachi")
+        inside = schedule_contains(
+            schedule.get("schedule") or {}, when,
+            schedule.get("timezone") or (self.config or {}).get("timezone") or "Asia/Karachi")
         mode = (rule.get("direction") or {}).get("schedule_mode")
         if rule.get("rule_type") == "schedule_activity":
             mode = mode or "outside"
@@ -236,91 +293,115 @@ class AnalyticsEngine:
             "metadata": metadata or {},
         }
 
-    def process(self, channel: str, detections: list, frame_size, when: datetime | None = None):
+    def _prune_rule_state(self, when):
+        stale = []
+        for key, state in self.state.items():
+            last = state.get("last_seen")
+            if last and (when - last).total_seconds() > RULE_STATE_TTL_SECONDS:
+                stale.append(key)
+        for key in stale:
+            del self.state[key]
+
+    def process(self, channel: str, detections: list, frame_size,
+                when: datetime | None = None):
         when = when or datetime.now(timezone.utc)
-        cam = self.cameras.get(str(channel))
-        if not cam or not cam.get("analytics_enabled", True):
+        camera = self.cameras.get(str(channel))
+        if not camera or not camera.get("analytics_enabled", True):
             return []
+
         matched = self.tracker.update(str(channel), detections or [], frame_size, when)
         emitted = []
-        rules = [r for r in cam.get("rules", []) if r.get("enabled", True)]
+        rules = [rule for rule in camera.get("rules", []) if rule.get("enabled", True)]
+        self._prune_rule_state(when)
 
         for rule in rules:
             allowed_classes = set(rule.get("object_classes") or [])
             rule_type = rule.get("rule_type")
             if rule_type == "health":
                 continue
-            for track, _det in matched:
+
+            for track, _detection in matched:
                 if allowed_classes and track.label not in allowed_classes:
                     continue
                 key = (str(rule["id"]), track.id)
-                st = self.state.setdefault(key, {})
-                geom = rule.get("geometry") or {}
+                state = self.state.setdefault(key, {})
+                previous_point = state.get("point")
+                state["point"] = track.point
+                state["last_seen"] = when
+                geometry = rule.get("geometry") or {}
 
                 if rule_type == "line_crossing":
-                    pts = geom.get("points") or []
-                    if len(pts) != 2:
+                    points = geometry.get("points") or []
+                    if len(points) != 2:
                         continue
-                    side = line_side(track.point, pts[0], pts[1])
+                    side = line_side(track.point, points[0], points[1])
                     if abs(side) <= LINE_EPSILON:
                         continue
-                    prev = st.get("side")
-                    st["side"] = side
-                    if prev is None or prev * side >= 0:
+                    previous_side = state.get("side")
+                    state["side"] = side
+                    if previous_side is None or previous_side * side >= 0:
+                        continue
+                    # A configured line is a finite segment. Crossing the
+                    # infinite extension outside the drawn line must not count.
+                    if previous_point is None or not segments_intersect(
+                            previous_point, track.point, points[0], points[1]):
                         continue
                     if not self._schedule_allows(rule, when):
                         continue
                     mapping = rule.get("direction") or {}
                     direction = (mapping.get("negative_to_positive", "in")
-                                 if prev < 0 < side else
+                                 if previous_side < 0 < side else
                                  mapping.get("positive_to_negative", "out"))
-                    emitted.append(self._event(rule, channel, track,
-                                               "line_crossing", when, direction))
+                    emitted.append(self._event(
+                        rule, channel, track, "line_crossing", when, direction))
 
                 elif rule_type in ("zone_entry", "zone_dwell"):
-                    poly = geom.get("points") or []
-                    inside = point_in_polygon(track.point, poly)
-                    was = st.get("inside")
-                    st["inside"] = inside
-                    if inside and not was:
-                        st["entered_at"] = when
-                        st["dwell_emitted"] = False
+                    polygon = geometry.get("points") or []
+                    inside = point_in_polygon(track.point, polygon)
+                    was_inside = state.get("inside")
+                    state["inside"] = inside
+                    if inside and not was_inside:
+                        state["entered_at"] = when
+                        state["dwell_emitted"] = False
                         if rule_type == "zone_entry" and self._schedule_allows(rule, when):
-                            emitted.append(self._event(rule, channel, track,
-                                                       "zone_entry", when))
+                            emitted.append(self._event(
+                                rule, channel, track, "zone_entry", when))
                     if not inside:
-                        st.pop("entered_at", None)
-                        st["dwell_emitted"] = False
-                    elif rule_type == "zone_dwell" and st.get("entered_at") and not st.get("dwell_emitted"):
-                        elapsed = (when - st["entered_at"]).total_seconds()
+                        state.pop("entered_at", None)
+                        state["dwell_emitted"] = False
+                    elif (rule_type == "zone_dwell" and state.get("entered_at")
+                          and not state.get("dwell_emitted")):
+                        elapsed = (when - state["entered_at"]).total_seconds()
                         threshold = int(rule.get("dwell_seconds") or 60)
                         if elapsed >= threshold and self._schedule_allows(rule, when):
-                            emitted.append(self._event(rule, channel, track,
-                                                       "dwell_completed", when,
-                                                       duration=elapsed))
-                            st["dwell_emitted"] = True
+                            emitted.append(self._event(
+                                rule, channel, track, "dwell_completed", when,
+                                duration=elapsed))
+                            state["dwell_emitted"] = True
 
                 elif rule_type == "schedule_activity":
                     active = self._schedule_allows(rule, when)
-                    if active and not st.get("schedule_emitted"):
-                        emitted.append(self._event(rule, channel, track,
-                                                   "schedule_activity", when))
-                        st["schedule_emitted"] = True
+                    if active and not state.get("schedule_emitted"):
+                        emitted.append(self._event(
+                            rule, channel, track, "schedule_activity", when))
+                        state["schedule_emitted"] = True
                     elif not active:
-                        st["schedule_emitted"] = False
+                        state["schedule_emitted"] = False
 
             if rule_type == "occupancy":
-                poly = (rule.get("geometry") or {}).get("points") or []
-                count = sum(1 for tr, _ in matched
-                            if (not allowed_classes or tr.label in allowed_classes)
-                            and point_in_polygon(tr.point, poly))
-                rid = str(rule["id"])
-                if self.occupancy.get(rid) != count and self._schedule_allows(rule, when):
-                    # Occupancy is a camera-level measurement, represented with a synthetic track.
-                    synthetic = Track(f"{channel}:occupancy", "person", (0, 0), when, when)
-                    emitted.append(self._event(rule, channel, synthetic,
-                                               "occupancy", when,
-                                               metadata={"count": count}))
-                    self.occupancy[rid] = count
+                polygon = (rule.get("geometry") or {}).get("points") or []
+                count = sum(
+                    1 for track, _ in matched
+                    if (not allowed_classes or track.label in allowed_classes)
+                    and point_in_polygon(track.point, polygon))
+                rule_id = str(rule["id"])
+                if (self.occupancy.get(rule_id) != count
+                        and self._schedule_allows(rule, when)):
+                    synthetic = Track(
+                        f"{channel}:occupancy", "person", (0, 0), when, when)
+                    emitted.append(self._event(
+                        rule, channel, synthetic, "occupancy", when,
+                        metadata={"count": count}))
+                    self.occupancy[rule_id] = count
 
         return emitted
