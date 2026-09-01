@@ -74,3 +74,36 @@ jobs:
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ci-placeholder
+
+  windows-release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install NSIS
+        shell: powershell
+        run: choco install nsis -y --no-progress
+      - name: Create public-only build config
+        shell: powershell
+        run: |
+          @"
+          SUPABASE_URL=https://example.supabase.co
+          SUPABASE_PUBLISHABLE_KEY=ci-placeholder
+          "@ | Set-Content -Path .env -Encoding UTF8
+      - name: Build AI-enabled NSIS release
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File tools\build_windows_release.ps1 -PublisherUrl https://watchlog.example
+      - name: Install/uninstall smoke test
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File tools\test_windows_installer.ps1
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WatchLog-Windows-Installer
+          path: |
+            dist-installer/WatchLog-Setup.exe
+            dist-installer/WatchLog-Setup.exe.sha256
+          if-no-files-found: error
+          retention-days: 14
