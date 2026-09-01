@@ -1,22 +1,11 @@
-; WatchLog site agent - NSIS installer (the contractual installer technology).
-;
-; Produces a single branded WatchLog-Setup.exe: a wizard, an Add/Remove
-; Programs entry, and an uninstaller. Built by tools/build_windows_release.ps1,
-; which stages the payload beside this script and calls makensis.
-;
-; Payload expected in the makensis working directory (the build script stages it):
-;   watchlog-agent.exe  run-agent.cmd  register-service.ps1
-;   watchlog.defaults.ini  "READ ME FIRST.txt"  setup.ico
-;   yolov8n.onnx  (optional - the AI build already bundles the model in the exe)
-;
-; UNSIGNED until a code-signing certificate exists; SmartScreen will warn.
-; The build script adds a signtool step when a cert is provided.
+; WatchLog site agent - NSIS installer.
+; Built by tools/build_windows_release.ps1.
 
 Unicode true
 
 !define APPNAME "WatchLog"
 !define APPVERSION "0.2.0"
-!define PUBLISHER "Vision Infinity"
+!define PUBLISHER "WatchLog"
 !define TASKNAME "WatchLog Agent"
 !ifndef PUBLISHER_URL
   !define PUBLISHER_URL "https://watchlog.example"
@@ -39,11 +28,11 @@ SetCompressor /SOLID lzma
 !include "MUI2.nsh"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "Install ${APPNAME}"
-!define MUI_WELCOMEPAGE_TEXT "This installs the WatchLog agent on this PC.$\r$\n$\r$\nWatchLog watches the CCTV recorder you already have and reports what it saw. It connects OUTWARD only - nothing on your network is exposed to the internet.$\r$\n$\r$\nYou will need the recorder's admin password and your one-time setup code."
+!define MUI_WELCOMEPAGE_TEXT "This installs the WatchLog agent on this PC.$\r$\n$\r$\nWatchLog connects to the CCTV recorder you already operate and reports validated activity. The recorder is not exposed to the public internet. Recorded video stays on the recorder; WatchLog sends only the event data and incident stills used by enabled product features.$\r$\n$\r$\nYou will need the recorder admin login and your one-time WatchLog setup code."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_TEXT "WatchLog is installed and running in the background. It will start automatically at boot.$\r$\n$\r$\nThe log is at C:\ProgramData\WatchLog\agent.log."
+!define MUI_FINISHPAGE_TEXT "WatchLog is installed and configured to run in the background.$\r$\n$\r$\nThe agent log is at C:\ProgramData\WatchLog\agent.log."
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -64,16 +53,12 @@ Section "Install"
   File "register-service.ps1"
   File "READ ME FIRST.txt"
 
-  ; Preserve an existing recorder config on reinstall; only lay down the
-  ; default on a first install.
   IfFileExists "$INSTDIR\watchlog.ini" +2 0
     File "/oname=watchlog.ini" "watchlog.defaults.ini"
 
-  ; The AI exe self-contains the model; ship a loose copy too if staged.
   IfFileExists "yolov8n.onnx" 0 +2
     File "yolov8n.onnx"
 
-  ; Add/Remove Programs
   WriteRegStr HKLM "${ARPKEY}" "DisplayName" "WatchLog Agent"
   WriteRegStr HKLM "${ARPKEY}" "DisplayVersion" "${APPVERSION}"
   WriteRegStr HKLM "${ARPKEY}" "Publisher" "${PUBLISHER}"
@@ -85,16 +70,28 @@ Section "Install"
   WriteRegDWORD HKLM "${ARPKEY}" "NoRepair" 1
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
-  ; 1) Interactive setup: find the recorder, ask for its login + the one-time
-  ;    code, test, link the site. Console is visible so the person can type.
-  DetailPrint "Finding your recorder and linking this site..."
-  ExecWait '"$INSTDIR\watchlog-agent.exe" --setup' $0
-  DetailPrint "Setup wizard exited with code $0"
+  ; On a real install, run the interactive recorder setup wizard. A disposable
+  ; Windows CI runner sets WATCHLOG_INSTALLER_CI=1 to skip only this hardware-
+  ; dependent interaction. File installation, startup-task registration and
+  ; uninstall remain real in the smoke test.
+  ReadEnvStr $2 "WATCHLOG_INSTALLER_CI"
+  StrCmp $2 "1" skip_setup
+    DetailPrint "Finding your recorder and linking this site..."
+    ExecWait '"$INSTDIR\watchlog-agent.exe" --setup' $0
+    DetailPrint "Setup wizard exited with code $0"
+    IntCmp $0 0 setup_ok
+      MessageBox MB_ICONSTOP "WatchLog setup did not complete. Installer exit code: $0"
+      Abort
+    setup_ok:
+  skip_setup:
 
-  ; 2) Register the background SYSTEM task + harden power settings (no window).
   DetailPrint "Setting WatchLog to run in the background and start on boot..."
   ExecWait 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "$INSTDIR\register-service.ps1" -InstallDir "$INSTDIR"' $1
   DetailPrint "Service registration exited with code $1"
+  IntCmp $1 0 service_ok
+    MessageBox MB_ICONSTOP "WatchLog background service registration failed. Exit code: $1"
+    Abort
+  service_ok:
 SectionEnd
 
 Section "Uninstall"
@@ -111,6 +108,7 @@ Section "Uninstall"
   RMDir "$INSTDIR"
 
   DeleteRegKey HKLM "${ARPKEY}"
-  ; C:\ProgramData\WatchLog (logs, event spool, config) is deliberately left
-  ; in place so a reinstall keeps history. Delete it by hand to wipe fully.
+  ; ProgramData is deliberately preserved on normal uninstall so reinstalling
+  ; does not destroy logs or the local spool. A full data wipe is a separate,
+  ; explicit support operation.
 SectionEnd
