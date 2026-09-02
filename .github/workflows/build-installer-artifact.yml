@@ -1,5 +1,6 @@
 name: Build WatchLog Installer Artifact
 
+# Temporary build workflow used to produce a genuine Windows release artifact.
 on:
   push:
     branches:
