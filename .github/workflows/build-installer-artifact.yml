@@ -94,6 +94,15 @@ jobs:
           SUPABASE_PUBLISHABLE_KEY=$env:WATCHLOG_SUPABASE_KEY
           "@ | Set-Content -Path .env -Encoding ascii
 
+      - name: Patch known release-script parser issue in temporary workspace
+        shell: powershell
+        run: |
+          $path = 'tools\build_windows_release.ps1'
+          $raw = Get-Content $path -Raw
+          $fixed = $raw.Replace('signature verification failed for $Path:', 'signature verification failed for ${Path}:')
+          if ($fixed -eq $raw) { throw 'Expected parser-bug line was not found.' }
+          Set-Content -Path $path -Value $fixed -Encoding utf8
+
       - name: Build production Site Agent and installer
         shell: powershell
         run: |
