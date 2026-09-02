@@ -1,0 +1,69 @@
+name: Build WatchLog Installer Artifact
+
+on:
+  push:
+    branches:
+      - build/installer-artifact
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-installer:
+    runs-on: windows-latest
+    env:
+      WATCHLOG_SUPABASE_URL: ${{ secrets.WATCHLOG_SUPABASE_URL || vars.WATCHLOG_SUPABASE_URL || secrets.SUPABASE_URL || vars.SUPABASE_URL || secrets.NEXT_PUBLIC_SUPABASE_URL || vars.NEXT_PUBLIC_SUPABASE_URL || 'https://oyvgubyxmjlijiczjona.supabase.co' }}
+      WATCHLOG_SUPABASE_KEY: ${{ secrets.WATCHLOG_SUPABASE_PUBLISHABLE_KEY || vars.WATCHLOG_SUPABASE_PUBLISHABLE_KEY || secrets.SUPABASE_PUBLISHABLE_KEY || vars.SUPABASE_PUBLISHABLE_KEY || secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || secrets.SUPABASE_ANON_KEY || vars.SUPABASE_ANON_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install NSIS
+        shell: powershell
+        run: choco install nsis -y --no-progress
+
+      - name: Validate public production config
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not $env:WATCHLOG_SUPABASE_URL) { throw 'WatchLog Supabase URL is unavailable.' }
+          if (-not $env:WATCHLOG_SUPABASE_KEY) { throw 'WatchLog Supabase publishable/anon key is unavailable in repository secrets or variables.' }
+          if ($env:WATCHLOG_SUPABASE_URL -notmatch '^https://') { throw 'Supabase URL must be HTTPS.' }
+          Write-Host 'Production public configuration is available.'
+
+      - name: Stage public WatchLog config
+        shell: powershell
+        run: |
+          @"
+          SUPABASE_URL=$env:WATCHLOG_SUPABASE_URL
+          SUPABASE_PUBLISHABLE_KEY=$env:WATCHLOG_SUPABASE_KEY
+          "@ | Set-Content -Path .env -Encoding ascii
+
+      - name: Build production Site Agent and installer
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -ExecutionPolicy Bypass -File tools\build_windows_release.ps1 -PublisherUrl 'https://watchlog.161.97.175.15.sslip.io'
+
+      - name: Verify release outputs
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = 'dist-installer\WatchLog-Setup.exe'
+          if (-not (Test-Path $setup)) { throw 'WatchLog-Setup.exe was not produced.' }
+          if ((Get-Item $setup).Length -lt 1000000) { throw 'Installer is unexpectedly small; refusing to publish a probable stub.' }
+          Get-FileHash $setup -Algorithm SHA256 | Format-List
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: WatchLog-Windows-Installer
+          path: |
+            dist-installer/WatchLog-Setup.exe
+            dist-installer/WatchLog-Setup.exe.sha256
+          if-no-files-found: error
+          retention-days: 7
