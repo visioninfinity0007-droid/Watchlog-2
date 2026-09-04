@@ -1,6 +1,6 @@
 # WatchLog — Production Gates
 
-Re-baselined **2026-09-04** against the current repository state after the merged Sprint 2 and Sprint 3 work.
+Re-baselined **2026-09-04** against the current repository state after the merged Sprint 2, Sprint 3 and Sprint 1 read-only preflight work.
 
 A gate is only green for the layer explicitly named in the check. **Repository/CI success is not proof that the deployed production system is running the same schema/build.**
 
@@ -10,11 +10,11 @@ Legend: ✅ verified at the stated layer · 🟡 code ready / live verification 
 
 | Gate | Check | Status |
 |---|---|---|
-| TRUTH-1 current repo baseline | `main` commit and latest CI identified | ✅ `997c04f5201e2f4d0e1c3193e511d62abe994461`; post-merge CI run `33870037809` success |
-| TRUTH-2 current DB boundary | read production schema markers before any DDL | 🟡 latest direct operator evidence showed the `0023` boundary; must be re-read because another operator/tool may have changed it afterwards |
+| TRUTH-1 current repo baseline | `main` commit and latest CI identified | ✅ `c8aad36816d3a0593cd6da7e76df0924f41aeec8`; PR #18 CI `33870598028` success; post-merge main CI `33871119061` running at this update |
+| TRUTH-2 current DB boundary | read production schema markers before any DDL | 🟡 latest direct operator evidence showed the `0023` boundary; `tools/watchlog_production_preflight.py` is now merged for a fail-closed fresh read, but the WatchLog project remains permission-denied in this connector |
 | TRUTH-3 deployed service revisions | record exact portal/WP/bridge/report/billing deployed revision/image | ⏳ no usable Coolify integration in this session; deployment revision remains unverified |
 | TRUTH-4 live route smoke | authenticated smoke of portal + admin + marketing routes | ⏳ live deployment/auth smoke still required |
-| TRUTH-5 source-of-truth docs | current-state, gates, dependencies, master plan and claims agree | 🟡 master plan/claims are current; this gate file is being synchronized after Sprint 2/3 |
+| TRUTH-5 source-of-truth docs | current-state, gates, dependencies, master plan and claims agree | 🟡 master plan/claims are current; this gate file is being synchronized after Sprint 2/3 and the merged preflight work |
 
 ## 1. Security / database
 
@@ -28,11 +28,12 @@ Historical security gates through migration `0023` remain valid evidence for the
 | SEC-4 no self-service paid state | tenant owner cannot forge authoritative paid state | ✅ historical billing-authz verification; rerun after parity |
 | SEC-5 SECURITY DEFINER hygiene | no unsafe definer functions / pinned search path where required | 🟡 code contracts exist; re-audit after `0024–0036` parity |
 | SEC-6 write grants minimized | authenticated/anon do not gain unintended direct app-table writes | 🟡 re-audit after parity |
+| DB-0 read-only production preflight | wrong project rejected, transaction forced read-only, schema/ledger/admin evidence collected without DDL | ✅ code + CI contract merged in PR #18; live execution requires authorized WatchLog DB access |
 | DB-1 Analytics Studio schema | `monitoring_rules` + 0024 columns/functions exist in production | ⏳ absent in latest direct SQL evidence |
 | DB-2 platform admin schema | `platform_admins` + `wl_platform_me()` exist in production | ⏳ absent in latest direct SQL evidence |
 | DB-3 Site Health details | later Site Health RPC exists in production | ⏳ absent in latest direct SQL evidence |
 | DB-4 later authz | enrollment/billing authz from `0034–0036` exists in production | ⏳ absent in latest direct SQL evidence |
-| DB-5 migration parity | production schema == current migrations through `0036` | ⏳ Sprint 1; backup + fresh read-only boundary proof required before apply |
+| DB-5 migration parity | production schema == current migrations through `0036` | ⏳ Sprint 1; authorized environment must run the read-only preflight first, then backup + bounded migration runbook |
 | DB-6 post-DDL advisor | Supabase Security Advisor reviewed after parity | ⏳ Sprint 1 |
 
 ## 2. Reporting
@@ -79,7 +80,7 @@ Historical security gates through migration `0023` remain valid evidence for the
 
 | Gate | Check | Status |
 |---|---|---|
-| PORT-1 static production build | Next.js production export | ✅ main CI run `33870037809` |
+| PORT-1 static production build | Next.js production export | ✅ PR #18 CI and preceding main CI |
 | PORT-2 core navigation | Overview / Incidents / Site Health / Analytics / Reports / Team / Settings | ✅ code |
 | PORT-3 platform admin routes | Overview / Tenants / Operations / Billing / Admins / Audit | ✅ code; production DB schema pending |
 | PORT-4 Analytics Studio UI | site/camera/rule/schedule configuration | ✅ code |
@@ -93,10 +94,10 @@ Historical security gates through migration `0023` remain valid evidence for the
 | Gate | Check | Status |
 |---|---|---|
 | INS-0 NSIS packaging source | real `.nsi` and authoritative release script exist | ✅ |
-| INS-1 fast NSIS contract | CI compiles NSIS with explicit stub payloads to validate manifest syntax only | ✅ main CI; **not a distributable release** |
+| INS-1 fast NSIS contract | CI compiles NSIS with explicit stub payloads to validate manifest syntax only | ✅ main/PR CI; **not a distributable release** |
 | INS-2 release-script source | authoritative PowerShell release script parser defect fixed | ✅ merged Sprint 0 source |
 | INS-3 genuine AI release workflow | Windows runner builds full agent, self-tests, packages, size-checks, checksums and uploads | 🟡 workflow exists; repository public-release variables + first configured green run still required |
-| INS-4 customer GUI setup | branded graphical WatchLog setup replaces terminal/input() customer path | ✅ merged Sprint 2; Windows `setup-ui-build` passed on main CI `33870037809` |
+| INS-4 customer GUI setup | branded graphical WatchLog setup replaces terminal/input() customer path | ✅ merged Sprint 2; Windows `setup-ui-build` repeatedly green |
 | INS-5 silent background agent | no customer-visible console during normal background runtime | ✅ merged Sprint 2 hidden SYSTEM launcher/background path; field lifecycle acceptance remains external |
 | INS-6 secure recorder credential storage | password not persisted in plaintext INI | ✅ machine-scoped DPAPI storage + SYSTEM/Administrators ACL + legacy migration; CI DPAPI round-trip passed |
 | INS-7 stable download | durable customer-accessible versioned artifact + stable latest URL | ⏳ hosting/distribution not finalized; private Actions artifacts are not a customer download channel |
@@ -122,7 +123,7 @@ Historical security gates through migration `0023` remain valid evidence for the
 
 | Gate | Check | Status |
 |---|---|---|
-| CI-1 normal PR/push CI | backend tests + PHP lint + portal build + NSIS + setup UI/DPAPI | ✅ main run `33870037809` succeeded |
+| CI-1 normal PR/push CI | backend tests + PHP lint + preflight contract + portal build + NSIS + setup UI/DPAPI | ✅ PR #18 CI `33870598028`; preceding main run `33870037809` succeeded |
 | CI-2 secret scan | tracked tree scan | ✅ in CI |
 | CI-3 migration lint | migration lint | ✅ in CI |
 | CI-4 real Windows release | separate full AI artifact workflow | 🟡 workflow exists; first configured green `Windows Release` run not yet evidenced |
