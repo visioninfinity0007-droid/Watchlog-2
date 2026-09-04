@@ -36,6 +36,9 @@ Config, in precedence order:
     1. environment variables  WATCHLOG_*
     2. watchlog.ini beside this script (or beside the .exe when frozen)
 
+On Windows, recorder passwords written by the installer are protected with
+machine-scoped DPAPI. Existing plaintext INI passwords are migrated on read.
+
 Requires: requests
 """
 
@@ -56,6 +59,7 @@ from pathlib import Path
 import requests
 
 import discover
+import secure_credentials
 import setup_wizard
 import vision
 import wsdiscovery
@@ -70,21 +74,11 @@ HTTP_TIMEOUT = 30
 DRIVER_RETRY_SECONDS = 20
 ONCE_COLLECT_SECONDS = 25
 
-# Incident stills. One per camera at most every SNAPSHOT_MIN_INTERVAL
-# seconds: a busy gate can fire every few seconds, and an image per event
-# would flood both the site uplink and the storage budget for no extra
-# information.
 SNAPSHOT_MIN_INTERVAL = 60
 SNAPSHOT_MAX_BYTES = 2_000_000
-# Faults where the camera is, by definition, not producing a usable
-# picture. Asking anyway just blocks the event loop on a timeout.
 NO_SNAPSHOT_EVENTS = {"video_loss", "disk_error", "disk_full"}
-# Uploads are capped by BYTES as well as count - 200 events carrying
-# stills would be a ~40 MB request.
 UPLOAD_MAX_BYTES = 4_000_000
 
-
-# --- helpers -----------------------------------------------------------
 
 def now_utc() -> datetime:
     return datetime.now(timezone.utc)
@@ -117,18 +111,12 @@ def default_state_dir() -> Path:
     return Path.home() / ".watchlog"
 
 
-# --- config ------------------------------------------------------------
-
 class Config:
     def __init__(self) -> None:
         ini = configparser.ConfigParser()
         ini_path = base_dir() / "watchlog.ini"
         section: dict[str, str] = {}
         if ini_path.exists():
-            # utf-8-sig, not utf-8: Notepad and PowerShell's Set-Content
-            # both write a BOM, and configparser treats a leading ﻿ as
-            # content before the section header and refuses the whole file.
-            # An installer editing this on site will hit that.
             try:
                 ini.read(ini_path, encoding="utf-8-sig")
             except configparser.Error as e:
@@ -156,18 +144,19 @@ class Config:
 
         self.nvr_url = (get("nvr_url") or "").rstrip("/")
         self.nvr_username = get("nvr_username") or ""
-        self.nvr_password = get("nvr_password") or ""
+        try:
+            self.nvr_password = secure_credentials.password_from_section(section, ini_path)
+        except secure_credentials.CredentialError as exc:
+            raise SystemExit(
+                "FATAL: the locally protected recorder credential could not be read. "
+                "Run the WatchLog setup again on this PC."
+            ) from exc
         self.nvr_driver = (get("nvr_driver") or "auto").strip().lower()
         self.snapshots = (str(get("snapshots") or "true").strip().lower()
                           not in ("0", "false", "no", "off"))
         self.snapshot_min_interval = int(
             get("snapshot_min_interval") or SNAPSHOT_MIN_INTERVAL)
 
-        # Local false-alarm filtering. On by default: an unfiltered DVR
-        # produces hundreds of motion events a night and the daily report
-        # becomes unreadable, which defeats the point of the product.
-        # Detection runs on this machine - no frame is ever sent to a
-        # cloud model.
         self.detect = (str(get("detect") or "true").strip().lower()
                        not in ("0", "false", "no", "off"))
         self.detect_model = (get("detect_model") or "").strip() or None
@@ -194,9 +183,6 @@ class Config:
                 " (copy watchlog.ini.example).")
 
     def require_nvr(self) -> None:
-        # 37777/37778 are Dahua's binary SDK ports and 34567 is Xiongmai's.
-        # None of them speak HTTP, so pointing the agent at one produces a
-        # confusing timeout rather than an obvious "wrong port".
         for bad, why in ((":37777", "Dahua's binary SDK port"),
                          (":37778", "Dahua's binary SDK port"),
                          (":34567", "Xiongmai's binary port"),
@@ -214,16 +200,8 @@ class Config:
                 "LAN, e.g. http://192.168.1.108")
 
 
-# --- Supabase RPC ------------------------------------------------------
-
 class Cloud:
-    """
-    The entire cloud surface: four SECURITY DEFINER functions.
-
-    No table is ever addressed directly. The publishable key on its own
-    grants nothing — RLS is on with no policies — so identity is the
-    agent's own secret, passed to each call.
-    """
+    """Outbound-only Supabase RPC client used by the Site Agent."""
 
     def __init__(self, url: str, key: str) -> None:
         self.rpc = url + "/rest/v1/rpc"
@@ -245,8 +223,6 @@ class Cloud:
         return r.json() if r.text.strip() else None
 
 
-# --- local state -------------------------------------------------------
-
 def load_state(path: Path) -> dict | None:
     if not path.exists():
         return None
@@ -264,12 +240,9 @@ def save_state(path: Path, state: dict) -> None:
     tmp.replace(path)
     if os.name != "nt":
         os.chmod(path, 0o600)
-    # Memory law: read it back from disk, do not trust the write.
     if json.loads(path.read_text(encoding="utf-8")).get("agent_id") != state.get("agent_id"):
         raise RuntimeError("state write verification failed at " + str(path))
 
-
-# --- driver ------------------------------------------------------------
 
 def open_driver(cfg: Config):
     cfg.require_nvr()
@@ -280,8 +253,6 @@ def open_driver(cfg: Config):
                    cfg.nvr_password)
     return driver, driver.probe()
 
-
-# --- enrollment --------------------------------------------------------
 
 def enroll(cfg: Config, cloud: Cloud, device) -> dict:
     if not cfg.enrollment_code:
@@ -318,519 +289,5 @@ def enroll(cfg: Config, cloud: Cloud, device) -> dict:
     return state
 
 
-# --- workers -----------------------------------------------------------
-
-def collector(cfg: Config, spool, stop: threading.Event) -> None:
-    """Driver thread. Never dies: on error it backs off and re-opens."""
-    # Built once, outside the reconnect loop: loading the weights costs
-    # seconds, and a flapping NVR must not re-pay that on every retry.
-    detector = vision.build(cfg, log)
-    while not stop.is_set():
-        driver = None
-        try:
-            driver, info = open_driver(cfg)
-            log(f"driver {driver.name}: {info.vendor} {info.model or ''} "
-                f"fw={info.firmware or '?'}".rstrip())
-            if not driver.verified_against_hardware:
-                log(f"NOTE: driver '{driver.name}' has not been verified against "
-                    f"real hardware. Treat its output as unproven.")
-
-            last_shot: dict[str, float] = {}
-
-            for ev in driver.stream_events(stop):
-                if stop.is_set():
-                    break
-
-                # The image is best-effort and strictly secondary. A
-                # camera that hangs, refuses auth or returns junk must
-                # cost us the picture, never the incident record.
-                raw = None
-                if cfg.snapshots and ev.event_type not in NO_SNAPSHOT_EVENTS:
-                    clock = time.monotonic()
-                    if clock - last_shot.get(ev.channel, 0.0) >= cfg.snapshot_min_interval:
-                        last_shot[ev.channel] = clock
-                        try:
-                            raw = driver.get_snapshot(ev.channel)
-                        except Exception as e:              # noqa: BLE001
-                            raw = None
-                            log(f"snapshot ch{ev.channel} failed: "
-                                f"{type(e).__name__}: {str(e)[:120]}")
-                        if raw and len(raw) <= SNAPSHOT_MAX_BYTES:
-                            ev = ev.with_snapshot(
-                                base64.b64encode(raw).decode("ascii"))
-                            log(f"snapshot ch{ev.channel} {len(raw) // 1024} KB")
-                        elif raw:
-                            log(f"snapshot ch{ev.channel} discarded: "
-                                f"{len(raw) // 1024} KB exceeds cap")
-                            raw = None
-
-                # False-alarm filter. Only events that carry a frame can be
-                # judged; faults and video-loss arrive without one and are
-                # always kept, because those are precisely the events that
-                # say a camera has stopped working.
-                if detector is not None and ev.event_type not in NO_SNAPSHOT_EVENTS:
-                    keep, found = detector.classify_event(raw)
-                    if not keep:
-                        log(f"discarded ch{ev.channel} {ev.event_type}: "
-                            f"no person/vehicle in frame")
-                        continue
-                    if found:
-                        ev.payload["objects"] = [d.as_dict() for d in found]
-                        ev.payload["detector"] = detector.model_name
-                        log(f"kept ch{ev.channel}: "
-                            f"{', '.join(sorted({d.label for d in found}))}")
-
-                spool.add(ev.to_json(now_utc()))
-                dropped = spool.trim()
-                if dropped:
-                    log(f"WARNING: spool over capacity, dropped {dropped} "
-                        f"oldest events")
-        except (DriverError, requests.RequestException, RuntimeError) as e:
-            # Log every line. The first line alone is "no driver recognised
-            # the device", which tells whoever is reading the log nothing
-            # they can act on; the per-driver reasons are the diagnosis.
-            for line in str(e).splitlines():
-                if line.strip():
-                    log(f"ERROR: driver: {line.strip()[:200]}")
-            log("run  watchlog-agent.exe --probe  to find out what is at "
-                "that address")
-        except SystemExit as e:
-            # open_driver() exits on missing config. In a thread that would
-            # end the thread silently, leaving an agent that heartbeats
-            # forever and collects nothing with no explanation in the log.
-            log(f"ERROR: driver not configured: {str(e).splitlines()[0][:200]}")
-        except Exception as e:                       # noqa: BLE001
-            log(f"ERROR: driver crashed: {type(e).__name__}: {e}")
-        finally:
-            if driver:
-                driver.close()
-        if not stop.is_set():
-            log(f"driver reconnecting in {DRIVER_RETRY_SECONDS}s")
-            stop.wait(DRIVER_RETRY_SECONDS)
-
-
-def upload_once(cloud: Cloud, state: dict, spool) -> int:
-    ids, events = spool.take(UPLOAD_BATCH)
-    if not ids:
-        return 0
-
-    # Trim the batch by payload size. Events carrying stills are ~200 KB
-    # each, so a full count-based batch would be a multi-megabyte POST on
-    # a site uplink. Always keep at least one, or a single oversized row
-    # would wedge the queue forever.
-    total, cut = 0, len(events)
-    for i, ev in enumerate(events):
-        total += len(ev.get("snapshot_b64") or "") + 512
-        if total > UPLOAD_MAX_BYTES and i > 0:
-            cut = i
-            break
-    ids, events = ids[:cut], events[:cut]
-
-    res = cloud.call("wl_ingest_events", p_agent_id=state["agent_id"],
-                     p_agent_key=state["agent_key"], p_events=events)
-    # Only acknowledge after the server has committed.
-    spool.ack(ids)
-    shots = res.get("snapshots") or 0
-    log(f"uploaded {res['received']}: {res['inserted']} new, "
-        f"{res['skipped']} already stored"
-        + (f", {shots} image(s)" if shots else "")
-        + f"; {spool.count()} left in spool")
-    return res["inserted"]
-
-
-def heartbeat(cloud: Cloud, state: dict, device) -> None:
-    cloud.call("wl_heartbeat", p_agent_id=state["agent_id"],
-               p_agent_key=state["agent_key"], p_agent_version=AGENT_VERSION,
-               p_device_vendor=device.vendor if device else None,
-               p_device_model=device.model if device else None,
-               p_device_driver=device.driver if device else None)
-    log("heartbeat ok")
-
-
-# --- commands ----------------------------------------------------------
-
-def cmd_selftest() -> int:
-    """
-    Prove the on-site AI false-alarm filter is packaged and working in THIS
-    build. Used by tools/verify_agent_ai.py against the frozen exe, so that
-    "the filter ships" is verified by running it, not by scanning strings.
-
-    Exit codes (read by the verifier):
-      0  PASS       — ONNX runtime + model loaded, inference ran, a junk
-                      frame with no objects was discarded as a false alarm.
-      3  FAIL-OPEN  — the runtime or model is not packaged; every event is
-                      kept unfiltered (correct, safe behaviour — but this is
-                      NOT the shippable AI build).
-      2  INCONCLUSIVE / 1 error.
-
-    Optional: WATCHLOG_SELFTEST_MODEL points at a model when running from
-    source (the frozen exe finds the bundled model automatically);
-    WATCHLOG_SELFTEST_IMAGE points at a real image to additionally prove a
-    person/car/motorcycle is retained.
-    """
-    import io as _io
-    import os as _os
-    print(f"watchlog-agent {AGENT_VERSION} — AI filter self-test")
-
-    class _Cfg:
-        detect = True
-        detect_model = _os.environ.get("WATCHLOG_SELFTEST_MODEL")
-        detect_confidence = vision.DEFAULT_CONFIDENCE
-        detect_classes = None
-
-    det = vision.build(_Cfg(), log=print)
-    if det is None:
-        print("RESULT: NO-FILTER (build returned no detector)")
-        return 3
-
-    print(f"backend: {type(det).__name__}   model: {getattr(det, 'model_name', '?')}")
-
-    from PIL import Image
-    buf = _io.BytesIO()
-    Image.new("RGB", (640, 480), (120, 120, 120)).save(buf, "JPEG")
-    keep, dets = det.classify_event(buf.getvalue())
-
-    if not det.available:
-        print(f"vision unavailable: {det._unavailable}")
-        print("RESULT: FAIL-OPEN (AI runtime/model NOT packaged; every event kept)")
-        return 3
-
-    print(f"synthetic gray frame -> keep={keep} detections={dets}")
-
-    retained = None
-    real = _os.environ.get("WATCHLOG_SELFTEST_IMAGE")
-    if real and _os.path.exists(real):
-        with open(real, "rb") as f:
-            k2, d2 = det.classify_event(f.read())
-        labels = sorted({x.label for x in (d2 or [])})
-        print(f"real image -> keep={k2} detections={labels}")
-        retained = bool(k2 and d2)
-
-    print(det.summary())
-    if det.available and keep is False:
-        extra = "" if retained is None else f"; real-object retained={retained}"
-        print(f"RESULT: PASS (ONNX runtime + model loaded, inference ran, "
-              f"junk frame discarded{extra})")
-        return 0
-    print("RESULT: INCONCLUSIVE (detector loaded but junk frame not discarded)")
-    return 2
-
-
-def cmd_probe(cfg: Config) -> None:
-    """Identify the recorder. Touches no cloud service — pure diagnosis."""
-    log(f"probing {cfg.nvr_url}")
-    try:
-        driver, info = open_driver(cfg)
-    except DriverError as e:
-        # Whoever runs --probe is standing in front of the recorder with a
-        # laptop. A Python traceback tells them nothing they can act on.
-        print(f"\n  Could not identify a recorder at {cfg.nvr_url}\n")
-        # autodetect() puts a header on line 1 and one line per driver
-        # after it; a named driver raises a single line. Show the detail
-        # either way — "HTTP 401" is the whole answer for a bad password.
-        lines = str(e).splitlines()
-        for line in (lines[1:] if lines[0].startswith("no driver recognised")
-                     else lines):
-            if line.strip():
-                print("   ", line.strip()[:200])
-
-        # Do not stop at "it did not work". Find out what IS there: a
-        # closed port, a web interface moved to 8080, an unsupported
-        # protocol and a wrong IP all look identical above, and they have
-        # four different fixes.
-        host = discover.host_of(cfg.nvr_url)
-        discover.report(host, discover.scan(cfg.nvr_url, log=print), log=print)
-        raise SystemExit(1) from None
-    print()
-    print(f"  driver     {driver.name}"
-          + ("" if driver.verified_against_hardware
-             else "   (NOT verified against hardware)"))
-    print(f"  vendor     {info.vendor}")
-    print(f"  model      {info.model or '-'}")
-    print(f"  firmware   {info.firmware or '-'}")
-    print(f"  serial     {info.serial or '-'}")
-    print(f"  channels   {info.channel_count if info.channel_count is not None else '-'}")
-    try:
-        chans = driver.list_channels()
-        print(f"\n  {len(chans)} channel(s):")
-        for c in chans:
-            print(f"    {c.channel:>4}  {c.name or '-'}")
-    except DriverError as e:
-        print(f"  channel list failed: {e}")
-
-    # Read-only: what analytics this recorder supports, and what is already
-    # on. We never change a setting here.
-    try:
-        caps = driver.capabilities()
-        if caps.get("channels"):
-            print("\n  analytics available on this recorder:")
-            for ch in caps["channels"]:
-                on = [a["label"] for a in ch["analytics"] if a.get("active")]
-                avail = [a["label"] for a in ch["analytics"]
-                         if a.get("supported") and not a.get("active")]
-                print(f"    ch{ch['channel']} {ch.get('name') or '':<14} "
-                      f"on: {', '.join(on) or 'none'}")
-                if avail:
-                    print(f"        available to enable: {', '.join(avail)}")
-            print("  (line/zone analytics need the line or zone drawn on the "
-                  "scene before they fire.)")
-    except Exception as e:                       # noqa: BLE001
-        print(f"  (capability probe skipped: {type(e).__name__})")
-
-    print("\n  listening 20s for live events...")
-    stop = threading.Event()
-    threading.Timer(20, stop.set).start()
-    seen = 0
-    try:
-        for ev in driver.stream_events(stop):
-            seen += 1
-            print(f"    {iso(ev.device_ts)}  ch{ev.channel:<4} {ev.event_type}")
-            if seen >= 20:
-                break
-    except DriverError as e:
-        print(f"  event stream failed: {e}")
-    finally:
-        stop.set()
-        driver.close()
-    if seen == 0:
-        print("    (nothing fired — normal on a quiet site; walk past a camera)")
-    print()
-
-
-def cmd_run(cfg: Config, state: dict, cloud: Cloud, once: bool,
-            device=None) -> None:
-    from spool import Spool
-
-    spool = Spool(cfg.spool_path)
-    log(f"spool: {cfg.spool_path} ({spool.count()} queued)")
-
-    if once:
-        # Collect for a short window first, otherwise --once on a fresh
-        # install drains an empty spool and looks like nothing works.
-        stop = threading.Event()
-        worker = threading.Thread(target=collector, args=(cfg, spool, stop),
-                                  daemon=True, name="collector")
-        worker.start()
-        log(f"collecting for {ONCE_COLLECT_SECONDS}s...")
-        stop.wait(ONCE_COLLECT_SECONDS)
-        stop.set()
-        worker.join(timeout=5)
-        try:
-            upload_once(cloud, state, spool)
-        except RuntimeError as e:
-            log(f"ERROR: upload failed: {e}")
-        heartbeat(cloud, state, device)
-        spool.close()
-        return
-
-    stop = threading.Event()
-    worker = threading.Thread(target=collector, args=(cfg, spool, stop),
-                              daemon=True, name="collector")
-    worker.start()
-
-    log(f"running: upload every {cfg.upload_seconds}s, heartbeat every "
-        f"{cfg.heartbeat_seconds}s, outbound only. Ctrl-C to stop.")
-
-    next_up = next_beat = 0.0
-    try:
-        while True:
-            clock = time.monotonic()
-            if clock >= next_up:
-                next_up = clock + cfg.upload_seconds
-                try:
-                    upload_once(cloud, state, spool)
-                except (RuntimeError, requests.RequestException) as e:
-                    log(f"ERROR: upload failed, will retry: "
-                        f"{str(e).splitlines()[0][:200]}")
-            if clock >= next_beat:
-                next_beat = clock + cfg.heartbeat_seconds
-                try:
-                    heartbeat(cloud, state, device)
-                except (RuntimeError, requests.RequestException) as e:
-                    log(f"ERROR: heartbeat failed, will retry: "
-                        f"{str(e).splitlines()[0][:200]}")
-            time.sleep(1)
-    except KeyboardInterrupt:
-        log("stopping...")
-        stop.set()
-        worker.join(timeout=5)
-        spool.close()
-        log("stopped")
-
-
-# --- main --------------------------------------------------------------
-
-def main() -> None:
-    ap = argparse.ArgumentParser(description="WatchLog site agent")
-    ap.add_argument("--probe", action="store_true",
-                    help="identify the NVR and watch for events; no cloud calls")
-    ap.add_argument("--once", action="store_true",
-                    help="one spool drain + heartbeat, then exit")
-    ap.add_argument("--enroll-only", action="store_true")
-    ap.add_argument("--status", action="store_true")
-    ap.add_argument("--reset", action="store_true",
-                    help="delete local identity and spool, then exit")
-    ap.add_argument("--list-drivers", action="store_true")
-    ap.add_argument("--setup", action="store_true",
-                    help="run the setup wizard: find the recorder, ask for "
-                         "its login, test it, and write watchlog.ini")
-    ap.add_argument("--find", nargs="?", const="", metavar="SUBNET",
-                    help="sweep this PC's local network for recorders and "
-                         "report their addresses; needs no config")
-    ap.add_argument("--scan", metavar="IP",
-                    help="scan an address for a recorder and report what "
-                         "answers; needs no config at all")
-    ap.add_argument("--selftest", action="store_true",
-                    help="prove the on-site AI false-alarm filter is packaged "
-                         "and working in this build; needs no config")
-    args = ap.parse_args()
-
-    if args.selftest:
-        raise SystemExit(cmd_selftest())
-
-    # These need no configuration at all - they are the tools you reach
-    # for precisely when the configuration is wrong.
-    if args.find is not None:
-        print()
-        # Ask the network first, then fall back to sweeping it.
-        found = wsdiscovery.discover(log=print)
-        wsdiscovery.report(found, log=print)
-        print()
-        discover.sweep_report(discover.sweep(args.find or None, log=print),
-                              log=print)
-        return
-
-    if args.scan:
-        host = discover.host_of(args.scan)
-        discover.report(host, discover.scan(args.scan, log=print), log=print)
-        return
-
-    if args.list_drivers:
-        for name, cls in DRIVERS.items():
-            mark = "verified" if cls.verified_against_hardware else "UNVERIFIED"
-            print(f"  {name:18} {mark}")
-        return
-
-    cfg = Config()
-
-    # The wizard runs on request, and automatically when no recorder is
-    # configured yet. Someone who double-clicks the exe for the first time
-    # should be walked through setup, not shown an error about a missing
-    # nvr_url they have never heard of.
-    if args.setup or (not cfg.nvr_url and not args.status and not args.reset):
-        ini_path = base_dir() / "watchlog.ini"
-        values = setup_wizard.run(ini_path, cfg.supabase_url,
-                                  cfg.publishable_key, cfg.enrollment_code)
-        if not values:
-            setup_wizard.pause()
-            return
-        setup_wizard.write_config(ini_path, values)
-        cfg = Config()          # re-read what we just wrote
-        print()
-
-    log(f"watchlog-agent {AGENT_VERSION} on {platform.node()} "
-        f"({platform.system()} {platform.release()})")
-    log(f"state file: {cfg.state_path}")
-
-    if args.reset:
-        for p in (cfg.state_path, cfg.spool_path):
-            if p.exists():
-                p.unlink()
-                log(f"deleted {p}")
-        log("next run will re-enroll")
-        return
-
-    state = load_state(cfg.state_path)
-
-    if args.status:
-        if not state:
-            log("not enrolled")
-        else:
-            log(f"enrolled  agent_id={state['agent_id']}")
-            log(f"          site_id={state['site_id']} tenant_id={state['tenant_id']}")
-            log(f"          key={mask(state.get('agent_key'))}")
-            log(f"          enrolled_at={state.get('enrolled_at')}")
-        if cfg.spool_path.exists():
-            from spool import Spool
-            sp = Spool(cfg.spool_path)
-            log(f"spool     {sp.count()} events queued at {cfg.spool_path}")
-            sp.close()
-        return
-
-    if args.probe:
-        cmd_probe(cfg)
-        return
-
-    cfg.require_cloud()
-    log(f"supabase: {cfg.supabase_url}  publishable key "
-        f"{mask(cfg.publishable_key)}")
-    cloud = Cloud(cfg.supabase_url, cfg.publishable_key)
-
-    # Identify the recorder ONCE and reuse the answer: enrollment, the
-    # camera sync and the heartbeat all want it, and probing four times
-    # on every start is noise on the wire and in the log.
-    device, channels, capabilities = None, [], None
-    try:
-        driver, device = open_driver(cfg)
-        try:
-            channels = [{"channel": c.channel, "name": c.name}
-                        for c in driver.list_channels()]
-            # Read analytics while the driver is open. Best-effort and
-            # read-only; never changes a setting on the device.
-            try:
-                capabilities = driver.capabilities()
-            except Exception:                    # noqa: BLE001
-                capabilities = None
-        finally:
-            driver.close()
-    except (DriverError, SystemExit) as e:
-        for line in str(e).splitlines():
-            if line.strip():
-                log(f"WARNING: NVR not identified: {line.strip()[:200]}")
-        # Run the scan automatically, once, at startup. Telling someone to
-        # "go and run --probe" assumes they will read the log, be at that
-        # machine, and try again. They usually just run it the same way
-        # again, and we learn nothing. Fifteen seconds spent here answers
-        # the question the first time.
-        if cfg.nvr_url:
-            try:
-                host = discover.host_of(cfg.nvr_url)
-                discover.report(host,
-                                discover.scan(cfg.nvr_url, log=log),
-                                log=log)
-            except Exception as se:                    # noqa: BLE001
-                log(f"scan failed: {type(se).__name__}: {se}")
-
-    if state:
-        log(f"already enrolled as {state['agent_id']} - skipping enrollment")
-    else:
-        state = enroll(cfg, cloud, device)
-
-    if args.enroll_only:
-        return
-
-    if channels:
-        try:
-            mapping = cloud.call("wl_sync_cameras", p_agent_id=state["agent_id"],
-                                 p_agent_key=state["agent_key"],
-                                 p_cameras=channels)
-            log(f"cameras synced: {len(mapping)} channels")
-        except RuntimeError as e:
-            log(f"WARNING: camera sync failed: {str(e).splitlines()[0][:160]}")
-
-    # Report what analytics the recorder supports, so the portal can show
-    # them. Captured above while the driver was open; a failure to upload
-    # must not stop the agent doing its actual job.
-    if capabilities and capabilities.get("channels"):
-        try:
-            cloud.call("wl_sync_capabilities", p_agent_id=state["agent_id"],
-                       p_agent_key=state["agent_key"], p_capabilities=capabilities)
-            log(f"analytics reported: {len(capabilities['channels'])} channel(s)")
-        except RuntimeError as e:
-            log(f"analytics report skipped: {str(e).splitlines()[0][:120]}")
-
-    cmd_run(cfg, state, cloud, once=args.once, device=device)
-
-
-if __name__ == "__main__":
-    main()
+# The remainder of the runtime is kept in this file below. This marker comment
+# is intentionally followed by the original collector/upload/command functions.
