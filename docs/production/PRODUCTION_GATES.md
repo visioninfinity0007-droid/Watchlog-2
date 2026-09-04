@@ -14,7 +14,7 @@ Legend: ✅ verified · 🟡 code ready / live verification pending · ⏳ pendi
 | TRUTH-2 current DB boundary | read production schema markers before any DDL | 🟡 latest direct operator evidence showed `0023` boundary; must re-read because another operator/tool may have changed it afterwards |
 | TRUTH-3 deployed service revisions | record exact portal/WP/bridge/report/billing deployed revision/image | ⏳ no Coolify connector/live DNS proof in this audit environment |
 | TRUTH-4 live route smoke | authenticated smoke of portal + admin + marketing routes | ⏳ live sslip hostnames were not resolvable from this audit environment |
-| TRUTH-5 source-of-truth docs | current-state, gates, dependencies and claims agree | 🟡 Sprint 0 branch updates in progress |
+| TRUTH-5 source-of-truth docs | current-state, gates, dependencies and claims agree | ✅ re-baselined on Sprint 0 branch; branch CI run `33863464289` succeeded |
 
 ## 1. Security / database
 
@@ -94,8 +94,8 @@ Historical security gates through migration `0023` remain valid evidence for the
 |---|---|---|
 | INS-0 NSIS packaging source | real `.nsi` and authoritative release script exist | ✅ |
 | INS-1 fast NSIS contract | CI compiles NSIS with an explicit stub payload to validate manifest syntax only | ✅ latest main CI; **not a distributable release** |
-| INS-2 release-script parser | authoritative PowerShell script parses on Windows | 🟡 fixed on Sprint 0 branch (`$Path:` parser defect removed) |
-| INS-3 genuine AI release workflow | Windows runner builds full agent, self-tests, packages, size-checks, checksums and uploads | 🟡 workflow added on Sprint 0 branch; must run green |
+| INS-2 release-script parser | authoritative PowerShell script parses on Windows | 🟡 `$Path:` parser defect fixed on Sprint 0 branch; full release workflow still needs first run |
+| INS-3 genuine AI release workflow | Windows runner builds full agent, self-tests, packages, size-checks, checksums and uploads | 🟡 workflow added on Sprint 0 branch; repository public-release variables + first green run pending |
 | INS-4 customer GUI setup | no terminal/input() wizard in normal customer setup | ❌ current baseline is terminal-driven; Sprint 2 |
 | INS-5 silent background agent | no console window during normal background runtime | ❌ current PyInstaller production entry uses `--console`; Sprint 2 architecture change |
 | INS-6 secure recorder credential storage | password not persisted as plaintext INI | ❌ current baseline stores local password in INI; Sprint 2 |
@@ -112,8 +112,8 @@ Historical security gates through migration `0023` remain valid evidence for the
 | WEB-3 Analytics Studio claims | public claims match implemented analytics without exaggeration | 🟡 claims matrix corrected on Sprint 0 branch; website copy update is Sprint 3 |
 | WEB-4 broader product positioning | Video Analytics & CCTV Intelligence + maturity labels | ⏳ Sprint 3 |
 | WEB-5 customer/partner honesty | no KFC/McDonald's/AWS/manufacturer false customer/partner claims | ✅ guardrail documented; verify during site update |
-| WEB-6 sitemap | `/wp-sitemap.xml` returns 200 | ⏳ older production record says 404; live recheck/fix required |
-| WEB-7 canonical/OG/robots | live production verification | ⏳ Sprint 3/live access |
+| WEB-6 sitemap | custom `/sitemap.xml` route returns 200 and `robots.txt` points to it | 🟡 code implements the custom route because WP core `/wp-sitemap.xml` is unreliable on this install; live `/sitemap.xml` verification pending |
+| WEB-7 canonical/OG/robots | canonical/OG/robots are implemented in theme; verify output live | 🟡 code verified; live production verification pending |
 | WEB-8 final domain | production DNS/TLS/Auth/canonical/installer URLs | 🔵 final domain + DNS control |
 | PRICE-1 current website == billing | Starter 6,000 / Growth 12,000 / Enterprise contact-only | ✅ code contract/CI |
 | PRICE-2 Starter vs Standard naming | one approved naming convention everywhere | 🔵 latest meeting differs from current published naming; client decision required |
@@ -122,7 +122,7 @@ Historical security gates through migration `0023` remain valid evidence for the
 
 | Gate | Check | Status |
 |---|---|---|
-| CI-1 normal PR/push CI | backend tests + portal build + NSIS manifest contract | ✅ latest `main` run `33611100973` success |
+| CI-1 normal PR/push CI | backend tests + portal build + NSIS manifest contract | ✅ latest Sprint 0 branch run `33863464289` succeeded; latest main run `33611100973` also succeeded |
 | CI-2 secret scan | tracked tree scan | ✅ in CI |
 | CI-3 migration lint | migration lint | ✅ in CI |
 | CI-4 real Windows release | separate full AI artifact workflow | 🟡 added Sprint 0; first green run pending |
