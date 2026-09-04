@@ -134,6 +134,8 @@ def _collect_report(admin_email: str | None = None) -> dict[str, Any]:
                   current_setting('transaction_read_only') as transaction_read_only
                 """
             ).fetchone()
+            if identity["transaction_read_only"] != "on":
+                raise RuntimeError("database transaction is not read-only; aborting preflight")
 
             markers = conn.execute(
                 """
@@ -201,15 +203,32 @@ def _collect_report(admin_email: str | None = None) -> dict[str, Any]:
             ledger_present = conn.execute(
                 "select to_regclass('public.schema_migrations') is not null as present"
             ).fetchone()["present"]
+            ledger_columns: list[str] = []
+            ledger_shape_ok = False
             ledger: list[dict[str, Any]] = []
             if ledger_present:
-                ledger = conn.execute(
-                    """
-                    select filename, sha256, applied_at::text as applied_at
-                    from public.schema_migrations
-                    order by filename
-                    """
-                ).fetchall()
+                ledger_columns = [
+                    row["column_name"]
+                    for row in conn.execute(
+                        """
+                        select column_name
+                        from information_schema.columns
+                        where table_schema='public' and table_name='schema_migrations'
+                        order by ordinal_position
+                        """
+                    ).fetchall()
+                ]
+                ledger_shape_ok = {"filename", "sha256", "applied_at"}.issubset(
+                    set(ledger_columns)
+                )
+                if ledger_shape_ok:
+                    ledger = conn.execute(
+                        """
+                        select filename, sha256, applied_at::text as applied_at
+                        from public.schema_migrations
+                        order by filename
+                        """
+                    ).fetchall()
 
             admin: dict[str, Any] | None = None
             if admin_email:
@@ -235,22 +254,28 @@ def _collect_report(admin_email: str | None = None) -> dict[str, Any]:
                     ).fetchone()
                     admin["platform_role"] = role_row["role"] if role_row else None
 
+            boundary = classify_boundary(dict(markers))
+            needs_reconcile = "stop_and_reconcile" in boundary or (
+                bool(ledger_present) and not ledger_shape_ok
+            )
             report = {
                 "tool": "watchlog_production_preflight",
                 "project_ref": project_ref,
                 "identity": dict(identity),
-                "read_only_proven": identity["transaction_read_only"] == "on",
+                "read_only_proven": True,
                 "markers": dict(markers),
-                "boundary": classify_boundary(dict(markers)),
+                "boundary": boundary,
                 "row_counts": counts,
                 "migration_ledger": {
                     "present": bool(ledger_present),
+                    "shape_ok": ledger_shape_ok if ledger_present else None,
+                    "columns": ledger_columns,
                     "rows": ledger,
                 },
                 "admin": admin,
                 "next_action": (
-                    "No DDL. Reconcile partial/unknown schema first."
-                    if "stop_and_reconcile" in classify_boundary(dict(markers))
+                    "No DDL. Reconcile partial/unknown schema or migration-ledger shape first."
+                    if needs_reconcile
                     else "Use the guarded production parity runbook; this report alone never authorizes DDL."
                 ),
             }
