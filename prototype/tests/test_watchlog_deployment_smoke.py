@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -15,6 +16,7 @@ TOOL = ROOT / "tools" / "watchlog_deployment_smoke.py"
 spec = importlib.util.spec_from_file_location("watchlog_deployment_smoke", TOOL)
 assert spec and spec.loader
 smoke = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = smoke
 spec.loader.exec_module(smoke)
 
 
