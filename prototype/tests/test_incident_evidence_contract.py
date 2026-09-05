@@ -13,7 +13,9 @@ sys.path.insert(0, str(AGENT))
 
 def main() -> int:
     migration = (ROOT / "prototype/supabase/migrations/0040_incident_evidence.sql").read_text(encoding="utf-8")
+    hardening = (ROOT / "prototype/supabase/migrations/0041_incident_evidence_hardening.sql").read_text(encoding="utf-8")
     portal = (ROOT / "portal/app/incidents/page.js").read_text(encoding="utf-8")
+    analytics_page = (ROOT / "portal/app/analytics/page.js").read_text(encoding="utf-8")
     evidence = (AGENT / "incident_evidence.py").read_text(encoding="utf-8")
     native = (AGENT / "native_collector.py").read_text(encoding="utf-8")
     dahua = (AGENT / "drivers/dahua_field.py").read_text(encoding="utf-8")
@@ -23,7 +25,6 @@ def main() -> int:
 
     # Database/storage: private, tenant-scoped, request-only, bounded.
     assert "incident_clip_requests" in migration
-    assert "public false" not in migration.lower()  # require explicit SQL boolean syntax below
     assert "'incident-clips', 'incident-clips', false" in migration
     assert "wl_request_incident_clip" in migration
     assert "wl_claim_incident_clip" in migration
@@ -31,9 +32,16 @@ def main() -> int:
     assert "account_status='active'" in migration
     assert "50000000" in migration
     assert "pre_seconds + post_seconds <= 120" in migration
-    assert "storage.foldername(name)" in migration and "wl_my_tenant()" in migration
     for forbidden in ("nvr_password", "recorder_password", "rtsp_url", "stream_url"):
         assert forbidden not in migration.lower(), f"secret/stream field leaked into cloud schema: {forbidden}"
+
+    # Storage read policy goes through a definer helper because the metadata
+    # table intentionally grants authenticated users no direct table access.
+    assert "wl_can_read_incident_clip_object" in hardening
+    assert "security definer" in hardening.lower()
+    assert "storage.foldername(name)" in hardening
+    assert "wl_my_tenant()" in hardening
+    assert "attempt_count=0" in hardening
 
     # Portal makes footage an explicit operator action and uses private signed playback.
     assert "Retrieve footage" in portal
@@ -42,7 +50,12 @@ def main() -> int:
     assert '.storage.from("incident-clips").createSignedUrl' in portal
     assert "No continuous cloud video" in portal
     assert "Detection source" in portal
-    assert "Recorder AI" not in portal or "evidence_source" in portal
+    assert "evidence_source" in portal
+
+    # Analytics makes recorder-native processing visible without claiming identity recognition.
+    assert "Recorder-native AI" in analytics_page
+    assert 'processing==="recorder_native"' in analytics_page
+    assert "does not perform facial identity recognition" in analytics_page
 
     # Agent only claims on-demand work; the upload uses a short-lived signed URL.
     assert "wl_claim_incident_clip" in evidence
@@ -69,8 +82,8 @@ def main() -> int:
     assert "local detector not re-run" in native
     assert "native_collector.collector" in release
 
-    # Playback is bounded and uses the documented Dahua recorded-window CGI,
-    # never the 37777 binary SDK port or continuous RTSP.
+    # Playback is bounded and uses the Dahua recorded-window CGI, never the
+    # 37777 binary SDK port or continuous RTSP.
     assert "/cgi-bin/loadfile.cgi" in dahua
     assert "startTimeRealUTC" in dahua and "endTimeRealUTC" in dahua
     assert "subtype=1" in dahua and "subtype=0" in dahua
