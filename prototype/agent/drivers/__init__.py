@@ -31,7 +31,7 @@ ONVIF, then the mock. First driver whose probe() succeeds wins.
 from __future__ import annotations
 
 from .base import Channel, DeviceInfo, DriverError, Event, NvrDriver
-from .dahua import DahuaDriver
+from .dahua_field import DahuaFieldDriver as DahuaDriver
 from .hikvision import HikvisionDriver
 from .mock import MockDriver
 from .onvif_driver import OnvifDriver
