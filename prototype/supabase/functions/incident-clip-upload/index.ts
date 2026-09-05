@@ -48,7 +48,10 @@ Deno.serve(async (req) => {
 
   const path = String(context.object_path);
   if (action === "ticket") {
-    const { data, error } = await sb.storage.from(BUCKET).createSignedUploadUrl(path, { upsert: false });
+    // Request-scoped object names make overwrite safe here. It lets an agent
+    // recover when Storage accepted the bytes but the final completion call
+    // was interrupted before metadata could be marked ready.
+    const { data, error } = await sb.storage.from(BUCKET).createSignedUploadUrl(path, { upsert: true });
     if (error || !data?.signedUrl || !data?.token) return json({ error: "could not prepare private clip upload" }, 500);
     return json({
       request_id: requestId,
@@ -64,7 +67,7 @@ Deno.serve(async (req) => {
     const { data: info, error: infoError } = await sb.storage.from(BUCKET).info(path);
     if (infoError || !info) return json({ error: "uploaded clip could not be verified" }, 409);
     const bytes = Number(info.size || 0);
-    const contentType = String(info.metadata?.mimetype || info.metadata?.contentType || "video/mp4");
+    const contentType = String(info.metadata?.mimetype || info.metadata?.contentType || "");
     if (!bytes || bytes > Number(context.max_bytes || 50000000)) {
       await sb.storage.from(BUCKET).remove([path]);
       return json({ error: "uploaded clip exceeded the evidence size limit" }, 413);
