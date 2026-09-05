@@ -6,11 +6,9 @@
 #   Production build (bundles onnxruntime + numpy + PIL + tzdata + model):
 #     powershell -ExecutionPolicy Bypass -File agent\build_exe.ps1 -WithAI
 #
-# The packaged entrypoint is release_agent.py. It delegates the normal runtime
-# to analytics_agent.py and gives the NSIS --setup path strict finite-process
-# semantics: setup failure returns non-zero; successful setup validates WatchLog
-# enrollment and returns control to the installer instead of running forever.
-# --selftest and every non-setup command still delegate to the existing core.
+# imageio-ffmpeg is bundled in both variants because on-demand incident footage
+# is retrieved in the recorder's native DAV container and must be converted to
+# browser-playable MP4 locally. It is never used for continuous video upload.
 
 param([switch]$WithAI)
 
@@ -23,6 +21,7 @@ $common = @(
     "--distpath","dist","--workpath","build","--specpath","build",
     "--hidden-import","requests",
     "--hidden-import","zoneinfo",
+    "--hidden-import","imageio_ffmpeg","--collect-all","imageio_ffmpeg",
     "--collect-all","tzdata",
     "--exclude-module","torch","--exclude-module","ultralytics",
     "--exclude-module","matplotlib","--exclude-module","tkinter",
@@ -39,21 +38,21 @@ if ($WithAI) {
   yolo export model=yolov8n.pt format=onnx
 then copy it there."
     }
-    Write-Host "Installing production dependencies (onnxruntime, numpy, pillow, tzdata)..." -ForegroundColor Cyan
-    python -m pip install --disable-pip-version-check --quiet pyinstaller requests onnxruntime numpy pillow tzdata
+    Write-Host "Installing production dependencies (ONNX + incident-video runtime)..." -ForegroundColor Cyan
+    python -m pip install --disable-pip-version-check --quiet pyinstaller requests onnxruntime numpy pillow tzdata imageio-ffmpeg
     $ai = @(
         "--hidden-import","numpy",
         "--hidden-import","onnxruntime","--collect-all","onnxruntime",
         "--hidden-import","PIL.Image",
         "--add-data","$model;."
     )
-    Write-Host "Freezing WatchLog agent + Analytics Studio runtime..." -ForegroundColor Cyan
+    Write-Host "Freezing WatchLog agent + Analytics Studio + incident evidence runtime..." -ForegroundColor Cyan
     python -m PyInstaller @common @ai $entry
 } else {
     $lean = @("--exclude-module","onnxruntime","--exclude-module","numpy","--exclude-module","PIL")
     Write-Host "Installing lean build dependencies..." -ForegroundColor Cyan
-    python -m pip install --disable-pip-version-check --quiet pyinstaller requests tzdata
-    Write-Host "Freezing lean diagnostic build (analytics measurement pauses without AI)..." -ForegroundColor Cyan
+    python -m pip install --disable-pip-version-check --quiet pyinstaller requests tzdata imageio-ffmpeg
+    Write-Host "Freezing lean diagnostic build..." -ForegroundColor Cyan
     python -m PyInstaller @common @lean $entry
 }
 
@@ -68,5 +67,5 @@ if ($WithAI) {
     if ($LASTEXITCODE -ne 0) { throw "AI self-test failed (exit $LASTEXITCODE)" }
     Write-Host "AI self-test PASSED." -ForegroundColor Green
 } else {
-    Write-Host "Lean build: incident filter fails open and analytics measurement pauses. Use -WithAI for release." -ForegroundColor Yellow
+    Write-Host "Lean build: local AI measurement pauses. Use -WithAI for release." -ForegroundColor Yellow
 }
