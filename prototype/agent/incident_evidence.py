@@ -9,7 +9,6 @@ Recorder credentials never leave the PC.
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 import tempfile
 import threading
@@ -81,8 +80,6 @@ def _to_mp4(raw: bytes, work: Path) -> Path:
     source.write_bytes(raw)
     ffmpeg = _ffmpeg_exe()
 
-    # First try a cheap container remux. Most Dahua recordings are H.264/H.265
-    # and can be copied into MP4 without re-encoding, keeping CPU use low.
     remux = _run_ffmpeg([
         ffmpeg, "-y", "-loglevel", "error", "-i", str(source),
         "-map", "0:v:0", "-map", "0:a?", "-c", "copy",
@@ -91,8 +88,6 @@ def _to_mp4(raw: bytes, work: Path) -> Path:
     if remux.returncode == 0 and out.exists() and out.stat().st_size > 0:
         return out
 
-    # Some recorder audio/container combinations cannot be remuxed. Fall back
-    # to video-only H.264 so the evidence remains playable in ordinary browsers.
     out.unlink(missing_ok=True)
     transcode = _run_ffmpeg([
         ffmpeg, "-y", "-loglevel", "error", "-i", str(source),
@@ -150,7 +145,7 @@ def _upload(cfg, state: dict, request_id: str, mp4: Path, max_bytes: int) -> Non
             headers={
                 "Content-Type": "video/mp4",
                 "cache-control": "max-age=300",
-                "x-upsert": "false",
+                "x-upsert": "true",
             },
             timeout=HTTP_TIMEOUT,
         )
