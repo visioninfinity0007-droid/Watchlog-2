@@ -4,9 +4,11 @@ ports, Hikvision SDK-vs-HTTP port classification, ordered candidates, explicit s
 trust semantics, response classification, and subnet enumeration. Pure logic — no device."""
 from __future__ import annotations
 
+import socket
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,6 +70,27 @@ class ProbeTests(unittest.TestCase):
     # 0.4.2 field regression: setup's TCP fallback used only the interface
     # Windows chose for the internet. A CCTV Ethernet /24 could therefore be
     # invisible whenever ONVIF multicast was disabled or filtered.
+    def test_setup_adapter_enumeration_includes_active_cctv_nic(self):
+        fake = SimpleNamespace(
+            net_if_stats=lambda: {
+                "Wi-Fi": SimpleNamespace(isup=True),
+                "CCTV Ethernet": SimpleNamespace(isup=True),
+                "Old VPN": SimpleNamespace(isup=False),
+            },
+            net_if_addrs=lambda: {
+                "Wi-Fi": [SimpleNamespace(family=socket.AF_INET, address="192.168.10.25")],
+                "CCTV Ethernet": [SimpleNamespace(family=socket.AF_INET, address="10.44.7.20")],
+                "Old VPN": [SimpleNamespace(family=socket.AF_INET, address="10.200.0.2")],
+            },
+        )
+        with patch.object(discover, "psutil", fake):
+            addresses = discover._adapter_ipv4s()
+        self.assertEqual(["192.168.10.25", "10.44.7.20"], addresses)
+
+    def test_setup_auto_discovery_never_scans_public_ipv4(self):
+        self.assertIsNone(discover._usable_ipv4("8.8.8.8"))
+        self.assertEqual("192.168.1.20", discover._usable_ipv4("192.168.1.20"))
+
     def test_setup_sweep_uses_every_distinct_local_subnet(self):
         with patch.object(discover, "local_ipv4s",
                           return_value=["192.168.10.25", "10.44.7.20", "192.168.10.99"]):
