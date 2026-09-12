@@ -1,13 +1,14 @@
 """
 Recorder discovery — what is actually at that address?
 
-Discovery has two jobs:
-1. diagnose a recorder at a known address; and
-2. find likely recorders on the local LAN when the address is not known.
+Exists because "no driver recognised the device" is a useless thing to
+read while standing in front of a rack. It does not distinguish between
+a wrong IP, a closed port, a web interface moved to 8080, an HTTPS-only
+unit, or a recorder that speaks a protocol we do not support at all.
+Those have four different fixes.
 
-The site PC may be multi-homed (for example Wi-Fi for internet plus Ethernet
-for CCTV). The network sweep therefore MUST consider every usable local IPv4
-interface, not only the interface Windows would use for the internet.
+This scans the common recorder ports, reports exactly what answered, and
+guesses the vendor from whatever it says about itself.
 
 Outbound TCP connects only. Nothing is sent beyond an HTTP GET /.
 """
@@ -21,6 +22,11 @@ import ssl
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from urllib.parse import urlparse
+
+try:
+    import psutil
+except ImportError:                                      # source/dev fallback
+    psutil = None
 
 CONNECT_TIMEOUT = 1.5
 READ_TIMEOUT = 3.0
@@ -97,6 +103,7 @@ def _http_probe(host: str, port: int, tls: bool) -> tuple:
             raw += chunk
         sock.close()
     except Exception:                                    # noqa: BLE001
+        # raw is bytes; callers join the snippet as text, so never leak bytes
         return None, None, None, raw.decode("utf-8", "replace")
 
     text = raw.decode("utf-8", "replace")
@@ -108,7 +115,10 @@ def _http_probe(host: str, port: int, tls: bool) -> tuple:
     m = re.search(r"^Server:\s*(.+)$", text, re.I | re.M)
     if m:
         server = m.group(1).strip()
+    # WWW-Authenticate often names the vendor's realm, e.g. realm="DS-7608"
     m = re.search(r"^WWW-Authenticate:\s*(.+)$", text, re.I | re.M)
+    # Keep only the realm - the nonce and opaque are noise, and a realm
+    # like "DS-7608NI" is often the clearest model hint the box gives.
     auth = None
     if m:
         rm = re.search(r'realm="([^"]*)"', m.group(1))
@@ -121,6 +131,8 @@ def _http_probe(host: str, port: int, tls: bool) -> tuple:
 
 
 def _guess(*blobs) -> str | None:
+    # Tolerate a bytes blob (e.g. a partial banner from a failed probe) so a
+    # scan never dies with "sequence item: expected str instance, bytes found".
     parts = [(b.decode("utf-8", "replace") if isinstance(b, (bytes, bytearray))
               else str(b)) for b in blobs if b]
     joined = " ".join(parts)
@@ -145,16 +157,16 @@ def scan_port(host: str, port: int, kind: str, note: str) -> PortResult:
     return res
 
 
-# A short list for sweeping a whole subnet. These ports catch the recorder
-# families WatchLog supports, plus common unsupported devices so setup can
-# explain what it found instead of returning an empty screen.
+# A short list for sweeping a whole subnet - 254 hosts x 13 ports is slow
+# and mostly pointless. These six catch every recorder we can support plus
+# the two families we cannot, so an unsupported unit still gets named.
 SWEEP_PORTS = [80, 8000, 8080, 554, 37777, 34567]
 SWEEP_TIMEOUT = 0.4
 MAX_AUTO_SUBNETS = 8
 
 
 def _usable_ipv4(value: str | None) -> str | None:
-    """Return a normalized host IPv4 suitable for local discovery."""
+    """Normalize a local IPv4 suitable for a bounded LAN sweep."""
     if not value:
         return None
     try:
@@ -165,20 +177,41 @@ def _usable_ipv4(value: str | None) -> str | None:
         return None
     if addr.is_unspecified or addr.is_loopback or addr.is_multicast:
         return None
+    # Never auto-scan a public /24. CCTV interfaces should be RFC1918 or
+    # link-local; manual IP entry remains available for unusual topologies.
+    if not (addr.is_private or addr.is_link_local):
+        return None
     return str(addr)
 
 
+def _adapter_ipv4s() -> list[str]:
+    """Reliable active-interface enumeration when psutil is packaged."""
+    if psutil is None:
+        return []
+    found: list[str] = []
+    try:
+        stats = psutil.net_if_stats()
+        for name, addresses in psutil.net_if_addrs().items():
+            if name in stats and not stats[name].isup:
+                continue
+            for address in addresses:
+                if address.family != socket.AF_INET:
+                    continue
+                ip = _usable_ipv4(address.address)
+                if ip and ip not in found:
+                    found.append(ip)
+    except Exception:                                    # noqa: BLE001
+        return []
+    return found
+
+
 def local_ipv4s() -> list[str]:
-    """Return every usable local IPv4 we can discover, default-route first.
+    """Every usable local IPv4, with the default-route interface first.
 
-    The previous implementation returned only the interface Windows selected
-    for an internet route. On a very common CCTV topology (Wi-Fi -> internet,
-    Ethernet -> recorder LAN) that makes the TCP fallback scan the wrong /24
-    whenever ONVIF multicast is unavailable or blocked.
-
-    `getaddrinfo(hostname)` is stdlib and on Windows normally exposes all bound
-    IPv4 interfaces. The UDP-route address remains first for compatibility and
-    deterministic ordering. No packet is sent by UDP connect().
+    0.4.2 could scan only the Wi-Fi/default-route /24 while the recorder sat on
+    a separate CCTV Ethernet interface. Packaged setup now enumerates all active
+    adapters, then falls back to hostname resolution if adapter enumeration is
+    unavailable. UDP connect selects an interface but sends no packet.
     """
     found: list[str] = []
 
@@ -187,7 +220,6 @@ def local_ipv4s() -> list[str]:
         if ip and ip not in found:
             found.append(ip)
 
-    # Default-route interface first.
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         try:
@@ -198,8 +230,9 @@ def local_ipv4s() -> list[str]:
     except Exception:                                    # noqa: BLE001
         pass
 
-    # Then every IPv4 Windows/Python reports for this host (typically Wi-Fi,
-    # Ethernet, USB Ethernet, VPN/virtual adapters, etc.).
+    for ip in _adapter_ipv4s():
+        add(ip)
+
     try:
         for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
             add(info[4][0])
@@ -210,13 +243,13 @@ def local_ipv4s() -> list[str]:
 
 
 def local_ipv4() -> str | None:
-    """Backward-compatible single-address helper (default/preferred address)."""
+    """Backward-compatible preferred local IPv4 helper."""
     addresses = local_ipv4s()
     return addresses[0] if addresses else None
 
 
 def _sweep_bases(subnet: str | None = None) -> tuple[list[str], list[str]]:
-    """Resolve explicit or automatic /24 bases. Pure enough for unit tests."""
+    """Resolve one explicit /24 or every distinct local /24 (bounded)."""
     if subnet:
         host = host_of(subnet)
         parts = host.split(".")
@@ -236,21 +269,22 @@ def _sweep_bases(subnet: str | None = None) -> tuple[list[str], list[str]]:
 
 
 def sweep(subnet: str | None = None, log=print) -> list[tuple[str, list[int]]]:
-    """Find likely recorders on all relevant local /24 networks.
+    """
+    Find recorders on the relevant local /24 network(s).
 
-    Returns [(ip, [open ports]), ...]. If `subnet` is supplied only that /24 is
-    scanned. Otherwise every deduplicated /24 represented by a usable local IPv4
-    is scanned, preventing Wi-Fi from hiding a recorder on the Ethernet CCTV LAN.
+    Explicit subnet keeps the old single-/24 behavior. Automatic discovery scans
+    each distinct active local /24 so a Wi-Fi + CCTV-Ethernet PC cannot hide the
+    recorder merely because Windows routes internet traffic over Wi-Fi.
     """
     bases, addresses = _sweep_bases(subnet)
     if not bases:
-        log("  could not work out this PC's local network; enter the recorder's local IP address manually")
+        log("  could not work out this PC's network; enter the recorder IP manually")
         return []
 
     if addresses:
-        log("  local IPv4 interfaces: " + ", ".join(addresses))
-    log("  sweeping " + ", ".join(f"{base}.1-254" for base in bases) +
-        " on ports " + ", ".join(str(p) for p in SWEEP_PORTS) + " ...")
+        log(f"  this PC has local IPv4: {', '.join(addresses)}")
+    log("  sweeping " + ", ".join(f"{base}.1-254" for base in bases) + " on ports "
+        + f"{', '.join(str(p) for p in SWEEP_PORTS)} ...")
 
     def probe(args):
         ip, port = args
@@ -269,18 +303,16 @@ def sweep(subnet: str | None = None, log=print) -> list[tuple[str, list[int]]]:
         for hit in pool.map(probe, targets):
             if hit:
                 found.setdefault(hit[0], set()).add(hit[1])
-
-    def ip_key(item):
-        return tuple(int(x) for x in item[0].split("."))
-
-    return [(ip, sorted(ports)) for ip, ports in sorted(found.items(), key=ip_key)]
+    return [(ip, sorted(ports)) for ip, ports in
+            sorted(found.items(), key=lambda kv: [int(x) for x in kv[0].split(".")])]
 
 
 def sweep_report(hits: list[tuple[str, list[int]]], log=print) -> None:
     if not hits:
         log("")
-        log("  Nothing on the scanned local networks answered on any recorder port.")
-        log("  The recorder may be on another network, switched off, or using an unusual port.")
+        log("  Nothing on this network answered on any recorder port.")
+        log("  Either the recorder is on a different network to this PC,")
+        log("  or it is switched off.")
         log("")
         return
 
@@ -306,7 +338,7 @@ def sweep_report(hits: list[tuple[str, list[int]]], log=print) -> None:
     log("")
     if candidates:
         log("  LIKELY RECORDER(S)")
-        for ip, ports, _guess_text in candidates:
+        for ip, ports, guess in candidates:
             web = [p for p in ports if p in (80, 8000, 8080)]
             if web:
                 log(f"    {ip} - set  nvr_url = http://{ip}:{web[0]}"
@@ -315,10 +347,11 @@ def sweep_report(hits: list[tuple[str, list[int]]], log=print) -> None:
                     log(f"           or simply  nvr_url = http://{ip}")
             else:
                 log(f"    {ip} - recorder is there, but no web port is open.")
-                log("           Enable HTTP on it: Main Menu > Network > Port")
+                log(f"           Enable HTTP on it: Main Menu > Network > Port")
         log("")
     else:
-        log("  Nothing looks like a recorder. The devices above are probably the router and PCs.")
+        log("  Nothing looks like a recorder. The devices above are probably")
+        log("  the router and PCs.")
         log("")
 
 
@@ -326,15 +359,26 @@ def scan(target: str, log=print) -> list[PortResult]:
     host = host_of(target)
     log(f"\n  scanning {host} on {len(PORTS)} common recorder ports...\n")
     with ThreadPoolExecutor(max_workers=13) as pool:
-        return list(pool.map(lambda p: scan_port(host, p[0], p[1], p[2]), PORTS))
+        results = list(pool.map(
+            lambda p: scan_port(host, p[0], p[1], p[2]), PORTS))
+    return results
 
 
 def report(host: str, results: list[PortResult], log=print) -> None:
     openp = [r for r in results if r.open]
+
     if not openp:
         log(f"  NOTHING is listening on {host} on any port we tried.\n")
-        log("  Check that the address is the recorder's local address, this PC is on the same LAN,")
-        log("  and outbound LAN traffic is not being blocked by endpoint security.")
+        log("  That means the agent never even reached a device. Check:")
+        log(f"    - is {host} the recorder's real address? Look at the")
+        log("      recorder's own screen: Menu > Network, or the router's")
+        log("      list of connected devices.")
+        log("    - is this PC on the SAME network as the recorder? It must")
+        log("      be the same LAN, not a different subnet or a guest wifi.")
+        log(f"    - can you open  http://{host}  in a browser on this PC?")
+        log("      If the browser cannot reach it either, it is a network")
+        log("      problem, not a WatchLog problem.")
+        log("    - is a firewall or antivirus blocking outbound LAN traffic?")
         return
 
     log("  PORT   STATE   WHAT ANSWERED")
@@ -357,12 +401,30 @@ def report(host: str, results: list[PortResult], log=print) -> None:
     web = [r for r in openp if r.kind in ("http", "https") and r.status]
     unsupported = [r for r in openp if r.port in (34567, 9000)]
     dahua_sdk = [r for r in openp if r.port in (37777, 37778)]
+    rtsp = [r for r in openp if r.port == 554]
 
+    # 37777 is Dahua's private binary SDK protocol, not HTTP. Its presence
+    # identifies the vendor family with near certainty - but we cannot
+    # talk to it, and pointing nvr_url at it will never work. What we need
+    # is the same box's HTTP interface.
     if dahua_sdk and not web:
         log("  WHAT TO DO NEXT")
-        log("    Dahua-family SDK is reachable, but no HTTP/HTTPS interface answered.")
-        log("    Read the recorder's HTTP port under Network > Port and use that local web address.")
-        log("    Do NOT use :37777 as nvr_url; it is a binary SDK port, not HTTP.")
+        log("    Port 37777 is open. That is Dahua's private SDK port, so")
+        log("    this is almost certainly a Dahua-family recorder - Dahua")
+        log("    itself, or CP Plus / Imou / another Dahua-based badge.")
+        log("    Good news: that is a driver we already have.")
+        log("")
+        log("    But 37777 speaks a binary protocol, not HTTP. We need the")
+        log("    same recorder's WEB interface, which did not answer on any")
+        log("    port tried. Do one of these:")
+        log("")
+        log("      1. On the recorder: Main Menu > Network > Port. Read the")
+        log("         'HTTP Port' value. If it is not 80, tell us the number.")
+        log("      2. If HTTP is disabled there, enable it and save.")
+        log("      3. Then set  nvr_url = http://<ip>:<that http port>")
+        log("")
+        log("    Do NOT set nvr_url to :37777 - it is not a web port and")
+        log("    will never work.")
         log("")
         return
 
@@ -371,14 +433,32 @@ def report(host: str, results: list[PortResult], log=print) -> None:
         scheme = "https" if best.kind == "https" else "http"
         log("  WHAT TO DO NEXT")
         if best.port in (80, 443):
-            log("    A web interface answered on the standard port. If the driver still cannot sign in,")
-            log("    verify the recorder username/password and model support.")
+            log(f"    A web interface answered on the standard port, so the")
+            log(f"    address is right. The driver still did not recognise it")
+            log(f"    - most likely wrong username/password, or a model we")
+            log(f"    have not seen. Check nvr_username / nvr_password first.")
+        elif dahua_sdk:
+            log(f"    The web interface is on port {best.port}, and port")
+            log(f"    37777 is open too - that is Dahua's SDK port, so this")
+            log(f"    is a Dahua-family recorder. Set this and re-probe:")
+            log("")
+            log(f"        nvr_url = {scheme}://{host}:{best.port}")
         else:
-            log(f"    Use nvr_url = {scheme}://{host}:{best.port}")
+            log(f"    The web interface is on port {best.port}, not 80.")
+            log(f"    Set this in watchlog.ini and run --probe again:")
+            log("")
+            log(f"        nvr_url = {scheme}://{host}:{best.port}")
     elif unsupported:
         log("  WHAT TO DO NEXT")
-        log("    A Xiongmai/XMEye-style device answered; this family is not currently supported.")
+        log("    The only thing answering is a Xiongmai/XMEye-style port.")
+        log("    These are the cheap unbranded recorders, and they are NOT")
+        log("    supported - they speak a proprietary binary protocol and")
+        log("    usually have broken or absent ONVIF. This needs a new")
+        log("    driver; it is not a configuration problem.")
     else:
         log("  WHAT TO DO NEXT")
-        log("    Something is listening but no web interface answered. Enable HTTP/HTTPS on the recorder.")
+        log("    Something is listening but no web interface answered.")
+        log("    The recorder's HTTP interface may be disabled - many units")
+        log("    ship with it off. Enable it in the recorder's own menu")
+        log("    under Network > Advanced / HTTP, then try again.")
     log("")
