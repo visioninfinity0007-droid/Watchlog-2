@@ -169,5 +169,53 @@ Wireless LAN adapter Wi-Fi:
         self.assertIn("192.168.1.50", found)
 
 
+    def test_hikvision_sdk_port_is_never_treated_as_http(self):
+        import setup_backend as sb
+        kinds = {port: kind for port, kind, _note in discover.PORTS}
+        self.assertEqual("tcp", kinds[8000])
+        self.assertNotIn(8000, sb._WEB_PORTS)
+        attempts, hard = sb.plan_recorder_probes(
+            "10.0.0.7", [8000, 554], "hikvision"
+        )
+        self.assertEqual([], attempts)
+        self.assertEqual("web_unreachable", hard)
+
+    def test_onvif_off_still_discovers_dahua_from_web_fingerprint(self):
+        import setup_backend as sb
+        with patch.object(sb.wsdiscovery, "discover",
+                          side_effect=OSError("ONVIF disabled")), \
+             patch.object(sb.discover, "sweep",
+                          return_value=[("10.44.7.50", [80, 554])]), \
+             patch.object(sb.discover, "fingerprint",
+                          return_value={
+                              "vendor_guess": "Dahua (or CP Plus / Imou)",
+                              "rtsp": True,
+                              "web": [{"port": 80}],
+                          }):
+            rows = sb.discover_recorders(progress=lambda _m: None)
+
+        self.assertEqual(1, len(rows))
+        self.assertEqual("10.44.7.50", rows[0]["ip"])
+        self.assertEqual("dahua", rows[0]["vendor_hint"])
+        self.assertEqual("Network fingerprint", rows[0]["source"])
+
+    def test_onvif_off_still_discovers_hikvision_from_sdk_port(self):
+        import setup_backend as sb
+        with patch.object(sb.wsdiscovery, "discover",
+                          side_effect=OSError("ONVIF disabled")), \
+             patch.object(sb.discover, "sweep",
+                          return_value=[("192.168.50.20", [80, 8000, 554])]), \
+             patch.object(sb.discover, "fingerprint",
+                          return_value={
+                              "vendor_guess": None,
+                              "rtsp": True,
+                              "web": [{"port": 80}],
+                          }):
+            rows = sb.discover_recorders(progress=lambda _m: None)
+
+        self.assertEqual("hikvision", rows[0]["vendor_hint"])
+        self.assertIn("Hikvision", rows[0]["label"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
