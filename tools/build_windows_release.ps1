@@ -248,10 +248,10 @@ push_bridge_url = $pushUrl
   $mb = [math]::Round($setupBytes / 1MB, 1)
   Write-Host ""
   Write-Host "Built $setup ($mb MB)" -ForegroundColor Green
-  Write-Host "  Site Agent $([math]::Round($agentBytes / 1MB, 1)) MB" -ForegroundColor Gray
+  Write-Host "  Site Connector $([math]::Round($agentBytes / 1MB, 1)) MB" -ForegroundColor Gray
   Write-Host "  Setup UI $([math]::Round($setupUiBytes / 1MB, 1)) MB" -ForegroundColor Gray
   Write-Host "  FINAL SHA256 $hash" -ForegroundColor Green
-  if ($SignPfx) { Write-Host "  Agent + setup UI + installer signatures verified." -ForegroundColor Green }
+  if ($SignPfx) { Write-Host "  Site Connector + setup UI + installer signatures verified." -ForegroundColor Green }
   else { Write-Host "  *** UNSIGNED TEST BUILD - not for production distribution (supply -SignPfx). ***" -ForegroundColor Yellow }
   if ($PublisherUrl) { Write-Host "  Publisher URL $PublisherUrl" -ForegroundColor Gray }
   else { Write-Host "  Publisher URL omitted (supply -PublisherUrl for production metadata)." -ForegroundColor Yellow }
