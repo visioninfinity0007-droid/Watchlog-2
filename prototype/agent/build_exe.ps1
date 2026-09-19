@@ -57,7 +57,7 @@ $verFile = Join-Path $root "build\watchlog-agent.version.txt"
 VSVersionInfo(ffi=FixedFileInfo(filevers=($vt,0), prodvers=($vt,0), mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0, date=(0,0)),
   kids=[StringFileInfo([StringTable(u'040904B0', [
     StringStruct(u'CompanyName', u'Vision Infinity'),
-    StringStruct(u'FileDescription', u'WatchLog Site Agent'),
+    StringStruct(u'FileDescription', u'WatchLog Site Connector'),
     StringStruct(u'FileVersion', u'$agentVer'),
     StringStruct(u'InternalName', u'watchlog-agent'),
     StringStruct(u'OriginalFilename', u'watchlog-agent.exe'),
