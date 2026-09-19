@@ -7,7 +7,7 @@
 #   ...\build_windows_release.ps1 -SignPfx cert.pfx -SignPassword ****
 #
 # Authoritative path:
-#   AI Site Agent -> branded setup UI -> optional inner signing -> staged
+#   connectivity-first Site Connector -> branded setup UI -> optional inner signing -> staged
 #   public config -> NSIS -> optional installer signing -> FINAL SHA256.
 
 param(
@@ -68,16 +68,15 @@ function Read-DotEnv([string]$Path) {
   return $values
 }
 
-# 1) Build the operational Site Agent. Production defaults to AI enabled.
+# 1) Build the connectivity-first Site Connector. AI runs server-side.
 $buildArgs = @()
-if (-not $Lean) { $buildArgs += "-WithAI" }
-Write-Host "Building WatchLog Site Agent..." -ForegroundColor Cyan
+Write-Host "Building WatchLog Site Connector..." -ForegroundColor Cyan
 & powershell -ExecutionPolicy Bypass -File "prototype\agent\build_exe.ps1" @buildArgs
-if ($LASTEXITCODE -ne 0) { throw "Site Agent build failed (exit $LASTEXITCODE)" }
+if ($LASTEXITCODE -ne 0) { throw "Site Connector build failed (exit $LASTEXITCODE)" }
 $agentExe = Join-Path $root "prototype\dist\watchlog-agent.exe"
 if (-not (Test-Path $agentExe)) { throw "agent exe not built at $agentExe" }
 $agentBytes = (Get-Item $agentExe).Length
-$minimumAgentBytes = if ($Lean) { 1MB } else { 5MB }
+$minimumAgentBytes = 1MB
 if ($agentBytes -lt $minimumAgentBytes) {
   throw "agent executable is suspiciously small ($agentBytes bytes); refusing to package a stub/incomplete build"
 }
