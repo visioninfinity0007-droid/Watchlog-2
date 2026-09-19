@@ -305,7 +305,6 @@ def plan_recorder_probes(host: str, open_ports, vendor_hint: str | None):
     hint = vendor_hint or _vendor_hint_from_ports(open_ports)
     web_ports = [p for p in _WEB_PORTS if p in open_ports]
     has_dahua_sdk = bool(open_ports & set(_DAHUA_SDK_PORTS))
-    has_hikvision_sdk = bool(open_ports & set(_HIKVISION_SDK_PORTS))
     has_xiongmai = bool(open_ports & set(_XIONGMAI_PORTS))
 
     if not open_ports:
