@@ -1011,6 +1011,51 @@ def command_worker(cfg: Config, state: dict, cloud: Cloud, stop: threading.Event
 
 # --- commands ----------------------------------------------------------
 
+
+def cmd_connector_selftest() -> int:
+    """Offline packaging check for the connectivity-first Site Connector.
+
+    This intentionally performs no LAN/cloud I/O. It proves the frozen build
+    contains the three recorder connection strategies plus the archive/control
+    modules needed by the connector. Hardware validation remains a separate
+    field test and is never implied by this check.
+    """
+    problems = []
+    required_drivers = ("dahua-cgi", "hikvision-isapi", "onvif")
+    for name in required_drivers:
+        if name not in DRIVERS:
+            problems.append(f"missing recorder driver: {name}")
+
+    try:
+        import dahua_archive as _archive
+        import recorder_probe as _probe
+        import site_control as _site_control
+        if not callable(getattr(discover, "sweep", None)):
+            problems.append("LAN sweep unavailable")
+        if not callable(getattr(wsdiscovery, "discover", None)):
+            problems.append("WS-Discovery unavailable")
+        if not callable(getattr(_archive, "find_recordings", None)):
+            problems.append("archive search unavailable")
+        if not callable(getattr(_archive, "get_clip", None)):
+            problems.append("clip extraction unavailable")
+        if not callable(getattr(_probe, "candidates", None)):
+            problems.append("recorder port fallback unavailable")
+        if not hasattr(_site_control, "execute_read"):
+            problems.append("site-control read plane unavailable")
+    except Exception as exc:  # noqa: BLE001
+        problems.append(f"connector module load failed: {type(exc).__name__}")
+
+    print(f"watchlog-site-connector {AGENT_VERSION}")
+    print("drivers: " + ", ".join(required_drivers))
+    print("discovery: WS-Discovery + multi-NIC TCP/vendor fingerprint fallback")
+    print("local AI: disabled in production connector; server-side vision is authoritative")
+    if problems:
+        for problem in problems:
+            print("FAIL: " + problem)
+        return 1
+    print("RESULT: PASS")
+    return 0
+
 def cmd_selftest() -> int:
     """
     Prove the on-site AI false-alarm filter is packaged and working in THIS
@@ -2031,6 +2076,9 @@ def main() -> None:
     ap.add_argument("--scan", metavar="IP",
                     help="scan an address for a recorder and report what "
                          "answers; needs no config at all")
+    ap.add_argument("--connector-selftest", action="store_true",
+                    help="offline packaging check for recorder discovery/control/evidence; "
+                         "needs no config or network")
     ap.add_argument("--selftest", action="store_true",
                     help="prove the on-site AI false-alarm filter is packaged "
                          "and working in this build; needs no config")
@@ -2060,6 +2108,9 @@ def main() -> None:
         # binary still answers truthfully.
         print(AGENT_VERSION)
         return
+
+    if args.connector_selftest:
+        raise SystemExit(cmd_connector_selftest())
 
     if args.selftest:
         raise SystemExit(cmd_selftest())
