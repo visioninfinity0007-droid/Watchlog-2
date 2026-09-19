@@ -4,10 +4,9 @@
 Normal agent commands delegate to :mod:`analytics_agent`, with production
 policies layered in here:
 
-* recorder-native smart events are retained without requiring a second local
-  person/vehicle inference gate;
-* explicit incident-footage requests are serviced outbound-only by the site
-  agent when the recorder exposes a validated playback/export path;
+* recorder-native events and snapshots are forwarded without local WatchLog AI;
+* explicit incident-footage requests are serviced outbound-only by the Site
+  Connector when the recorder exposes a validated playback/export path;
 * Dahua archive search/download is installed explicitly so the frozen build
   includes the read-only recorded-media implementation;
 * recording/storage current truth is refreshed separately from the immutable
@@ -16,22 +15,22 @@ policies layered in here:
   the SERVER-side per-site gate remains the sole execution authority.
 
 The NSIS installer's explicit ``--setup`` command remains strict and exits after
-recorder + enrollment validation so the background scheduled task owns the
-long-running process.
+recorder + enrollment validation so the background Site Connector owns the
+long-running process. WatchLog inference/analytics runs server-side.
 """
 from __future__ import annotations
 
 import sys
 
-import analytics_agent as app
+import watchlog_agent as app
+import connector_event_collector
 import dahua_archive
 import incident_evidence
-import native_event_collector
 import recording_current
 from drivers.native_recorder import NativeDahuaDriver
 
-_ORIGINAL_SETUP = app.analytics_setup.run
-_ORIGINAL_RUN = app.enhanced_cmd_run
+_ORIGINAL_SETUP = app.setup_wizard.run
+_ORIGINAL_RUN = app.cmd_run
 _ORIGINAL_CONFIG_INIT = app.Config.__init__
 
 
@@ -57,6 +56,10 @@ def _production_config_init(self, *args, **kwargs):
     server gate is false, so no customer recorder capability is auto-enabled.
     """
     _ORIGINAL_CONFIG_INIT(self, *args, **kwargs)
+    # Site Connector policy: local AI is intentionally disabled. The edge owns
+    # connectivity/evidence; WatchLog cloud owns inference and intelligence.
+    self.detect = False
+    self.recovery_ai_enabled = False
     self.site_control_enabled = True
 
 
@@ -64,7 +67,7 @@ def main() -> None:
     # The packaged release uses recorder-native smart-event precedence while
     # the source/prototype collector stays available for isolated regression
     # tests and older development flows.
-    app.core.collector = native_event_collector.collector
+    app.collector = connector_event_collector.collector
 
     # The driver registry returns NativeDahuaDriver, which historically carried
     # its own unvalidated loadfile implementation. Route BOTH the base and the
@@ -75,7 +78,7 @@ def main() -> None:
 
     # Durable transitions remain immutable/change-only; current proof is a
     # separate snapshot path and uses archive media for positive Dahua truth.
-    recording_current.install(app.core)
+    recording_current.install(app)
 
     # Do not depend on a hand-edited watchlog.ini switch. This only enables the
     # harmless poll; the database gate decides whether commands can be claimed.
@@ -83,10 +86,10 @@ def main() -> None:
 
     explicit_setup = "--setup" in sys.argv
     if explicit_setup:
-        app.analytics_setup.run = _strict_setup
-        app.enhanced_cmd_run = _setup_validation_complete
+        app.setup_wizard.run = _strict_setup
+        app.cmd_run = _setup_validation_complete
     else:
-        app.enhanced_cmd_run = incident_evidence.wrap_cmd_run(_ORIGINAL_RUN)
+        app.cmd_run = incident_evidence.wrap_cmd_run(_ORIGINAL_RUN)
     app.main()
 
 
