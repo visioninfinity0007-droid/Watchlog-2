@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Production entrypoint for the packaged WatchLog Site Agent.
+"""Production entrypoint for the packaged WatchLog Site Connector.
 
 Normal agent commands delegate to :mod:`watchlog_agent`, with production
 connector policies layered in here:
