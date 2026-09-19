@@ -175,16 +175,38 @@ def discover_recorders(progress: Callable[[str], None] | None = None) -> list[di
             ports = sorted(ports)
             if not any(port in candidate_ports for port in ports):
                 continue
+
+            # ONVIF may be disabled. Fingerprint only the ports we already know
+            # are open, using read-only HTTP/HTTPS banners/auth realms.
+            try:
+                fp = discover.fingerprint(ip, ports)
+            except Exception:
+                fp = {"vendor_guess": None, "rtsp": 554 in ports, "web": []}
+
+            vendor_hint = (_vendor_hint_from_ports(ports)
+                           or _vendor_hint_from_text(fp.get("vendor_guess")))
             hint = "Recorder candidate"
-            if any(p in ports for p in _DAHUA_SDK_PORTS):
+            if vendor_hint == "dahua":
                 hint = "Dahua-family recorder candidate"
-            elif 8000 in ports:
+            elif vendor_hint == "hikvision":
                 hint = "Hikvision-family recorder candidate"
-            elif 34567 in ports:
+            elif vendor_hint == "uniview":
+                hint = "Uniview recorder candidate"
+            elif vendor_hint == "tiandy":
+                hint = "Tiandy recorder candidate"
+            elif vendor_hint == "xiongmai":
                 hint = "Unsupported Xiongmai-family device"
-            results.setdefault(ip, {"ip": ip, "label": hint, "source": "Network scan"})
-            results[ip]["ports"] = ports
-            results[ip]["vendor_hint"] = _vendor_hint_from_ports(ports)
+            elif fp.get("rtsp"):
+                hint = "RTSP CCTV device / recorder candidate"
+
+            row = results.setdefault(ip, {"ip": ip, "label": hint, "source": "Network scan"})
+            # Prefer the stronger non-ONVIF fingerprint when it identifies the box.
+            if vendor_hint:
+                row["label"] = hint
+                row["source"] = "Network fingerprint"
+            row["ports"] = ports
+            row["vendor_hint"] = vendor_hint
+            row["rtsp"] = bool(fp.get("rtsp"))
     except Exception:
         pass
     return sorted(results.values(), key=lambda row: row["ip"])
@@ -205,7 +227,8 @@ POST_CONNECT_BUDGET_SECONDS = 120   # total for ALL optional post-connection wor
 RECORDER_PROBE_TIMEOUT = 5          # seconds per driver probe
 RECORDER_DEADLINE = 18             # seconds hard cap for the whole login test
 
-_WEB_PORTS = (80, 8000, 8080, 81, 88, 8081, 443, 8443)
+_WEB_PORTS = (80, 8080, 81, 82, 88, 8081, 8888, 443, 8443)
+_HIKVISION_SDK_PORTS = (8000,)
 _DAHUA_SDK_PORTS = (37777, 37778)
 _XIONGMAI_PORTS = (34567, 9000)
 
@@ -232,10 +255,25 @@ def _vendor_hint_from_ports(ports) -> str | None:
     ps = set(ports or [])
     if ps & set(_DAHUA_SDK_PORTS):
         return "dahua"
-    if 8000 in ps:
+    if ps & set(_HIKVISION_SDK_PORTS):
         return "hikvision"
     if ps & set(_XIONGMAI_PORTS):
         return "xiongmai"
+    return None
+
+
+def _vendor_hint_from_text(value: str | None) -> str | None:
+    text = (value or "").lower()
+    if any(token in text for token in ("dahua", "cp plus", "imou")):
+        return "dahua"
+    if any(token in text for token in ("hikvision", "hilook", "ds-")):
+        return "hikvision"
+    if any(token in text for token in ("xiongmai", "xmeye", "netsurveillance")):
+        return "xiongmai"
+    if any(token in text for token in ("uniview", "unv")):
+        return "uniview"
+    if "tiandy" in text:
+        return "tiandy"
     return None
 
 
@@ -267,6 +305,7 @@ def plan_recorder_probes(host: str, open_ports, vendor_hint: str | None):
     hint = vendor_hint or _vendor_hint_from_ports(open_ports)
     web_ports = [p for p in _WEB_PORTS if p in open_ports]
     has_dahua_sdk = bool(open_ports & set(_DAHUA_SDK_PORTS))
+    has_hikvision_sdk = bool(open_ports & set(_HIKVISION_SDK_PORTS))
     has_xiongmai = bool(open_ports & set(_XIONGMAI_PORTS))
 
     if not open_ports:
@@ -274,7 +313,7 @@ def plan_recorder_probes(host: str, open_ports, vendor_hint: str | None):
     if not web_ports:
         if has_xiongmai and not has_dahua_sdk:
             return [], "unsupported"
-        return [], "web_unreachable"           # Dahua SDK-only, or web disabled
+        return [], "web_unreachable"           # vendor SDK/RTSP found, but HTTP(S) control is disabled
     if has_xiongmai and hint == "xiongmai" and not has_dahua_sdk:
         return [], "unsupported"
 
@@ -381,12 +420,10 @@ def test_recorder(address: str, username: str, password: str,
                 if not vendor_hint:
                     for r in results:
                         guess = (getattr(r, "vendor_guess", "") or "").lower()
-                        if "dahua" in guess or "cp plus" in guess:
-                            vendor_hint = "dahua"; break
-                        if "hikvision" in guess or "hilook" in guess:
-                            vendor_hint = "hikvision"; break
-                        if "xiongmai" in guess:
-                            vendor_hint = "xiongmai"; break
+                        parsed = _vendor_hint_from_text(guess)
+                        if parsed:
+                            vendor_hint = parsed
+                            break
             except Exception as exc:
                 _setup_log(f"scan failed host={host}: {_redact(str(exc), password)}")
                 open_ports = []
