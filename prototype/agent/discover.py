@@ -37,12 +37,14 @@ READ_TIMEOUT = 3.0
 PORTS: list[tuple[int, str, str]] = [
     (80,    "http",  "standard web interface"),
     (8080,  "http",  "common alternate web port"),
-    (8000,  "http",  "Hikvision SDK / alternate web"),
+    (8000,  "tcp",   "Hikvision SDK port"),
     (81,    "http",  "alternate web"),
+    (82,    "http",  "alternate web"),
     (88,    "http",  "alternate web"),
     (8081,  "http",  "alternate web"),
     (443,   "https", "HTTPS web interface"),
     (8443,  "https", "alternate HTTPS"),
+    (8888,  "http",  "common alternate web/API port"),
     (37777, "tcp",   "Dahua SDK port"),
     (37778, "tcp",   "Dahua SDK (UDP twin)"),
     (34567, "tcp",   "Xiongmai / XMEye - NOT SUPPORTED"),
@@ -167,7 +169,7 @@ def scan_port(host: str, port: int, kind: str, note: str) -> PortResult:
 # port was 443/88/81/8443 used to be invisible to discovery even though the login step
 # already knew how to drive it (field: HTTPS-only and alt-web-port recorders reported as
 # "no recorder found" while manual IP entry worked).
-SWEEP_PORTS = [80, 443, 8000, 8080, 8443, 81, 88, 8081, 554, 37777, 37778, 34567]
+SWEEP_PORTS = [80, 443, 8000, 8080, 8443, 81, 82, 88, 8081, 8888, 554, 37777, 37778, 34567]
 # 0.4s silently dropped slow embedded recorders and any host behind Wi-Fi jitter — a
 # single missed SYN meant "nothing found". Use a more forgiving budget, then give the
 # hosts that stayed completely silent one longer second chance on the dominant ports.
@@ -416,6 +418,44 @@ def sweep_report(hits: list[tuple[str, list[int]]], log=print) -> None:
         log("  Nothing looks like a recorder. The devices above are probably")
         log("  the router and PCs.")
         log("")
+
+
+def fingerprint(host: str, open_ports) -> dict:
+    """Fingerprint an already-discovered host without relying on ONVIF.
+
+    Only ports already observed open are touched. HTTP/HTTPS banners, auth realms
+    and titles are inspected read-only; binary vendor/RTSP ports remain evidence
+    but are never spoken to as HTTP. This is the ONVIF-OFF discovery path.
+    """
+    ports = sorted({int(p) for p in (open_ports or [])})
+    by_port = {p: (kind, note) for p, kind, note in PORTS}
+    web = []
+    vendor_guess = None
+    for port in ports:
+        spec = by_port.get(port)
+        if not spec:
+            continue
+        kind, note = spec
+        if kind not in ("http", "https"):
+            continue
+        result = scan_port(host, port, kind, note)
+        web.append({
+            "port": port,
+            "kind": kind,
+            "status": result.status,
+            "server": result.server,
+            "title": result.title,
+            "vendor_guess": result.vendor_guess,
+        })
+        if not vendor_guess and result.vendor_guess:
+            vendor_guess = result.vendor_guess
+    return {
+        "host": host,
+        "ports": ports,
+        "vendor_guess": vendor_guess,
+        "rtsp": 554 in ports,
+        "web": web,
+    }
 
 
 def scan(target: str, log=print) -> list[PortResult]:
