@@ -302,7 +302,6 @@ class SetupWindow(QMainWindow):
         self.camera_table.setHorizontalHeaderLabels(["Channel", "Recorder camera name"])
         self.camera_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
         self.camera_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
-        self.camera_table.setEditTriggers(QTableWidget.NoEditTriggers)
         self.camera_table.setMinimumHeight(220)
         cl.addWidget(self.camera_table)
         cl.addWidget(label(
@@ -500,10 +499,12 @@ class SetupWindow(QMainWindow):
         channels = self.recorder_result["channels"] if self.recorder_result else []
         self.camera_table.setRowCount(len(channels))
         for row, camera in enumerate(channels):
-            self.camera_table.setItem(row, 0, QTableWidgetItem(str(camera["channel"])))
-            self.camera_table.setItem(
-                row, 1, QTableWidgetItem(camera.get("name") or f"Camera {camera['channel']}")
-            )
+            channel_item = QTableWidgetItem(str(camera["channel"]))
+            channel_item.setFlags(channel_item.flags() & ~Qt.ItemIsEditable)
+            name_item = QTableWidgetItem(camera.get("name") or f"Camera {camera['channel']}")
+            name_item.setFlags(name_item.flags() & ~Qt.ItemIsEditable)
+            self.camera_table.setItem(row, 0, channel_item)
+            self.camera_table.setItem(row, 1, name_item)
 
     def profiles(self):
         """Connectivity-first defaults; richer camera configuration belongs in portal."""
