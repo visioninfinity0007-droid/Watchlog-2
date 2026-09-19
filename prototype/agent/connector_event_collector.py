@@ -72,7 +72,7 @@ def collector(cfg, spool, stop, holder=None) -> None:
                                 f"{len(raw) // 1024} KB exceeds cap"
                             )
 
-                payload = ev.payload or {}
+                payload = ev.payload
                 if payload.get("native_ai"):
                     payload.setdefault("source", "recorder_native_ai")
                     core.log(
@@ -81,7 +81,6 @@ def collector(cfg, spool, stop, holder=None) -> None:
                     )
                 else:
                     payload.setdefault("source", "recorder_event")
-                ev.payload = payload
 
                 spool.add(ev.to_json(core.now_utc()))
 
