@@ -1,7 +1,7 @@
 """Branded graphical first-run setup for WatchLog on Windows.
 
 Customer path:
-Welcome -> Site Code -> Find Recorder -> Recorder Login -> Camera Context ->
+Welcome -> Site Code -> Find Recorder -> Recorder Login -> Camera Check ->
 Connect -> Ready.
 
 All network/recorder work runs off the Qt UI thread. Detailed diagnostic output
@@ -292,28 +292,22 @@ class SetupWindow(QMainWindow):
         self.login_next = self._nav(l, 2, "Test Connection", self.test_connection)
         self.stack.addWidget(page)
 
-        # Cameras
-        page, l = self._page("Camera context", "Confirm what WatchLog found",
-            "Camera names come from the recorder. Purpose suggestions help Analytics Studio start with useful defaults and can be changed later.")
+        # Cameras — connectivity proof only. Naming/purpose/analytics belong in the portal.
+        page, l = self._page("Camera check", "Confirm the recorder channels",
+            "WatchLog has signed in to the recorder and read its camera inventory. Camera naming, purpose and analytics configuration are done later in the WatchLog portal.")
         c, cl = card_layout()
         self.recorder_summary = label("", "muted")
         cl.addWidget(self.recorder_summary)
-        site_row = QHBoxLayout()
-        site_row.addWidget(label("SITE TYPE", "eyebrow"))
-        self.site_type = QComboBox()
-        for key, text in backend.SITE_TYPES:
-            self.site_type.addItem(text, key)
-        self.site_type.currentIndexChanged.connect(self.refresh_purpose_suggestions)
-        site_row.addWidget(self.site_type, 1)
-        cl.addLayout(site_row)
-        self.camera_table = QTableWidget(0, 4)
-        self.camera_table.setHorizontalHeaderLabels(["Channel", "Camera name (editable)", "Monitor", "Purpose"])
+        self.camera_table = QTableWidget(0, 2)
+        self.camera_table.setHorizontalHeaderLabels(["Channel", "Recorder camera name"])
         self.camera_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
         self.camera_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
-        self.camera_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
-        self.camera_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch)
+        self.camera_table.setEditTriggers(QTableWidget.NoEditTriggers)
         self.camera_table.setMinimumHeight(220)
         cl.addWidget(self.camera_table)
+        cl.addWidget(label(
+            "All discovered channels are connected by default. You can rename, ignore or assign camera purposes from the portal after setup.",
+            "muted"))
         l.addWidget(c)
         self._nav(l, 3, "Connect WatchLog", self.begin_finalize)
         self.stack.addWidget(page)
@@ -363,7 +357,7 @@ class SetupWindow(QMainWindow):
         c, cl = card_layout()
         self.success_summary = label("")
         cl.addWidget(self.success_summary)
-        cl.addWidget(label("You can now return to the WatchLog portal. WatchLog will keep Site Health and Analytics up to date automatically.", "muted"))
+        cl.addWidget(label("You can now return to the WatchLog portal. The Site Connector will keep the recorder connection, camera health, events and evidence services online automatically.", "muted"))
         l.addWidget(c)
         row = QHBoxLayout()
         row.addStretch(1)
@@ -499,54 +493,28 @@ class SetupWindow(QMainWindow):
         self.recorder_result = result
         self.recorder_summary.setText(
             f"{result['vendor']} {result['model']}  •  {len(result['channels'])} camera(s)  •  Connection verified")
-        site_default = self.public.get("site_type", "custom")
-        idx = self.site_type.findData(site_default)
-        self.site_type.setCurrentIndex(idx if idx >= 0 else self.site_type.findData("custom"))
         self.populate_cameras()
         self.go(4)
 
     def populate_cameras(self):
         channels = self.recorder_result["channels"] if self.recorder_result else []
         self.camera_table.setRowCount(len(channels))
-        site = self.site_type.currentData() or "custom"
         for row, camera in enumerate(channels):
-            ch = QTableWidgetItem(camera["channel"])
-            ch.setFlags(ch.flags() & ~Qt.ItemIsEditable)
-            name = QTableWidgetItem(camera["name"])           # EDITABLE: give this camera a useful name
-            self.camera_table.setItem(row, 0, ch)
-            self.camera_table.setItem(row, 1, name)
-            monitor = QComboBox()
-            monitor.addItem("Monitor", True)
-            monitor.addItem("Ignore / unused", False)
-            monitor.setCurrentIndex(0)                        # discovered cameras are monitored by default
-            self.camera_table.setCellWidget(row, 2, monitor)
-            combo = QComboBox()
-            for key, text in backend.PURPOSES:
-                combo.addItem(text, key)
-            suggested = backend.suggest_purpose(camera["name"], site)
-            idx = combo.findData(suggested)
-            combo.setCurrentIndex(max(0, idx))
-            self.camera_table.setCellWidget(row, 3, combo)
-
-    def refresh_purpose_suggestions(self):
-        if self.recorder_result:
-            self.populate_cameras()
+            self.camera_table.setItem(row, 0, QTableWidgetItem(str(camera["channel"])))
+            self.camera_table.setItem(
+                row, 1, QTableWidgetItem(camera.get("name") or f"Camera {camera['channel']}")
+            )
 
     def profiles(self):
-        rows = []
-        for row in range(self.camera_table.rowCount()):
-            monitor = self.camera_table.cellWidget(row, 2)
-            combo = self.camera_table.cellWidget(row, 3)
-            monitored = bool(monitor.currentData()) if monitor else True
-            rows.append({
-                "channel": self.camera_table.item(row, 0).text(),
-                "name": self.camera_table.item(row, 1).text().strip() or self.camera_table.item(row, 0).text(),
-                "purpose": combo.currentData() if combo else "custom",
-                "monitored": monitored,
-                # analytics only runs on monitored cameras; an ignored channel is not analysed
-                "analytics_enabled": monitored,
-            })
-        return rows
+        """Connectivity-first defaults; richer camera configuration belongs in portal."""
+        channels = self.recorder_result["channels"] if self.recorder_result else []
+        return [{
+            "channel": str(camera["channel"]),
+            "name": camera.get("name") or f"Camera {camera['channel']}",
+            "purpose": "custom",
+            "monitored": True,
+            "analytics_enabled": True,
+        } for camera in channels]
 
     def begin_finalize(self):
         if self._busy:
@@ -561,7 +529,7 @@ class SetupWindow(QMainWindow):
         public = dict(self.public)
         args = (self.config_path, public, self.code_edit.text().strip(), self.recorder_address,
                 self.recorder_user, self.recorder_password,
-                self.site_type.currentData() or "custom", self.profiles())
+                "custom", self.profiles())
         self.run_worker(backend.finalize_install, args, self.finalize_ok, "Connecting to WatchLog…",
                         hint=self.recorder_hint)
         # On the connecting page use the page-local progress label too.
