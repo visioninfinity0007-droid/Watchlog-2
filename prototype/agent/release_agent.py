@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Production entrypoint for the packaged WatchLog Site Agent.
 
-Normal agent commands delegate to :mod:`analytics_agent`, with production
-policies layered in here:
+Normal agent commands delegate to :mod:`watchlog_agent`, with production
+connector policies layered in here:
 
 * recorder-native events and snapshots are forwarded without local WatchLog AI;
 * explicit incident-footage requests are serviced outbound-only by the Site
@@ -42,7 +42,7 @@ def _strict_setup(*args, **kwargs):
 
 
 def _setup_validation_complete(cfg, state, cloud, once, device=None, channels=None):
-    app.core.log(
+    app.log(
         "setup validation complete: recorder + WatchLog enrollment proven; "
         "returning control to installer"
     )
