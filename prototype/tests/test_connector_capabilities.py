@@ -30,13 +30,13 @@ def test_base_connector_does_not_claim_clip_or_local_analytics_runtime():
         caps = set(cc.runtime_capabilities(_cfg(Path(td))))
         assert caps == {
             "operations_evidence_still",
-            "archive_processing",
             "recorder_probe_v2",
         }
         assert "operations_evidence_clip" not in caps
         assert "operations_runtime" not in caps
         assert "operations_extended_primitives" not in caps
         assert "multi_agent_fencing" not in caps
+        assert "archive_processing" not in caps
 
 
 def test_successful_local_proof_enables_clip_capability():
