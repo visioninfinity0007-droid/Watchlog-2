@@ -17,6 +17,7 @@ from pathlib import Path
 import requests
 
 BASE_CAPABILITIES = (
+    "site_control_runtime",
     "operations_evidence_still",
     "recorder_probe_v2",
 )
