@@ -18,7 +18,6 @@ import requests
 
 BASE_CAPABILITIES = (
     "operations_evidence_still",
-    "archive_processing",
     "recorder_probe_v2",
 )
 REPORT_SECONDS = 60
