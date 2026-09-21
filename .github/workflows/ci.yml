@@ -79,6 +79,8 @@ jobs:
         run: python prototype/tests/test_auth_flow_contract.py
       - name: Private visual snapshot pipeline contract
         run: python prototype/tests/test_visual_snapshot_pipeline_contract.py
+      - name: Private vision worker startup dependency contract
+        run: python prototype/tests/test_vision_worker_import_contract.py
       - name: Vision false-alarm filter tests
         run: python prototype/tests/test_vision_filter.py
       - name: Analytics Studio local rule-engine tests
@@ -89,6 +91,8 @@ jobs:
         run: python prototype/tests/test_lease_client.py
       - name: Recorder connection hardening — ports/HTTPS/discovery/trust
         run: python prototype/tests/test_recorder_probe.py
+      - name: Site Connector same-recorder rediscovery — DHCP resilience
+        run: python prototype/tests/test_connector_rediscovery.py
       - name: Evidence action runtime — truthful unsupported
         run: python prototype/tests/test_action_runtime.py
       - name: Archive runtime — reprocess + honest retrieval
