@@ -23,6 +23,7 @@ from __future__ import annotations
 import sys
 
 import watchlog_agent as app
+import connector_capabilities
 import connector_event_collector
 import dahua_archive
 import incident_evidence
@@ -61,6 +62,9 @@ def _production_config_init(self, *args, **kwargs):
     self.detect = False
     self.recovery_ai_enabled = False
     self.site_control_enabled = True
+    self.connector_mode = True
+    self.connector_require_clip_acceptance = True
+    self.connector_accept_clip_seconds = 10
 
 
 def main() -> None:
@@ -89,7 +93,8 @@ def main() -> None:
         app.setup_wizard.run = _strict_setup
         app.cmd_run = _setup_validation_complete
     else:
-        app.cmd_run = incident_evidence.wrap_cmd_run(_ORIGINAL_RUN)
+        runtime = incident_evidence.wrap_cmd_run(_ORIGINAL_RUN)
+        app.cmd_run = connector_capabilities.wrap_cmd_run(runtime)
     app.main()
 
 
