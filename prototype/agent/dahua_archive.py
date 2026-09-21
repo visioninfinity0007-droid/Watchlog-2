@@ -280,6 +280,11 @@ def get_clip(driver: DahuaDriver, channel: str, start: datetime, end: datetime) 
     if not recordings:
         return None
     exact_path = recordings[0].get("FilePath") or recordings[0].get("filepath")
+    exact_length = recordings[0].get("Length") or recordings[0].get("length")
+    try:
+        exact_length = int(exact_length) if exact_length not in (None, "") else None
+    except (TypeError, ValueError):
+        exact_length = None
 
     primary_error = None
     response = None
@@ -310,13 +315,19 @@ def get_clip(driver: DahuaDriver, channel: str, start: datetime, end: datetime) 
             except Exception:  # noqa: BLE001
                 pass
 
-    if exact_path:
+    if exact_path and (exact_length is None or exact_length <= MAX_CLIP_BYTES):
         try:
             return _download_exact_file(driver, exact_path)
         except Exception as fallback_error:  # noqa: BLE001
             raise DriverError(
-                "recorder archive exists but both bounded download methods failed"
+                "recorder archive exists but both bounded HTTP download methods failed"
             ) from fallback_error
+
+    if exact_path and exact_length and exact_length > MAX_CLIP_BYTES:
+        raise DriverError(
+            "recorder time-window export failed and the matching archive file exceeds "
+            "the bounded evidence limit; recorded-stream extraction is required"
+        ) from primary_error
 
     if primary_error is not None:
         raise primary_error
