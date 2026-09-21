@@ -26,10 +26,10 @@ Required secrets:
 Optional:
 - `VISION_MODEL=gemma3:4b`
 - `VISION_AUTO_PULL=true`
-- `VISION_BATCH_SIZE=4`
+- `VISION_BATCH_SIZE=1`
 - `VISION_POLL_SECONDS=5`
 
-The default model is Gemma 3 4B because Ollama supports it as a multimodal image model. The model is pulled into the persistent `watchlog_ollama` volume on first start.
+The default model is Gemma 3 4B because Ollama supports it as a multimodal image model. The model is pulled into the persistent `watchlog_ollama` volume on first start. The production default processes one snapshot at a time so a CPU-only 8-core/24-GB host remains responsive while the initial backlog drains; raise concurrency only after measuring latency, CPU and queue lag.
 
 The service has no public endpoint requirement. Its health endpoint is only for the container/Coolify health check.
 
