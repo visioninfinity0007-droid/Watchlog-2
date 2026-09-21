@@ -73,6 +73,9 @@ class FakeSession:
             return self.exact_resp or FakeResponse(chunks=[])
         if "loadfile.cgi" in url:
             assert stream is True, "loadfile must be a streamed request"
+            assert int((params or {}).get("channel")) == 1, (
+                "loadfile.cgi download-by-time channel is one-based"
+            )
             return self.stream_resp
         return FakeResponse(text="OK")
 
