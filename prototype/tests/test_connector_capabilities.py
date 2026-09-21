@@ -15,7 +15,14 @@ import connector_capabilities as cc  # noqa: E402
 
 
 def _cfg(root: Path):
-    return SimpleNamespace(state_path=root / "agent_state.json")
+    cfg = SimpleNamespace(state_path=root / "agent_state.json")
+    identity = root / "recorder_identity.json"
+    identity.write_text(json.dumps({
+        "vendor": "Dahua", "model": "DH-XVR1B08-I",
+        "serial": "SN-ONE", "driver": "dahua-cgi",
+        "url": "http://192.168.1.108"
+    }), encoding="utf-8")
+    return cfg
 
 
 def test_base_connector_does_not_claim_clip_or_local_analytics_runtime():
@@ -38,6 +45,21 @@ def test_successful_local_proof_enables_clip_capability():
         cc.mark_proof(cfg, "operations_evidence_clip", {"driver": "dahua-cgi", "bytes": 4096})
         assert cc.has_proof(cfg, "operations_evidence_clip")
         assert "operations_evidence_clip" in cc.runtime_capabilities(cfg)
+
+
+def test_replacing_recorder_revokes_old_clip_proof():
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        cfg = _cfg(root)
+        cc.mark_proof(cfg, "operations_evidence_clip", {"driver": "dahua-cgi", "bytes": 4096})
+        assert cc.has_proof(cfg, "operations_evidence_clip")
+        (root / "recorder_identity.json").write_text(json.dumps({
+            "vendor": "Dahua", "model": "DH-XVR1B08-I",
+            "serial": "SN-TWO", "driver": "dahua-cgi",
+            "url": "http://192.168.1.109"
+        }), encoding="utf-8")
+        assert not cc.has_proof(cfg, "operations_evidence_clip")
+        assert "operations_evidence_clip" not in cc.runtime_capabilities(cfg)
 
 
 def test_proof_file_contains_no_credentials_or_urls():
