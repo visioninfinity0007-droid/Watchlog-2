@@ -16,6 +16,7 @@ import time
 import requests
 
 import watchlog_agent as core
+import connector_rediscovery
 from drivers import DriverError
 
 
@@ -27,13 +28,26 @@ def collector(cfg, spool, stop, holder=None) -> None:
     normal bounded cadence. Snapshot failure never suppresses the underlying event.
     """
     auth_failures = 0
+    connect_failures = 0
+    last_rediscovery = 0.0
     last_gen = core.credential_store.credential_generation()
 
     while not stop.is_set():
         driver = None
         auth_error = False
         try:
-            driver, info = core.open_driver(cfg)
+            moved = None
+            if (connect_failures >= connector_rediscovery.REDISCOVERY_AFTER_FAILURES
+                    and time.monotonic() - last_rediscovery
+                    >= connector_rediscovery.REDISCOVERY_MIN_SECONDS):
+                last_rediscovery = time.monotonic()
+                moved = connector_rediscovery.rediscover_same_recorder(cfg, core.log)
+
+            driver, info = moved if moved is not None else core.open_driver(cfg)
+            connect_failures = 0
+            connector_rediscovery.save_identity(
+                cfg, info, getattr(driver, "base_url", cfg.nvr_url)
+            )
             core.log(
                 f"driver {driver.name}: {info.vendor} {info.model or ''} "
                 f"fw={info.firmware or '?'}".rstrip()
@@ -100,6 +114,7 @@ def collector(cfg, spool, stop, holder=None) -> None:
 
         except (DriverError, requests.RequestException, RuntimeError) as error:
             auth_error = core._is_auth_failure(error)
+            connect_failures = 0 if auth_error else connect_failures + 1
             for line in str(error).splitlines():
                 if line.strip():
                     core.log(f"ERROR: driver: {line.strip()[:200]}")
@@ -108,10 +123,12 @@ def collector(cfg, spool, stop, holder=None) -> None:
                 "Run watchlog-agent.exe --probe for local diagnostics."
             )
         except SystemExit as error:
+            connect_failures += 1
             core.log(
                 f"ERROR: driver not configured: {str(error).splitlines()[0][:200]}"
             )
         except Exception as error:  # noqa: BLE001
+            connect_failures += 1
             core.log(f"ERROR: driver crashed: {type(error).__name__}: {error}")
         finally:
             if driver is not None:
