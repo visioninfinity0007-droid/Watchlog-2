@@ -1293,6 +1293,12 @@ def cmd_accept(cfg: Config, *, _state=None, _open_driver=None, _cloud_factory=No
 
         try:
             import connector_capabilities
+            import connector_rediscovery
+            info = holder.get("info")
+            if info is not None:
+                connector_rediscovery.save_identity(
+                    cfg, info, getattr(driver, "base_url", cfg.nvr_url)
+                )
             connector_capabilities.mark_proof(
                 cfg,
                 "operations_evidence_clip",
