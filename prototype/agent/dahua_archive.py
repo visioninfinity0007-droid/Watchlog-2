@@ -265,12 +265,19 @@ def _read_bounded(response, max_bytes: int = MAX_CLIP_BYTES) -> bytes:
 
 
 def get_clip(driver: DahuaDriver, channel: str, start: datetime, end: datetime) -> bytes | None:
-    """Retrieve a bounded recorder-native DAV clip for one requested window."""
+    """Retrieve a bounded recorder-native DAV clip for one requested window.
+
+    Dahua unfortunately uses different channel numbering across these APIs:
+    mediaFileFind uses the zero-based native index, while loadfile.cgi's
+    download-by-time ChannelNo is explicitly one-based. Keep those contracts
+    separate; reusing the search index here makes WatchLog channel 1 become
+    download channel 0, which can return an empty file on XVR firmware.
+    """
     try:
-        native_channel = int(str(channel)) - 1
+        download_channel = int(str(channel))
     except ValueError as error:
         raise DriverError(f"invalid camera channel: {channel}") from error
-    if native_channel < 0:
+    if download_channel <= 0:
         raise DriverError(f"invalid camera channel: {channel}")
 
     local_start, local_end = _localize_window(driver, start, end)
@@ -294,7 +301,7 @@ def get_clip(driver: DahuaDriver, channel: str, start: datetime, end: datetime) 
             "/cgi-bin/loadfile.cgi",
             params={
                 "action": "startLoad",
-                "channel": native_channel,
+                "channel": download_channel,
                 "startTime": _fmt(local_start),
                 "endTime": _fmt(local_end),
                 "subtype": 0,
