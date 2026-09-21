@@ -8,6 +8,9 @@ complete. Raw CCTV bytes are never written to Git and are not sent to third-part
 """
 from __future__ import annotations
 
+import base64
+import hashlib
+import io
 import json
 import os
 import socket
@@ -17,6 +20,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from zoneinfo import ZoneInfo
 
+import boto3
 import requests
 
 SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
