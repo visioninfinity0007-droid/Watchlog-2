@@ -298,7 +298,7 @@ def get_clip(driver: DahuaDriver, channel: str, start: datetime, end: datetime) 
             timeout=max(driver.timeout, DOWNLOAD_TIMEOUT),
         )
         return _read_bounded(response)
-    except (DriverError, requests.RequestException, ConnectionError) as error:
+    except (DriverError, requests.RequestException) as error:
         # DH-XVR firmware variants have been observed to expose a valid archive
         # FilePath while the time-window download returns no bytes. Try the exact
         # authenticated archive object before declaring footage unavailable.
