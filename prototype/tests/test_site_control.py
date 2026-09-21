@@ -51,6 +51,21 @@ class FakeDriver:
     def get_snapshot(self, channel):
         return b"\xff\xd8fake-jpeg"
 
+    def enumerate_historical_events(self, channel, start, end, cursor=None, limit=20):
+        return {
+            "status": "supported",
+            "events": [{
+                "ts": start.isoformat(),
+                "type": "recorded_segment",
+                "channel": str(channel),
+                "segment": {"path": "/mnt/sda/private.dav"},
+            }],
+            "next_cursor": None,
+        }
+
+    def get_clip(self, channel, start, end):
+        return b"DHAV" + b"\x00" * 128
+
 
 def test_identity_read():
     r = site_control.execute_read(FakeDriver(), "get_recorder_identity")
@@ -71,6 +86,44 @@ def test_snapshot_is_liveness_not_image_transport():
     r = site_control.execute_read(FakeDriver(), "request_snapshot", {"channel": "1"})
     assert r["ok"] and r["data"]["obtained"] is True and r["data"]["bytes"] > 0
     assert "image" not in r["data"] and "b64" not in r["data"]   # P1 does not ship bytes
+
+
+def test_archive_probe_returns_sanitized_metadata_only():
+    r = site_control.execute_read(
+        FakeDriver(), "probe_archive",
+        {"channel": "2", "window_seconds": 300},
+    )
+    assert r["ok"]
+    assert r["data"]["status"] == "supported"
+    assert r["data"]["segments_found"] == 1
+    assert r["data"]["sample"][0]["channel"] == "2"
+    assert "path" not in r["data"]["sample"][0]
+    assert "/mnt/" not in str(r["data"])
+
+
+def test_clip_probe_returns_proof_metadata_not_video_bytes():
+    r = site_control.execute_read(
+        FakeDriver(), "probe_clip_export",
+        {"channel": "2", "window_seconds": 10},
+    )
+    assert r["ok"]
+    d = r["data"]
+    assert d["obtained"] is True and d["bytes"] > 0
+    assert len(d["sha256"]) == 64
+    assert "data" not in d and "b64" not in d and "video" not in d
+
+
+def test_clip_probe_rejects_unbounded_explicit_window():
+    r = site_control.execute_read(
+        FakeDriver(), "probe_clip_export",
+        {
+            "channel": "1",
+            "start_at": "2026-09-21T00:00:00Z",
+            "end_at": "2026-09-21T00:02:00Z",
+        },
+    )
+    assert r["ok"] is False
+    assert "60 seconds" in r["error"]
 
 
 def test_inspect_is_composite():
