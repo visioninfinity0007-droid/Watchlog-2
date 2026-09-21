@@ -991,6 +991,29 @@ def command_worker(cfg: Config, state: dict, cloud: Cloud, stop: threading.Event
                     res = (site_control.execute_write(driver, action, cmd.get("params"))
                            if is_write else
                            site_control.execute_read(driver, action, cmd.get("params")))
+
+                    # A bounded clip probe is an explicit field proof. Promote clip
+                    # capability only after real bytes came back from THIS recorder.
+                    if (not is_write and action == "probe_clip_export"
+                            and res.get("ok")
+                            and (res.get("data") or {}).get("obtained")):
+                        try:
+                            import connector_capabilities
+                            import connector_rediscovery
+                            info = driver.probe()
+                            connector_rediscovery.save_identity(
+                                cfg, info, getattr(driver, "base_url", cfg.nvr_url)
+                            )
+                            connector_capabilities.mark_proof(
+                                cfg,
+                                "operations_evidence_clip",
+                                {
+                                    "driver": getattr(driver, "name", cfg.nvr_driver),
+                                    "bytes": int((res.get("data") or {}).get("bytes") or 0),
+                                },
+                            )
+                        except Exception:  # noqa: BLE001
+                            pass
                 finally:
                     try:
                         driver.close()
