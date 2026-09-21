@@ -51,7 +51,7 @@ import random
 import sys
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
@@ -1188,7 +1188,7 @@ def cmd_configure_push(cfg: Config, *, _state=None, _cloud_factory=None,
 
 def cmd_accept(cfg: Config, *, _state=None, _open_driver=None, _cloud_factory=None,
                _heartbeat=None, _spool_factory=None, _archive=None, _detector=None,
-               _ini_text=None, live_seconds: int | None = None) -> int:
+               _clip_probe=None, _ini_text=None, live_seconds: int | None = None) -> int:
     """0.4.4 §10 — post-install acceptance self-test.
 
     Exercises the REAL runtime chain on THIS site — configuration, local identity, cloud auth,
@@ -1264,6 +1264,43 @@ def cmd_accept(cfg: Config, *, _state=None, _open_driver=None, _cloud_factory=No
         proof = archive_fn(driver, channel)
         status, _passed = acceptance.map_archive_status((proof or {}).get("status"))
         return status, (proof or {}).get("detail")
+
+    def _clip_check():
+        """Connector release gate: prove actual bounded media bytes, not just archive search."""
+        driver = holder.get("driver")
+        chans = holder.get("channels") or []
+        if driver is None or not chans:
+            return "blocked", "recorder/cameras unavailable to prove evidence export"
+        channel = chans[0].get("channel") if isinstance(chans[0], dict) else getattr(chans[0], "channel", None)
+        if not channel:
+            return "blocked", "no camera channel available for evidence proof"
+
+        try:
+            dahua_archive.install()
+        except Exception:  # noqa: BLE001
+            pass
+
+        if _clip_probe is not None:
+            data = _clip_probe(driver, channel)
+        else:
+            seconds = max(5, min(60, int(getattr(cfg, "connector_accept_clip_seconds", 10))))
+            end = now_utc() - timedelta(seconds=5)  # let the recorder flush the newest segment
+            start = end - timedelta(seconds=seconds)
+            data = driver.get_clip(str(channel), start, end)
+
+        if not data:
+            return "blocked", "recorder did not return evidence video bytes"
+
+        try:
+            import connector_capabilities
+            connector_capabilities.mark_proof(
+                cfg,
+                "operations_evidence_clip",
+                {"driver": getattr(driver, "name", cfg.nvr_driver), "bytes": len(data)},
+            )
+        except Exception:  # noqa: BLE001
+            pass
+        return "pass", f"evidence video export proven ({len(data)} bytes)"
 
     def _live():
         driver = holder.get("driver")
@@ -1345,12 +1382,13 @@ def cmd_accept(cfg: Config, *, _state=None, _open_driver=None, _cloud_factory=No
     # Every check carries its own "budget" in seconds. A wedged probe is the thing that left 0.4.5
     # spinning on "Running final acceptance checks", so no probe is allowed to run unbounded:
     # a hard check over budget is BLOCKED (fail closed), a soft one only warns.
+    connector_mode = bool(getattr(cfg, "connector_mode", False))
     checks = [
         {"key": "config", "label": "Configuration present", "hard": True, "run": _config,
          "budget": 10},
         {"key": "identity", "label": "Site enrolled (local identity)", "hard": True,
          "run": _identity, "budget": 10},
-        {"key": "cloud", "label": "WatchLog cloud authenticates this agent", "hard": True,
+        {"key": "cloud", "label": "WatchLog cloud authenticates this connector", "hard": True,
          "run": _cloud, "budget": 25},
         {"key": "recorder", "label": "Recorder reachable", "hard": True, "run": _recorder,
          "budget": 25},
@@ -1360,16 +1398,29 @@ def cmd_accept(cfg: Config, *, _state=None, _open_driver=None, _cloud_factory=No
          "budget": 20},
         {"key": "security", "label": "No plaintext recorder password on disk", "hard": True,
          "run": _security, "budget": 10},
-        # --- soft from here: informational only, can never block Ready ---
+    ]
+    if connector_mode and getattr(cfg, "connector_require_clip_acceptance", False):
+        checks.append(
+            {"key": "clip", "label": "Evidence video export proven", "hard": True,
+             "run": _clip_check, "budget": 75}
+        )
+
+    # Informational/soft checks: a quiet event stream or unstamped dev build must not
+    # block a functioning connector. Local WatchLog AI is intentionally absent in
+    # connector mode and is therefore not tested here.
+    checks.extend([
         {"key": "runtime", "label": "Runtime version + build identity", "hard": False,
          "run": _runtime, "budget": 15},
-        {"key": "archive", "label": "Recorded footage retrievable (outage recovery)",
+        {"key": "archive", "label": "Recorded archive searchable (outage recovery)",
          "hard": False, "run": _archive_check, "budget": 25},
-        {"key": "live", "label": "Live events flowing", "hard": False, "run": _live,
+        {"key": "live", "label": "Recorder event stream", "hard": False, "run": _live,
          "budget": live_seconds + 10},
-        {"key": "ai", "label": "On-site AI false-alarm filter", "hard": False, "run": _ai,
-         "budget": 30},
-    ]
+    ])
+    if not connector_mode:
+        checks.append(
+            {"key": "ai", "label": "On-site AI false-alarm filter", "hard": False,
+             "run": _ai, "budget": 30}
+        )
 
     report = acceptance.run_checks(checks, log=print)
     stats = report["summary"]
