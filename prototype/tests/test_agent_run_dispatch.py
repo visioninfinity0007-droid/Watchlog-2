@@ -65,6 +65,10 @@ def main() -> int:
         problems.append("production release still imports analytics_agent")
     if "connector_event_collector" not in release_src:
         problems.append("production release does not bind connector collector")
+    if "connector_capabilities.wrap_cmd_run" not in release_src:
+        problems.append("production release does not bind connector capability reporter")
+    if "incident_evidence.wrap_cmd_run" not in release_src:
+        problems.append("production release does not bind incident evidence workers")
     if "self.detect = False" not in release_src:
         problems.append("production connector does not explicitly disable local AI")
     if "self.recovery_ai_enabled = False" not in release_src:
