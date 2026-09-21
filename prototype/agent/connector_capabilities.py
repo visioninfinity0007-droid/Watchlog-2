@@ -37,6 +37,19 @@ def load_proofs(cfg) -> dict:
         return {}
 
 
+def _recorder_identity(cfg) -> dict:
+    try:
+        import connector_rediscovery
+        row = connector_rediscovery.load_identity(cfg) or {}
+        return {
+            "vendor": str(row.get("vendor") or ""),
+            "model": str(row.get("model") or ""),
+            "serial": str(row.get("serial") or ""),
+        }
+    except Exception:  # noqa: BLE001
+        return {"vendor": "", "model": "", "serial": ""}
+
+
 def mark_proof(cfg, capability: str, detail: dict | None = None) -> None:
     """Persist non-secret local evidence that a runtime capability actually worked."""
     data = load_proofs(cfg)
@@ -45,6 +58,7 @@ def mark_proof(cfg, capability: str, detail: dict | None = None) -> None:
     proofs[str(capability)] = {
         "ok": True,
         "proved_at": int(time.time()),
+        "recorder": _recorder_identity(cfg),
         "detail": detail or {},
     }
     path = proof_path(cfg)
@@ -59,7 +73,24 @@ def mark_proof(cfg, capability: str, detail: dict | None = None) -> None:
 
 def has_proof(cfg, capability: str) -> bool:
     row = (load_proofs(cfg).get("proofs") or {}).get(capability) or {}
-    return bool(row.get("ok"))
+    if not row.get("ok"):
+        return False
+    proved = row.get("recorder") or {}
+    current = _recorder_identity(cfg)
+
+    # A proof is valid only for the same recorder. Serial is authoritative when
+    # available; otherwise require exact vendor+model. If identity is unavailable,
+    # fail closed and re-advertise after the collector proves the recorder again.
+    ps = str(proved.get("serial") or "").strip().lower()
+    cs = str(current.get("serial") or "").strip().lower()
+    if ps:
+        return bool(cs and ps == cs)
+
+    pv = str(proved.get("vendor") or "").strip().lower()
+    pm = str(proved.get("model") or "").strip().lower()
+    cv = str(current.get("vendor") or "").strip().lower()
+    cm = str(current.get("model") or "").strip().lower()
+    return bool(pv and pm and pv == cv and pm == cm)
 
 
 def runtime_capabilities(cfg) -> list[str]:
