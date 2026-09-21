@@ -127,6 +127,10 @@ jobs:
         run: python -m pytest prototype/tests/test_archive_proof_setup.py -q
       - name: Post-install acceptance self-test — end-to-end site chain, hard/soft gating, no secret leak
         run: python -m pytest prototype/tests/test_acceptance_selftest.py -q
+      - name: Site Connector production acceptance — clip proof required, no local AI
+        run: python prototype/tests/test_connector_acceptance.py
+      - name: Site Connector runtime capability truth — clip only after proof
+        run: python prototype/tests/test_connector_capabilities.py
       - name: Site Status model — honest classification (unused≠failure), NA storage, status-json wiring
         run: python -m pytest prototype/tests/test_site_status.py -q
       - name: Site Status controller — panel action bindings drive the agent CLI (accept/update/rollback/bundle)
