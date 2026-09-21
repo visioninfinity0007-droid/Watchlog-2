@@ -43,14 +43,13 @@ def test_hikvision_native_smart_event_provenance():
     driver.close()
 
 
-def test_packaged_collector_prefers_native_ai():
-    src = (AGENT / "native_event_collector.py").read_text(encoding="utf-8")
-    assert 'native_ai = bool((ev.payload or {}).get("native_ai"))' in src
-    native_block = src.split("if native_ai:", 1)[1].split("elif detector", 1)[0]
-    assert "recorder-native AI" in native_block
-    assert "continue" not in native_block
-    assert "native_verification" in native_block and "is_verifiable" in native_block
-    assert "classify_event(raw)" in src
+def test_packaged_collector_is_connectivity_only():
+    src = (AGENT / "connector_event_collector.py").read_text(encoding="utf-8")
+    assert "recorder-native" in src
+    assert 'payload.get("native_ai")' in src
+    assert 'payload.setdefault("source", "recorder_native_ai")' in src
+    assert "vision.build" not in src
+    assert "classify_event(" not in src
 
 
 def test_dahua_clip_is_search_before_download_zero_based_and_bounded():
@@ -61,6 +60,8 @@ def test_dahua_clip_is_search_before_download_zero_based_and_bounded():
     assert '"action":"findNextFile"' in compact
     assert "/cgi-bin/loadfile.cgi" in src
     assert '"action":"startLoad"' in compact
+    assert "/cgi-bin/RPC_Loadfile" in src
+    assert "FilePath" in src
     assert "int(str(channel))-1" in compact
     assert "MAX_CLIP_BYTES=32*1024*1024" in compact
     assert "getCurrentTime" in src
@@ -127,7 +128,11 @@ def test_portal_footage_download_fails_closed_on_integrity():
 
 def test_release_entrypoint_activates_all_production_policies():
     src = (AGENT / "release_agent.py").read_text(encoding="utf-8")
-    assert "app.core.collector = native_event_collector.collector" in src
+    assert "import watchlog_agent as app" in src
+    assert "app.collector = connector_event_collector.collector" in src
+    assert "self.detect = False" in src
+    assert "self.recovery_ai_enabled = False" in src
+    assert "import analytics_agent" not in src
     assert "dahua_archive.install()" in src
     assert "NativeDahuaDriver.get_clip = dahua_archive.get_clip" in src
     assert "incident_evidence.wrap_cmd_run" in src
