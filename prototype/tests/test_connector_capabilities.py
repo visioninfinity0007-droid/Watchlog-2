@@ -29,6 +29,7 @@ def test_base_connector_does_not_claim_clip_or_local_analytics_runtime():
     with tempfile.TemporaryDirectory() as td:
         caps = set(cc.runtime_capabilities(_cfg(Path(td))))
         assert caps == {
+            "site_control_runtime",
             "operations_evidence_still",
             "recorder_probe_v2",
         }
