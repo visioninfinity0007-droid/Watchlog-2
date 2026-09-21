@@ -42,10 +42,11 @@ class FakeResponse:
 
 
 class FakeSession:
-    """Routes the archive CGI calls; hands out a configured STREAMED response for loadfile."""
-    def __init__(self, stream_resp):
+    """Routes archive CGI calls and exposes independent time-window/exact-file responses."""
+    def __init__(self, stream_resp, exact_resp=None):
         self.auth = None
         self.stream_resp = stream_resp
+        self.exact_resp = exact_resp
 
     def get(self, url, params=None, timeout=None, stream=False):
         params = params or {}
@@ -60,8 +61,16 @@ class FakeSession:
             if action == "findFile":
                 return FakeResponse(text="OK")
             if action == "findNextFile":
-                return FakeResponse(text="items[0].Channel=0\r\nitems[0].StartTime=2026-06-01 09:59:00")
+                return FakeResponse(text=(
+                    "items[0].Channel=0\r\n"
+                    "items[0].StartTime=2026-06-01 09:59:00\r\n"
+                    "items[0].EndTime=2026-06-01 10:06:00\r\n"
+                    "items[0].FilePath=/mnt/sda/record.dav\r\n"
+                ))
             return FakeResponse(text="OK")            # close/destroy
+        if "RPC_Loadfile" in url:
+            assert stream is True, "exact archive download must be streamed"
+            return self.exact_resp or FakeResponse(chunks=[])
         if "loadfile.cgi" in url:
             assert stream is True, "loadfile must be a streamed request"
             return self.stream_resp
@@ -69,11 +78,11 @@ class FakeSession:
 
 
 class FakeDriver:
-    def __init__(self, stream_resp):
+    def __init__(self, stream_resp, exact_resp=None):
         self.base_url = "http://recorder"
         self.username, self.password = "u", "p"
         self.timeout = 5
-        self.s = FakeSession(stream_resp)
+        self.s = FakeSession(stream_resp, exact_resp)
 
 
 DHAV = b"DHAV" + b"\x00" * 1024                        # binary clip, not an error body
@@ -93,6 +102,14 @@ class StreamCloses(unittest.TestCase):
         with self.assertRaises(DriverError):
             da.get_clip(FakeDriver(resp), "1", START, END)
         self.assertTrue(resp.closed, "streamed response must be closed after an empty download")
+
+    def test_exact_filepath_fallback_after_empty_time_window(self):
+        primary = FakeResponse(chunks=[])
+        exact = FakeResponse(chunks=[DHAV])
+        data = da.get_clip(FakeDriver(primary, exact), "1", START, END)
+        self.assertTrue(data.startswith(b"DHAV"))
+        self.assertTrue(primary.closed)
+        self.assertTrue(exact.closed)
 
     def test_closed_on_oversized(self):
         # One chunk larger than the 32 MiB pilot limit -> _read_bounded raises before appending.
