@@ -111,6 +111,25 @@ class StreamCloses(unittest.TestCase):
         self.assertTrue(primary.closed)
         self.assertTrue(exact.closed)
 
+    def test_exact_file_fallback_refuses_known_oversized_segment(self):
+        primary = FakeResponse(chunks=[])
+        exact = FakeResponse(chunks=[DHAV])
+        driver = FakeDriver(primary, exact)
+
+        original = da.find_recordings
+        try:
+            da.find_recordings = lambda *a, **k: [{
+                "FilePath": "/mnt/sda/huge.dav",
+                "Length": str(da.MAX_CLIP_BYTES + 1),
+            }]
+            with self.assertRaisesRegex(da.DriverError, "recorded-stream extraction is required"):
+                da.get_clip(driver, "1", START, END)
+        finally:
+            da.find_recordings = original
+
+        self.assertTrue(primary.closed)
+        self.assertFalse(exact.closed, "oversized exact file must never be requested")
+
     def test_closed_on_oversized(self):
         # One chunk larger than the 32 MiB pilot limit -> _read_bounded raises before appending.
         resp = FakeResponse(chunks=[b"x" * (da.MAX_CLIP_BYTES + 4096)])
