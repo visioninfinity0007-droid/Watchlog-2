@@ -52,7 +52,7 @@ def test_packaged_collector_is_connectivity_only():
     assert "classify_event(" not in src
 
 
-def test_dahua_clip_is_search_before_download_zero_based_and_bounded():
+def test_dahua_clip_uses_zero_based_search_but_one_based_download():
     src = (AGENT / "dahua_archive.py").read_text(encoding="utf-8")
     compact = src.replace(" ", "")
     assert "/cgi-bin/mediaFileFind.cgi" in src
@@ -62,7 +62,9 @@ def test_dahua_clip_is_search_before_download_zero_based_and_bounded():
     assert '"action":"startLoad"' in compact
     assert "/cgi-bin/RPC_Loadfile" in src
     assert "FilePath" in src
-    assert "int(str(channel))-1" in compact
+    assert "int(str(channel))-1" in compact   # mediaFileFind native index
+    assert "download_channel=int(str(channel))" in compact
+    assert '"channel":download_channel' in compact
     assert "MAX_CLIP_BYTES=32*1024*1024" in compact
     assert "getCurrentTime" in src
     assert "find_recordings(driver, channel, start, end, max_items=1)" in src
