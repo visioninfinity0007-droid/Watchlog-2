@@ -452,6 +452,17 @@ class SetupWindow(QMainWindow):
             item = QListWidgetItem(text)
             item.setData(Qt.UserRole, row["ip"])
             self.recorder_list.addItem(item)
+
+        # A QListWidget can paint its first row as the current/highlighted item without
+        # emitting itemSelectionChanged. In the field that looked selected to the installer,
+        # but manual_ip stayed empty and Continue incorrectly said "Select a discovered
+        # recorder". Make the first discovered candidate a real selection and mirror its IP.
+        self.recorder_list.setCurrentRow(0)
+        current = self.recorder_list.currentItem()
+        if current:
+            current.setSelected(True)
+            self.manual_ip.setText(str(current.data(Qt.UserRole) or ""))
+
         recorder_word = "recorder" if len(rows) == 1 else "recorders"
         found = f"Found {len(rows)} possible {recorder_word}."
         if len(rows) > 1:
@@ -472,6 +483,14 @@ class SetupWindow(QMainWindow):
 
     def recorder_continue(self):
         address = self.manual_ip.text().strip()
+        if not address:
+            # Trust the actual highlighted row as a fallback. This protects against Qt
+            # selection-signal timing and lets Continue work exactly as the screen looks.
+            current = self.recorder_list.currentItem()
+            if current:
+                address = str(current.data(Qt.UserRole) or "").strip()
+                if address:
+                    self.manual_ip.setText(address)
         if not address:
             QMessageBox.warning(self, "WatchLog Setup", "Select a discovered recorder or enter its local IP address.")
             return
