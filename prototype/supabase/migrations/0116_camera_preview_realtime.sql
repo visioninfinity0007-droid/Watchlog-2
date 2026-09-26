@@ -21,6 +21,12 @@ create table if not exists public.camera_snapshot_signals (
 create index if not exists camera_snapshot_signals_site_idx
   on public.camera_snapshot_signals(site_id, captured_at desc);
 
+-- The latest-preview RPC reads event snapshots by camera. The original
+-- incident-snapshot schema indexes tenant/time, not camera/time.
+create index if not exists snapshots_camera_captured_idx
+  on public.snapshots(camera_id, captured_at desc)
+  where camera_id is not null;
+
 alter table public.camera_snapshot_signals enable row level security;
 
 revoke all on public.camera_snapshot_signals from public, anon;
