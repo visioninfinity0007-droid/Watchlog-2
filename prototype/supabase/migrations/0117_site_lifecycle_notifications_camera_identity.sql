@@ -26,85 +26,95 @@ set search_path = public
 as $$
 declare
   v_agent agents;
-  v_out   jsonb := '{}'::jsonb;
-  v_row   record;
+  v_out jsonb := '{}'::jsonb;
+  v_row record;
+  v_legacy_profiles boolean := false;
 begin
-  v_agent := wl_auth_agent(p_agent_id, p_agent_key);
+  v_agent := wl_auth_agent(p_agent_id,p_agent_key);
   if v_agent.id is null then
-    raise exception 'agent not recognised' using errcode = '28000';
+    raise exception 'agent not recognised' using errcode='28000';
   end if;
 
-  -- Backward compatibility for older ONVIF agents: GetProfiles may send
-  -- MainStream/SubStream as separate sequential channels even though their
-  -- names identify the same physical source. Before inserting the physical
-  -- channels, move those old transport rows out of the channel namespace.
-  -- Their IDs (and therefore historical snapshots/events) remain intact.
-  if exists (
+  select exists(
     select 1
     from jsonb_array_elements(coalesce(p_cameras,'[]'::jsonb)) c
     where coalesce(c->>'name','') ~* '^MediaProfile_Channel[0-9]+_(MainStream|SubStream)'
-  ) then
-    update cameras
-       set channel='legacy-profile-'||channel,
-           name='Legacy '||name,
-           is_canonical=false,
-           is_configured=false,
-           analytics_enabled=false
-     where site_id=v_agent.site_id
-       and name ~* '^MediaProfile_Channel[0-9]+_(MainStream|SubStream)'
-       and channel !~ '^legacy-profile-';
+  ) into v_legacy_profiles;
+
+  if v_legacy_profiles then
+    -- Older ONVIF builds report encoding profiles as channels. Preserve their
+    -- raw channel IDs because the same running Agent also emits events using
+    -- those IDs. Only the MainStream/first profile is customer-visible.
+    insert into cameras
+      (tenant_id,site_id,channel,name,is_configured,analytics_enabled,is_canonical)
+    select
+      v_agent.tenant_id,v_agent.site_id,c->>'channel',
+      coalesce(nullif(c->>'name',''),'Camera '||(c->>'channel')),
+      coalesce((c->>'is_configured')::boolean,false),
+      true,
+      case
+        when coalesce(c->>'name','') ~* 'SubStream' then false
+        else true
+      end
+    from jsonb_array_elements(coalesce(p_cameras,'[]'::jsonb)) c
+    where coalesce(c->>'channel','')<>''
+    on conflict(site_id,channel) do update
+      set name=case when cameras.is_configured then cameras.name else excluded.name end,
+          is_canonical=excluded.is_canonical,
+          analytics_enabled=case
+            when excluded.is_canonical then cameras.analytics_enabled
+            else false
+          end;
+
+    -- Return EVERY profile mapping to the legacy Agent so its event channel ->
+    -- camera ID association remains correct until that Agent is upgraded.
+    for v_row in
+      select channel,id from cameras
+       where site_id=v_agent.site_id
+         and channel in (
+           select c->>'channel'
+           from jsonb_array_elements(coalesce(p_cameras,'[]'::jsonb)) c
+         )
+    loop
+      v_out:=v_out||jsonb_build_object(v_row.channel,v_row.id);
+    end loop;
+    return v_out;
   end if;
 
-  with parsed as (
-    select
-      c,
-      case
-        when coalesce(c->>'name','') ~* '^MediaProfile_Channel[0-9]+_'
-          then substring(c->>'name' from '(?i)^MediaProfile_Channel([0-9]+)_')
-        else c->>'channel'
-      end as physical_channel,
-      case
-        when coalesce(c->>'name','') ~* 'MainStream' then 0
-        when coalesce(c->>'name','') ~* 'SubStream' then 2
-        else 1
-      end as preference
-    from jsonb_array_elements(coalesce(p_cameras, '[]'::jsonb)) c
-    where coalesce(c->>'channel','') <> ''
-  ),
-  chosen as (
-    select distinct on (physical_channel)
-      physical_channel,
-      case
-        when coalesce(c->>'name','') ~* '^MediaProfile_Channel[0-9]+_'
-          then 'Camera ' || physical_channel
-        else coalesce(nullif(c->>'name',''),'Camera '||physical_channel)
-      end as camera_name,
-      coalesce((c->>'is_configured')::boolean,false) as requested_configured
-    from parsed
-    where coalesce(physical_channel,'') <> ''
-    order by physical_channel,preference
-  )
-  insert into cameras (tenant_id,site_id,channel,name,is_configured,is_canonical)
-  select v_agent.tenant_id,v_agent.site_id,
-         physical_channel,camera_name,requested_configured,true
-    from chosen
-  on conflict (site_id,channel) do update
-     set name=case when cameras.is_configured then cameras.name else excluded.name end,
-         is_canonical=true;
+  -- Fixed/new Agents already report one row per physical source. If this site
+  -- still contains legacy ONVIF transport rows, move them out of the physical
+  -- channel namespace while retaining IDs/history.
+  update cameras
+     set channel='legacy-profile-'||channel,
+         name='Legacy '||name,
+         is_canonical=false,
+         is_configured=false,
+         analytics_enabled=false
+   where site_id=v_agent.site_id
+     and name ~* '^(Legacy )?MediaProfile_Channel[0-9]+_(MainStream|SubStream)'
+     and channel !~ '^legacy-profile-';
+
+  insert into cameras(tenant_id,site_id,channel,name,is_configured,is_canonical)
+  select
+    v_agent.tenant_id,v_agent.site_id,c->>'channel',
+    coalesce(nullif(c->>'name',''),'Camera '||(c->>'channel')),
+    coalesce((c->>'is_configured')::boolean,false),true
+  from jsonb_array_elements(coalesce(p_cameras,'[]'::jsonb)) c
+  where coalesce(c->>'channel','')<>''
+  on conflict(site_id,channel) do update
+    set name=case when cameras.is_configured then cameras.name else excluded.name end,
+        is_canonical=true;
 
   for v_row in
-    select channel,id
-      from cameras
-     where site_id=v_agent.site_id
-       and coalesce(is_canonical,true)
+    select channel,id from cameras
+     where site_id=v_agent.site_id and coalesce(is_canonical,true)
   loop
     v_out:=v_out||jsonb_build_object(v_row.channel,v_row.id);
   end loop;
-
   return v_out;
 end $$;
 revoke all on function public.wl_sync_cameras(uuid,text,jsonb) from public;
-grant execute on function public.wl_sync_cameras(uuid,text,jsonb) to anon, authenticated;
+grant execute on function public.wl_sync_cameras(uuid,text,jsonb) to anon,authenticated;
 
 -- ---------------------------------------------------------------------
 -- Tenant site list: camera count is PHYSICAL/canonical scope.
