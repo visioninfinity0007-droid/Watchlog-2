@@ -88,6 +88,20 @@ def report_previous_result(cloud, state: dict, cfg) -> bool:
         row = json.loads(path.read_text(encoding="utf-8"))
     except Exception:
         return False
+
+    # A successful binary swap is not success yet. Keep the rollback image
+    # until the new runtime has stayed alive for the launcher's health window.
+    if row.get("ok"):
+        health_not_before = str(row.get("health_not_before") or "")
+        if health_not_before:
+            try:
+                from datetime import datetime, timezone
+                healthy_at = datetime.fromisoformat(health_not_before.replace("Z", "+00:00"))
+                if datetime.now(timezone.utc) < healthy_at.astimezone(timezone.utc):
+                    return False
+            except Exception:
+                return False
+
     request_id = str(row.get("request_id") or "")
     if not request_id:
         return False
