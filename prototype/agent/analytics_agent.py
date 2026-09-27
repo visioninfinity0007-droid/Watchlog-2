@@ -42,8 +42,19 @@ ARCHIVE_BACKEND_MISSING_RETRY_SECONDS = 600       # 0055 not deployed -> idle, r
 # usable before a compatible agent reports it. This is runtime capability, NOT field-proven hardware.
 RUNTIME_CAPABILITIES = ["operations_runtime", "operations_extended_primitives",
                         "operations_evidence_still", "operations_evidence_clip",
-                        "archive_processing", "multi_agent_fencing", "recorder_probe_v2",
-                        "site_control_runtime", "remote_update_v1"]
+                        "archive_processing", "multi_agent_fencing", "recorder_probe_v2"]
+
+def runtime_capabilities(cfg) -> list[str]:
+    caps = list(RUNTIME_CAPABILITIES)
+    if getattr(cfg, "site_control_enabled", False):
+        caps.append("site_control_runtime")
+    update_ready = bool(getattr(cfg, "update_url", "")) and (
+        not getattr(cfg, "update_require_signature", True)
+        or bool(getattr(cfg, "update_public_key", ""))
+    )
+    if update_ready:
+        caps.append("remote_update_v1")
+    return caps
 
 
 class Config(core.Config):
@@ -326,7 +337,7 @@ def analytics_worker(cfg: Config, state: dict, detector,
                     # as unsupported, which is the safe default.
                     try:
                         cloud.call("wl_agent_report_capabilities", p_agent_id=state["agent_id"],
-                                   p_agent_key=state["agent_key"], p_capabilities=RUNTIME_CAPABILITIES)
+                                   p_agent_key=state["agent_key"], p_capabilities=runtime_capabilities(cfg))
                     except (RuntimeError, requests.RequestException):
                         pass
                     if payload.get("changed") and payload.get("config"):
