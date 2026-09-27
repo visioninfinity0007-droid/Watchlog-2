@@ -48,6 +48,61 @@ as $
   ]
 $$;
 
+create or replace function public.wl_agent_semver_triplet(p_version text)
+returns int[]
+language plpgsql
+immutable
+set search_path = public
+as $
+declare
+  m text[];
+begin
+  m := regexp_match(coalesce(p_version,''), '^([0-9]+)\\.([0-9]+)\\.([0-9]+)');
+  if m is null then return array[0,0,0]; end if;
+  return array[m[1]::int,m[2]::int,m[3]::int];
+end
+$;
+
+create or replace function public.wl_agent_report_capabilities(
+  p_agent_id uuid,
+  p_agent_key text,
+  p_capabilities jsonb
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $
+declare
+  v_agent public.agents;
+  v_clean jsonb;
+  v_version int[];
+begin
+  v_agent := wl_auth_agent(p_agent_id, p_agent_key);
+  if v_agent.id is null then
+    raise exception 'agent not recognised' using errcode='28000';
+  end if;
+
+  v_version := public.wl_agent_semver_triplet(v_agent.agent_version);
+
+  select coalesce(jsonb_agg(distinct c), '[]'::jsonb)
+    into v_clean
+    from jsonb_array_elements_text(coalesce(p_capabilities,'[]'::jsonb)) c
+   where c = any(public.wl_known_capabilities())
+     and (
+       c not in ('site_control_runtime','remote_update_v1')
+       or v_version >= array[5,0,22]
+     );
+
+  update public.agents
+     set capabilities=v_clean,
+         capabilities_reported_at=now(),
+         last_seen_at=now()
+   where id=v_agent.id;
+
+  return jsonb_build_object('ok',true,'capabilities',v_clean);
+end
+$;
+
 create or replace function public.wl_platform_request_agent_update(
   p_site_id uuid,
   p_reason text default 'platform maintenance'
