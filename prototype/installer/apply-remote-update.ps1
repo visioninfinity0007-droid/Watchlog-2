@@ -16,15 +16,17 @@ $packagePath = Join-Path $root "watchlog-agent.next.exe"
 $agentPath = Join-Path $InstallDir "watchlog-agent.exe"
 $backupPath = Join-Path $InstallDir "watchlog-agent.exe.remote.bak"
 
-function Write-Result([string]$RequestId, [bool]$Ok, [string]$Detail, [string]$Version = "") {
+function Write-Result([string]$RequestId, [bool]$Ok, [string]$Detail, [string]$Version = "", [int]$HealthDelaySec = 0) {
   New-Item -ItemType Directory -Force -Path $root | Out-Null
+  $now = [DateTimeOffset]::UtcNow
   $obj = [ordered]@{
     schema = "watchlog.remote_update_result.v1"
     request_id = $RequestId
     ok = $Ok
     detail = $Detail
     applied_version = $Version
-    completed_at = [DateTimeOffset]::UtcNow.ToString("o")
+    completed_at = $now.ToString("o")
+    health_not_before = $now.AddSeconds([Math]::Max(0,$HealthDelaySec)).ToString("o")
   }
   $json = $obj | ConvertTo-Json -Compress
   $tmp = "$resultPath.tmp"
@@ -60,17 +62,18 @@ try {
     $installedVersion = ([string](Get-Item -LiteralPath $agentPath).VersionInfo.ProductVersion).Trim()
     $installedHash = (Get-FileHash -LiteralPath $agentPath -Algorithm SHA256).Hash.ToUpperInvariant()
     if ($installedVersion -eq $target -and $installedHash -eq $expectedHash) {
-      Write-Result $requestId $true "update already applied and verified" $target
+      Write-Result $requestId $true "update already applied and verified; awaiting runtime health confirmation" $target 60
       Remove-Item -LiteralPath $pendingPath -Force -ErrorAction SilentlyContinue
       Remove-Item -LiteralPath $packagePath -Force -ErrorAction SilentlyContinue
       exit 0
     }
   }
 
-  if (-not (Test-Path $backupPath)) {
-    if (-not (Test-Path $agentPath)) { throw "current WatchLog agent binary is missing" }
-    Copy-Item -LiteralPath $agentPath -Destination $backupPath -Force
-  }
+  if (-not (Test-Path $agentPath)) { throw "current WatchLog agent binary is missing" }
+  # Every request gets a fresh rollback image of the version actually running now.
+  # Never reuse a stale backup left by an older failed attempt.
+  Remove-Item -LiteralPath $backupPath -Force -ErrorAction SilentlyContinue
+  Copy-Item -LiteralPath $agentPath -Destination $backupPath -Force
 
   Copy-Item -LiteralPath $packagePath -Destination $agentPath -Force
 
@@ -88,7 +91,7 @@ try {
     throw "installed runtime --version '$runtimeVersion' does not match '$target'"
   }
 
-  Write-Result $requestId $true "signed remote update applied; awaiting runtime health confirmation" $target
+  Write-Result $requestId $true "signed remote update applied; awaiting runtime health confirmation" $target 60
   Remove-Item -LiteralPath $pendingPath -Force -ErrorAction SilentlyContinue
   Remove-Item -LiteralPath $packagePath -Force -ErrorAction SilentlyContinue
   exit 0
