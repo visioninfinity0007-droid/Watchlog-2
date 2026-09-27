@@ -14,8 +14,39 @@ comment on column public.cameras.physical_channel is
 
 update public.cameras
    set is_canonical=coalesce(is_canonical,true),
-       physical_channel=coalesce(physical_channel,channel)
- where physical_channel is null;
+       physical_channel=case
+         when name ~* '^MediaProfile_Channel[0-9]+_(MainStream|SubStream)'
+           then substring(name from '(?i)^MediaProfile_Channel([0-9]+)_')
+         else coalesce(physical_channel,channel)
+       end
+ where physical_channel is null
+    or name ~* '^MediaProfile_Channel[0-9]+_(MainStream|SubStream)';
+
+-- A legacy ONVIF Agent emits events against the LAST encoding profile seen
+-- for a VideoSource token. Pick that same row as the canonical physical
+-- camera so current events, rules and snapshots stay aligned until upgrade.
+with ranked as (
+  select id,
+         row_number() over (
+           partition by site_id,physical_channel
+           order by case when channel ~ '^[0-9]+$' then channel::int else -1 end desc,
+                    channel desc
+         ) as rn
+    from public.cameras
+   where name ~* '^MediaProfile_Channel[0-9]+_(MainStream|SubStream)'
+     and physical_channel is not null
+)
+update public.cameras c
+   set is_canonical=(r.rn=1),
+       is_configured=case when r.rn=1 then c.is_configured else false end,
+       analytics_enabled=case when r.rn=1 then c.analytics_enabled else false end,
+       name=case
+         when r.rn=1 and c.name ~* '^MediaProfile_Channel[0-9]+_(MainStream|SubStream)'
+           then 'Camera '||c.physical_channel
+         else c.name
+       end
+  from ranked r
+ where c.id=r.id;
 
 -- ---------------------------------------------------------------------
 -- Camera sync: a current recorder discovery always refreshes/creates a
@@ -44,46 +75,73 @@ begin
 
   select exists(
     select 1
-    from jsonb_array_elements(coalesce(p_cameras,'[]'::jsonb)) c
-    where coalesce(c->>'name','') ~* '^MediaProfile_Channel[0-9]+_(MainStream|SubStream)'
+      from jsonb_array_elements(coalesce(p_cameras,'[]'::jsonb)) c
+     where coalesce(c->>'name','') ~* '^MediaProfile_Channel[0-9]+_(MainStream|SubStream)'
   ) into v_legacy_profiles;
 
   if v_legacy_profiles then
-    -- Legacy ONVIF Agents emit events using profile channel IDs. Preserve those
-    -- IDs while exposing only one canonical row per physical source.
+    -- Old ONVIF builds send one row per ENCODING PROFILE. Keep the transport
+    -- channel numbers because the running Agent emits events using them, but
+    -- expose exactly one canonical row per physical VideoSource: the last
+    -- profile, which is the same one the old driver's source-token map keeps.
+    with parsed as (
+      select c,
+             c->>'channel' as transport_channel,
+             coalesce(
+               substring(c->>'name' from '(?i)^MediaProfile_Channel([0-9]+)_'),
+               c->>'channel'
+             ) as physical_channel,
+             row_number() over (
+               partition by coalesce(
+                 substring(c->>'name' from '(?i)^MediaProfile_Channel([0-9]+)_'),
+                 c->>'channel'
+               )
+               order by case when (c->>'channel') ~ '^[0-9]+$'
+                             then (c->>'channel')::int else -1 end desc,
+                        c->>'channel' desc
+             ) as rn
+        from jsonb_array_elements(coalesce(p_cameras,'[]'::jsonb)) c
+       where coalesce(c->>'channel','')<>''
+    )
     insert into cameras
-      (tenant_id,site_id,channel,physical_channel,name,is_configured,analytics_enabled,is_canonical)
+      (tenant_id,site_id,channel,physical_channel,name,
+       is_configured,analytics_enabled,is_canonical)
     select
       v_agent.tenant_id,
       v_agent.site_id,
-      c->>'channel',
-      coalesce(
-        substring(c->>'name' from '(?i)^MediaProfile_Channel([0-9]+)_'),
-        c->>'channel'
-      ),
-      coalesce(nullif(c->>'name',''),'Camera '||(c->>'channel')),
+      transport_channel,
+      physical_channel,
+      case when rn=1 then 'Camera '||physical_channel
+           else coalesce(nullif(c->>'name',''),'Profile '||transport_channel) end,
       coalesce((c->>'is_configured')::boolean,false),
-      case when coalesce(c->>'name','') ~* 'SubStream' then false else true end,
-      case when coalesce(c->>'name','') ~* 'SubStream' then false else true end
-    from jsonb_array_elements(coalesce(p_cameras,'[]'::jsonb)) c
-    where coalesce(c->>'channel','')<>''
+      (rn=1),
+      (rn=1)
+      from parsed
     on conflict(site_id,channel) do update
-      set name=case when cameras.is_configured then cameras.name else excluded.name end,
-          physical_channel=excluded.physical_channel,
+      set physical_channel=excluded.physical_channel,
+          name=case
+            when cameras.is_canonical and cameras.is_configured then cameras.name
+            else excluded.name
+          end,
           is_canonical=excluded.is_canonical,
           analytics_enabled=case
             when excluded.is_canonical then cameras.analytics_enabled
             else false
+          end,
+          is_configured=case
+            when excluded.is_canonical then cameras.is_configured
+            else false
           end;
 
-    -- Return every transport profile to the legacy Agent so event -> camera
-    -- mapping stays correct until the Agent is upgraded.
+    -- Return EVERY transport profile to the legacy Agent so its event channel
+    -- continues to resolve. Customer reads only expose the canonical row.
     for v_row in
-      select channel,id from cameras
+      select channel,id
+        from cameras
        where site_id=v_agent.site_id
          and channel in (
            select c->>'channel'
-           from jsonb_array_elements(coalesce(p_cameras,'[]'::jsonb)) c
+             from jsonb_array_elements(coalesce(p_cameras,'[]'::jsonb)) c
          )
     loop
       v_out:=v_out||jsonb_build_object(v_row.channel,v_row.id);
@@ -91,17 +149,48 @@ begin
     return v_out;
   end if;
 
-  -- Fixed Agents report one row per physical source. Retire old transport
-  -- rows from the channel namespace but preserve their IDs/history.
+  -- Fixed Agents report one row per physical source. Reuse the existing
+  -- canonical legacy row ID (history/rules/names stay attached), first moving
+  -- all transport channels out of the physical namespace, then promoting the
+  -- canonical rows onto physical channel numbers.
   update cameras
-     set channel='legacy-profile-'||channel,
-         name='Legacy '||name,
-         is_canonical=false,
+     set channel='legacy-profile-'||channel
+   where site_id=v_agent.site_id
+     and physical_channel is not null
+     and channel !~ '^legacy-profile-'
+     and exists (
+       select 1 from cameras x
+        where x.id=cameras.id
+          and (
+            x.name ~* '^Camera [0-9]+$'
+            or x.name ~* '^MediaProfile_Channel[0-9]+_(MainStream|SubStream)'
+            or exists (
+              select 1 from cameras y
+               where y.site_id=x.site_id
+                 and y.physical_channel=x.physical_channel
+                 and y.id<>x.id
+            )
+          )
+     );
+
+  update cameras
+     set channel=physical_channel,
+         name=case
+           when name ~* '^(Legacy )?MediaProfile_Channel[0-9]+_(MainStream|SubStream)'
+             then 'Camera '||physical_channel
+           else name
+         end
+   where site_id=v_agent.site_id
+     and is_canonical
+     and physical_channel is not null
+     and channel ~ '^legacy-profile-';
+
+  update cameras
+     set is_canonical=false,
          is_configured=false,
          analytics_enabled=false
    where site_id=v_agent.site_id
-     and name ~* '^(Legacy )?MediaProfile_Channel[0-9]+_(MainStream|SubStream)'
-     and channel !~ '^legacy-profile-';
+     and channel ~ '^legacy-profile-';
 
   insert into cameras
     (tenant_id,site_id,channel,physical_channel,name,is_configured,is_canonical)
@@ -113,12 +202,13 @@ begin
   from jsonb_array_elements(coalesce(p_cameras,'[]'::jsonb)) c
   where coalesce(c->>'channel','')<>''
   on conflict(site_id,channel) do update
-    set name=case when cameras.is_configured then cameras.name else excluded.name end,
-        physical_channel=excluded.physical_channel,
+    set physical_channel=excluded.physical_channel,
+        name=case when cameras.is_configured then cameras.name else excluded.name end,
         is_canonical=true;
 
   for v_row in
-    select channel,id from cameras
+    select channel,id
+      from cameras
      where site_id=v_agent.site_id and coalesce(is_canonical,true)
   loop
     v_out:=v_out||jsonb_build_object(v_row.channel,v_row.id);
