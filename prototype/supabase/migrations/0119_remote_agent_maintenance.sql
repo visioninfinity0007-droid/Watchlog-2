@@ -32,7 +32,9 @@ alter table public.agent_update_requests enable row level security;
 revoke all on table public.agent_update_requests from anon, authenticated;
 
 create or replace function public.wl_known_capabilities()
-returns text[] language sql immutable as $$
+returns text[] language sql immutable
+set search_path = public
+as $
   select array[
     'operations_runtime',
     'operations_extended_primitives',
