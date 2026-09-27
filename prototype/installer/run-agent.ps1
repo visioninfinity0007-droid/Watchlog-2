@@ -91,11 +91,11 @@ while ($true) {
   $runtimeSeconds = [int]((Get-Date) - $startedAt).TotalSeconds
   Write-AgentLog "==== agent exited ($code) after ${runtimeSeconds}s; restarting in 15s $(Get-Date -Format o) ===="
 
-  # If a just-applied remote release cannot stay alive for even 30 seconds, restore
+  # If a just-applied remote release cannot stay alive for even 60 seconds, restore
   # the previous binary automatically. The next healthy agent reports the rollback
   # result to the cloud and clears the backup.
   try {
-    if ($runtimeSeconds -lt 30 -and (Test-Path $remoteBackup) -and (Test-Path $remoteResult)) {
+    if ($runtimeSeconds -lt 60 -and (Test-Path $remoteBackup) -and (Test-Path $remoteResult)) {
       $rr = Get-Content -LiteralPath $remoteResult -Raw | ConvertFrom-Json
       if ($rr.ok -eq $true) {
         Copy-Item -LiteralPath $remoteBackup -Destination $agent -Force
