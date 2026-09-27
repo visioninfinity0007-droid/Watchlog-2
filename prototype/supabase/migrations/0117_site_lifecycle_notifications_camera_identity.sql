@@ -36,9 +36,25 @@ begin
 
   -- Backward compatibility for older ONVIF agents: GetProfiles may send
   -- MainStream/SubStream as separate sequential channels even though their
-  -- names identify the same physical source. Collapse those transport
-  -- profiles here as well as in the fixed Agent so a legacy Agent restart
-  -- cannot recreate duplicate customer cameras.
+  -- names identify the same physical source. Before inserting the physical
+  -- channels, move those old transport rows out of the channel namespace.
+  -- Their IDs (and therefore historical snapshots/events) remain intact.
+  if exists (
+    select 1
+    from jsonb_array_elements(coalesce(p_cameras,'[]'::jsonb)) c
+    where coalesce(c->>'name','') ~* '^MediaProfile_Channel[0-9]+_(MainStream|SubStream)'
+  ) then
+    update cameras
+       set channel='legacy-profile-'||channel,
+           name='Legacy '||name,
+           is_canonical=false,
+           is_configured=false,
+           analytics_enabled=false
+     where site_id=v_agent.site_id
+       and name ~* '^MediaProfile_Channel[0-9]+_(MainStream|SubStream)'
+       and channel !~ '^legacy-profile-';
+  end if;
+
   with parsed as (
     select
       c,
@@ -75,25 +91,6 @@ begin
   on conflict (site_id,channel) do update
      set name=case when cameras.is_configured then cameras.name else excluded.name end,
          is_canonical=true;
-
-  -- Preserve historical profile rows/evidence, but hide legacy transport
-  -- profiles that are not the canonical physical row.
-  update cameras
-     set is_canonical=false,
-         is_configured=false,
-         analytics_enabled=false
-   where site_id=v_agent.site_id
-     and name ~* '^MediaProfile_Channel[0-9]+_(MainStream|SubStream)'
-     and not exists (
-       select 1
-       from (
-         select distinct
-           substring(c->>'name' from '(?i)^MediaProfile_Channel([0-9]+)_') as physical_channel
-         from jsonb_array_elements(coalesce(p_cameras,'[]'::jsonb)) c
-         where coalesce(c->>'name','') ~* '^MediaProfile_Channel[0-9]+_'
-       ) x
-       where x.physical_channel=cameras.channel
-     );
 
   for v_row in
     select channel,id
