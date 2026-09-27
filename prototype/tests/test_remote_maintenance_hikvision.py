@@ -196,3 +196,33 @@ def test_release_runtime_wraps_remote_update_worker():
     src = (ROOT / "agent" / "release_agent.py").read_text(encoding="utf-8")
     assert "import remote_update" in src
     assert "remote_update.wrap_cmd_run" in src
+
+
+def test_success_result_waits_for_health_window():
+    with tempfile.TemporaryDirectory() as td:
+        cfg = _cfg(Path(td))
+        cloud = DummyCloud()
+        path = remote_update._result_path(cfg)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({
+            "request_id": "req-health",
+            "ok": True,
+            "detail": "awaiting health",
+            "applied_version": "5.0.22",
+            "health_not_before": "2999-01-01T00:00:00+00:00",
+        }), encoding="utf-8")
+        assert remote_update.report_previous_result(
+            cloud, {"agent_id": "a", "agent_key": "k"}, cfg
+        ) is False
+        assert path.exists()
+        assert cloud.calls == []
+
+
+def test_runtime_capabilities_require_successful_poll_proof():
+    src = (ROOT / "agent" / "analytics_agent.py").read_text(encoding="utf-8")
+    core = (ROOT / "agent" / "watchlog_agent.py").read_text(encoding="utf-8")
+    updater_src = (ROOT / "agent" / "remote_update.py").read_text(encoding="utf-8")
+    assert "site_control_last_poll_monotonic" in src
+    assert "site_control_last_poll_monotonic" in core
+    assert "remote_update_last_poll_monotonic" in src
+    assert "remote_update_last_poll_monotonic" in updater_src
