@@ -34,25 +34,74 @@ begin
     raise exception 'agent not recognised' using errcode = '28000';
   end if;
 
-  insert into cameras (tenant_id, site_id, channel, name, is_configured, is_canonical)
-  select v_agent.tenant_id, v_agent.site_id,
-         c->>'channel',
-         coalesce(nullif(c->>'name',''), 'Camera ' || (c->>'channel')),
-         coalesce((c->>'is_configured')::boolean, false),
-         true
+  -- Backward compatibility for older ONVIF agents: GetProfiles may send
+  -- MainStream/SubStream as separate sequential channels even though their
+  -- names identify the same physical source. Collapse those transport
+  -- profiles here as well as in the fixed Agent so a legacy Agent restart
+  -- cannot recreate duplicate customer cameras.
+  with parsed as (
+    select
+      c,
+      case
+        when coalesce(c->>'name','') ~* '^MediaProfile_Channel[0-9]+_'
+          then substring(c->>'name' from '(?i)^MediaProfile_Channel([0-9]+)_')
+        else c->>'channel'
+      end as physical_channel,
+      case
+        when coalesce(c->>'name','') ~* 'MainStream' then 0
+        when coalesce(c->>'name','') ~* 'SubStream' then 2
+        else 1
+      end as preference
     from jsonb_array_elements(coalesce(p_cameras, '[]'::jsonb)) c
-   where coalesce(c->>'channel','') <> ''
-  on conflict (site_id, channel) do update
-     set name = case when cameras.is_configured then cameras.name else excluded.name end,
-         is_canonical = true;
+    where coalesce(c->>'channel','') <> ''
+  ),
+  chosen as (
+    select distinct on (physical_channel)
+      physical_channel,
+      case
+        when coalesce(c->>'name','') ~* '^MediaProfile_Channel[0-9]+_'
+          then 'Camera ' || physical_channel
+        else coalesce(nullif(c->>'name',''),'Camera '||physical_channel)
+      end as camera_name,
+      coalesce((c->>'is_configured')::boolean,false) as requested_configured
+    from parsed
+    where coalesce(physical_channel,'') <> ''
+    order by physical_channel,preference
+  )
+  insert into cameras (tenant_id,site_id,channel,name,is_configured,is_canonical)
+  select v_agent.tenant_id,v_agent.site_id,
+         physical_channel,camera_name,requested_configured,true
+    from chosen
+  on conflict (site_id,channel) do update
+     set name=case when cameras.is_configured then cameras.name else excluded.name end,
+         is_canonical=true;
+
+  -- Preserve historical profile rows/evidence, but hide legacy transport
+  -- profiles that are not the canonical physical row.
+  update cameras
+     set is_canonical=false,
+         is_configured=false,
+         analytics_enabled=false
+   where site_id=v_agent.site_id
+     and name ~* '^MediaProfile_Channel[0-9]+_(MainStream|SubStream)'
+     and not exists (
+       select 1
+       from (
+         select distinct
+           substring(c->>'name' from '(?i)^MediaProfile_Channel([0-9]+)_') as physical_channel
+         from jsonb_array_elements(coalesce(p_cameras,'[]'::jsonb)) c
+         where coalesce(c->>'name','') ~* '^MediaProfile_Channel[0-9]+_'
+       ) x
+       where x.physical_channel=cameras.channel
+     );
 
   for v_row in
-    select channel, id
+    select channel,id
       from cameras
-     where site_id = v_agent.site_id
+     where site_id=v_agent.site_id
        and coalesce(is_canonical,true)
   loop
-    v_out := v_out || jsonb_build_object(v_row.channel, v_row.id);
+    v_out:=v_out||jsonb_build_object(v_row.channel,v_row.id);
   end loop;
 
   return v_out;
