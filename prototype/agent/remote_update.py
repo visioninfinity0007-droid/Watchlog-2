@@ -233,6 +233,7 @@ def update_worker(cfg, state: dict, cloud, stop: threading.Event) -> None:
                 "wl_agent_claim_update_request",
                 **_agent_args(state),
             )
+            cfg.remote_update_last_poll_monotonic = time.monotonic()
             missing_logged = False
         except (RuntimeError, requests.RequestException) as error:
             if _backend_missing(error):
