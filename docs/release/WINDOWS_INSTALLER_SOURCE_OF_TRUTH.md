@@ -268,7 +268,7 @@ Head at this context update:
 
 `0f3507483ffd7369134fe8b7aa0c6a7be5946ea9`
 
-That branch currently contains the 5.0.25 Repair/Upgrade port including:
+That validation branch currently contains the prior 5.0.24 Repair/Upgrade port. After this canonical 5.0.25 patch merges, the validation line must be refreshed from canonical source before producing the next Windows artifact. The repair stack includes:
 
 - separate Repair/Upgrade NSIS + PowerShell orchestrator;
 - read-only DPAPI staged preflight;
@@ -475,7 +475,7 @@ Only after these tests should the new exact artifact replace Build 69 as the fie
 - **Build 83 / 5.0.21** — discovery/setup validation candidate with exact artifact recorded above.
 - **Build 98 / 5.0.21** — running-file-lock/transactional-upgrade validation candidate; real Windows process test and packaged release passed.
 - **Build 100 / 5.0.23** — packaged FFmpeg + archive/gap-recovery validation candidate; historical decoder self-test and Windows Release passed.
-- **Authoritative source 5.0.25** — Build-69 discovery reliability + dual-vendor archive/gap recovery + staged existing-site Repair/Upgrade + signed online-update bootstrap; exact 5.0.24 Windows artifact/field acceptance still pending.
+- **Authoritative source 5.0.25** — Build-69 discovery reliability + dual-vendor archive/gap recovery + staged existing-site Repair/Upgrade + signed online-update bootstrap; exact 5.0.25 Windows artifact/field acceptance still pending.
 
 ---
 
