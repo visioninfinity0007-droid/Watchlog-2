@@ -5,10 +5,11 @@
 
   Safety order:
     1. Verify candidate payload/version.
-    2. Suspend WatchLog task + stop old runtime and back up old payload.
-    3. Run the staged candidate as SYSTEM against existing config/DPAPI identity.
-    4. Candidate failure => restore/restart old WatchLog before any installed file changes.
-    5. Candidate pass => copy staged payload, verify version, register/start task.
+    2. Run the staged candidate as SYSTEM against existing config/DPAPI identity
+       while the current WatchLog remains running. No installed file is touched.
+    3. Candidate failure => stop immediately; current WatchLog remains untouched.
+    4. Candidate pass => suspend WatchLog task, stop old runtime and back up old payload.
+    5. Copy staged payload, verify version, register/start task.
     6. Require fresh cloud heartbeat + recorder + remote-update poll proof.
     7. Commit only after health proof; otherwise rollback and prove old Agent restarted.
 #>
@@ -178,21 +179,21 @@ try {
     Fail 22 "candidate executable version does not match this Repair/Upgrade release"
   }
 
-  $rc = Invoke-UpgradeHelper "preflight"
-  if ($rc -ne 0) {
-    Fail 23 "could not safely pause/unlock the current WatchLog installation; nothing was replaced"
-  }
-
-  Write-Repair "current WatchLog paused and backed up; validating staged candidate as SYSTEM"
+  Write-Repair "validating staged candidate as SYSTEM while current WatchLog remains untouched"
   $result = Run-Candidate-AsSystem
   if (-not $result -or -not [bool]$result.ok) {
     $detail = if ($result -and $result.error) { [string]$result.error } else { "candidate preflight timed out or returned no valid result" }
-    $restored = Restore-Previous $detail
-    if (-not $restored) { Fail 31 "candidate failed AND previous WatchLog could not be proven running" }
-    Fail 30 "candidate is not compatible with this site; previous WatchLog was restored and kept"
+    Fail 30 ("candidate is not compatible with this site; installed WatchLog was NOT changed. " + $detail)
   }
 
-  Write-Repair "candidate preflight PASSED: identity + DPAPI + recorder + cameras + cloud + signed updater"
+  Write-Repair "candidate preflight PASSED with installed WatchLog still running: identity + DPAPI + recorder + cameras + cloud + signed updater"
+
+  $rc = Invoke-UpgradeHelper "preflight"
+  if ($rc -ne 0) {
+    Fail 23 "candidate passed, but current WatchLog could not be safely paused/unlocked; no payload files were replaced"
+  }
+
+  Write-Repair "current WatchLog now paused/backed up; beginning atomic payload replacement"
 
   try {
     Install-CandidatePayload
