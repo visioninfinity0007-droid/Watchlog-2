@@ -128,6 +128,7 @@ Section "Install"
   ; Always stage the defaults alongside, so --migrate-only can merge public keys that an
   ; EXISTING ini predates (push_bridge_url today). Without this an upgraded site can never
   ; receive a new public setting -- and the upgraded fleet is the fleet that matters.
+  SetOverwrite try
   ClearErrors
   File "watchlog.defaults.ini"
   ${If} ${Errors}
@@ -137,6 +138,7 @@ Section "Install"
     MessageBox MB_ICONSTOP|MB_OK "WatchLog could not update its public defaults file safely. The previous working installation has been restored."
     Abort "WatchLog defaults replacement failed"
   ${EndIf}
+  SetOverwrite on
 
   ; The AI model (yolov8n.onnx) is bundled inside watchlog-agent.exe (PyInstaller
   ; --add-data), so no separate model file is shipped. (Removed the vestigial
