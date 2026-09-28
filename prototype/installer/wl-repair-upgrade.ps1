@@ -141,7 +141,8 @@ function Invoke-UpgradeHelper([string]$Stage, [string[]]$Extra = @()) {
     "-File",$UpgradeHelper,
     "-Stage",$Stage,
     "-InstallDir",$InstallDir,
-    "-TaskName",$TaskName
+    "-TaskName",$TaskName,
+    "-PayloadProfile","repair"
   ) + $Extra
   $output = & powershell.exe @args 2>&1
   $rc = $LASTEXITCODE
