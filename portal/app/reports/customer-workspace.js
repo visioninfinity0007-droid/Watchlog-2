@@ -386,6 +386,12 @@ const RECOMMENDATION_RESPONSES=[
   ["not_now","Not now"],
   ["not_relevant","Not relevant"],
 ];
+const RECOMMENDATION_TEAM_STATUS={
+  new:"Sent to WatchLog",
+  in_progress:"WatchLog is following up",
+  resolved:"Follow-up resolved",
+  closed:"Closed",
+};
 
 function RecommendationFeedback({action,existing,siteId,reportId,onSaved}){
   const[choice,setChoice]=useState(existing?.response_code||"");
@@ -426,7 +432,7 @@ function RecommendationFeedback({action,existing,siteId,reportId,onSaved}){
     <div className={styles.feedbackTools}>
       <button type="button" className={styles.feedbackTextButton} onClick={()=>setShowNote(v=>!v)}>{showNote?"Hide comment":"Add comment"}</button>
       <a className={styles.feedbackDiscuss} href={withSite("/ai/?prompt="+encodeURIComponent(discussPrompt),siteId)}>Discuss with WatchLog</a>
-      {existing?.response_code&&<span className={styles.feedbackSaved}>Saved · {RECOMMENDATION_RESPONSES.find(x=>x[0]===existing.response_code)?.[1]||existing.response_code}</span>}
+      {existing?.response_code&&<span className={styles.feedbackSaved}>Saved · {RECOMMENDATION_RESPONSES.find(x=>x[0]===existing.response_code)?.[1]||existing.response_code}{existing.team_status?" · "+(RECOMMENDATION_TEAM_STATUS[existing.team_status]||existing.team_status):""}</span>}
     </div>
     {showNote&&<textarea className={styles.feedbackNote} maxLength={2000} value={note} onChange={e=>setNote(e.target.value)} placeholder="Add context for the WatchLog team — what you agree with, what should change, or where you need help."/>}
     <div className={styles.feedbackFooter}><button type="button" className={styles.feedbackSave} disabled={busy||!choice} onClick={save}>{busy?"Saving…":existing?.response_code?"Update response":"Send feedback"}</button>{message&&<span className={styles.feedbackMessage}>{message}</span>}</div>
