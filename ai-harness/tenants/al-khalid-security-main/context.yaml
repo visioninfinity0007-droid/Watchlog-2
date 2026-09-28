@@ -1,0 +1,135 @@
+version: 1
+id: al_khalid_security_main
+status: IMPLEMENTED
+kind: tenant_site_overlay
+site_type: office
+inherits:
+  - ../../site-types/office.yaml
+
+identity:
+  display_name: Al-Khalid Security Services — Main site
+  business_type: security-services head office
+  timezone: Asia/Karachi
+
+working_day:
+  open: "08:00"
+  close: "19:00"
+  overnight: false
+  days_iso: [1, 2, 3, 4, 5]
+  yesterday_semantics: >
+    Use the most recent completed configured working day before the current local
+    business date. Skip Saturday and Sunday. Do not use midnight-to-midnight
+    yesterday when that date is not a configured working day.
+
+recorder:
+  vendor: Dahua
+  model: DH-XVR1B08-I
+  current_driver: onvif
+  physical_camera_count: 8
+  camera_identity_rule: >
+    Only the eight canonical physical cameras are business cameras. Hidden legacy
+    ONVIF transport/profile rows remain historical evidence and must never be counted
+    as additional cameras.
+
+camera_mapping:
+  status: needs_physical_view_reconfirmation
+  canonical_cameras:
+    - {physical_channel: 1, current_name: Camera 1}
+    - {physical_channel: 2, current_name: Camera 2}
+    - {physical_channel: 3, current_name: Camera 3}
+    - {physical_channel: 4, current_name: Camera 4}
+    - {physical_channel: 5, current_name: Camera 5}
+    - {physical_channel: 6, current_name: Camera 6}
+    - {physical_channel: 7, current_name: Camera 7}
+    - {physical_channel: 8, current_name: Camera 8}
+  known_operational_areas:
+    - Reception
+    - Directors Office
+    - Armory Gate
+    - Admin Entrance
+  binding_rule: >
+    Do not bind Reception, Directors Office, Armory Gate or Admin Entrance to a
+    specific camera until the physical view has been visually reconfirmed. Historical
+    role labels conflicted across old ONVIF stream profiles.
+  restricted_purposes: [armory, restricted, vault, strongroom, safe]
+
+owner_priorities:
+  - office opening and closing activity
+  - reception and visitor flow once reception mapping is confirmed
+  - director and management office after-hours presence once mapping is confirmed
+  - armory/restricted-area access once mapping is confirmed
+  - admin entrance activity once mapping is confirmed
+  - unusual dwell or access outside business hours
+  - camera, recorder, recording and monitoring health
+  - camera mapping, angle, occlusion and blind-zone improvements
+
+report_profile:
+  id: office_ops_v1
+  tabs: [Today, Yesterday, Last 7 days, Last 30 days]
+  today:
+    focus:
+      - current working-day coverage
+      - security attention
+      - opening/closing status where observable
+      - general office activity
+      - after-hours exceptions
+      - monitoring/camera quality
+      - mapping and physical-view improvement recommendations
+  yesterday:
+    focus:
+      - most recent completed working day
+      - security incidents and exceptions
+      - opening/closing pattern
+      - mapped entrance/reception/management/restricted activity only where confirmed
+      - monitoring reliability
+      - recommendations
+  last_7_days:
+    semantics: last 7 completed working days
+    focus:
+      - repeated access/activity patterns
+      - after-hours exceptions
+      - monitoring reliability
+      - recurring camera/mapping limitations
+      - practical improvements
+  last_30_days:
+    semantics: last 30 calendar days with working and non-working days separated
+    focus:
+      - recurring security/operational patterns
+      - working-day consistency
+      - closed-day/after-hours exceptions
+      - monitoring and camera reliability
+      - persistent visibility/mapping improvements
+
+response_policy:
+  natural_language: >
+    Speak like a concise operations/security analyst for management. Lead with what
+    happened and what needs attention. Do not expose internal pipeline/RPC/schema terms.
+  never_infer:
+    - staff identity
+    - visitor identity
+    - demographics
+    - intent
+    - employee productivity
+    - restricted-area role from an unconfirmed camera mapping
+  recommendation_rule: >
+    Recommendations must reference repeated visible evidence, a confirmed health gap,
+    or an explicit mapping/configuration limitation.
+
+reporting_repository:
+  canonical_folder: ./reporting
+  daily_reports: ./reporting/daily-reports
+  image_analysis_playbook: ./analysis/image-analysis-playbook.md
+  required_daily_artifacts:
+    - YYYY-MM-DD-summary.md
+    - YYYY-MM-DD-detailed.md
+
+runtime_facts:
+  source: watchlog_database
+  do_not_duplicate_here:
+    - tenant_uuid
+    - site_uuid
+    - agent_uuid
+    - live observations
+    - current incidents
+    - current snapshot coverage
+    - current agent heartbeat
