@@ -319,6 +319,7 @@ function visualDayFallback(tools: Json) {
   const v = tools?.visual_day;
   if (!v?.ok || !v.data) return null;
   const d = v.data || {}, s = d.summary || {};
+  if (String(s.public_report_authority || "") === "report_snapshots") return null;
   const owner = String(s.owner_summary || "").trim();
   if (!owner) {
     const total = Number(d.snapshots_total || 0), done = Number(d.snapshots_analyzed || 0);
@@ -359,6 +360,45 @@ function visualDayFallback(tools: Json) {
     }],
     suggestions: ["Were there any serious incidents?", "Show me the Armory activity", "Summarize staff presence"],
     proposed_actions: [],
+    mode: "guided_fallback",
+  };
+}
+
+function reviewedHistoricalReportFallback(prompt: string, ctx: Json, tools: Json) {
+  if (tools?.requested_window !== "last_completed_business_day") return null;
+  const r = tools?.frozen_report;
+  if (!r?.ok || !r.data?.payload?.manual_business_report) return null;
+
+  const p = prompt.toLowerCase();
+  if (/fully monitored|monitored|monitoring|coverage|unverified|downtime|missed|gap|gaps/.test(p)) return null;
+
+  const payload = r.data.payload || {};
+  const summary = String(payload.narrative_summary || payload.ai_summary || payload.executive_summary || "").trim();
+  if (!summary) return null;
+
+  let answer = summary;
+  if (/security|incident|access|office|back entrance/.test(p)) {
+    const incidents = Array.isArray(payload.incidents) ? payload.incidents : [];
+    if (incidents.length) {
+      const bits = incidents.slice(0,3).map((x: Json) => {
+        const title = String(x?.title || "").trim();
+        const body = String(x?.body || "").trim();
+        return title && body ? `${title}: ${body}` : title || body;
+      }).filter(Boolean);
+      if (bits.length) answer = bits.join(" ");
+    }
+  } else if (/recommend|attention|improve|action|follow up/.test(p)) {
+    const actions = Array.isArray(payload.action_items) ? payload.action_items : [];
+    if (actions.length) {
+      answer = actions.slice(0,3).map((x: Json, i: number) => `${i+1}. ${x.title}: ${x.body}`).join(" ");
+    }
+  }
+
+  return {
+    answer,
+    cards: [{ type: "report", title: `Report — ${r.data.report_date}`, data: r.data }],
+    suggestions: ["Show the main business findings", "What needs attention?", "Was yesterday fully monitored?"],
+    proposed_actions: [{ kind: "navigate", label: "Open Reports", data: { href: "/reports/" } }],
     mode: "guided_fallback",
   };
 }
@@ -583,21 +623,12 @@ function fallback(prompt: string, ctx: Json, tools: Json) {
   if (restaurantPeriod) return restaurantPeriod;
   const officePeriod = officePeriodFallback(prompt, ctx, tools);
   if (officePeriod) return officePeriod;
+  const reviewedReport = reviewedHistoricalReportFallback(prompt, ctx, tools);
+  if (reviewedReport) return reviewedReport;
   const restaurant = restaurantFallback(prompt, ctx, tools);
   if (restaurant) return restaurant;
   const visual = visualDayFallback(tools);
   if (visual && /overnight|last night|yesterday|what happened|today|incident|activity|people|visitor|staff|opening|closing|restricted|armory|dwell/.test(p)) return visual;
-  if (tools?.requested_window === "last_completed_business_day" && tools?.frozen_report?.ok && tools.frozen_report.data?.payload?.manual_business_report === true) {
-    const r = tools.frozen_report.data, payload = r.payload || {};
-    const questionAboutReport = /what happened|summary|summar|business|customer|table|kitchen|counter|handoff|closing|security|incident|recommend|attention/.test(p);
-    if (questionAboutReport) return {
-      answer: String(payload.narrative_summary || payload.ai_summary || payload.executive_summary || "The reviewed report is available for that service day."),
-      cards: [{ type: "report", title: `Report — ${r.report_date}`, data: r }],
-      suggestions: ["Show the main business findings", "What needs attention?", "What happened with customer demand?"],
-      proposed_actions: [{ kind: "navigate", label: "Open Reports", data: { href: "/reports/" } }],
-      mode: "guided_fallback",
-    };
-  }
   const daily = dailyFallback(tools);
   if (daily && /overnight|last night|yesterday|what happened|today|incident|activity|people|visitor|staff|after.?hours|opening|closing|journey|restricted|dwell/.test(p)) return daily;
   if (/report|management brief|daily brief|pdf|executive summary/.test(p)) {
