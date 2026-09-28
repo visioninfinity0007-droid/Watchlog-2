@@ -107,6 +107,10 @@ jobs:
         run: python prototype/tests/test_analytics_reporting.py
       - name: Reports preview truth contract
         run: python prototype/tests/test_reports_preview_truth.py
+      - name: Restaurant reporting contract
+        run: python prototype/tests/test_restaurant_reports_contract.py
+      - name: Office reporting and harness contract
+        run: python prototype/tests/test_office_reports_contract.py
       - name: Analytics portal alignment contract
         run: python prototype/tests/test_analytics_portal_contract.py
       - name: Portal + installer alignment contract
