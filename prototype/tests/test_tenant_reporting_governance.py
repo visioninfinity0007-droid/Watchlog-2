@@ -34,6 +34,47 @@ def test_all_active_tenants_have_reporting_tree():
         assert (base/"daily-reports/README.md").exists()
         assert (base/"methods/visual-snapshot-analysis.md").exists()
 
+def test_tenant_inherits_paths_resolve():
+    for tenant in ("chaiwala-chota-bukhari","al-khalid-main-site","hasco-steel-head-office"):
+        folder=ROOT/"ai-harness/tenants"/tenant
+        text=(folder/"context.yaml").read_text(encoding="utf-8")
+        parents=[]
+        for l in text.split("inherits:",1)[1].splitlines()[1:]:
+            if not l.strip().startswith("- "): break
+            parents.append(l.strip()[2:].strip())
+        assert parents, tenant
+        for rel in parents:
+            assert (folder/rel).resolve().exists(), f"{tenant}: inherits {rel} does not resolve"
+
+def test_tenant_registry_and_compliance_records():
+    registry=(ROOT/"ai-harness/tenants/README.md").read_text(encoding="utf-8")
+    for tenant in ("chaiwala-chota-bukhari","al-khalid-main-site","hasco-steel-head-office"):
+        assert f"`{tenant}/`" in registry
+        audits=list((ROOT/"ai-harness/tenants"/tenant/"reporting/internal-audits").glob("*-harness-compliance.md"))
+        assert audits, f"{tenant} has no harness compliance record"
+    assert "never analyse or report as active tenants" in registry
+    assert "tenants/README.md" in CONTEXT
+
+def test_ai_function_brief_is_compiled_from_current_harness():
+    import subprocess, sys
+    check=subprocess.run([sys.executable, str(ROOT/"prototype/scripts/compile_harness_brief.py"), "--check"],
+                         capture_output=True, text=True)
+    assert check.returncode==0, check.stdout+check.stderr
+    fn=(ROOT/"prototype/supabase/functions/watchlog-ai/index.ts").read_text(encoding="utf-8")
+    assert "harnessMessage(context)" in fn, "model messages must carry the harness + tenant brief"
+    assert "external_text_egress_allowed" in fn, "text-only tenant consent must be honoured"
+
+def test_known_evidence_gaps_are_governed_not_hidden():
+    alk_method=(ROOT/"ai-harness/tenants/al-khalid-main-site/reporting/methods/visual-snapshot-analysis.md").read_text(encoding="utf-8")
+    assert "camera_attribution_evidence" in ALK
+    assert "Enumerate by evidence, not only by `is_canonical`" in alk_method
+    assert "Never assume \"Camera N\" is recorder channel N" in alk_method
+    assert "monitoring start, not staff arrival" in alk_method
+    assert "timing_resolution_rule" in RESTAURANT
+    assert "sampling_interval_below_target" in CHAI
+    assert "db_camera_purpose_conflicts" in CHAI
+    assert "mapping_status: configured_names_not_yet_visually_verified" in HASCO
+
 def test_visual_method_requires_full_visual_pass_before_report():
     assert "List every snapshot in the window" in METHOD
     assert "Analyze every snapshot camera-by-camera and chronologically" in METHOD
