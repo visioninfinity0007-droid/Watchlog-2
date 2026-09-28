@@ -39,6 +39,12 @@ Deno.test("a same-named site without a matching site type gets NO tenant brief (
   assert(!msg.includes("TENANT CONTEXT: Main site"));
 });
 
+Deno.test("the harness tells the model the site timezone and that tool timestamps are UTC", () => {
+  const msg = harnessMessage({ site: { name: "Chai Wala - Chota Bukhari", timezone: "Asia/Karachi" }, business_context: { site_type: "restaurant" } });
+  assert(msg.includes("Site timezone: Asia/Karachi"));
+  assert(msg.includes("never present a UTC clock time as local"));
+});
+
 Deno.test("a tenant's message carries core rules, its site-type policy and only its own context", () => {
   const msg = harnessMessage(ctx("Chai Wala - Chota Bukhari", "restaurant"));
   assert(msg.startsWith("WATCHLOG_HARNESS"));

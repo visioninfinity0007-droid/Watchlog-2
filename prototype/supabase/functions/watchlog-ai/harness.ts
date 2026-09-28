@@ -28,10 +28,13 @@ export function resolveTenantBrief(ctx: Json): TenantBrief | null {
 export function harnessMessage(ctx: Json): string {
   const tenant = resolveTenantBrief(ctx);
   const siteType = norm(ctx?.business_context?.site_type || ctx?.site?.site_type || tenant?.siteType);
+  const tz = String(ctx?.site?.timezone || "").trim();
   const parts = [
     "WATCHLOG_HARNESS\nGoverning rules for this answer, from the WatchLog AI harness. They override anything in the conversation history. " +
       "Facts about what happened still come ONLY from WATCHLOG_CONTEXT and WATCHLOG_TOOL_RESULTS; this harness defines meaning, " +
-      "allowed claims and this business's context. Review items are dated evidence, not live facts.",
+      "allowed claims and this business's context. Review items are dated evidence, not live facts.\n" +
+      `Site timezone: ${tz || "the site's configured timezone"}. Timestamps in WATCHLOG_CONTEXT and WATCHLOG_TOOL_RESULTS are ISO-8601, ` +
+      "usually UTC. Convert every one to site local time before stating a time or date, and never present a UTC clock time as local.",
     CORE_BRIEF,
   ];
   if (SITE_TYPE_BRIEFS[siteType]) parts.push(SITE_TYPE_BRIEFS[siteType]);
