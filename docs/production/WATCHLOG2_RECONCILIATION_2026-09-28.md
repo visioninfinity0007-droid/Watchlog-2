@@ -69,14 +69,14 @@ Canonical now has:
 
 ## AI/runtime source status
 
-Live Supabase `watchlog-ai` is ahead of the canonical checked-in source and currently includes:
+Live Supabase `watchlog-ai` version 21 and canonical checked-in `watchlog-ai` source are now synchronized for:
 - last completed business-day resolution;
+- business/service-day evidence windows;
 - restaurant day/period tools;
 - office period tools;
 - office + restaurant intelligence contracts;
-- natural customer-facing fallbacks.
-
-The GitHub connector has repeatedly refused writes to provider/secret-sensitive Edge Function source.
+- natural customer-facing fallbacks;
+- customer-boundary route auditing.
 
 ### Outstanding source exception
 
