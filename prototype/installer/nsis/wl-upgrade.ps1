@@ -25,7 +25,8 @@ param(
   [string]$ExpectedVersion = "",
   [int]$StopTimeoutSec = 20,
   [int]$StartTimeoutSec = 30,
-  [string]$TaskName = "WatchLog Agent"
+  [string]$TaskName = "WatchLog Agent",
+  [string]$DataRootOverride = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -36,7 +37,11 @@ $SetupExe   = Join-Path $InstallDir "watchlog-setup-ui.exe"
 $RunnerPs1  = Join-Path $InstallDir "run-agent.ps1"
 $RunnerCmd  = Join-Path $InstallDir "run-agent.cmd"
 $BackupExe  = Join-Path $InstallDir "watchlog-agent.exe.wlbak"   # compatibility / support breadcrumb
-$DataRoot   = Join-Path $env:ProgramData "WatchLog"
+$DataRoot   = if ([string]::IsNullOrWhiteSpace($DataRootOverride)) {
+  Join-Path $env:ProgramData "WatchLog"
+} else {
+  [System.IO.Path]::GetFullPath($DataRootOverride)
+}
 $UpgradeLog = Join-Path $DataRoot "upgrade.log"
 $BackupRoot = Join-Path $DataRoot "upgrade-backup"
 $Manifest   = Join-Path $BackupRoot "manifest.json"
