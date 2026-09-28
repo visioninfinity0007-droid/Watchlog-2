@@ -34,7 +34,7 @@ logic lives in code (`functions/watchlog-ai/providers/router.ts`), not in these 
 |---|---|---|
 | `WATCHLOG.md` | this map (Layer 1) | IMPLEMENTED |
 | `CONTEXT.md` | task router notes (Layer 2) | IMPLEMENTED |
-| `core/` | invariants — `truth.md`, `confidence.md`, `retention.yaml` (mirrors `0107`) | IMPLEMENTED (coverage/identity/evidence/actions notes PLANNED) |
+| `core/` | invariants — `truth.md`, `confidence.md`, `retention.yaml`, `customer-language.md` | IMPLEMENTED (coverage/identity/evidence/actions notes PLANNED) |
 | `taxonomy/` | ontology primitives — observations, activities, entities, incident-families, severity | IMPLEMENTED |
 | `schemas/` | JSON Schemas for machine actions — `incident.schema.json` | IMPLEMENTED (other schemas PLANNED) |
 | `device-knowledge/` | 47-model Dahua/Hikvision capability registry | IMPLEMENTED |
