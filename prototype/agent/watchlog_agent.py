@@ -225,6 +225,10 @@ class Config:
         # recorder-native event replay). Bounded per chunk; degrades honestly when no frame/codec.
         self.recovery_ai_enabled = str(get("recovery_ai_enabled") or "true").strip().lower() == "true"
         self.recovery_ai_max_frames = int(get("recovery_ai_max_frames") or 40)
+        # Restore one historical visual checkpoint per camera every N seconds
+        # across a missed interval. 300s gives useful coverage without hammering
+        # the recorder; recovery remains bounded by recovery_ai_max_frames/chunk.
+        self.recovery_snapshot_seconds = int(get("recovery_snapshot_seconds") or 300)
         # In-app updates (0.4.4 §13/§14). Check-for-updates is READ-ONLY and never auto-applies.
         # update_public_key authenticates the signed release manifest; with no key configured an
         # update is refused (trust nothing) unless update_require_signature is explicitly false.
@@ -1862,7 +1866,7 @@ def recovery_worker(cfg: Config, state: dict, cloud: Cloud, stop: threading.Even
         if outage:
             cloud.call("wl_open_recovery_interval", p_agent_id=state["agent_id"],
                        p_agent_key=state["agent_key"], p_started_at=iso(outage[0]),
-                       p_ended_at=iso(outage[1]), p_cameras=[])
+                       p_ended_at=iso(outage[1]), p_cameras=(cams or []))
             log(f"recovery: detected outage {iso(outage[0])}..{iso(outage[1])}; opened recovery candidate")
     except Exception as e:                               # noqa: BLE001
         log(f"recovery: startup detect skipped: {type(e).__name__}")
@@ -1872,7 +1876,9 @@ def recovery_worker(cfg: Config, state: dict, cloud: Cloud, stop: threading.Even
             driver, _info = open_driver(cfg)
             try:
                 import dahua_archive
-                dahua_archive.install()                  # ensure the historical iface on the driver
+                import hikvision_archive
+                dahua_archive.install()
+                hikvision_archive.install()              # both vendors expose the same historical iface
             except Exception:                            # noqa: BLE001
                 pass
             try:
@@ -1883,6 +1889,7 @@ def recovery_worker(cfg: Config, state: dict, cloud: Cloud, stop: threading.Even
                     throttle_seconds=cfg.recovery_throttle_seconds,
                     live_pending=lambda: spool.count() > cfg.recovery_live_backlog,
                     detector=detector, ai_max_frames=cfg.recovery_ai_max_frames,
+                    snapshot_interval_seconds=cfg.recovery_snapshot_seconds,
                     log=log)
                 runner.run_once(limit=1)
             finally:
