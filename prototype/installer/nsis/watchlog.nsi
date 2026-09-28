@@ -88,6 +88,17 @@ Section "Install"
     ${EndIf}
   ${EndIf}
 
+  ; Complete modern existing sites use the staged Repair/Upgrade path.
+  ; This check happens BEFORE any process is stopped or installed file is touched.
+  ${If} $6 == "1"
+    ${If} ${FileExists} "${DATAROOT}\Secrets\agent_key.dpapi"
+      ${If} ${FileExists} "${DATAROOT}\Secrets\nvr_credential.dpapi"
+        MessageBox MB_ICONINFORMATION|MB_OK "WatchLog is already connected on this PC. For an existing site, use WatchLog-Repair-Upgrade.exe instead of the full installer. Repair/Upgrade validates the new Agent before replacing anything and does not run recorder discovery again."
+        Abort "Existing connected site: use WatchLog-Repair-Upgrade.exe"
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+
   ; UPGRADE PREFLIGHT: suspend the WatchLog watchdog/task, stop the exact launcher,
   ; Setup UI and agent for THIS install, prove every replace-target file is unlocked,
   ; and back up the previous payload. $8 records a rollback-capable existing install.
