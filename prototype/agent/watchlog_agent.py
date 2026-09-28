@@ -208,7 +208,14 @@ class Config:
                 raise SystemExit(
                     f"FATAL: {ini_path} has no [watchlog] section. "
                     f"Compare it against watchlog.ini.example.")
-            section.update(dict(ini.items("watchlog")))
+            current = dict(ini.items("watchlog"))
+            # Existing site-specific values always win. For PUBLIC build metadata,
+            # however, an old explicitly-empty key must not suppress the newly
+            # shipped signed-update defaults; empty means "not configured yet".
+            for key, value in current.items():
+                if key in safe_public and not str(value or "").strip() and section.get(key):
+                    continue
+                section[key] = value
             log(f"config file: {ini_path}")
         else:
             log(f"config file: none at {ini_path}, using environment only")
@@ -1196,7 +1203,7 @@ def cmd_existing_site_preflight(cfg: Config, *, result_path: str | None = None) 
     """Read-only staged validation for an already-installed WatchLog site.
 
     This command is designed to run as SYSTEM from the Repair/Upgrade package
-    AFTER the current agent is stopped but BEFORE any installed payload is replaced.
+    while the current Agent is still running and BEFORE any installed payload is replaced.
     It must not enroll, write recorder settings, mutate credentials, or consume
     queued commands. Exit 0 only when the candidate proves it can use the existing
     site identity, recorder and cloud and has signed remote-update configuration.
