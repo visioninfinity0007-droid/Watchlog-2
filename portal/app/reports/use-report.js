@@ -12,9 +12,15 @@ const PROMPTS={
 };
 const RESTAURANT_PROMPTS={
   daily:"Give me today's restaurant management report. Cover customer demand, occupied tables, estimated covers, observed time to food, service pressure, analytics quality, improvement recommendations, monitoring coverage and any security attention. Keep visible diners separate from unique footfall.",
-  yesterday:"Give me yesterday's restaurant management report. Cover customer demand, occupied tables, estimated covers, observed time to food, service pressure, analytics quality, improvement recommendations, monitoring coverage and any security attention. Keep visible diners separate from unique footfall.",
+  yesterday:"Give me the latest completed restaurant service-day management report. This is the tenant's last completed service day, not midnight-to-midnight yesterday. Cover customer demand, occupied tables, estimated covers, observed time to food, service pressure, analytics quality, improvement recommendations, monitoring coverage and any security attention. Keep visible diners separate from unique footfall.",
   week:"Summarize the last 7 restaurant service days for management. Focus on demand patterns, floor and table utilization, estimated covers, observed time to food, handoff and kitchen pressure, analytics quality, coverage, repeated issues and practical improvements.",
   monthly:"Summarize the last 30 restaurant service days for management. Focus on weekly and weekday trends, demand by hour, floor and table utilization, estimated covers, observed time to food, service pressure, analytics quality, coverage, recurring issues and practical improvements."
+};
+const OFFICE_PROMPTS={
+  daily:`Give me today's office management report. Lead with monitoring coverage, genuine security attention, opening/closing or general office activity that is actually supported, after-hours exceptions and practical recommendations. Do not call camera detections unique people. Do not assign Reception, Directors Office, Armory Gate or Admin Entrance to a camera unless the current physical mapping is confirmed. ${REPORT_STYLE}`,
+  yesterday:`Give me the latest completed working-day office report. "Yesterday" means the last completed configured working day, not the previous calendar date. Lead with coverage, genuine security attention, opening/closing or office activity that is supported, after-hours exceptions, camera/mapping limitations and practical recommendations. Do not treat legacy ONVIF profile labels as confirmed physical camera roles. ${REPORT_STYLE}`,
+  week:`Summarize the last 7 completed office working days. Focus on monitoring reliability, security/after-hours patterns, activity detections without calling them unique people, recurring operating patterns, unresolved camera mapping/visibility issues and practical recommendations. ${REPORT_STYLE}`,
+  monthly:`Summarize the last 30 completed calendar days for this office, separating working-day and closed-day behavior. Focus on recurring security/after-hours patterns, monitoring reliability, camera/mapping quality and the most useful management improvements. ${REPORT_STYLE}`
 };
 const VALID_VIEWS=new Set(["daily","yesterday","week","monthly","executive"]);
 
@@ -25,11 +31,6 @@ function dateInZone(timeZone,offsetDays=0){
     const v=Object.fromEntries(parts.filter(x=>x.type!=="literal").map(x=>[x.type,x.value]));
     return `${v.year}-${v.month}-${v.day}`;
   }catch{return now.toISOString().slice(0,10)}
-}
-function shiftDate(iso,days){
-  const d=new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate()+days);
-  return d.toISOString().slice(0,10);
 }
 function allowedSite(list,id){return Boolean(id)&&list.some(s=>String(s.id)===String(id))}
 
@@ -43,6 +44,9 @@ export default function useReport(){
   const[restaurant,setRestaurant]=useState(null);
   const[restaurantPeriod,setRestaurantPeriod]=useState(null);
   const[restaurantConfig,setRestaurantConfig]=useState(null);
+  const[office,setOffice]=useState(null);
+  const[officePeriod,setOfficePeriod]=useState(null);
+  const[reportConfig,setReportConfig]=useState(null);
   const[busy,setBusy]=useState(true);
   const[error,setError]=useState("");
 
@@ -73,14 +77,26 @@ export default function useReport(){
     if(!siteId)return;
     let live=true;
     (async()=>{
-      setBusy(true);setAnswer("");setSnapshot(null);setRestaurant(null);setRestaurantPeriod(null);setError("");
+      setBusy(true);setAnswer("");setSnapshot(null);setRestaurant(null);setRestaurantPeriod(null);setOffice(null);setOfficePeriod(null);setError("");
       const sb=supabase();
-      const cfg=await sb.rpc("wl_restaurant_site_config",{p_site_id:siteId});
+
+      const reportCfg=await sb.rpc("wl_site_report_config",{p_site_id:siteId});
       if(!live)return;
-      const restaurantEnabled=!cfg.error&&cfg.data?.enabled===true;
-      const config=restaurantEnabled?(cfg.data||null):null;
-      setRestaurantConfig(config);
-      const chaiLayout=config?.report_layout_profile==="chaiwala_restaurant_ops_v1";
+      if(reportCfg.error){setBusy(false);setError(say(reportCfg.error));return}
+      const baseConfig=reportCfg.data||{};
+      setReportConfig(baseConfig);
+      const profile=baseConfig.report_layout_profile||"";
+      const chaiLayout=profile==="chaiwala_restaurant_ops_v1";
+      const officeLayout=profile==="office_ops_v1";
+
+      let restaurantEnabled=false,restaurantConfigValue=null;
+      if(baseConfig.site_type==="restaurant"){
+        const cfg=await sb.rpc("wl_restaurant_site_config",{p_site_id:siteId});
+        if(!live)return;
+        restaurantEnabled=!cfg.error&&cfg.data?.enabled===true;
+        restaurantConfigValue=restaurantEnabled?(cfg.data||null):null;
+      }
+      setRestaurantConfig(restaurantConfigValue);
 
       if(chaiLayout&&view==="week"){
         const period=await sb.rpc("wl_restaurant_period",{p_site_id:siteId,p_days:7,p_end_date:null});
@@ -91,8 +107,7 @@ export default function useReport(){
         if(!live)return;
         setBusy(false);
         if(ai.error||ai.data?.error){setError(ai.data?.message||say(ai.error)||"WatchLog could not prepare the management reading.");return}
-        setAnswer(ai.data?.answer||"");
-        return;
+        setAnswer(ai.data?.answer||"");return;
       }
 
       if(chaiLayout&&view==="monthly"){
@@ -104,35 +119,61 @@ export default function useReport(){
         if(!live)return;
         setBusy(false);
         if(ai.error||ai.data?.error){setError(ai.data?.message||say(ai.error)||"WatchLog could not prepare the management reading.");return}
-        setAnswer(ai.data?.answer||"");
-        return;
+        setAnswer(ai.data?.answer||"");return;
+      }
+
+      if(officeLayout&&view==="week"){
+        const period=await sb.rpc("wl_office_period",{p_site_id:siteId,p_days:7,p_working_only:true});
+        if(!live)return;
+        if(period.error){setBusy(false);setError(say(period.error));return}
+        setOfficePeriod(period.data||null);
+        const ai=await sb.functions.invoke("watchlog-ai",{body:{prompt:OFFICE_PROMPTS.week,site_id:siteId,conversation_id:null}});
+        if(!live)return;
+        setBusy(false);
+        if(ai.error||ai.data?.error){setError(ai.data?.message||say(ai.error)||"WatchLog could not prepare the office review.");return}
+        setAnswer(ai.data?.answer||"");return;
+      }
+
+      if(officeLayout&&view==="monthly"){
+        const period=await sb.rpc("wl_office_period",{p_site_id:siteId,p_days:30,p_working_only:false});
+        if(!live)return;
+        if(period.error){setBusy(false);setError(say(period.error));return}
+        setOfficePeriod(period.data||null);
+        const ai=await sb.functions.invoke("watchlog-ai",{body:{prompt:OFFICE_PROMPTS.monthly,site_id:siteId,conversation_id:null}});
+        if(!live)return;
+        setBusy(false);
+        if(ai.error||ai.data?.error){setError(ai.data?.message||say(ai.error)||"WatchLog could not prepare the office review.");return}
+        setAnswer(ai.data?.answer||"");return;
       }
 
       if(view==="yesterday"){
-        let date=dateInZone(site?.timezone||"Asia/Karachi",-1),rest=null;
+        const date=baseConfig.last_completed_business_date||dateInZone(site?.timezone||baseConfig.timezone||"Asia/Karachi",-1);
+        let rest=null,officeDay=null;
         if(restaurantEnabled){
-          const current=await sb.rpc("wl_restaurant_day",{p_site_id:siteId,p_date:null});
+          const rr=await sb.rpc("wl_restaurant_day",{p_site_id:siteId,p_date:date});
           if(!live)return;
-          if(!current.error&&current.data?.service_date){
-            date=shiftDate(current.data.service_date,-1);
-            const rr=await sb.rpc("wl_restaurant_day",{p_site_id:siteId,p_date:date});
-            if(!live)return;
-            if(!rr.error)rest=rr.data||null;
-          }
+          if(!rr.error)rest=rr.data||null;
+        }
+        if(officeLayout){
+          const od=await sb.rpc("wl_my_daily_intelligence",{p_site_id:siteId,p_date:date});
+          if(!live)return;
+          if(!od.error)officeDay=od.data||null;
+          setOffice(officeDay);
         }
         const report=await sb.rpc("wl_my_report_snapshot",{p_site_id:siteId,p_date:date});
         if(!live)return;
         if(report.error){setBusy(false);setError(say(report.error));return}
         setSnapshot(report.data||null);
         setRestaurant(report.data?(report.data?.payload?.restaurant||rest):rest);
-        if(chaiLayout){
-          const ai=await sb.functions.invoke("watchlog-ai",{body:{prompt:RESTAURANT_PROMPTS.yesterday,site_id:siteId,conversation_id:null}});
+
+        const prompt=chaiLayout?RESTAURANT_PROMPTS.yesterday:officeLayout?OFFICE_PROMPTS.yesterday:null;
+        if(prompt){
+          const ai=await sb.functions.invoke("watchlog-ai",{body:{prompt,site_id:siteId,conversation_id:null}});
           if(!live)return;
           if(ai.error||ai.data?.error){setBusy(false);setError(ai.data?.message||say(ai.error)||"WatchLog could not prepare the management reading.");return}
           setAnswer(ai.data?.answer||"");
         }
-        setBusy(false);
-        return;
+        setBusy(false);return;
       }
 
       if(chaiLayout&&view==="daily"){
@@ -144,8 +185,20 @@ export default function useReport(){
         if(!live)return;
         setBusy(false);
         if(ai.error||ai.data?.error){setError(ai.data?.message||say(ai.error)||"WatchLog could not prepare the management reading.");return}
-        setAnswer(ai.data?.answer||"");
-        return;
+        setAnswer(ai.data?.answer||"");return;
+      }
+
+      if(officeLayout&&view==="daily"){
+        const date=dateInZone(site?.timezone||baseConfig.timezone||"Asia/Karachi",0);
+        const od=await sb.rpc("wl_my_daily_intelligence",{p_site_id:siteId,p_date:date});
+        if(!live)return;
+        if(od.error){setBusy(false);setError(say(od.error));return}
+        setOffice(od.data||null);
+        const ai=await sb.functions.invoke("watchlog-ai",{body:{prompt:OFFICE_PROMPTS.daily,site_id:siteId,conversation_id:null}});
+        if(!live)return;
+        setBusy(false);
+        if(ai.error||ai.data?.error){setError(ai.data?.message||say(ai.error)||"WatchLog could not prepare the office report.");return}
+        setAnswer(ai.data?.answer||"");return;
       }
 
       const prompt=PROMPTS[view]||PROMPTS.daily;
@@ -158,6 +211,8 @@ export default function useReport(){
     return()=>{live=false};
   },[siteId,site?.timezone,view]);
 
-  const isChaiWalaRestaurant=restaurantConfig?.report_layout_profile==="chaiwala_restaurant_ops_v1";
-  return{email,siteId,site,view,setView,answer,snapshot,restaurant,restaurantPeriod,restaurantConfig,isChaiWalaRestaurant,busy,error};
+  const profile=reportConfig?.report_layout_profile||"";
+  const isChaiWalaRestaurant=profile==="chaiwala_restaurant_ops_v1";
+  const isOffice=profile==="office_ops_v1";
+  return{email,siteId,site,view,setView,answer,snapshot,restaurant,restaurantPeriod,restaurantConfig,office,officePeriod,reportConfig,isChaiWalaRestaurant,isOffice,busy,error};
 }
