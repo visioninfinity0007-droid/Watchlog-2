@@ -120,6 +120,9 @@ jobs:
             python prototype/tests/test_recorder_setup.py
             if ($LASTEXITCODE -ne 0) { throw "recorder login/connectivity contract failed" }
 
+            python prototype/tests/test_existing_site_repair.py
+            if ($LASTEXITCODE -ne 0) { throw "existing-site Repair/Upgrade contract failed" }
+
             & powershell.exe -NoProfile -ExecutionPolicy Bypass -File prototype/tests/test_upgrade_shutdown.ps1
             if ($LASTEXITCODE -ne 0) { throw "running-agent upgrade shutdown/rollback regression failed" }
           }
