@@ -90,6 +90,29 @@ Status:
 
 This is the only genuine file-level reconciliation exception remaining from the 48-hour Watchlog-2 audit.
 
+
+## Final blob-level audit on governance branch
+
+Cumulative Watchlog-2 change set audited from Build 61 baseline `e7e8aa96` through mirror head `dfdabcb`:
+
+- 72 changed paths total;
+- 37 are byte-identical in `feat/tenant-reporting-governance`;
+- 26 are present but byte-different because canonical is newer or the change was semantically merged;
+- 9 mirror paths are absent by exact filename.
+
+The 9 absent filenames resolve as:
+- 8 restaurant migration paths intentionally renumbered from mirror `0120–0127` to canonical `0121–0128` because canonical already owns `0120_recovered_snapshot_timestamps.sql`;
+- 1 genuine source exception: `prototype/supabase/functions/watchlog-vision-worker/index.ts`.
+
+No other cumulative Watchlog-2 path from this audit is unaccounted for.
+
+The byte-different set was reviewed by category:
+- canonical Windows installer/release/agent code is newer (Build 98/100 / 5.0.23 lineage) and must not be downgraded;
+- portal report files are semantic merges that preserve canonical office/security behavior while adding restaurant + office reporting;
+- `analytics_agent.py` retains newer canonical behavior plus the required `config_snapshot_requests` capability;
+- test/CI files reflect newer canonical contracts or merged restaurant/reporting coverage;
+- live `watchlog-ai` is ahead of checked-in provider-sensitive source and is documented as a source reconciliation exception alongside the vision worker.
+
 ## Rule going forward
 
 Canonical `Alkalid-security/Watchlog/main` is the product source of truth.
