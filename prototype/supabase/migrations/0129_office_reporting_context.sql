@@ -52,7 +52,7 @@ begin
   end loop;
 
   return null;
-end $function$
+end $function$;
 
 
 CREATE OR REPLACE FUNCTION public.wl_office_brief(p_site_id uuid, p_date date)
@@ -170,7 +170,7 @@ select jsonb_build_object(
     p_site_id,(select v_start from win),(select v_end from win)
   )
 );
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.wl_office_period(p_site_id uuid, p_days integer DEFAULT 7, p_working_only boolean DEFAULT true)
@@ -330,7 +330,7 @@ begin
       'Opening/closing times may be low-confidence when entrance mapping or coverage is incomplete.'
     )
   );
-end $function$
+end $function$;
 
 
 -- Keep active office tenants aligned with the governed office harness.
