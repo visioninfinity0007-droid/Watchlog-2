@@ -1,0 +1,47 @@
+version: 1
+id: <tenant_site_slug>
+status: TEMPLATE
+kind: tenant_site_overlay
+site_type: <site_type>
+inherits:
+  - ../../site-types/<site_type>.yaml
+
+identity:
+  display_name: <tenant — site>
+  timezone: <IANA timezone>
+
+business_calendar:
+  open: "<HH:MM>"
+  close: "<HH:MM>"
+  overnight: false
+  days_iso: [1, 2, 3, 4, 5]
+  yesterday_semantics: latest completed configured working/service day
+
+camera_mapping:
+  status: <confirmed | partial | needs_reconfirmation>
+  rule: never infer a business role from a stale name when the physical view conflicts
+
+owner_priorities: []
+
+report_profile:
+  id: <profile_id>
+  tabs: [Today, Yesterday, Last 7 days, Last 30 days]
+
+reporting_repository:
+  canonical_folder: ./reporting
+  daily_reports: ./reporting/daily-reports
+  image_analysis_playbook: ./analysis/image-analysis-playbook.md
+  required_daily_artifacts:
+    - YYYY-MM-DD-summary.md
+    - YYYY-MM-DD-detailed.md
+
+runtime_facts:
+  source: watchlog_database
+  do_not_duplicate_here:
+    - tenant_uuid
+    - site_uuid
+    - camera_uuid
+    - live_observations
+    - current_incidents
+    - current_coverage
+    - secrets_or_credentials
