@@ -42,7 +42,7 @@ Harness site-type/tenant files define semantics, not live facts. Do not infer th
 ## Implemented harness content (safe to reference)
 
 - `taxonomy/` — observations, activities, entities, incident-families, severity.
-- `core/` — `truth.md`, `confidence.md`, `retention.yaml` (mirrors `0107`).
+- `core/` — `truth.md`, `confidence.md`, `retention.yaml`, `customer-language.md`.
 - `schemas/incident.schema.json`.
 - `device-knowledge/` — 47-model recorder capability registry (see `DEVICE_KNOWLEDGE` doc).
 - `site-types/restaurant.yaml` — reusable restaurant metric, camera-role, movable-table, reporting and analytics-quality policy.
@@ -50,6 +50,7 @@ Harness site-type/tenant files define semantics, not live facts. Do not infer th
 - `tenants/*/context.yaml` — stable tenant/site overlays; live IDs/evidence remain database-owned.
 - `tenants/*/reporting/` — governed daily report archive + reproducible analysis methods.
 - `skills/tenant-intelligence-setup.md` — repeatable tenant setup/customization procedure.
+- `core/customer-language.md` — natural customer-facing management language + report recommendation policy.
 
 ## PLANNED content (NOT yet implemented — do not depend on these)
 
