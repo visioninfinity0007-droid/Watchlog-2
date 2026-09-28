@@ -132,8 +132,14 @@ Section "Install"
     ${If} $8 == "1"
       DetailPrint "A WatchLog update file could not be replaced; restoring the previous installation..."
       ExecWait 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "$PLUGINSDIR\wl-upgrade.ps1" -Stage rollback -InstallDir "$INSTDIR"' $9
+      ${If} $9 == 0
+        MessageBox MB_ICONSTOP|MB_OK "WatchLog could not replace all update files safely. The previous working version was restored and its Agent restart was verified. No new version was kept."
+      ${Else}
+        MessageBox MB_ICONSTOP|MB_OK "WatchLog could not replace all update files safely. The previous files were restored, but the old Agent restart could not be proven. Do not uninstall anything. Restart Windows once and contact WatchLog support with C:\ProgramData\WatchLog\upgrade.log."
+      ${EndIf}
+    ${Else}
+      MessageBox MB_ICONSTOP|MB_OK "WatchLog could not write the installation files safely. No working prior WatchLog installation was available to roll back."
     ${EndIf}
-    MessageBox MB_ICONSTOP|MB_OK "WatchLog could not replace all update files safely. The previous working installation has been restored. Close any open WatchLog window and run the installer again."
     Abort "WatchLog payload replacement failed"
   ${EndIf}
   SetOverwrite on
@@ -168,8 +174,14 @@ Section "Install"
   ${If} ${Errors}
     ${If} $8 == "1"
       ExecWait 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "$PLUGINSDIR\wl-upgrade.ps1" -Stage rollback -InstallDir "$INSTDIR"' $9
+      ${If} $9 == 0
+        MessageBox MB_ICONSTOP|MB_OK "WatchLog could not update its public defaults safely. The previous working version was restored and its Agent restart was verified."
+      ${Else}
+        MessageBox MB_ICONSTOP|MB_OK "WatchLog could not update its public defaults safely. The previous files were restored, but the old Agent restart could not be proven. Restart Windows once and contact WatchLog support with C:\ProgramData\WatchLog\upgrade.log."
+      ${EndIf}
+    ${Else}
+      MessageBox MB_ICONSTOP|MB_OK "WatchLog could not write its public defaults safely. Setup stopped without claiming success."
     ${EndIf}
-    MessageBox MB_ICONSTOP|MB_OK "WatchLog could not update its public defaults file safely. The previous working installation has been restored."
     Abort "WatchLog defaults replacement failed"
   ${EndIf}
   SetOverwrite on
@@ -188,8 +200,14 @@ Section "Install"
       ${If} $8 == "1"
         DetailPrint "Credential migration failed; restoring the complete previous WatchLog installation..."
         ExecWait 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "$PLUGINSDIR\wl-upgrade.ps1" -Stage rollback -InstallDir "$INSTDIR"' $9
+        ${If} $9 == 0
+          MessageBox MB_ICONSTOP|MB_OK "WatchLog could not migrate the recorder credential. The previous working version was restored and its Agent restart was verified."
+        ${Else}
+          MessageBox MB_ICONSTOP|MB_OK "WatchLog could not migrate the recorder credential. The previous files were restored, but the old Agent restart could not be proven. Restart Windows once and contact WatchLog support with C:\ProgramData\WatchLog\upgrade.log."
+        ${EndIf}
+      ${Else}
+        MessageBox MB_ICONSTOP|MB_OK "WatchLog could not migrate the recorder credential. Setup stopped without claiming a completed installation."
       ${EndIf}
-      MessageBox MB_ICONSTOP|MB_OK "WatchLog could not migrate the existing recorder credential. The previous working installation has been restored."
       Abort "WatchLog credential migration failed"
     ${EndIf}
     ; A reinstall can keep enrollment state while the credential file was
@@ -204,8 +222,14 @@ Section "Install"
         ${If} $8 == "1"
           DetailPrint "Recorder credential repair did not finish; restoring the previous WatchLog installation..."
           ExecWait 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "$PLUGINSDIR\wl-upgrade.ps1" -Stage rollback -InstallDir "$INSTDIR"' $9
+          ${If} $9 == 0
+            MessageBox MB_ICONSTOP|MB_OK "WatchLog setup did not finish. The previous working version was restored and its Agent restart was verified."
+          ${Else}
+            MessageBox MB_ICONSTOP|MB_OK "WatchLog setup did not finish. The previous files were restored, but the old Agent restart could not be proven. Restart Windows once and contact WatchLog support with C:\ProgramData\WatchLog\upgrade.log."
+          ${EndIf}
+        ${Else}
+          MessageBox MB_ICONSTOP|MB_OK "WatchLog setup did not finish. Setup stopped without claiming a completed installation."
         ${EndIf}
-        MessageBox MB_ICONSTOP|MB_OK "WatchLog setup did not finish. The previous working installation has been restored."
         Abort "WatchLog setup did not complete"
       ${EndIf}
     ${EndIf}
@@ -224,8 +248,14 @@ Section "Install"
     ${If} $8 == "1"
       DetailPrint "Recorder credential is missing after upgrade; restoring the previous WatchLog installation..."
       ExecWait 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "$PLUGINSDIR\wl-upgrade.ps1" -Stage rollback -InstallDir "$INSTDIR"' $9
+      ${If} $9 == 0
+        MessageBox MB_ICONSTOP|MB_OK "WatchLog could not find the recorder credential after the attempted upgrade. The previous working version was restored and its Agent restart was verified."
+      ${Else}
+        MessageBox MB_ICONSTOP|MB_OK "WatchLog could not find the recorder credential after the attempted upgrade. Previous files were restored, but the old Agent restart could not be proven. Restart Windows once and contact WatchLog support with C:\ProgramData\WatchLog\upgrade.log."
+      ${EndIf}
+    ${Else}
+      MessageBox MB_ICONSTOP|MB_OK "WatchLog could not find the recorder credential. Setup stopped without registering background monitoring."
     ${EndIf}
-    MessageBox MB_ICONSTOP|MB_OK "WatchLog could not find the recorder credential after setup. The upgrade was not kept."
     Abort "Recorder credential missing"
   ${EndIf}
 
@@ -238,10 +268,15 @@ Section "Install"
     ${If} $8 == "1"
       DetailPrint "Registration failed; rolling back to the previous working WatchLog..."
       ExecWait 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "$PLUGINSDIR\wl-upgrade.ps1" -Stage rollback -InstallDir "$INSTDIR"' $9
+      ${If} $9 == 0
+        MessageBox MB_ICONSTOP|MB_OK "The new WatchLog background startup could not be proven. The previous working version was restored and its Agent restart was verified."
+      ${Else}
+        MessageBox MB_ICONSTOP|MB_OK "The new WatchLog background startup could not be proven. Previous files were restored, but the old Agent restart could not be proven. Restart Windows once and contact WatchLog support with C:\ProgramData\WatchLog\upgrade.log."
+      ${EndIf}
     ${Else}
       ExecWait '"$SYSDIR\schtasks.exe" /Delete /TN "${TASKNAME}" /F' $9
+      MessageBox MB_ICONSTOP|MB_OK "WatchLog connected the site, but automatic background startup could not be proven. Setup stopped so this is not mistaken for a complete installation."
     ${EndIf}
-    MessageBox MB_ICONSTOP|MB_OK "WatchLog connected the site, but automatic background startup could not be proven. Setup stopped so this is not mistaken for a complete installation."
     Abort "WatchLog background startup registration failed"
   ${EndIf}
 
