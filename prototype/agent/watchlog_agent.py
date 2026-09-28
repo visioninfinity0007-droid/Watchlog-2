@@ -1202,18 +1202,21 @@ def cmd_selftest() -> int:
     return 0
 
 
-def cmd_existing_site_preflight(cfg: Config, *, result_path: str | None = None) -> int:
+def cmd_existing_site_preflight(cfg: Config, *, result_path: str | None = None,
+                                mode: str = "full") -> int:
     """Read-only staged validation for an already-installed WatchLog site.
 
     This command is designed to run as SYSTEM from the Repair/Upgrade package
-    while the current Agent is still running and BEFORE any installed payload is replaced.
-    It must not enroll, write recorder settings, mutate credentials, or consume
-    queued commands. Exit 0 only when the candidate proves it can use the existing
-    site identity, recorder and cloud and has signed remote-update configuration.
+    before any installed payload is replaced. mode="passive" performs checks that
+    cannot compete with the live recorder session while the current Agent is still
+    running. mode="recorder" adds recorder identity/channel validation after the
+    current Agent has been safely paused. It must never enroll, write recorder
+    settings, mutate credentials, heartbeat a staged version, or consume queued work.
     """
     result = {
         "schema": "watchlog.existing_site_preflight.v1",
         "agent_version": AGENT_VERSION,
+        "mode": mode,
         "ok": False,
         "checks": {},
     }
@@ -1255,15 +1258,21 @@ def cmd_existing_site_preflight(cfg: Config, *, result_path: str | None = None) 
         if not decoder.get("ok"):
             raise RuntimeError("historical footage decoder is not working")
 
-        cfg.require_nvr()
-        driver, device = open_driver(cfg)
-        chans = driver.list_channels()
-        channel_count = len(chans or [])
-        recorder_ok = bool(device and channel_count > 0)
-        detail = f"{getattr(device, 'vendor', '')} {getattr(device, 'model', '')}; {channel_count} channel(s)".strip()
-        mark("recorder", recorder_ok, detail)
-        if not recorder_ok:
-            raise RuntimeError("candidate could not identify the existing recorder/cameras")
+        if mode not in ("passive", "recorder", "full"):
+            raise RuntimeError(f"unknown preflight mode {mode!r}")
+
+        if mode in ("recorder", "full"):
+            cfg.require_nvr()
+            driver, device = open_driver(cfg)
+            chans = driver.list_channels()
+            channel_count = len(chans or [])
+            recorder_ok = bool(device and channel_count > 0)
+            detail = f"{getattr(device, 'vendor', '')} {getattr(device, 'model', '')}; {channel_count} channel(s)".strip()
+            mark("recorder", recorder_ok, detail)
+            if not recorder_ok:
+                raise RuntimeError("candidate could not identify the existing recorder/cameras")
+        else:
+            mark("recorder", True, "deferred until current Agent is safely paused")
 
         cfg.require_cloud()
         cloud = Cloud(cfg.supabase_url, cfg.publishable_key)
@@ -2335,6 +2344,9 @@ def main() -> None:
                     help="read-only staged compatibility validation for an existing enrolled site")
     ap.add_argument("--preflight-json", metavar="PATH",
                     help="write existing-site preflight result JSON to this path")
+    ap.add_argument("--preflight-mode", choices=("passive", "recorder", "full"), default="full",
+                    help="existing-site preflight phase; Repair/Upgrade uses passive before pause "
+                         "and recorder after pause")
     ap.add_argument("--version", action="store_true",
                     help="print the runtime version and exit (no config, no cloud) — used by "
                          "the installer to verify the actually-installed/running agent")
@@ -2377,7 +2389,8 @@ def main() -> None:
                  read_only_credentials=bool(args.preflight_existing_site))
 
     if args.preflight_existing_site:
-        raise SystemExit(cmd_existing_site_preflight(cfg, result_path=args.preflight_json))
+        raise SystemExit(cmd_existing_site_preflight(
+            cfg, result_path=args.preflight_json, mode=args.preflight_mode))
 
     # Post-install acceptance runs against the config as-is and must never launch the
     # setup wizard — an unconfigured site should report a 'blocked' config check, not
