@@ -134,8 +134,13 @@ Section "Install"
     ExecWait 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "$PLUGINSDIR\wl-upgrade.ps1" -Stage verify-version -InstallDir "$INSTDIR" -ExpectedVersion "${APPVERSION}"' $9
     ${If} $9 != 0
       ExecWait 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "$PLUGINSDIR\wl-upgrade.ps1" -Stage rollback -InstallDir "$INSTDIR"' $9
-      MessageBox MB_ICONSTOP|MB_OK "WatchLog was not able to install the new version correctly, so the previous working version has been restored. No changes were kept. Please contact WatchLog support."
-      Abort "Installed version did not match; rolled back"
+      ${If} $9 == 0
+        MessageBox MB_ICONSTOP|MB_OK "WatchLog was not able to install the new version correctly. The previous working version was restored and its Agent restart was verified. No new version was kept."
+        Abort "Installed version did not match; rollback proven"
+      ${Else}
+        MessageBox MB_ICONSTOP|MB_OK "WatchLog was not able to install the new version correctly. The previous files were restored, but WatchLog could not prove the old Agent restarted. Do not uninstall anything. Restart Windows once and contact WatchLog support with C:\ProgramData\WatchLog\upgrade.log."
+        Abort "Installed version did not match; rollback restart not proven"
+      ${EndIf}
     ${EndIf}
   ${EndIf}
 
@@ -237,8 +242,13 @@ Section "Install"
     ExecWait 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "$PLUGINSDIR\wl-upgrade.ps1" -Stage commit -InstallDir "$INSTDIR" -ExpectedVersion "${APPVERSION}"' $9
     ${If} $9 != 0
       ExecWait 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "$PLUGINSDIR\wl-upgrade.ps1" -Stage rollback -InstallDir "$INSTDIR"' $9
-      MessageBox MB_ICONSTOP|MB_OK "WatchLog installed the update but the new agent did not start correctly, so the previous working version has been restored. No changes were kept. Please contact WatchLog support."
-      Abort "Upgrade commit (start/alive) failed; rolled back"
+      ${If} $9 == 0
+        MessageBox MB_ICONSTOP|MB_OK "WatchLog installed the update but the new Agent did not stay healthy. The previous working version was restored and its Agent restart was verified. No new version was kept."
+        Abort "Upgrade commit failed; rollback proven"
+      ${Else}
+        MessageBox MB_ICONSTOP|MB_OK "The new WatchLog Agent did not stay healthy. The previous files were restored, but WatchLog could not prove the old Agent restarted. Do not uninstall anything. Restart Windows once and contact WatchLog support with C:\ProgramData\WatchLog\upgrade.log."
+        Abort "Upgrade commit failed; rollback restart not proven"
+      ${EndIf}
     ${EndIf}
   ${EndIf}
 
