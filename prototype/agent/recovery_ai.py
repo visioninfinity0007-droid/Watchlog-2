@@ -381,7 +381,7 @@ def backfill_intelligence(driver, detector, channel, start, end, *, seen=None, o
     provider = frame_provider or (lambda drv, ch, ts: recovered_frame(
         drv, ch, ts, decoder=decoder, clip_seconds=clip_seconds))
     seen = seen if seen is not None else set()
-    recovered = activity = snapshots = frames = no_frame = duplicates = 0
+    recovered = activity = snapshots = frames = no_frame = duplicates = attempted = 0
 
     for w_start, w_end in backfill._windows(start, end, window_seconds):
         cursor = None
@@ -408,6 +408,7 @@ def backfill_intelligence(driver, detector, channel, start, end, *, seen=None, o
                         continue
                     seen.add(key)
 
+                    attempted += 1
                     frame = provider(driver, channel, sample_ts)
                     status, event = analyze_segment(
                         detector, frame, channel=channel, ts=sample_ts,
@@ -429,7 +430,7 @@ def backfill_intelligence(driver, detector, channel, start, end, *, seen=None, o
                         return {"status": SUPPORTED, "recovered": recovered,
                                 "activity": activity, "snapshots": snapshots,
                                 "frames": frames, "no_frame": no_frame,
-                                "duplicates": duplicates,
+                                "attempted": attempted, "duplicates": duplicates,
                                 "provenance": RECOVERED_SOURCE,
                                 "stopped_at_limit": True}
 
@@ -437,9 +438,15 @@ def backfill_intelligence(driver, detector, channel, start, end, *, seen=None, o
             if not cursor:
                 break
 
-    return {"status": SUPPORTED, "recovered": recovered, "activity": activity,
+    final_status = SUPPORTED
+    reason = None
+    if attempted > 0 and frames == 0:
+        final_status = UNKNOWN
+        reason = "recorded segments were found but no historical frame could be decoded"
+    return {"status": final_status, "recovered": recovered, "activity": activity,
             "snapshots": snapshots, "frames": frames, "no_frame": no_frame,
-            "duplicates": duplicates, "provenance": RECOVERED_SOURCE}
+            "attempted": attempted, "duplicates": duplicates,
+            "provenance": RECOVERED_SOURCE, "reason": reason}
 
 
 
