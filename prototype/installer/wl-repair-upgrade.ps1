@@ -28,7 +28,7 @@ $CandidateDir = [IO.Path]::GetFullPath($CandidateDir).TrimEnd('\')
 $InstallDir = [IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
 $DataRoot = Join-Path $env:ProgramData "WatchLog"
 $LogPath = Join-Path $DataRoot "repair-upgrade.log"
-$HealthPath = Join-Path $DataRoot "runtime-health.json"
+$HealthPath = Join-Path $DataRoot "Secrets\runtime-health.json"
 $ConfigPath = Join-Path $InstallDir "watchlog.ini"
 $StatePath = Join-Path $DataRoot "agent_state.json"
 $AgentKeyPath = Join-Path $DataRoot "Secrets\agent_key.dpapi"
@@ -36,7 +36,7 @@ $RecorderCredentialPath = Join-Path $DataRoot "Secrets\nvr_credential.dpapi"
 $CandidateAgent = Join-Path $CandidateDir "watchlog-agent.exe"
 $UpgradeHelper = Join-Path $CandidateDir "wl-upgrade.ps1"
 $RegisterService = Join-Path $CandidateDir "register-service.ps1"
-$PreflightResult = Join-Path $DataRoot ("repair-preflight-" + [guid]::NewGuid().ToString("N") + ".json")
+$PreflightResult = Join-Path $CandidateDir ("repair-preflight-" + [guid]::NewGuid().ToString("N") + ".json")
 $PreflightTask = "WatchLog Candidate Preflight " + [guid]::NewGuid().ToString("N")
 
 $PayloadFiles = @(
@@ -73,6 +73,38 @@ function Runtime-Version([string]$Path) {
     if ($LASTEXITCODE -ne 0) { return "" }
     return ([string]($out | Select-Object -First 1)).Trim()
   } catch { return "" }
+}
+
+function Protect-CandidateDirectory {
+  # The candidate is executed as SYSTEM. Remove inherited/user-writable ACLs
+  # before that launch to prevent local DLL/EXE replacement between extraction
+  # and preflight.
+  $system = New-Object System.Security.Principal.SecurityIdentifier("S-1-5-18")
+  $admins = New-Object System.Security.Principal.SecurityIdentifier("S-1-5-32-544")
+  $acl = New-Object System.Security.AccessControl.DirectorySecurity
+  $acl.SetOwner($admins)
+  $acl.SetAccessRuleProtection($true, $false)
+  $inherit = [System.Security.AccessControl.InheritanceFlags]"ContainerInherit, ObjectInherit"
+  $prop = [System.Security.AccessControl.PropagationFlags]::None
+  $allow = [System.Security.AccessControl.AccessControlType]::Allow
+  foreach ($sid in @($system,$admins)) {
+    $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+      $sid, [System.Security.AccessControl.FileSystemRights]::FullControl,
+      $inherit, $prop, $allow)
+    [void]$acl.AddAccessRule($rule)
+  }
+  Set-Acl -LiteralPath $CandidateDir -AclObject $acl
+
+  $check = Get-Acl -LiteralPath $CandidateDir
+  $allowed = @("S-1-5-18","S-1-5-32-544")
+  foreach ($rule in $check.Access) {
+    $sid = try { $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value }
+           catch { [string]$rule.IdentityReference }
+    if ($rule.AccessControlType -eq "Allow" -and $allowed -notcontains $sid) {
+      throw "candidate directory has unexpected writable principal $sid"
+    }
+  }
+  Write-Repair "candidate directory ACL verified: SYSTEM + Administrators only"
 }
 
 function Invoke-UpgradeHelper([string]$Stage, [string[]]$Extra = @()) {
@@ -171,6 +203,8 @@ try {
       Fail 21 "repair package is incomplete: missing $name"
     }
   }
+
+  Protect-CandidateDirectory
 
   $fileVer = File-Version $CandidateAgent
   $runVer = Runtime-Version $CandidateAgent
