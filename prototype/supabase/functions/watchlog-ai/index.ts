@@ -543,18 +543,18 @@ function businessDayMonitoringFallback(prompt: string, ctx: Json, tools: Json) {
 
   const observedPeriod = String(saved?.period || "").trim();
   const reviewedComplete = visual?.review_complete === true || String(visual?.status || "").toLowerCase() === "complete";
-  const reviewedCount = Number(visual?.snapshots_analyzed || 0);
-  const totalCount = Number(visual?.snapshots_total || 0);
+  const siteType = String(ctx?.business_context?.site_type || "").toLowerCase();
+  const dayLabel = siteType === "restaurant" ? "service day" : "business day";
 
   let answer = fully
-    ? `Yes. The last completed service day was fully monitored from ${customerTime(win.from, tz)} to ${customerTime(win.to, tz)}.`
-    : `No. The last completed Chai Wala service day was not fully monitored. Verified monitoring covered about ${pct == null ? "part of" : pct + "% of"} the configured ${customerTime(win.from, tz)}–${customerTime(win.to, tz)} service window.`;
+    ? `Yes. The last completed ${dayLabel} was fully monitored from ${customerTime(win.from, tz)} to ${customerTime(win.to, tz)}.`
+    : `No. The last completed ${dayLabel} was not fully monitored. WatchLog could verify about ${pct == null ? "part of" : pct + "% of"} the configured ${customerTime(win.from, tz)}–${customerTime(win.to, tz)} window.`;
 
   if (!fully && gapText.length) answer += ` The unverified periods were approximately ${gapText.join(" and ")}.`;
-  if (reviewedComplete && totalCount > 0) {
+  if (reviewedComplete) {
     answer += observedPeriod
-      ? ` The completed visual review covers the available evidence from ${observedPeriod}; all ${reviewedCount || totalCount} available snapshots in that reviewed set were processed.`
-      : ` The visual review is complete for the available evidence: ${reviewedCount || totalCount} of ${totalCount} snapshots were reviewed.`;
+      ? ` The completed reviewed report covers the available evidence from ${observedPeriod}.`
+      : " The available evidence for that day has been fully reviewed.";
   }
   answer += " Unverified time means WatchLog cannot confirm what happened during those periods; it is not treated as no activity.";
 
