@@ -61,76 +61,114 @@ CREATE OR REPLACE FUNCTION public.wl_office_brief(p_site_id uuid, p_date date)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-with s as (
-  select id, timezone from sites where id = p_site_id
+with auth as (
+  select public.wl_assert_my_site(p_site_id) tenant_id
+),
+s as (
+  select s.id,s.tenant_id,coalesce(s.timezone,'UTC') timezone,
+         coalesce(ctx.open_time,'08:00'::time) open_time,
+         coalesce(ctx.close_time,'19:00'::time) close_time,
+         coalesce(ctx.overnight,false) or coalesce(ctx.close_time,'19:00'::time)<=coalesce(ctx.open_time,'08:00'::time) overnight
+  from public.sites s
+  join auth a on a.tenant_id=s.tenant_id
+  left join public.site_business_context ctx on ctx.site_id=s.id and ctx.tenant_id=s.tenant_id
+  where s.id=p_site_id
 ),
 win as (
-  select (p_date::text || ' 00:00:00')::timestamp
-           at time zone (select timezone from s) as v_start
+  select
+    (p_date::timestamp+s.open_time) at time zone s.timezone as v_start,
+    ((case when s.overnight then (p_date+1)::timestamp else p_date::timestamp end)+s.close_time) at time zone s.timezone as v_end,
+    s.timezone,s.open_time,s.close_time,s.overnight
+  from s
 ),
 base as (
-  select e.camera_id, c.name, c.purpose, e.device_ts,
-         (e.device_ts at time zone (select timezone from s)) as ts_local
-    from events e
-    join cameras c on c.id = e.camera_id, s, win
-   where e.site_id = s.id
-     and e.event_type = 'person'
-     and e.device_ts >= win.v_start
-     and e.device_ts <  win.v_start + interval '1 day'
+  select e.camera_id,c.name,c.purpose,e.device_ts,
+         (e.device_ts at time zone w.timezone) ts_local
+  from public.events e
+  join public.cameras c on c.id=e.camera_id
+  cross join win w
+  where e.site_id=p_site_id
+    and e.event_type='person'
+    and e.device_ts>=w.v_start and e.device_ts<w.v_end
 ),
 epi as (
   select *,
-         case when extract(epoch from (device_ts - lag(device_ts) over w)) > 600
-                or lag(device_ts) over w is null
-              then 1 else 0 end as ne
-    from base
+         case when extract(epoch from (device_ts-lag(device_ts) over w))>600
+                   or lag(device_ts) over w is null then 1 else 0 end ne
+  from base
   window w as (partition by camera_id order by device_ts)
+),
+calendar_win as (
+  select p_date::timestamp at time zone s.timezone c_start,
+         (p_date+1)::timestamp at time zone s.timezone c_end,
+         s.timezone,s.open_time,s.close_time,s.overnight
+  from s
+),
+outside as (
+  select e.device_ts,(e.device_ts at time zone cw.timezone) ts_local
+  from public.events e cross join calendar_win cw
+  where e.site_id=p_site_id and e.event_type='person'
+    and e.device_ts>=cw.c_start and e.device_ts<cw.c_end
+    and case
+      when cw.overnight then false
+      else (e.device_ts at time zone cw.timezone)::time<cw.open_time
+        or (e.device_ts at time zone cw.timezone)::time>=cw.close_time
+    end
 )
 select jsonb_build_object(
-  'coverage', (
-     select jsonb_build_object(
-       'first', to_char(min(ts_local), 'HH24:MI'),
-       'last',  to_char(max(ts_local), 'HH24:MI'),
-       'person_events', count(*),
-       'full_day', coalesce(min(ts_local)::time < time '10:00'
-                            and max(ts_local)::time > time '17:00', false))
-     from base),
-  'peak_hour', (
-     select jsonb_build_object('hour', h, 'count', n)
-       from (select extract(hour from ts_local)::int h, count(*) n
-               from base group by 1 order by 2 desc limit 1) z),
-  'by_area', (
-     select coalesce(jsonb_agg(jsonb_build_object(
-              'camera', name, 'events', n, 'episodes', ep,
-              'first', f, 'last', l) order by n desc), '[]'::jsonb)
-       from (select name, count(*) n, sum(ne) ep,
-                    to_char(min(ts_local),'HH24:MI') f,
-                    to_char(max(ts_local),'HH24:MI') l
-               from epi group by name) z),
-  'restricted', (
-     select coalesce(jsonb_agg(jsonb_build_object(
-              'camera', name, 'episodes', ep,
-              'after_hours', ah, 'last', l) order by name), '[]'::jsonb)
-       from (select name, sum(ne) ep,
-                    count(*) filter (where ts_local::time < time '08:00'
-                                        or ts_local::time > time '19:00') ah,
-                    to_char(max(ts_local),'HH24:MI') l
-               from epi
-              where purpose ilike '%armory%' or purpose ilike '%restrict%'
-                 or name ilike '%armory%'
-              group by name) z),
-  'after_hours_total', (
-     select count(*) from base
-      where ts_local::time < time '08:00' or ts_local::time > time '19:00'),
-  'agent', (
-     select case when max(last_seen_at) is null then null
-                 else jsonb_build_object(
-                        'last_seen', max(last_seen_at),
-                        'online', max(last_seen_at) > now() - interval '15 minutes')
-            end
-       from agents where site_id = p_site_id),
-  'monitoring_coverage', public.wl_site_coverage_report(
-       p_site_id, (select v_start from win), (select v_start from win) + interval '1 day')
+  'window',(
+    select jsonb_build_object(
+      'business_date',p_date,'start',v_start,'end',v_end,
+      'open_time',open_time,'close_time',close_time,'overnight',overnight
+    ) from win
+  ),
+  'coverage',(
+    select jsonb_build_object(
+      'first',to_char(min(ts_local),'HH24:MI'),
+      'last',to_char(max(ts_local),'HH24:MI'),
+      'person_events',count(*),
+      'has_opening_half',coalesce(min(ts_local)::time<(select open_time+interval '2 hours' from win),false),
+      'has_closing_half',coalesce(max(ts_local)::time>(select close_time-interval '2 hours' from win),false)
+    ) from base
+  ),
+  'peak_hour',(
+    select jsonb_build_object('hour',h,'count',n)
+    from (
+      select extract(hour from ts_local)::int h,count(*) n
+      from base group by 1 order by 2 desc limit 1
+    ) z
+  ),
+  'by_area',(
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'camera',name,'events',n,'episodes',ep,'first',f,'last',l
+    ) order by n desc),'[]'::jsonb)
+    from (
+      select name,count(*) n,sum(ne) ep,
+             to_char(min(ts_local),'HH24:MI') f,to_char(max(ts_local),'HH24:MI') l
+      from epi group by name
+    ) z
+  ),
+  'restricted',(
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'camera',name,'episodes',ep,'last',l
+    ) order by name),'[]'::jsonb)
+    from (
+      select name,sum(ne) ep,to_char(max(ts_local),'HH24:MI') l
+      from epi
+      where purpose ilike '%armory%' or purpose ilike '%restrict%' or name ilike '%armory%'
+      group by name
+    ) z
+  ),
+  'after_hours_calendar_events',(select count(*) from outside),
+  'agent',(
+    select case when max(last_seen_at) is null then null
+      else jsonb_build_object('last_seen',max(last_seen_at),'online',max(last_seen_at)>now()-interval '15 minutes')
+    end
+    from public.agents where site_id=p_site_id
+  ),
+  'monitoring_coverage',public.wl_site_coverage_report(
+    p_site_id,(select v_start from win),(select v_end from win)
+  )
 );
 $function$
 
