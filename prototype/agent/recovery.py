@@ -145,8 +145,18 @@ class RecoveryRunner:
                 if ai.get("status") == backfill.SUPPORTED:
                     any_supported = True
                     recovered += ai.get("recovered", 0)
-                elif ai.get("status") not in (None, backfill.SUPPORTED):
-                    any_unsupported = True
+                else:
+                    # Explicit segment UNSUPPORTED means this recorder only offers
+                    # native historical events; preserve that older capability
+                    # without falsely calling it a visual-recovery failure. But if
+                    # segments ARE supported and frames could not be decoded, the
+                    # interval is partial/unknown rather than falsely recovered.
+                    try:
+                        seg_cap = (self.driver.historical_capability() or {}).get("segments")
+                    except Exception:
+                        seg_cap = None
+                    if seg_cap != backfill.UNSUPPORTED:
+                        any_unsupported = True
             self._complete(iv["id"], "in_progress", recovered, seen, chunk_end)   # checkpoint per chunk
             if self.throttle_seconds:
                 import time
