@@ -58,7 +58,7 @@ must not depend on them; they are the roadmap, not the runtime:
 
 - Additional `site-types/` beyond restaurant and `risk-profiles/` — vertical/risk definitions (PLANNED).
 - `incidents/` — the micro-level incident catalogue (PLANNED).
-- `skills/` — reusable skills e.g. journey-correlation (PLANNED).
+- Additional `skills/` beyond the implemented tenant-intelligence setup skill, e.g. journey-correlation (PLANNED).
 - `playbooks/` — per-intent playbooks e.g. site-health / investigate-incident / recorder-change (PLANNED).
 - `models/` — model routing/qualification metadata (PLANNED).
 - `evals/` — harness eval sets (the runnable benchmark lives at `tools/ai_eval/` today).
@@ -72,7 +72,7 @@ must not depend on them; they are the roadmap, not the runtime:
 | "What incidents today?" | `playbooks/today-summary.yaml` | YES — NO_MODEL count |
 | "What happened around <area> last night?" | `playbooks/investigate-incident.yaml` | evidence two-stage (implemented in `router.ts`) |
 | "Enable human/vehicle detection on camera X" | `playbooks/recorder-change.yaml` | Site Control propose→approve; **never** raw CGI |
-| "Give me today's report" | `playbooks/daily-report.yaml` | frozen snapshot RPC |
+| "Give me today's report" | tenant reporting contract is IMPLEMENTED under `tenants/*/reporting/`; a standalone `playbooks/daily-report.yaml` wrapper is still PLANNED | governed daily/period RPCs + report UI |
 
 ## Output discipline
 
