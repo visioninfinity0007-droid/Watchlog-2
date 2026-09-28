@@ -43,8 +43,7 @@ logic lives in code (`functions/watchlog-ai/providers/router.ts`), not in these 
 | `skills/` | repeatable harness procedures for tenant intelligence/report setup | IMPLEMENTED (`tenant-intelligence-setup.md`) |
 | `risk-profiles/` | risk overlays (e.g. high-security, armory) composed onto a site type | **PLANNED** |
 | `incidents/` | the micro-level incident catalogue grouped by family | **PLANNED** |
-| `skills/` | AI skill manifests (tracking, vision, journey-correlation, …) | **PLANNED** |
-| `playbooks/` | deterministic multi-step per-intent procedures | **PLANNED** |
+| `playbooks/` | additional deterministic multi-step per-intent procedures | **PLANNED** (tenant reporting method/skill is already implemented under `tenants/*/reporting/` + `skills/`) |
 | `models/` | provider/model routing/qualification metadata | **PLANNED** (routing is enforced in `router.ts` today) |
 | `evals/` | harness eval sets | **PLANNED** (runnable benchmark lives at `tools/ai_eval/`) |
 
