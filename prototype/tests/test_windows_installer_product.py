@@ -127,9 +127,9 @@ def main():
         "failed upgrade rolls back to the previous working agent":
             "-Stage rollback" in nsis and "rollback" in upgrade and "wlbak" in upgrade,
         "helper stops ONLY WatchLog processes from the exact install path (no broad kill)":
-            "Name='watchlog-agent.exe'" in upgrade
+            "Get-ExactExecutableProcesses" in upgrade
+            and 'Get-ExactExecutableProcesses "watchlog-agent.exe" $AgentExe' in upgrade
             and "ExecutablePath" in upgrade
-            and "Get-ExactExecutableProcesses" in upgrade
             and "Get-LauncherProcesses" in upgrade
             and "-Force -ErrorAction SilentlyContinue" in upgrade,
         "service registration does not broad-kill same-named agents":
