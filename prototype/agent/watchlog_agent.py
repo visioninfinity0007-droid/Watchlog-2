@@ -1192,6 +1192,114 @@ def cmd_selftest() -> int:
     return 0
 
 
+def cmd_existing_site_preflight(cfg: Config, *, result_path: str | None = None) -> int:
+    """Read-only staged validation for an already-installed WatchLog site.
+
+    This command is designed to run as SYSTEM from the Repair/Upgrade package
+    AFTER the current agent is stopped but BEFORE any installed payload is replaced.
+    It must not enroll, write recorder settings, mutate credentials, or consume
+    queued commands. Exit 0 only when the candidate proves it can use the existing
+    site identity, recorder and cloud and has signed remote-update configuration.
+    """
+    result = {
+        "schema": "watchlog.existing_site_preflight.v1",
+        "agent_version": AGENT_VERSION,
+        "ok": False,
+        "checks": {},
+    }
+    driver = None
+
+    def mark(name: str, ok: bool, detail: str = "") -> None:
+        result["checks"][name] = {"ok": bool(ok), "detail": str(detail or "")[:300]}
+
+    try:
+        config_ok = bool(cfg.supabase_url and cfg.publishable_key and cfg.nvr_url)
+        mark("config", config_ok, "existing site config + staged public defaults loaded")
+        if not config_ok:
+            raise RuntimeError("existing WatchLog configuration is incomplete")
+
+        # Read-only DPAPI proof. Config(read_only_credentials=True) never migrates
+        # or removes legacy files; a missing authoritative blob blocks this repair path.
+        cred = credential_store.load_nvr_credential_readonly() if os.name == "nt" else {
+            "username": cfg.nvr_username, "password": cfg.nvr_password,
+        }
+        credential_ok = bool(cred and cred.get("password"))
+        mark("recorder_credential", credential_ok,
+             "machine credential decrypts" if credential_ok else "authoritative DPAPI recorder credential missing")
+        if not credential_ok:
+            raise RuntimeError("existing recorder credential is not repair-upgrade ready")
+
+        state = load_state(cfg.state_path)
+        identity_ok = bool(state and state.get("agent_id") and state.get("agent_key")
+                           and state.get("site_id") and state.get("tenant_id"))
+        mark("identity", identity_ok, f"agent={state.get('agent_id') if state else '-'}")
+        if not identity_ok:
+            raise RuntimeError("existing WatchLog enrollment identity is incomplete")
+
+        try:
+            import recovery_ai
+            decoder = recovery_ai.decoder_selftest()
+        except Exception as exc:  # noqa: BLE001
+            decoder = {"ok": False, "reason": type(exc).__name__}
+        mark("archive_decoder", bool(decoder.get("ok")), decoder.get("reason") or "bundled FFmpeg OK")
+        if not decoder.get("ok"):
+            raise RuntimeError("historical footage decoder is not working")
+
+        cfg.require_nvr()
+        driver, device = open_driver(cfg)
+        chans = driver.list_channels()
+        channel_count = len(chans or [])
+        recorder_ok = bool(device and channel_count > 0)
+        detail = f"{getattr(device, 'vendor', '')} {getattr(device, 'model', '')}; {channel_count} channel(s)".strip()
+        mark("recorder", recorder_ok, detail)
+        if not recorder_ok:
+            raise RuntimeError("candidate could not identify the existing recorder/cameras")
+
+        cfg.require_cloud()
+        cloud = Cloud(cfg.supabase_url, cfg.publishable_key)
+        auth = cloud.call("wl_agent_preflight_auth",
+                          p_agent_id=state["agent_id"], p_agent_key=state["agent_key"]) or {}
+        cloud_ok = (str(auth.get("agent_id") or "") == str(state["agent_id"])
+                    and str(auth.get("site_id") or "") == str(state["site_id"]))
+        mark("cloud_identity", cloud_ok,
+             f"site={auth.get('site_id') or '-'} tenant={auth.get('tenant_id') or '-'}")
+        if not cloud_ok:
+            raise RuntimeError("cloud did not authenticate this existing site identity")
+
+        update_ok = (str(cfg.update_url or "").lower().startswith("https://")
+                     and bool(cfg.update_public_key)
+                     and bool(cfg.update_require_signature))
+        mark("signed_remote_update", update_ok,
+             "HTTPS manifest + Ed25519 public key + signature-required"
+             if update_ok else "signed remote-update public configuration is incomplete")
+        if not update_ok:
+            raise RuntimeError("candidate is not configured for signed online updates")
+
+        result["ok"] = True
+    except BaseException as exc:  # includes SystemExit from strict config/driver checks
+        result["error"] = f"{type(exc).__name__}: {str(exc)}"[:500]
+    finally:
+        if driver is not None:
+            try:
+                driver.close()
+            except Exception:
+                pass
+
+    raw = json.dumps(result, separators=(",", ":"))
+    print("PREFLIGHT_JSON " + raw, flush=True)
+    if result_path:
+        try:
+            path = Path(result_path)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(path.suffix + ".tmp")
+            tmp.write_text(raw, encoding="utf-8")
+            tmp.replace(path)
+        except Exception as exc:
+            print(f"preflight result write failed: {type(exc).__name__}", flush=True)
+            return 2
+    return 0 if result["ok"] else 2
+
+
 def cmd_configure_push(cfg: Config, *, _state=None, _cloud_factory=None,
                        _open_driver=None) -> int:
     """Point the RECORDER at WatchLog so the site reports with no PC running.
@@ -2211,6 +2319,12 @@ def main() -> None:
                     help="print the machine-readable Site Status document (for the status panel) and exit")
     ap.add_argument("--recheck-archive-json", action="store_true",
                     help="run a fresh archive proof now (with media-decode diagnostics) and exit")
+    ap.add_argument("--config", metavar="PATH",
+                    help="explicit watchlog.ini path (used by staged repair validation)")
+    ap.add_argument("--preflight-existing-site", action="store_true",
+                    help="read-only staged compatibility validation for an existing enrolled site")
+    ap.add_argument("--preflight-json", metavar="PATH",
+                    help="write existing-site preflight result JSON to this path")
     ap.add_argument("--version", action="store_true",
                     help="print the runtime version and exit (no config, no cloud) — used by "
                          "the installer to verify the actually-installed/running agent")
@@ -2249,7 +2363,11 @@ def main() -> None:
             print(f"  {name:18} {mark}")
         return
 
-    cfg = Config()
+    cfg = Config(Path(args.config) if args.config else None,
+                 read_only_credentials=bool(args.preflight_existing_site))
+
+    if args.preflight_existing_site:
+        raise SystemExit(cmd_existing_site_preflight(cfg, result_path=args.preflight_json))
 
     # Post-install acceptance runs against the config as-is and must never launch the
     # setup wizard — an unconfigured site should report a 'blocked' config check, not
