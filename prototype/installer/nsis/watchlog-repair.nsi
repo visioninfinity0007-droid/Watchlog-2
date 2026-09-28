@@ -89,7 +89,7 @@ Section "Repair/Upgrade"
   ${If} $9 != 0
     RMDir /r "${CANDIDATE}"
     ${If} $9 == 30
-      MessageBox MB_ICONSTOP|MB_OK "This update did not pass the existing-site compatibility check. Your previous working WatchLog was restarted and kept. No new version was installed."
+      MessageBox MB_ICONSTOP|MB_OK "This update did not pass the existing-site compatibility check. Your current WatchLog was not stopped or replaced. No new version was installed."
     ${ElseIf} $9 == 38
       MessageBox MB_ICONSTOP|MB_OK "The new WatchLog started but did not prove cloud, recorder and online-update health in time. The previous working WatchLog was restored and restarted."
     ${ElseIf} $9 >= 31
