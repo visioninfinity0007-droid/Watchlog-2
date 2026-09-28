@@ -174,17 +174,17 @@ class Config:
         # in watchlog.ini always win. This lets a Repair/Upgrade deliver new public update
         # metadata without rewriting recorder/enrollment configuration.
         section: dict[str, str] = {}
+        safe_public = {
+            "supabase_url", "supabase_publishable_key", "push_bridge_url",
+            "update_url", "update_public_key", "update_require_signature",
+            "update_channel",
+        }
         defaults_path = base_dir() / "watchlog.defaults.ini"
         if defaults_path.exists():
             try:
                 defaults = configparser.ConfigParser()
                 defaults.read(defaults_path, encoding="utf-8-sig")
                 if defaults.has_section("watchlog"):
-                    safe_public = {
-                        "supabase_url", "supabase_publishable_key", "push_bridge_url",
-                        "update_url", "update_public_key", "update_require_signature",
-                        "update_channel",
-                    }
                     for key, value in defaults.items("watchlog"):
                         if key in safe_public and str(value or "").strip():
                             section[key] = value
