@@ -103,6 +103,38 @@ class ExistingSitePreflight(unittest.TestCase):
             self.assertEqual(code, 2)
 
 
+class StagedPublicDefaults(unittest.TestCase):
+    def test_blank_legacy_update_fields_inherit_signed_candidate_defaults(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            defaults = root / "watchlog.defaults.ini"
+            defaults.write_text(
+                "[watchlog]\n"
+                "supabase_url = https://example.supabase.co\n"
+                "supabase_publishable_key = public-key-value\n"
+                "update_url = https://updates.example/watchlog/manifest.json\n"
+                "update_public_key = TEST-PUBLIC-KEY\n"
+                "update_require_signature = true\n"
+                "update_channel = production\n",
+                encoding="utf-8",
+            )
+            existing = root / "existing.ini"
+            existing.write_text(
+                "[watchlog]\n"
+                "nvr_url = http://192.168.1.64\n"
+                "nvr_username = admin\n"
+                "nvr_driver = hikvision-isapi\n"
+                "update_url = \n"
+                "update_public_key = \n",
+                encoding="utf-8",
+            )
+            with patch.object(wa, "base_dir", return_value=root):
+                cfg = wa.Config(existing, read_only_credentials=True)
+            self.assertEqual(cfg.update_url, "https://updates.example/watchlog/manifest.json")
+            self.assertEqual(cfg.update_public_key, "TEST-PUBLIC-KEY")
+            self.assertTrue(cfg.update_require_signature)
+
+
 class ProductionWrapperContract(unittest.TestCase):
     def test_analytics_config_accepts_core_staged_preflight_arguments(self):
         sig = inspect.signature(analytics_agent.Config.__init__)
@@ -111,13 +143,17 @@ class ProductionWrapperContract(unittest.TestCase):
 
 
 class InstallerContract(unittest.TestCase):
-    def test_repair_validates_before_stopping_current_watchlog(self):
+    def test_repair_uses_two_phase_preflight_before_replacement(self):
         ps = (ROOT / "prototype/installer/wl-repair-upgrade.ps1").read_text(encoding="utf-8")
-        validate = ps.index('validating staged candidate as SYSTEM while current WatchLog remains untouched')
+        passive = ps.index('phase 1/2: passive candidate validation')
         stop = ps.index('$rc = Invoke-UpgradeHelper "preflight"')
-        replace = ps.index("Install-CandidatePayload")
-        self.assertLess(validate, stop)
-        self.assertLess(stop, replace)
+        recorder = ps.index('phase 2/2: current WatchLog paused/backed up')
+        replace = ps.index("Install-CandidatePayload", recorder)
+        self.assertLess(passive, stop)
+        self.assertLess(stop, recorder)
+        self.assertLess(recorder, replace)
+        self.assertIn('--preflight-mode "passive"', ps)
+        self.assertIn("--preflight-mode recorder", ps)
 
     def test_repair_requires_fresh_runtime_health_not_just_process_alive(self):
         ps = (ROOT / "prototype/installer/wl-repair-upgrade.ps1").read_text(encoding="utf-8")
@@ -132,6 +168,27 @@ class InstallerContract(unittest.TestCase):
         self.assertNotIn('File "watchlog-setup-ui.exe"', nsis)
         self.assertNotIn("Search Network", nsis)
         self.assertIn("Use WatchLog-Setup.exe for a new installation", nsis)
+
+    def test_candidate_and_health_proof_are_integrity_protected(self):
+        ps = (ROOT / "prototype/installer/wl-repair-upgrade.ps1").read_text(encoding="utf-8")
+        agent = (ROOT / "prototype/agent/watchlog_agent.py").read_text(encoding="utf-8")
+        self.assertIn("Protect-CandidateDirectory", ps)
+        self.assertIn('S-1-5-18', ps)
+        self.assertIn('S-1-5-32-544', ps)
+        self.assertIn('Secrets\\runtime-health.json', ps)
+        self.assertIn('"Secrets" / "runtime-health.json"', agent)
+
+    def test_full_setup_redirects_complete_existing_sites_before_stop(self):
+        nsis = (ROOT / "prototype/installer/nsis/watchlog.nsi").read_text(encoding="utf-8")
+        redirect = nsis.index("use WatchLog-Repair-Upgrade.exe instead of the full installer")
+        stop = nsis.index("-Stage preflight")
+        self.assertLess(redirect, stop)
+
+    def test_full_setup_never_claims_rollback_restart_without_proof(self):
+        nsis = (ROOT / "prototype/installer/nsis/watchlog.nsi").read_text(encoding="utf-8")
+        self.assertIn("rollback restart not proven", nsis)
+        self.assertIn("Agent restart was verified", nsis)
+        self.assertNotIn("so the previous working version has been restored", nsis)
 
     def test_remote_update_health_marker_is_written_only_after_claim_rpc(self):
         src = (ROOT / "prototype/agent/remote_update.py").read_text(encoding="utf-8")
