@@ -20,9 +20,10 @@ never by a model: `tenant → site → allowed cameras → allowed date/time →
 
 ## Live site/business context
 
-The harness now includes an implemented restaurant semantic layer in
-`site-types/restaurant.yaml` and a stable Chai Wala overlay in
-`tenants/chaiwala-chota-bukhari.yaml`. The **runtime factual site/business context** remains live through
+The harness now includes implemented restaurant and office semantic layers in
+`site-types/restaurant.yaml` and `site-types/office.yaml`. Canonical tenant overlays live in
+folder contexts such as `tenants/chaiwala-chota-bukhari/context.yaml` and
+`tenants/al-khalid-security-main/context.yaml`. The **runtime factual site/business context** remains live through
 `site_business_context` and `wl_ai_context`.
 
 The Watch AI Edge Function injects a customer-safe `SITE OPERATING CONTEXT`
@@ -49,16 +50,20 @@ Harness site-type/tenant files define semantics, not live facts. Do not infer th
 - `schemas/incident.schema.json`.
 - `device-knowledge/` — 47-model recorder capability registry (see `DEVICE_KNOWLEDGE` doc).
 - `site-types/restaurant.yaml` — reusable restaurant metric, camera-role, movable-table, reporting and analytics-quality policy.
-- `tenants/chaiwala-chota-bukhari.yaml` — Chai Wala stable site overlay; live IDs/evidence remain database-owned.
+- `site-types/office.yaml` — reusable office working-day, access/security, coverage and reporting policy.
+- `tenants/<slug>/context.yaml` — stable site overlay; live IDs/evidence remain database-owned.
+- `tenants/<slug>/analysis/image-analysis-playbook.md` — tenant-specific raw-image review method.
+- `tenants/<slug>/reporting/daily-reports/` — summary + detailed daily report artifacts.
+- `skills/tenant-context-setup/SKILL.md` — governed tenant onboarding/context setup procedure.
+- `skills/visual-daily-report/SKILL.md` — raw-image-first daily report procedure.
 
 ## PLANNED content (NOT yet implemented — do not depend on these)
 
 The following are the Phase-2 incident-intelligence content layer and **do not exist yet**. The router
 must not depend on them; they are the roadmap, not the runtime:
 
-- Additional `site-types/` beyond restaurant and `risk-profiles/` — vertical/risk definitions (PLANNED).
+- Additional `site-types/` beyond restaurant/office and `risk-profiles/` — vertical/risk definitions (PLANNED).
 - `incidents/` — the micro-level incident catalogue (PLANNED).
-- `skills/` — reusable skills e.g. journey-correlation (PLANNED).
 - `playbooks/` — per-intent playbooks e.g. site-health / investigate-incident / recorder-change (PLANNED).
 - `models/` — model routing/qualification metadata (PLANNED).
 - `evals/` — harness eval sets (the runnable benchmark lives at `tools/ai_eval/` today).
@@ -72,7 +77,8 @@ must not depend on them; they are the roadmap, not the runtime:
 | "What incidents today?" | `playbooks/today-summary.yaml` | YES — NO_MODEL count |
 | "What happened around <area> last night?" | `playbooks/investigate-incident.yaml` | evidence two-stage (implemented in `router.ts`) |
 | "Enable human/vehicle detection on camera X" | `playbooks/recorder-change.yaml` | Site Control propose→approve; **never** raw CGI |
-| "Give me today's report" | `playbooks/daily-report.yaml` | frozen snapshot RPC |
+| "Give me today's report" | governed tenant reporting skill + runtime report profile | business-calendar-aware report data |
+| "Give me yesterday's report" | tenant reporting skill | latest completed configured working/service day, not calendar subtraction |
 
 ## Output discipline
 
