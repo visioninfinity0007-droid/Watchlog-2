@@ -197,6 +197,16 @@ class InstallerContract(unittest.TestCase):
         self.assertLess(claim, marker)
         self.assertIn("update_runtime_health", src)
 
+    def test_repair_shutdown_helper_only_checks_files_the_repair_replaces(self):
+        helper = (ROOT / "prototype/installer/nsis/wl-upgrade.ps1").read_text(encoding="utf-8")
+        repair = (ROOT / "prototype/installer/wl-repair-upgrade.ps1").read_text(encoding="utf-8")
+        self.assertIn("[ValidateSet('full','repair')]", helper)
+        self.assertIn('$RepairPayloadFiles = @(', helper)
+        self.assertIn('"watchlog-agent.exe"', helper)
+        self.assertIn('"watchlog.defaults.ini"', helper)
+        self.assertIn('$PayloadFiles = if ($PayloadProfile -eq "repair")', helper)
+        self.assertIn('"-PayloadProfile","repair"', repair)
+
     def test_repair_failure_exits_cleanly_and_surfaces_real_stage(self):
         nsis = (ROOT / "prototype/installer/nsis/watchlog-repair.nsi").read_text(encoding="utf-8")
         self.assertIn('repair-upgrade-result.ini', nsis)
