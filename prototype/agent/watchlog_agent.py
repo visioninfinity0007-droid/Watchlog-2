@@ -118,7 +118,10 @@ _RUNTIME_HEALTH_LOCK = threading.Lock()
 
 
 def runtime_health_path() -> Path:
-    return default_state_dir() / "runtime-health.json"
+    # Integrity-sensitive installer proof: keep it under the existing
+    # SYSTEM+Administrators-only Secrets ACL so a standard local user cannot
+    # forge a healthy-version marker and trick Repair/Upgrade into committing.
+    return default_state_dir() / "Secrets" / "runtime-health.json"
 
 
 def update_runtime_health(**fields) -> None:
