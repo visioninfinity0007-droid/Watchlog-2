@@ -20,10 +20,7 @@ never by a model: `tenant → site → allowed cameras → allowed date/time →
 
 ## Live site/business context
 
-The harness now includes an implemented restaurant semantic layer in
-`site-types/restaurant.yaml` and a stable Chai Wala overlay in
-`tenants/chaiwala-chota-bukhari.yaml`. The **runtime factual site/business context** remains live through
-`site_business_context` and `wl_ai_context`.
+The harness now includes reusable `site-types/restaurant.yaml` and `site-types/office.yaml` policies. Tenant-specific stable context lives in tenant folders such as `tenants/chaiwala-chota-bukhari/context.yaml`, `tenants/al-khalid-main-site/context.yaml`, and `tenants/hasco-steel-head-office/context.yaml`. Each tenant folder can also hold a governed `reporting/` archive and visual-analysis method. The **runtime factual site/business context** remains live through `site_business_context` and `wl_ai_context`.
 
 The Watch AI Edge Function injects a customer-safe `SITE OPERATING CONTEXT`
 containing:
@@ -49,7 +46,10 @@ Harness site-type/tenant files define semantics, not live facts. Do not infer th
 - `schemas/incident.schema.json`.
 - `device-knowledge/` — 47-model recorder capability registry (see `DEVICE_KNOWLEDGE` doc).
 - `site-types/restaurant.yaml` — reusable restaurant metric, camera-role, movable-table, reporting and analytics-quality policy.
-- `tenants/chaiwala-chota-bukhari.yaml` — Chai Wala stable site overlay; live IDs/evidence remain database-owned.
+- `site-types/office.yaml` — reusable office working-day, camera-role, reporting and coverage policy.
+- `tenants/*/context.yaml` — stable tenant/site overlays; live IDs/evidence remain database-owned.
+- `tenants/*/reporting/` — governed daily report archive + reproducible analysis methods.
+- `skills/tenant-intelligence-setup.md` — repeatable tenant setup/customization procedure.
 
 ## PLANNED content (NOT yet implemented — do not depend on these)
 
