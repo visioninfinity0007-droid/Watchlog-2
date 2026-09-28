@@ -1076,13 +1076,28 @@ def cmd_selftest() -> int:
         retained = bool(k2 and d2)
 
     print(det.summary())
-    if det.available and keep is False:
-        extra = "" if retained is None else f"; real-object retained={retained}"
-        print(f"RESULT: PASS (ONNX runtime + model loaded, inference ran, "
-              f"junk frame discarded{extra})")
-        return 0
-    print("RESULT: INCONCLUSIVE (detector loaded but junk frame not discarded)")
-    return 2
+    if not (det.available and keep is False):
+        print("RESULT: INCONCLUSIVE (detector loaded but junk frame not discarded)")
+        return 2
+
+    # Recovery is part of the production contract: prove the frozen executable
+    # also contains a working FFmpeg capable of turning historical recorder
+    # footage into a JPEG checkpoint. This catches "recovery code exists but
+    # codec was not packaged" before an installer can ship.
+    try:
+        import recovery_ai
+        dec = recovery_ai.decoder_selftest()
+    except Exception as exc:  # noqa: BLE001
+        dec = {"ok": False, "reason": type(exc).__name__}
+    print(f"archive recovery decoder -> ok={dec.get('ok')} reason={dec.get('reason') or '-'}")
+    if not dec.get("ok"):
+        print("RESULT: FAIL (historical footage decoder NOT packaged/working)")
+        return 2
+
+    extra = "" if retained is None else f"; real-object retained={retained}"
+    print(f"RESULT: PASS (ONNX runtime + model + archive FFmpeg decoder packaged; "
+          f"junk frame discarded{extra})")
+    return 0
 
 
 def cmd_configure_push(cfg: Config, *, _state=None, _cloud_factory=None,
