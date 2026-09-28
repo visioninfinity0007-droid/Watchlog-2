@@ -9,6 +9,9 @@ CHAI=(ROOT/"ai-harness/tenants/chaiwala-chota-bukhari/context.yaml").read_text(e
 ALK=(ROOT/"ai-harness/tenants/al-khalid-main-site/context.yaml").read_text(encoding="utf-8")
 HASCO=(ROOT/"ai-harness/tenants/hasco-steel-head-office/context.yaml").read_text(encoding="utf-8")
 SKILL=(ROOT/"ai-harness/skills/tenant-intelligence-setup.md").read_text(encoding="utf-8")
+LANGUAGE=(ROOT/"ai-harness/core/customer-language.md").read_text(encoding="utf-8")
+SUMMARY_TEMPLATE=(ROOT/"ai-harness/tenants/_template/reporting/daily-reports/_template/summary.md").read_text(encoding="utf-8")
+DETAILED_TEMPLATE=(ROOT/"ai-harness/tenants/_template/reporting/daily-reports/_template/detailed-report.md").read_text(encoding="utf-8")
 METHOD=(ROOT/"ai-harness/tenants/chaiwala-chota-bukhari/reporting/methods/visual-snapshot-analysis.md").read_text(encoding="utf-8")
 HOOK=(ROOT/"portal/app/reports/use-report.js").read_text(encoding="utf-8")
 REPORT=(ROOT/"portal/app/reports/customer-workspace.js").read_text(encoding="utf-8")
@@ -71,3 +74,30 @@ def test_office_runtime_source_is_reproducible():
     assert "wl_office_period" in MIG
     assert "office_ops_v1" in MIG
     assert "latest completed configured working day" in MIG.lower()
+
+
+def test_daily_report_templates_include_summary_detail_and_recommendations():
+    assert "## Recommended actions" in SUMMARY_TEMPLATE
+    assert "Source: detailed-report.md" in SUMMARY_TEMPLATE
+    assert "## 7. Recommendations" in DETAILED_TEMPLATE
+    assert "## 10. Traceability" in DETAILED_TEMPLATE
+    for tenant in (CHAI, ALK, HASCO):
+        assert "archive: ./reporting/daily-reports/" in tenant
+        assert "visual_method: ./reporting/methods/visual-snapshot-analysis.md" in tenant
+
+
+def test_customer_language_is_natural_and_report_recommendations_are_mandatory():
+    assert "trusted security/operations manager" in LANGUAGE
+    assert "Do not sound like a template, log parser or engineer." in LANGUAGE
+    assert "Recommendations must appear in management reporting as well as conversational answers" in LANGUAGE
+    assert "Do not generate generic filler recommendations" in LANGUAGE
+    assert "customer-language.md" in WATCHLOG
+    assert "customer-language.md" in CONTEXT
+
+
+def test_office_brief_uses_configured_working_window_not_midnight_day():
+    assert "p_date::timestamp+s.open_time" in MIG
+    assert "s.close_time" in MIG
+    assert "monitoring_coverage" in MIG
+    assert "wl_assert_my_site(p_site_id)" in MIG
+    assert "revoke execute on function public.wl_office_brief(uuid,date) from public,anon,authenticated" in MIG
