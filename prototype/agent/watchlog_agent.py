@@ -114,6 +114,43 @@ def mask(secret: str | None) -> str:
     return f"{secret[:6]}...{secret[-4:]} ({len(secret)} chars)"
 
 
+_RUNTIME_HEALTH_LOCK = threading.Lock()
+
+
+def runtime_health_path() -> Path:
+    return default_state_dir() / "runtime-health.json"
+
+
+def update_runtime_health(**fields) -> None:
+    """Atomically publish non-secret local proof that the runtime is actually healthy.
+
+    The repair upgrader reads this as SYSTEM after swapping binaries. It is deliberately
+    local/non-secret: version, timestamps, agent/site ids and recorder identity only.
+    """
+    path = runtime_health_path()
+    try:
+        with _RUNTIME_HEALTH_LOCK:
+            current = {}
+            if path.exists():
+                try:
+                    current = json.loads(path.read_text(encoding="utf-8"))
+                except Exception:
+                    current = {}
+            current.update({
+                "schema": "watchlog.runtime_health.v1",
+                "agent_version": AGENT_VERSION,
+                "updated_at": iso(now_utc()),
+            })
+            current.update({k: v for k, v in fields.items() if v is not None})
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(current, separators=(",", ":")), encoding="utf-8")
+            tmp.replace(path)
+    except Exception:
+        # Health proof is an installer aid; failure to write it must never kill monitoring.
+        pass
+
+
 def base_dir() -> Path:
     if getattr(sys, "frozen", False):
         return Path(sys.executable).resolve().parent
@@ -129,10 +166,31 @@ def default_state_dir() -> Path:
 # --- config ------------------------------------------------------------
 
 class Config:
-    def __init__(self) -> None:
+    def __init__(self, config_path: Path | None = None, *, read_only_credentials: bool = False) -> None:
         ini = configparser.ConfigParser()
-        ini_path = base_dir() / "watchlog.ini"
+        ini_path = Path(config_path) if config_path else (base_dir() / "watchlog.ini")
+
+        # Public build defaults are a read-only fallback. Existing site-specific values
+        # in watchlog.ini always win. This lets a Repair/Upgrade deliver new public update
+        # metadata without rewriting recorder/enrollment configuration.
         section: dict[str, str] = {}
+        defaults_path = base_dir() / "watchlog.defaults.ini"
+        if defaults_path.exists():
+            try:
+                defaults = configparser.ConfigParser()
+                defaults.read(defaults_path, encoding="utf-8-sig")
+                if defaults.has_section("watchlog"):
+                    safe_public = {
+                        "supabase_url", "supabase_publishable_key", "push_bridge_url",
+                        "update_url", "update_public_key", "update_require_signature",
+                        "update_channel",
+                    }
+                    for key, value in defaults.items("watchlog"):
+                        if key in safe_public and str(value or "").strip():
+                            section[key] = value
+            except configparser.Error:
+                pass
+
         if ini_path.exists():
             # utf-8-sig, not utf-8: Notepad and PowerShell's Set-Content
             # both write a BOM, and configparser treats a leading ﻿ as
@@ -150,7 +208,7 @@ class Config:
                 raise SystemExit(
                     f"FATAL: {ini_path} has no [watchlog] section. "
                     f"Compare it against watchlog.ini.example.")
-            section = dict(ini.items("watchlog"))
+            section.update(dict(ini.items("watchlog")))
             log(f"config file: {ini_path}")
         else:
             log(f"config file: none at {ini_path}, using environment only")
@@ -171,10 +229,21 @@ class Config:
         # feature is unavailable in this build and every push path no-ops.
         self.push_bridge_url = (get("push_bridge_url") or "").strip().rstrip("/")
         self._ini_path = ini_path
-        # Production: the recorder credential lives in the encrypted split store
-        # and is self-decrypted here, so every launch context resolves it the
-        # same way. A corrupt/foreign store is fatal (no plaintext fallback).
-        self.load_recorder_credential()
+        # Production: the recorder credential lives in the encrypted split store.
+        # Staged repair validation MUST be read-only: it proves the existing DPAPI
+        # blob decrypts without migrating/deleting/changing any site file.
+        if read_only_credentials and os.name == "nt":
+            try:
+                cred = credential_store.load_nvr_credential_readonly()
+            except credential_store.SecretError as exc:
+                raise SystemExit(
+                    "FATAL: the recorder credential could not be read by this candidate. "
+                    f"The installed WatchLog has not been changed.\n  {exc}") from exc
+            if cred:
+                self.nvr_username = cred.get("username") or self.nvr_username
+                self.nvr_password = cred.get("password") or ""
+        else:
+            self.load_recorder_credential()
         self.snapshots = (str(get("snapshots") or "true").strip().lower()
                           not in ("0", "false", "no", "off"))
         self.snapshot_min_interval = int(
@@ -695,6 +764,17 @@ def heartbeat(cloud: Cloud, state: dict, device) -> None:
                p_device_vendor=device.vendor if device else None,
                p_device_model=device.model if device else None,
                p_device_driver=device.driver if device else None)
+    stamp = iso(now_utc())
+    update_runtime_health(
+        heartbeat_at=stamp,
+        agent_id=state.get("agent_id"),
+        site_id=state.get("site_id"),
+        tenant_id=state.get("tenant_id"),
+        recorder_seen_at=(stamp if device else None),
+        recorder_vendor=(device.vendor if device else None),
+        recorder_model=(device.model if device else None),
+        recorder_driver=(device.driver if device else None),
+    )
     log("heartbeat ok")
 
 
@@ -999,6 +1079,7 @@ def command_worker(cfg: Config, state: dict, cloud: Cloud, stop: threading.Event
             # Runtime capability truth: advertise Site Control only after this
             # worker has actually reached the claim RPC recently.
             cfg.site_control_last_poll_monotonic = time.monotonic()
+            update_runtime_health(site_control_poll_at=iso(now_utc()))
             cmd = (claimed or {}).get("command")
             if cmd:
                 busy = True
