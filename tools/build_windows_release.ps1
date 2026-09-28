@@ -223,10 +223,10 @@ update_channel = production
   if ($stagedMap['update_public_key'] -ne $updKey) {
     throw "staged update_public_key does not equal intended public key"
   }
-  if ($updUrl) {
+  if ($updUrl -and $updKey) {
     Write-Host "Signed remote update enabled: $updUrl" -ForegroundColor Green
   } else {
-    Write-Host "NOTE: signed remote update is not configured in this build." -ForegroundColor Yellow
+    throw "5.0.24+ releases require WATCHLOG_UPDATE_URL and WATCHLOG_UPDATE_PUBLIC_KEY. Refusing to build a Repair/Upgrade that cannot bootstrap online updates."
   }
   Write-Host "Staged public config verified: exact match on Supabase / enrollment / push / update settings." -ForegroundColor Green
 
