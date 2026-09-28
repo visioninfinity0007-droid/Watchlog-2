@@ -132,7 +132,7 @@ function Restore-Previous([string]$Why) {
 
 function Run-Candidate-AsSystem {
   Remove-Item -LiteralPath $PreflightResult -Force -ErrorAction SilentlyContinue
-  $argLine = '--preflight-existing-site --config "{0}" --preflight-json "{1}"' -f $ConfigPath, $PreflightResult
+  $argLine = '--preflight-existing-site --preflight-mode "passive" --config "{0}" --preflight-json "{1}"' -f $ConfigPath, $PreflightResult
   $action = New-ScheduledTaskAction -Execute $CandidateAgent -Argument $argLine
   $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1)
   $principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
@@ -157,6 +157,15 @@ function Run-Candidate-AsSystem {
     try { Stop-ScheduledTask -TaskName $PreflightTask -ErrorAction SilentlyContinue } catch {}
     try { Unregister-ScheduledTask -TaskName $PreflightTask -Confirm:$false -ErrorAction SilentlyContinue } catch {}
   }
+}
+
+function Run-RecorderCandidate {
+  Remove-Item -LiteralPath $PreflightResult -Force -ErrorAction SilentlyContinue
+  & $CandidateAgent --preflight-existing-site --preflight-mode recorder --config $ConfigPath --preflight-json $PreflightResult | Out-Host
+  $rc = $LASTEXITCODE
+  if ($rc -ne 0 -or -not (Test-Path -LiteralPath $PreflightResult)) { return $null }
+  try { return Get-Content -LiteralPath $PreflightResult -Raw | ConvertFrom-Json }
+  catch { return $null }
 }
 
 function Install-CandidatePayload {
@@ -213,21 +222,30 @@ try {
     Fail 22 "candidate executable version does not match this Repair/Upgrade release"
   }
 
-  Write-Repair "validating staged candidate as SYSTEM while current WatchLog remains untouched"
+  Write-Repair "phase 1/2: passive candidate validation while current WatchLog remains untouched"
   $result = Run-Candidate-AsSystem
   if (-not $result -or -not [bool]$result.ok) {
-    $detail = if ($result -and $result.error) { [string]$result.error } else { "candidate preflight timed out or returned no valid result" }
+    $detail = if ($result -and $result.error) { [string]$result.error } else { "passive candidate preflight timed out or returned no valid result" }
     Fail 30 ("candidate is not compatible with this site; installed WatchLog was NOT changed. " + $detail)
   }
 
-  Write-Repair "candidate preflight PASSED with installed WatchLog still running: identity + DPAPI + recorder + cameras + cloud + signed updater"
+  Write-Repair "passive preflight PASSED: identity + DPAPI + cloud + decoder + signed updater; current WatchLog still running"
 
   $rc = Invoke-UpgradeHelper "preflight"
   if ($rc -ne 0) {
-    Fail 23 "candidate passed, but current WatchLog could not be safely paused/unlocked; no payload files were replaced"
+    Fail 23 "candidate passed passive checks, but current WatchLog could not be safely paused/unlocked; no payload files were replaced"
   }
 
-  Write-Repair "current WatchLog now paused/backed up; beginning atomic payload replacement"
+  Write-Repair "phase 2/2: current WatchLog paused/backed up; validating recorder/channels before replacing files"
+  $recorderResult = Run-RecorderCandidate
+  if (-not $recorderResult -or -not [bool]$recorderResult.ok) {
+    $detail = if ($recorderResult -and $recorderResult.error) { [string]$recorderResult.error } else { "recorder candidate preflight failed or returned no valid result" }
+    $restored = Restore-Previous $detail
+    if (-not $restored) { Fail 31 "recorder preflight failed AND previous WatchLog could not be proven running" }
+    Fail 30 "candidate recorder/channel validation failed; previous WatchLog was restored and kept"
+  }
+
+  Write-Repair "recorder preflight PASSED; beginning atomic payload replacement"
 
   try {
     Install-CandidatePayload
