@@ -91,6 +91,16 @@ report_profile:
   last_30_days:
     focus: [previous-period comparison, weekly trend, weekday pattern, demand by hour, tables, service timing, recurring quality issues, improvements]
 
+
+reporting_contract:
+  archive: ./reporting/daily-reports/
+  visual_method: ./reporting/methods/visual-snapshot-analysis.md
+  daily_summary_name: summary.md
+  daily_detailed_name: detailed-report.md
+  rule: >
+    Generate the report only after the required evidence pass is complete. Store it under
+    daily-reports/<business-or-service-date>/ using the configured business/service-day key.
+
 runtime_facts:
   source: watchlog_database
   do_not_duplicate_here: [tenant_uuid, site_uuid, camera_uuid, live_observations, live_coverage, current_events, current_agent_version, current_ai_egress_permission]
