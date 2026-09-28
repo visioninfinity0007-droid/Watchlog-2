@@ -9,6 +9,7 @@ import useReport from "./use-report";
 
 const VIEWS=[["daily","Today"],["yesterday","Yesterday"],["monthly","30 days"],["executive","Executive"]];
 const RESTAURANT_VIEWS=[["daily","Today"],["yesterday","Yesterday"],["week","Last 7 days"],["monthly","Last 30 days"]];
+const OFFICE_VIEWS=[["daily","Today"],["yesterday","Yesterday"],["week","Last 7 days"],["monthly","Last 30 days"]];
 function dateLabel(v){if(!v)return"—";const d=new Date(v+"T12:00:00");return d.toLocaleDateString([], {weekday:"long",month:"long",day:"numeric",year:"numeric"})}
 function shortDate(v){if(!v)return"—";const d=new Date(v+"T12:00:00");return d.toLocaleDateString([], {month:"short",day:"numeric"})}
 function severityClass(v){return v==="critical"?styles.dotCritical:v==="attention"?styles.dotAttention:v==="none"||v==="clear"?styles.dotGood:""}
@@ -225,9 +226,90 @@ function RestaurantPeriodReport({data,days}){
   </section>;
 }
 
+function OfficeOperations({data,config,periodLabel}){
+  if(!data)return <div className={ui.emptyCard}>No office intelligence is available for this report day.</div>;
+  const coverage=data.coverage||{},attention=data.attention||{},office=data.office||{},after=data.after_hours||{},bounds=data.day_boundaries||{};
+  const ratio=num(coverage.coverage_ratio),activity=office?.coverage?.person_events;
+  const mapping=config?.office_intelligence_context?.camera_identity||{};
+  const confidence=num(bounds.confidence);
+  return <section className={styles.periodShell}>
+    <div className={styles.periodHero}>
+      <div><div className={styles.kicker}>Office operations · {periodLabel||"report day"}</div><h2>{data.meta?.date?dateLabel(data.meta.date):"Office management view"}</h2><p>Security, office activity and monitoring reliability for the configured business day.</p></div>
+      <div className={styles.periodHeroFacts}><span><b>{coverageLabel(ratio)}</b> monitoring coverage</span><span><b>{attention.incidents_total??0}</b> alerts/incidents</span></div>
+    </div>
+    <div className={styles.periodMetrics}>
+      <div className={styles.restaurantMetric}><strong>{coverageLabel(ratio)}</strong><span>Monitoring coverage</span><small>Missing monitoring is missing evidence, not zero activity</small></div>
+      <div className={styles.restaurantMetric}><strong>{val(attention.incidents_total, "")}</strong><span>Alerts / incidents</span><small>Review role-specific labels against current physical mapping</small></div>
+      <div className={styles.restaurantMetric}><strong>{val(attention.critical, "")}</strong><span>Critical attention</span><small>Count of critical WatchLog attention items</small></div>
+      <div className={styles.restaurantMetric}><strong>{val(after.count, "")}</strong><span>After-hours observations</span><small>Visible activity outside configured working hours</small></div>
+      <div className={styles.restaurantMetric}><strong>{val(activity, "")}</strong><span>Activity detections</span><small>Camera detections, not unique people</small></div>
+      <div className={styles.restaurantMetric}><strong>{confidence==null?"—":Math.round(confidence*100)+"%"}</strong><span>Open/close confidence</span><small>Lower when entrance mapping or coverage is incomplete</small></div>
+    </div>
+    <div className={styles.periodGrid}>
+      <div className={styles.restaurantPanel}>
+        <div className={styles.sectionHead}><div><h3>Operating-day boundary</h3><p>Observed office activity relative to configured 8 AM–7 PM hours.</p></div></div>
+        <div className={styles.compareStrip}>
+          <div><span>Observed opening signal</span><b>{bounds.opening_at||"—"}</b><small>{bounds.opening_basis||"Use as an activity signal, not a door-open timestamp."}</small></div>
+          <div><span>Observed closing signal</span><b>{bounds.closing_at||"—"}</b><small>{bounds.model||"Derived from observed activity."}</small></div>
+        </div>
+      </div>
+      <div className={styles.restaurantPanel}>
+        <div className={styles.sectionHead}><div><h3>Camera mapping & reporting quality</h3><p>Business-area labels are used only when the physical view has been confirmed.</p></div></div>
+        <div className={styles.qualityWaiting}>
+          <b>{mapping.mapping_status==="needs_physical_view_reconfirmation"?"Physical role mapping needs re-confirmation":"Physical mapping status is available."}</b>
+          <span>{mapping.rule||"Use canonical physical cameras only. Hidden transport/profile rows are not additional cameras."}</span>
+        </div>
+      </div>
+    </div>
+    <div className={styles.truthNote}><b>Office measurement boundary:</b> activity detections are not unique people. Reception, Directors Office, Armory Gate and Admin Entrance must not be attributed to a camera until the current physical view is re-confirmed. Coverage gaps can hide activity.</div>
+  </section>;
+}
+
+function OfficePeriodReport({data,days}){
+  if(!data?.enabled)return null;
+  const s=data.summary||{},p=data.previous_period||{},c=data.comparison||{},daily=data.daily||[];
+  const coverage=num(s.avg_coverage_ratio),maxActivity=Math.max(1,...daily.map(x=>Number(x.activity_detections||0)));
+  const title=days===7?"7-working-day office review":"30-day office management review";
+  return <section className={styles.periodShell}>
+    <div className={styles.periodHero}>
+      <div><div className={styles.kicker}>Office intelligence</div><h2>{title}</h2><p>{shortDate(data.period?.start_date)} – {shortDate(data.period?.end_date)} · {days===7?"completed configured working days":"completed calendar days"}</p></div>
+      <div className={styles.periodHeroFacts}><span><b>{s.observed_days??0}</b>/{s.days??days} days observed</span><span><b>{coverageLabel(coverage)}</b> avg coverage</span></div>
+    </div>
+    <div className={styles.periodMetrics}>
+      <div className={styles.restaurantMetric}><strong>{coverageLabel(coverage)}</strong><span>Average coverage</span><small>Coverage is the first condition for trusting trends</small></div>
+      <div className={styles.restaurantMetric}><strong>{val(s.incidents_total)}</strong><span>Alerts / incidents</span><small>Across this reporting window</small></div>
+      <div className={styles.restaurantMetric}><strong>{val(s.critical_total)}</strong><span>Critical attention</span><small>Requires review, especially where legacy mapping is involved</small></div>
+      <div className={styles.restaurantMetric}><strong>{val(s.after_hours_total)}</strong><span>After-hours observations</span><small>Visible activity outside configured working hours</small></div>
+      <div className={styles.restaurantMetric}><strong>{val(s.activity_detections)}</strong><span>Activity detections</span><small>Not a unique-person count</small></div>
+      <div className={styles.restaurantMetric}><strong>{val(s.observed_days)}</strong><span>Days with evidence</span><small>Days with non-zero monitoring coverage</small></div>
+    </div>
+    <div className={styles.compareStrip}>
+      <div><span>Coverage vs prior period</span><b>{signed(c.coverage_delta_points," pts")}</b><small>Percentage-point change</small></div>
+      <div><span>Alerts / incidents change</span><b>{signed(c.incidents_delta)}</b><small>Current minus prior period</small></div>
+      <div><span>Critical attention change</span><b>{signed(c.critical_delta)}</b><small>Current minus prior period</small></div>
+      <div><span>After-hours change</span><b>{signed(c.after_hours_delta)}</b><small>Current minus prior period</small></div>
+    </div>
+    <div className={styles.periodGrid}>
+      <div className={styles.restaurantPanel}>
+        <div className={styles.sectionHead}><div><h3>Monitoring coverage by day</h3><p>Low bars mean WatchLog had less evidence for that day.</p></div></div>
+        <div className={styles.trendChart}>{daily.map((d,i)=><div className={styles.trendRow} key={(d.date||i)+"-coverage"}><span>{shortDate(d.date)}</span><div className={styles.hourTrack}><div className={styles.qualityFill} style={{width:String(Math.max(0,Math.min(100,Number(d.coverage_ratio||0)*100)))+"%"}}/></div><b>{coverageLabel(d.coverage_ratio)}</b></div>)}</div>
+      </div>
+      <div className={styles.restaurantPanel}>
+        <div className={styles.sectionHead}><div><h3>Observed activity signal</h3><p>Daily camera activity detections. These are not unique people.</p></div></div>
+        <div className={styles.trendChart}>{daily.map((d,i)=><div className={styles.trendRow} key={(d.date||i)+"-activity"}><span>{shortDate(d.date)}</span><div className={styles.hourTrack}><div className={styles.trendFill} style={{width:String(pctWidth(d.activity_detections,maxActivity))+"%"}}/></div><b>{val(d.activity_detections)}</b></div>)}</div>
+      </div>
+    </div>
+    <div className={styles.restaurantPanel}>
+      <div className={styles.sectionHead}><div><h3>Working-day timing</h3><p>Observed opening/closing signals are shown only as evidence-supported activity boundaries.</p></div></div>
+      <div className={styles.weekdayGrid}>{daily.filter(d=>d.working_day).slice(-7).map(d=><div className={styles.weekdayCard} key={d.date}><b>{shortDate(d.date)}</b><strong>{d.opening_at||"—"}</strong><span>opening signal</span><small>{d.closing_at||"—"} closing · {coverageLabel(d.coverage_ratio)} coverage</small></div>)}</div>
+    </div>
+    <div className={styles.truthNote}><b>Office trend boundary:</b> detector activity is not a headcount. Role-specific claims require confirmed physical mapping, and low-coverage days should not be compared as if they were fully observed.</div>
+  </section>;
+}
+
 function ManagementReading({answer,label}){
   if(!answer)return null;
-  return <section className={styles.managementReading}><div className={styles.kicker}>WatchLog management reading</div><h3>{label||"What the period suggests"}</h3><p>{answer}</p></section>;
+  return <section className={styles.managementReading}><div className={styles.kicker}>WatchLog management reading</div><h3>{label||"What the period suggests"}</h3><RichText text={answer}/></section>;
 }
 
 function InsightCards({items=[]}){
@@ -240,20 +322,20 @@ function EvidenceReport({snapshot}){
   const summary=p.ai_summary||p.executive_summary||"No management summary is available for this report.";
   return <div className={styles.report}>
     <section className={styles.hero}>
-      <div className={styles.heroTop}><div className={styles.heroTitle}><div className={styles.heroMark}><Mark size={26}/></div><div><div className={styles.kicker}>Yesterday at a glance</div><h2>{p.title||"Report of Yesterday"}</h2></div></div><div className={styles.date}>{dateLabel(p.report_date||snapshot?.report_date)}</div></div>
+      <div className={styles.heroTop}><div className={styles.heroTitle}><div className={styles.heroMark}><Mark size={26}/></div><div><div className={styles.kicker}>Report day at a glance</div><h2>{p.title||"Report of Yesterday"}</h2></div></div><div className={styles.date}>{dateLabel(p.report_date||snapshot?.report_date)}</div></div>
       <p className={styles.summary}>{summary}</p>
       <div className={styles.meta}><span>{p.site_name||"Main site"}</span><span>Owner’s daily brief</span></div>
     </section>
 
     {metrics.length>0&&<section className={styles.metrics}>{metrics.map((m,i)=><div className={styles.metric} key={`${m.label}-${i}`}><div className={styles.metricValue}>{m.value}</div><div className={styles.metricLabel}>{m.label}</div>{m.note&&<div className={styles.metricNote}>{m.note}</div>}</div>)}</section>}
 
-    <section className={styles.section}><div className={styles.sectionHead}><div><h3>Security & incidents</h3><p>Anything that needed the owner’s attention yesterday.</p></div></div><InsightCards items={incidents}/></section>
+    <section className={styles.section}><div className={styles.sectionHead}><div><h3>Security & incidents</h3><p>Anything that needed the owner’s attention on this report day.</p></div></div><InsightCards items={incidents}/></section>
 
-    <section className={styles.section}><div className={styles.sectionHead}><div><h3>What happened yesterday</h3><p>The most useful things to know about staff presence and office use.</p></div></div><InsightCards items={insights}/></section>
+    <section className={styles.section}><div className={styles.sectionHead}><div><h3>What happened</h3><p>The most useful evidence-backed things to know about site activity.</p></div></div><InsightCards items={insights}/></section>
 
     <section className={styles.section}><div className={styles.sectionHead}><div><h3>Monitoring</h3><p>What WatchLog could see clearly, and what happened outside that window.</p></div></div><div className={styles.findings}><article className={styles.finding}><div className={styles.findingTop}><span className={styles.dot}/><b>{coverage.status||"Coverage overview"}</b></div><div className={styles.metricValue} style={{fontSize:20,marginTop:9}}>{coverage.period||"—"}</div><p>{coverage.summary||"Coverage information is not available."}</p></article>{coverage.note&&<article className={styles.finding}><div className={styles.findingTop}><span className={`${styles.dot} ${styles.dotAttention}`}/><b>What we could not see</b></div><p>{coverage.note}</p></article>}</div></section>
 
-    {cameras.length>0&&<section className={styles.section}><div className={styles.sectionHead}><div><h3>Key areas</h3><p>A simple view of the parts of the office that mattered yesterday.</p></div></div><div className={styles.cameraGrid}>{cameras.map((c,i)=><article className={styles.camera} key={`${c.camera}-${i}`}><div className={styles.cameraTop}><div className={styles.cameraName}>{c.camera}</div><span className={styles.channel}>{c.status||"Covered"}</span></div><div className={styles.cameraStats}><div className={styles.cameraStat}><span>When</span><b>{c.period||"—"}</b></div><div className={styles.cameraStat}><span>What it means</span><b>{c.management_view||"Routine"}</b></div></div><p className={styles.assessment}>{c.assessment}</p></article>)}</div></section>}
+    {cameras.length>0&&<section className={styles.section}><div className={styles.sectionHead}><div><h3>Key areas</h3><p>A simple view of the parts of the site that mattered on this report day.</p></div></div><div className={styles.cameraGrid}>{cameras.map((c,i)=><article className={styles.camera} key={`${c.camera}-${i}`}><div className={styles.cameraTop}><div className={styles.cameraName}>{c.camera}</div><span className={styles.channel}>{c.status||"Covered"}</span></div><div className={styles.cameraStats}><div className={styles.cameraStat}><span>When</span><b>{c.period||"—"}</b></div><div className={styles.cameraStat}><span>What it means</span><b>{c.management_view||"Routine"}</b></div></div><p className={styles.assessment}>{c.assessment}</p></article>)}</div></section>}
 
     {actions.length>0&&<section className={styles.section}><div className={styles.sectionHead}><div><h3>What needs attention</h3><p>Only the practical things worth following up.</p></div></div><div className={styles.actions}>{actions.map((a,i)=><div className={styles.action} key={i}>{a}</div>)}</div></section>}
   </div>
@@ -261,34 +343,50 @@ function EvidenceReport({snapshot}){
 
 export default function CustomerReports(){
   const r=useReport();
-  const views=r.isChaiWalaRestaurant?RESTAURANT_VIEWS:VIEWS;
+  const views=r.isChaiWalaRestaurant?RESTAURANT_VIEWS:r.isOffice?OFFICE_VIEWS:VIEWS;
   const label=views.find(([k])=>k===r.view)?.[1]||"Report";
-  const prompts={
+  const restaurantPrompts={
     daily:"Explain today's Chai Wala restaurant operations. Focus on demand, tables, observed service timing, service pressure, coverage and any security attention.",
-    yesterday:"Explain yesterday's Chai Wala restaurant report. Focus on demand, tables, observed service timing, service pressure, coverage and any security attention.",
+    yesterday:"Explain the latest completed Chai Wala service-day report. Focus on demand, tables, observed service timing, service pressure, coverage and any security attention.",
     week:"Explain the last 7 Chai Wala service days. Identify repeated demand, table-utilization and observed service-time patterns, and practical improvements supported by the evidence.",
     monthly:"Explain the last 30 Chai Wala service days. Identify weekly, weekday and hourly patterns, floor/table utilization, observed service-time trends and practical improvements supported by the evidence."
   };
-  const prompt=r.isChaiWalaRestaurant?(prompts[r.view]||prompts.daily):(r.view==="yesterday"?"Explain the Report of Yesterday for this site. Include restaurant operations when available, distinguish visible diners from unique footfall, and distinguish observed service timing from POS order-to-serve time.":"Explain this management report and tell me the priority action.");
+  const officePrompts={
+    daily:"Explain today's office report in plain management language. Focus on monitoring coverage, security attention, office activity, mapping limitations and practical improvements.",
+    yesterday:"Explain the latest completed working-day office report. Do not treat detector counts as unique people or legacy area labels as confirmed mappings.",
+    week:"Explain the last 7 completed office working days. Focus on monitoring reliability, security/after-hours patterns and recurring improvements.",
+    monthly:"Explain the last 30 office calendar days, separating working-day and closed-day patterns and prioritizing monitoring/security improvements."
+  };
+  const prompt=r.isChaiWalaRestaurant?(restaurantPrompts[r.view]||restaurantPrompts.daily):r.isOffice?(officePrompts[r.view]||officePrompts.daily):(r.view==="yesterday"?"Explain the report for the latest completed business day for this site.":"Explain this management report and tell me the priority action.");
 
   let reportBody=null;
   if(r.isChaiWalaRestaurant){
     if(r.view==="daily"||r.view==="yesterday"){
       reportBody=<>
-        <RestaurantOperations data={r.restaurant} periodLabel={r.view==="daily"?"Today":"Yesterday"}/>
-        <ManagementReading answer={r.answer} label={r.view==="daily"?"Today's management reading":"Yesterday's management reading"}/>
+        <RestaurantOperations data={r.restaurant} periodLabel={r.view==="daily"?"Today":"Last completed service day"}/>
+        <ManagementReading answer={r.answer} label={r.view==="daily"?"Today's management reading":"Last completed service-day reading"}/>
         {r.view==="yesterday"&&(r.snapshot?<EvidenceReport snapshot={r.snapshot}/>:<div className={ui.emptyCard}>No saved security/evidence report is available for this service day yet.</div>)}
       </>;
     }else if(r.view==="week"||r.view==="monthly"){
       const days=r.view==="week"?7:30;
+      reportBody=<><RestaurantPeriodReport data={r.restaurantPeriod} days={days}/><ManagementReading answer={r.answer} label={days===7?"What the last 7 days suggest":"What the last 30 days suggest"}/></>;
+    }
+  }else if(r.isOffice){
+    if(r.view==="daily"||r.view==="yesterday"){
       reportBody=<>
-        <RestaurantPeriodReport data={r.restaurantPeriod} days={days}/>
-        <ManagementReading answer={r.answer} label={days===7?"What the last 7 days suggest":"What the last 30 days suggest"}/>
+        <OfficeOperations data={r.office} config={r.reportConfig} periodLabel={r.view==="daily"?"Today":"Last completed working day"}/>
+        <ManagementReading answer={r.answer} label={r.view==="daily"?"Today's management reading":"Last completed working-day reading"}/>
+        {r.view==="yesterday"&&(r.snapshot?<EvidenceReport snapshot={r.snapshot}/>:<div className={ui.emptyCard}>No saved evidence report is available for this completed working day yet.</div>)}
       </>;
+    }else if(r.view==="week"||r.view==="monthly"){
+      const days=r.view==="week"?7:30;
+      reportBody=<><OfficePeriodReport data={r.officePeriod} days={days}/><ManagementReading answer={r.answer} label={days===7?"What the last 7 working days suggest":"What the last 30 days suggest"}/></>;
     }
   }else{
-    reportBody=r.view==="yesterday"?<><RestaurantOperations data={r.restaurant} periodLabel="Yesterday"/>{r.snapshot?<EvidenceReport snapshot={r.snapshot}/>:<div className={ui.emptyCard}>No saved evidence report is available for this service day yet.</div>}</>:<><section className="daily-report-card"><div className="daily-report-head"><Mark size={26}/><b>{label} report</b></div><div className="daily-report-body">{r.answer?<RichText text={r.answer}/>:<p style={{margin:0}}>No report is available yet.</p>}</div></section>{r.view==="daily"&&<RestaurantOperations data={r.restaurant} periodLabel="Today"/>}</>;
+    reportBody=r.view==="yesterday"?(r.snapshot?<EvidenceReport snapshot={r.snapshot}/>:<div className={ui.emptyCard}>No saved evidence report is available for this business day yet.</div>):<section className="daily-report-card"><div className="daily-report-head"><Mark size={26}/><b>{label} report</b></div><div className="daily-report-body">{r.answer?<RichText text={r.answer}/>:<p style={{margin:0}}>No report is available yet.</p>}</div></section>;
   }
 
-  return <div className="shell"><Nav active="Reports" email={r.email} currentSiteId={r.siteId}/><main className="main"><header className="target-page-head"><div><div className="target-eyebrow">Reports</div><h1>{r.isChaiWalaRestaurant?"Chai Wala management report":"Management report"}</h1><p>{r.isChaiWalaRestaurant?"Demand, table utilization, observed service timing, operating pressure and monitoring coverage.":"What happened, what needs attention, and whether WatchLog was watching reliably."}</p></div><div className="target-actions"><a className={ui.secondaryLink} href={withSite("/reports/delivery/",r.siteId)}>Delivery</a></div></header>{r.error&&<div className="err">{r.error}</div>}<div className={ui.tabs}>{views.map(([k,l])=><button key={k} className={ui.tab+" "+(r.view===k?ui.tabActive:"")} onClick={()=>r.setView(k)}>{l}</button>)}</div>{r.busy?<div className={ui.emptyCard}>Preparing the report…</div>:reportBody}<div className={ui.sectionHead}><div><h2>Need more detail?</h2><p>Ask WatchLog about any part of this report.</p></div><a className={ui.primaryLink} href={withSite("/ai/?prompt="+encodeURIComponent(prompt),r.siteId)}>Ask WatchLog</a></div></main></div>;
+  const title=r.isChaiWalaRestaurant?"Chai Wala management report":r.isOffice?"Office management report":"Management report";
+  const subtitle=r.isChaiWalaRestaurant?"Demand, table utilization, observed service timing, operating pressure and monitoring coverage.":r.isOffice?"Security, operating-day activity, after-hours attention, monitoring reliability and practical improvements.":"What happened, what needs attention, and whether WatchLog was watching reliably.";
+  return <div className="shell"><Nav active="Reports" email={r.email} currentSiteId={r.siteId}/><main className="main"><header className="target-page-head"><div><div className="target-eyebrow">Reports</div><h1>{title}</h1><p>{subtitle}</p></div><div className="target-actions"><a className={ui.secondaryLink} href={withSite("/reports/delivery/",r.siteId)}>Delivery</a></div></header>{r.error&&<div className="err">{r.error}</div>}<div className={ui.tabs}>{views.map(([k,l])=><button key={k} className={ui.tab+" "+(r.view===k?ui.tabActive:"")} onClick={()=>r.setView(k)}>{l}</button>)}</div>{r.busy?<div className={ui.emptyCard}>Preparing the report…</div>:reportBody}<div className={ui.sectionHead}><div><h2>Need more detail?</h2><p>Ask WatchLog about any part of this report.</p></div><a className={ui.primaryLink} href={withSite("/ai/?prompt="+encodeURIComponent(prompt),r.siteId)}>Ask WatchLog</a></div></main></div>;
 }
