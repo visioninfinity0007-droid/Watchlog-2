@@ -359,7 +359,7 @@ function ReviewedRestaurantReport({snapshot}){
   const more=actionItems.length?actionItems.slice(3):actions.slice(3).map((x,i)=>({title:"Additional action "+(i+4),body:x,priority:"Next"}));
   return <div className={styles.reviewedReport}>
     <section className={styles.reportIntro}>
-      <div className={styles.reportIntroTop}><div><span className={styles.sectionEyebrow}>Yesterday · {dateLabel(p.report_date||snapshot?.report_date)}</span><h2>What mattered yesterday</h2></div><span className={styles.reviewedBadge}>Reviewed</span></div>
+      <div className={styles.reportIntroTop}><div><span className={styles.sectionEyebrow}>Yesterday · {dateLabel(p.report_date||snapshot?.report_date)}</span><h2>What mattered yesterday</h2></div></div>
       {summary&&<p className={styles.reportLead}>{summary}</p>}
       {highlights.length>0&&<ul className={styles.reportPointers}>{highlights.map((x,i)=><li key={i}>{x}</li>)}</ul>}
     </section>
