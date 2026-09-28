@@ -86,6 +86,7 @@ def _ffmpeg_first_frame(clip_bytes: bytes) -> bytes | None:
             exe, "-hide_banner", "-loglevel", "error", "-nostdin",
             "-y", "-i", src,
             "-frames:v", "1",
+            "-vf", "scale=1280:-2:force_original_aspect_ratio=decrease",
             "-q:v", "4",
             out,
         ]
