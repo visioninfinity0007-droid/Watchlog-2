@@ -1,0 +1,125 @@
+version: 1
+id: office
+status: IMPLEMENTED
+kind: site_type
+purpose: >
+  Reusable WatchLog semantic and reporting policy for offices, headquarters and
+  administrative sites where security, access, occupancy and operating-day context matter.
+
+authority:
+  factual_state: watchlog_database
+  semantic_policy: ai_harness
+  rule: >
+    The harness defines meaning and allowed inference. The database supplies actual
+    cameras, schedules, events, snapshots, observations, incidents and health state.
+
+working_day:
+  overnight_supported: false
+  yesterday_rule: >
+    "Yesterday" means the most recent completed configured working day before the
+    current local business date, not midnight-to-midnight yesterday. Skip non-working
+    weekdays. Site-specific holiday calendars may further override this when configured.
+  today_rule: >
+    "Today" is the current local business date. Do not call an incomplete current
+    working day a completed daily report.
+  last_7_days_rule: last 7 completed configured working days
+  last_30_days_rule: >
+    last 30 calendar days, with working-day and non-working-day activity separated
+    rather than treating weekends/closed days as zero office demand
+
+camera_roles:
+  entrance:
+    purpose: staff/visitor entry and exit context
+    allowed_outputs: [visible_entry_activity, visible_exit_activity, after_hours_access, unusual_dwell]
+    forbidden_outputs: [identity, demographics, unique_people_without_tracking_validation]
+  reception:
+    purpose: reception and visitor-flow context
+    allowed_outputs: [visible_presence, visitor_interactions, waiting_presence, unusual_dwell]
+    forbidden_outputs: [identity, intent, employee_productivity]
+  management_office:
+    purpose: management-area occupancy and after-hours context
+    allowed_outputs: [presence, after_hours_presence, access_activity]
+    forbidden_outputs: [identity, productivity, private-conversation inference]
+  restricted_area:
+    purpose: restricted/armory/vault/strongroom access context
+    allowed_outputs: [presence, access_activity, dwell, after_hours_activity]
+    forbidden_outputs: [identity_without_explicit_identity_system, intent]
+  internal:
+    purpose: general internal-office operational context
+    allowed_outputs: [presence, movement, occupancy_signal, unusual_dwell]
+    forbidden_outputs: [productivity, identity, demographics]
+  perimeter:
+    purpose: external/perimeter access and security context
+    allowed_outputs: [presence, vehicle_activity, access_activity, unusual_dwell]
+    forbidden_outputs: [identity, ownership, intent]
+
+metrics:
+  opening_activity:
+    class: observed_derived
+    definition: first sustained normal office activity around configured opening time
+  closing_activity:
+    class: observed_derived
+    definition: reduction/cessation of normal office activity around configured close time
+  visible_presence:
+    class: observed
+    definition: concurrent visibly present people in a camera view
+    never_call: unique_people
+  visitor_flow:
+    class: observed_derived
+    definition: repeated visible reception/entrance interactions across time
+    caveat: not unique visitor count unless validated tracking/entry geometry exists
+  after_hours_presence:
+    class: observed
+    definition: visible presence outside configured working hours
+  restricted_area_activity:
+    class: observed
+    definition: visible access/presence in a confirmed restricted-area camera
+    rule: do not assign this metric to an unconfirmed camera mapping
+  unusual_dwell:
+    class: estimated
+    definition: sustained visible presence beyond a site-configured or evidence-supported normal interval
+  monitoring_coverage:
+    class: measured
+    definition: camera/recorder/snapshot/analysis coverage for the reporting window
+
+analytics_quality:
+  principle: measurement_quality_precedes_recommendation
+  inspect:
+    - camera angle and field of view
+    - occlusion and persistent obstructions
+    - glare and overexposure
+    - low light and motion blur
+    - blind zones at entrances/reception/restricted areas
+    - camera naming/mapping confidence
+    - recorder/camera/snapshot coverage gaps
+  recommendation_rule: >
+    Recommend physical camera, lighting or mapping improvements only when supported by
+    repeated evidence or a confirmed configuration gap.
+
+report_windows:
+  today:
+    purpose: current operating-day status and attention items
+  yesterday:
+    purpose: most recent completed configured working-day report
+  last_7_days:
+    purpose: pattern review across the last 7 completed working days
+  last_30_days:
+    purpose: management trend review, separating working-day and closed-day behavior
+
+daily_report_sections:
+  - reporting window and coverage
+  - security position and incidents
+  - opening and closing activity
+  - entrance/reception/visitor activity where mapping is confirmed
+  - management/restricted-area activity where mapping is confirmed
+  - after-hours presence and unusual dwell
+  - monitoring reliability and camera quality
+  - evidence-based recommendations
+  - unresolved mapping or visibility limitations
+
+truth_boundaries:
+  - missing coverage is not zero activity
+  - camera-role claims require confirmed physical mapping
+  - a single frame is an observation, not a trend
+  - visible presence is not unique people count
+  - do not infer intent, productivity, identity or demographics
