@@ -31,7 +31,7 @@ sent to an external model.
 
 The WatchLog operator (Awais) directed that customer questions for this tenant be answered by the cloud
 AI with the harness + tenant context. It is recorded as **text-only external AI egress**
-(`external_text_egress_allowed`, migration 0138):
+(`external_text_egress_allowed`, migration 0140):
 - chat text may reach the configured cloud model;
 - **camera images stay on WatchLog-controlled compute** (full `external_egress_allowed` stays false, so
   the cloud vision worker still skips this site).

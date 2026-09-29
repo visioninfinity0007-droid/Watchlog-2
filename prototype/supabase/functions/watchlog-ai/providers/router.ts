@@ -105,7 +105,7 @@ export function egressAllowed(cfg: ProviderConfig, siteAllowsExternal: boolean, 
   return siteAllowsExternal === true && modeExternalAllowed === true;
 }
 
-// Two tenant-owned consent levels (0106 + 0138): FULL external egress (text + images) or TEXT-ONLY
+// Two tenant-owned consent levels (0106 + 0140): FULL external egress (text + images) or TEXT-ONLY
 // external egress. Text-only lets an external chat model read the site's text context; image bytes
 // are always withheld. The mode must still permit external egress in both cases.
 export function providerEgress(cfg: ProviderConfig, siteAllowsExternal: boolean, siteAllowsText: boolean,

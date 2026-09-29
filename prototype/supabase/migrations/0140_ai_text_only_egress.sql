@@ -1,4 +1,4 @@
--- 0138 — Text-only external AI egress, separate from image egress.
+-- 0140 — Text-only external AI egress, separate from image egress.
 --
 -- 0106 introduced one tenant-owned flag, external_egress_allowed, which gates BOTH chat text and
 -- image processing (the cloud vision worker and evidence images). A tenant could not let WatchLog's
