@@ -1,6 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { coerceModelResult, UNREADABLE_ANSWER } from "./model_result.ts";
-import { harnessMessage, harnessTenantKey } from "./harness.ts";
+import { applyCustomerVocabulary, customerCardData, harnessMessage, harnessTenantKey } from "./harness.ts";
 import { buildProvider, legacyEnvProvider } from "./providers/registry.ts";
 import type { ChatMessage } from "./providers/types.ts";
 import {
@@ -215,8 +215,8 @@ function customerSafeInternalAnswer() {
 }
 function scrubInternalLanguage(input: string) {
   const fallback = "I can explain what WatchLog observed at your site and what it means for the business, while keeping WatchLog’s internal software and security implementation private.";
-  const blocked = /(WATCHLOG_CONTEXT|WATCHLOG_TOOL_RESULTS|system\s*prompt|developer\s*prompt|chain[ -]?of[ -]?thought|deterministic guidance|canonical dataset|frozen report|frozen snapshot|provider\b|model routing|routing logic|RPC\b|Supabase|database schema|internal tool|capability profile|evidence class|schema cache)/i;
-  const s = String(input || "").trim();
+  const blocked = /(WATCHLOG_CONTEXT|WATCHLOG_TOOL_RESULTS|WATCHLOG_HARNESS|system\s*prompt|developer\s*prompt|chain[ -]?of[ -]?thought|deterministic guidance|canonical dataset|frozen report|frozen snapshot|provider\b|model routing|routing logic|RPC\b|Supabase|database schema|internal tool|capability profile|evidence class|schema cache)/i;
+  const s = applyCustomerVocabulary(String(input || "").trim());
   if (!blocked.test(s)) return s;
   const parts = s.split(/(?<=[.!?])\s+/).filter((part) => !blocked.test(part));
   const clean = parts.join(" ").trim();
@@ -359,11 +359,12 @@ function visualDayFallback(tools: Json) {
     if (!total) return null;
     const complete = String(d.status || "").toLowerCase() === "complete" || s.review_complete === true || (total > 0 && done >= total);
     return {
+      // Customer vocabulary: never state image counts or how the review is done.
       answer: complete
-        ? `The visual review for that day is complete: ${done} of ${total} available snapshots were reviewed.`
+        ? "WatchLog has reviewed all the available camera coverage for that day."
         : done
-          ? `I’ve visually reviewed ${done} of ${total} available snapshots for that day. The remaining snapshots have not been reviewed yet.`
-          : "The visual review for that day has not completed yet.",
+          ? "WatchLog has reviewed part of the camera coverage for that day; the rest is not reviewed yet, so I won't draw conclusions about it."
+          : "WatchLog has not finished reviewing the camera coverage for that day yet.",
       cards: [],
       suggestions: ["Were there any serious incidents?", "Show me the Armory activity", "What time was the office active?"],
       proposed_actions: [],
@@ -596,12 +597,10 @@ function businessDayMonitoringFallback(prompt: string, ctx: Json, tools: Json) {
         fully_monitored: fully,
         coverage_ratio: ratio,
         gaps: gaps.slice(0, 6),
+        // Customer card: no image counts (customer vocabulary). The undefined reviewedCount/totalCount
+        // identifiers that used to be here threw whenever a completed review existed.
         reviewed_evidence: reviewedComplete ? {
           status: visual.status,
-          // Field names from the business-day monitoring payload (0136). These were undefined
-          // identifiers before, which threw whenever a completed review existed.
-          snapshots_reviewed: visual?.snapshots_analyzed ?? null,
-          snapshots_total: visual?.snapshots_total ?? null,
           observed_period: observedPeriod || null,
         } : null,
       },
@@ -681,8 +680,8 @@ function fallback(prompt: string, ctx: Json, tools: Json) {
 function sanitizeResult(value: any) {
   const src = value && typeof value === "object" ? value : {};
   const answer = scrubInternalLanguage(String(src.answer || "").slice(0, 16000)) || "I couldn’t prepare a reliable answer from the available site information.";
-  const cards = (Array.isArray(src.cards) ? src.cards : []).filter((c: Json) => CARD_TYPES.has(String(c?.type || ""))).slice(0, 6).map((c: Json) => ({ type: c.type, title: String(c.title || "WatchLog").slice(0, 120), data: c.data && typeof c.data === "object" ? c.data : {} }));
-  const suggestions = (Array.isArray(src.suggestions) ? src.suggestions : []).map(String).map((s: string) => s.slice(0, 140)).filter(Boolean).slice(0, 4);
+  const cards = (Array.isArray(src.cards) ? src.cards : []).filter((c: Json) => CARD_TYPES.has(String(c?.type || ""))).slice(0, 6).map((c: Json) => ({ type: c.type, title: applyCustomerVocabulary(String(c.title || "WatchLog").slice(0, 120)), data: c.data && typeof c.data === "object" ? customerCardData(c.data) : {} }));
+  const suggestions = (Array.isArray(src.suggestions) ? src.suggestions : []).map(String).map((s: string) => applyCustomerVocabulary(s.slice(0, 140))).filter(Boolean).slice(0, 4);
   const proposed_actions = (Array.isArray(src.proposed_actions) ? src.proposed_actions : []).filter((a: Json) => ACTION_KINDS.has(String(a?.kind || ""))).slice(0, 4).map((a: Json) => {
     const kind = String(a.kind), label = String(a.label || "Continue").slice(0, 100), data = a.data && typeof a.data === "object" ? { ...a.data } : {};
     if (kind === "navigate") data.href = SAFE_HREFS.has(String(data.href || "")) ? String(data.href) : "/ai/";

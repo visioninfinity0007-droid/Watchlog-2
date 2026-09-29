@@ -8,7 +8,7 @@
 // otherwise the site name AND site type must both match exactly one governed tenant. Anything
 // ambiguous or unmatched gets the core + site-type rules and NO tenant brief, so one tenant's
 // context can never be shown to another tenant.
-import { CORE_BRIEF, SITE_TYPE_BRIEFS, TENANT_BRIEFS, type TenantBrief } from "./harness_brief.generated.ts";
+import { CORE_BRIEF, CUSTOMER_VOCABULARY, SITE_TYPE_BRIEFS, TENANT_BRIEFS, type TenantBrief } from "./harness_brief.generated.ts";
 
 type Json = Record<string, any>;
 
@@ -45,4 +45,29 @@ export function harnessMessage(ctx: Json): string {
 
 export function harnessTenantKey(ctx: Json): string | null {
   return resolveTenantBrief(ctx)?.key ?? null;
+}
+
+// Harness customer vocabulary (ai-harness/core/customer-vocabulary.yaml), applied to every answer so
+// internal wording ("snapshots", "frames manually reviewed", vendor names...) never reaches a customer.
+const VOCABULARY_RULES = CUSTOMER_VOCABULARY.map((r) => ({ rx: new RegExp(r.pattern, "gi"), to: r.replaceWith }));
+export function applyCustomerVocabulary(input: string): string {
+  let s = String(input || "");
+  const original = s;
+  for (const r of VOCABULARY_RULES) s = s.replace(r.rx, r.to);
+  if (s === original) return s;
+  return s.replace(/[ \t]{2,}/g, " ").replace(/[ \t]+([,.;:])/g, "$1").replace(/([;,])[ \t]*([;,.])/g, "$2").trim();
+}
+// Customer cards: vocabulary applied to every string, and image-count fields dropped entirely.
+export function customerCardData(value: any): any {
+  if (typeof value === "string") return applyCustomerVocabulary(value);
+  if (Array.isArray(value)) return value.map(customerCardData);
+  if (value && typeof value === "object") {
+    const out: Json = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (/snapshot|frame|sampl/i.test(k)) continue;
+      out[k] = customerCardData(v);
+    }
+    return out;
+  }
+  return value;
 }

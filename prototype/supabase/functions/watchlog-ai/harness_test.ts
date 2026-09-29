@@ -1,6 +1,34 @@
 // deno test prototype/supabase/functions/watchlog-ai/harness_test.ts
 import { assert, assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { harnessMessage, resolveTenantBrief } from "./harness.ts";
+import { applyCustomerVocabulary, customerCardData, harnessMessage, resolveTenantBrief } from "./harness.ts";
+
+// ---- customer vocabulary (ai-harness/core/customer-vocabulary.yaml) ----------------------------
+Deno.test("internal wording never reaches a customer answer", () => {
+  const leaked = [
+    "Frames manually reviewed: 913 / 913",
+    "Every available service-day snapshot across all 8 canonical cameras; no sampling",
+    "Visual review completed for 610 snapshots.",
+    "The vision worker on Groq flagged this frame.",
+  ];
+  for (const s of leaked) {
+    const out = applyCustomerVocabulary(s);
+    assert(!/snapshot|frame|canonical|sampling|visual review|vision worker|groq/i.test(out), `leaked: ${out}`);
+  }
+});
+
+Deno.test("business wording and line breaks are left alone", () => {
+  for (const s of ["No sales, queue length or transaction totals are inferred.", "Share the recorder model and your sales-pipeline system.",
+                   "*Site*\n\n• Reviewed: afternoon\n• Note: all clear"]) {
+    assertEquals(applyCustomerVocabulary(s), s);
+  }
+});
+
+Deno.test("customer cards carry no image counts and no internal wording", () => {
+  const card = customerCardData({ snapshots_reviewed: 913, frames_total: 913, sampling: false, status: "Visual review complete",
+                                  gaps: ["4:00-4:39 PM"], nested: { note: "913 snapshots" } });
+  assertEquals(Object.keys(card).sort(), ["gaps", "nested", "status"]);
+  assert(!/snapshot|visual review/i.test(JSON.stringify(card)));
+});
 import { CORE_BRIEF, SITE_TYPE_BRIEFS, TENANT_BRIEFS } from "./harness_brief.generated.ts";
 import { providerEgress, recentCalendar, resolveNamedDay } from "./providers/router.ts";
 

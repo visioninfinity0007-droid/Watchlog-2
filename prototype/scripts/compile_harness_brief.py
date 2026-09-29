@@ -189,8 +189,77 @@ def active_tenants() -> list:
 
 
 def source_files() -> list:
-    files = [H / rel for rel in CORE_SECTIONS] + [H / f"site-types/{t}.yaml" for t in SITE_TYPES]
+    files = [H / rel for rel in CORE_SECTIONS] + [H / "core/customer-vocabulary.yaml"] + [H / m for m in METHOD_FILES] + [H / f"site-types/{t}.yaml" for t in SITE_TYPES]
     return files + [H / "tenants" / t / "context.yaml" for t in active_tenants()] + [H / "tenants/README.md"]
+
+
+VOCAB_FILE = "core/customer-vocabulary.yaml"
+METHOD_FILES = ["methods/people-counting.md", "methods/person-recognition.md", "methods/incident-video-analysis.md"]
+
+
+def method_claims() -> str:
+    """Each governed method's status line + its customer-facing claims, for the customer-facing model."""
+    lines = ["COUNTING, RECOGNITION AND INCIDENT CLAIMS (governed methods):"]
+    for rel in METHOD_FILES:
+        text = (H / rel).read_text(encoding="utf-8")
+        title = text.splitlines()[0].replace("# Method:", "").strip()
+        status = next((l.replace("**Customer status:**", "").strip() for l in text.splitlines() if l.startswith("**Customer status:**")), "")
+        claims = md_sections(H / rel).get("Customer-facing claims", [])
+        bullets = [trim(c.strip()[2:], 30) for c in claims if c.strip().startswith("- ")]
+        lines.append(f"- {title}: {status} Allowed wording: " + " | ".join(bullets))
+    return chr(10).join(lines)
+OUT_VISION = ROOT / "prototype/supabase/functions/watchlog-vision-worker/harness_rules.generated.ts"
+OUT_WORKER = ROOT / "prototype/vision_worker/harness_rules.generated.json"
+OUT_SQL = ROOT / "prototype/supabase/sql/customer_vocabulary_seed.generated.sql"
+
+
+def vocabulary() -> dict:
+    return load(VOCAB_FILE)
+
+
+def vocabulary_brief() -> str:
+    v = vocabulary()
+    lines = ["CUSTOMER VOCABULARY (every customer-visible word; enforced):"]
+    lines += [f"- {clean(p)}" for p in v["principles"]]
+    lines.append("Never write these words or phrases (say instead):")
+    lines += [f"- {pattern_words(f['pattern'])} -> {f['say_instead']}" for f in v["forbidden"]]
+    return "\n".join(lines)
+
+
+def pattern_words(pattern: str) -> str:
+    r"""Readable words from a vocabulary regex: '\b(snapshots?|frames?)\b' -> 'snapshots, frames'."""
+    s = pattern.replace("\\b", "").replace("\\w*", "")
+    words = []
+    for alt in s.split("|"):
+        w = alt.replace("(", "").replace(")", "")
+        w = re.sub(r"(\w)\?", r"\1", w)              # snapshots? -> snapshots
+        w = re.sub(r"\[(.)[^\]]*\]", r"\1", w)       # analy[sz]ed -> analysed ; [- ] -> -
+        w = w.replace("?", "")                       # optional groups: 'legacy camera ?rows' -> 'legacy camera rows'
+        w = re.sub(r"\s+", " ", w).strip()
+        if w and w not in words:
+            words.append(w)
+    return ", ".join(words)
+
+
+def vocabulary_rules() -> list:
+    return [{"id": f["id"], "pattern": f["pattern"], "replaceWith": f["replace_with"]} for f in vocabulary()["forbidden"]]
+
+
+def seed_sql() -> str:
+    rows = []
+    for i, f in enumerate(vocabulary()["forbidden"], start=1):
+        pg = f["pattern"].replace("\\b", "\\y")       # Postgres word boundary
+        q = lambda s: "'" + str(s).replace("'", "''") + "'"
+        rows.append(f"  ({q(f['id'])}, {i}, {q(pg)}, {q(f['replace_with'])})")
+    exempt = ", ".join("'" + k + "'" for k in vocabulary()["internal_keys_exempt"])
+    return "\n".join([
+        "-- GENERATED from ai-harness/core/customer-vocabulary.yaml - do not edit by hand.",
+        "-- Regenerate: python prototype/scripts/compile_harness_brief.py ; apply this file after any vocabulary change.",
+        "insert into public.customer_vocabulary_rules(id, ord, pattern_pg, replace_with) values",
+        ",\n".join(rows),
+        "on conflict (id) do update set ord = excluded.ord, pattern_pg = excluded.pattern_pg, replace_with = excluded.replace_with;",
+        f"delete from public.customer_vocabulary_rules where id not in ({', '.join(chr(39) + f['id'] + chr(39) for f in vocabulary()['forbidden'])});",
+        f"-- internal keys exempt from rewriting (mirrored in wl_customer_json_clean): {exempt}", ""])
 
 
 def build() -> str:
@@ -201,21 +270,43 @@ def build() -> str:
     site_types = {t: site_type_brief(t) for t in SITE_TYPES}
     return "\n".join([
         "// GENERATED FILE - do not edit by hand.",
-        "// Source: ai-harness/ (core rules, site types, active tenants listed in ai-harness/tenants/README.md).",
+        "// Source: ai-harness/ (core rules, customer vocabulary, site types, active tenants in ai-harness/tenants/README.md).",
         "// Regenerate: python prototype/scripts/compile_harness_brief.py",
         f"export const HARNESS_SOURCE_SHA256 = {json.dumps(digest.hexdigest())};",
-        f"export const CORE_BRIEF = {json.dumps(core_brief(), ensure_ascii=False)};",
+        f"export const CORE_BRIEF = {json.dumps(core_brief() + chr(10) + vocabulary_brief() + chr(10) + method_claims(), ensure_ascii=False)};",
         "export const SITE_TYPE_BRIEFS: Record<string, string> = " + json.dumps(site_types, ensure_ascii=False, indent=1) + ";",
         "export interface TenantBrief { key: string; siteType: string; siteName: string; tenantName: string; brief: string }",
-        "export const TENANT_BRIEFS: TenantBrief[] = " + json.dumps(tenants, ensure_ascii=False, indent=1) + ";", ""])
+        "export const TENANT_BRIEFS: TenantBrief[] = " + json.dumps(tenants, ensure_ascii=False, indent=1) + ";",
+        "export const CUSTOMER_VOCABULARY: { id: string; pattern: string; replaceWith: string }[] = "
+        + json.dumps(vocabulary_rules(), ensure_ascii=False, indent=1) + ";", ""])
 
+
+def build_vision() -> str:
+    return "\n".join([
+        "// GENERATED FILE - do not edit by hand. Source: ai-harness/core/customer-vocabulary.yaml",
+        "// Regenerate: python prototype/scripts/compile_harness_brief.py",
+        f"export const OWNER_TEXT_RULES = {json.dumps(vocabulary_brief(), ensure_ascii=False)};",
+        "export const CUSTOMER_VOCABULARY: { id: string; pattern: string; replaceWith: string }[] = "
+        + json.dumps(vocabulary_rules(), ensure_ascii=False, indent=1) + ";", ""])
+
+
+def build_worker() -> str:
+    return json.dumps({"_generated": "from ai-harness/core/customer-vocabulary.yaml by prototype/scripts/compile_harness_brief.py",
+                       "owner_text_rules": vocabulary_brief(), "customer_vocabulary": vocabulary_rules()},
+                      ensure_ascii=False, indent=1) + "\n"
+
+
+OUTPUTS = [(OUT, build), (OUT_VISION, build_vision), (OUT_WORKER, build_worker), (OUT_SQL, seed_sql)]
 
 if __name__ == "__main__":
-    text = build()
     if "--check" in sys.argv:
-        current = OUT.read_text(encoding="utf-8") if OUT.exists() else ""
-        if current.replace("\r\n", "\n") != text:
-            raise SystemExit("harness_brief.generated.ts is stale: run python prototype/scripts/compile_harness_brief.py")
+        stale = [p.relative_to(ROOT).as_posix() for p, fn in OUTPUTS
+                 if (p.read_text(encoding="utf-8").replace("\r\n", "\n") if p.exists() else "") != fn()]
+        if stale:
+            raise SystemExit("generated harness files are stale: " + ", ".join(stale) +
+                             " - run python prototype/scripts/compile_harness_brief.py")
         print("harness brief is up to date"); sys.exit(0)
-    OUT.write_text(text, encoding="utf-8", newline="\n")
-    print(f"wrote {OUT.relative_to(ROOT)}")
+    for p, fn in OUTPUTS:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(fn(), encoding="utf-8", newline="\n")
+        print(f"wrote {p.relative_to(ROOT)}")
