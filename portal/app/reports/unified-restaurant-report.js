@@ -112,16 +112,19 @@ function DetailRows({items=[]}){
 }
 
 function SavedReports({windowData,siteId,limit=8}){
-  const rows=(windowData&&windowData.saved_reports||[]).slice(0,limit);
+  const all=windowData&&windowData.saved_reports||[];
+  const rows=all.slice(0,limit),extra=all.slice(limit);
   if(!rows.length)return null;
+  const renderRow=function(x,i,prefix){const d=String(x.service_date||"");const highlights=x.highlights||[];return <a key={(prefix||"row")+"-"+(x.report_id||d||i)+"-"+i} className={styles.savedReportRow} href={withSite("/reports/?view=yesterday&date="+encodeURIComponent(d),siteId)}>
+    <span className={styles.savedReportDate}><b>{shortDate(d)}</b><small>{new Date(d+"T12:00:00").toLocaleDateString([], {weekday:"short"})}</small></span>
+    <span className={styles.savedReportCopy}><b>{x.title||"Daily management report"}</b><small>{x.summary||highlights[0]||"Completed daily report"}</small></span>
+    <span className={styles.savedReportState}><i/>Completed</span>
+    <em aria-hidden="true">→</em>
+  </a>};
   return <section className={styles.savedReportsCard}>
-    <div className={styles.savedReportsHead}><div><span className={styles.panelEyebrow}>Daily reports</span><h3>Completed service days</h3><p>Open a day to see the full management story, actions and security detail.</p></div><span>{rows.length} shown</span></div>
-    <div className={styles.savedReportTable}>{rows.map(function(x,i){const d=String(x.service_date||"");const highlights=x.highlights||[];return <a key={(x.report_id||d||i)+"-"+i} className={styles.savedReportRow} href={withSite("/reports/?view=yesterday&date="+encodeURIComponent(d),siteId)}>
-      <span className={styles.savedReportDate}><b>{shortDate(d)}</b><small>{new Date(d+"T12:00:00").toLocaleDateString([], {weekday:"short"})}</small></span>
-      <span className={styles.savedReportCopy}><b>{x.title||"Daily management report"}</b><small>{x.summary||highlights[0]||"Completed daily report"}</small></span>
-      <span className={styles.savedReportState}><i/>Completed</span>
-      <em aria-hidden="true">→</em>
-    </a>})}</div>
+    <div className={styles.savedReportsHead}><div><span className={styles.panelEyebrow}>Daily reports</span><h3>Completed service days</h3><p>Open a day to see the full management story, actions and security detail.</p></div><span>{all.length} available</span></div>
+    <div className={styles.savedReportTable}>{rows.map(function(x,i){return renderRow(x,i,"primary")})}</div>
+    {extra.length>0&&<details className={styles.savedReportsMore}><summary>Show {extra.length} more completed report{extra.length===1?"":"s"}</summary><div className={styles.savedReportTable}>{extra.map(function(x,i){return renderRow(x,i,"extra")})}</div></details>}
   </section>;
 }
 
