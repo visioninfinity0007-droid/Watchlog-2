@@ -19,9 +19,48 @@ function ReportTabs({mode,setMode}){
   </div>;
 }
 
+function ReportStatus({view,model}){
+  const limited=model&&model.sufficiency&&model.sufficiency.level==="limited";
+  const label=view==="daily"?"In progress":limited?"Building period":"Completed";
+  const cls=view==="daily"?styles.reportStatusLive:limited?styles.reportStatusBuilding:styles.reportStatusReady;
+  return <span className={styles.reportStatus+" "+cls}><i/>{label}</span>;
+}
+
+function ReportHealth({view,model}){
+  const period=model&&model.kind==="period";
+  const current=period?Number(model.observed||0):null;
+  const total=period?Number(model.days||0):null;
+  const ratio=period&&total?Math.max(0,Math.min(100,Math.round(current/total*100))):null;
+  return <section className={styles.reportHealthCard}>
+    <div className={styles.reportHealthHead}><span className={styles.panelEyebrow}>Report confidence</span><b>{period?(current+" of "+total+" days represented"):(model.coverage&&model.coverage.status||"Coverage available")}</b></div>
+    {period&&<div className={styles.reportHealthProgress}><span style={{width:String(ratio)+"%"}}/></div>}
+    <p>{model.sufficiency&&model.sufficiency.message||model.coverage&&model.coverage.summary||"Figures are limited to the periods that can be supported reliably."}</p>
+    {model.coverage&&model.coverage.note&&<small>{model.coverage.note}</small>}
+  </section>;
+}
+
+function PeriodBuildState({model,windowData,siteId}){
+  const rows=windowData&&windowData.saved_reports||[];
+  const minimum=model.days===7?4:10;
+  const pctReady=Math.max(0,Math.min(100,Math.round((Number(model.observed||0)/minimum)*100)));
+  return <section className={styles.periodBuildCard}>
+    <div className={styles.periodBuildTop}><div><span className={styles.panelEyebrow}>Period is still building</span><h3>{model.observed} represented day{Number(model.observed)===1?"":"s"} so far</h3><p>WatchLog will unlock the period trend when enough completed service days are represented. Daily reports are still available below.</p></div><strong>{pctReady}%</strong></div>
+    <div className={styles.periodBuildTrack}><span style={{width:String(pctReady)+"%"}}/></div>
+    <div className={styles.periodBuildDates}>{rows.slice(0,6).map(function(r,i){const d=String(r.service_date||"");return <a key={(r.report_id||d||i)+"-"+i} href={withSite("/reports/?view=yesterday&date="+encodeURIComponent(d),siteId)}><b>{shortDate(d)}</b><span>Completed</span></a>})}</div>
+  </section>;
+}
+
+function ReportIcon({kind}){
+  if(kind==="users")return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="3"/><path d="M3.8 18c.7-3 2.4-4.5 5.2-4.5S13.5 15 14.2 18M15 7.4a2.7 2.7 0 0 1 0 5.2M16.2 13.9c2.1.5 3.4 1.9 4 4.1"/></svg>;
+  if(kind==="table")return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8.5h14M7 8.5v8M17 8.5v8M4 16.5h16"/></svg>;
+  if(kind==="clock")return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.7v4.7l3.1 1.8"/></svg>;
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17.5 9 12l3.2 3.2L20 7.5M15.5 7.5H20V12"/></svg>;
+}
+
 function KpiStrip({metrics=[]}){
+  const icons=["users","table","trend","clock"];
   if(!metrics.length)return null;
-  return <div className={styles.kpiStrip}>{metrics.slice(0,4).map(function(m,i){return <div className={styles.kpiCell} key={(m.label||"metric")+"-"+i}><span className={styles.kpiIcon}>•</span><div><strong>{m.value}</strong><b>{m.label}</b>{m.note&&<small>{m.note}</small>}</div></div>})}</div>;
+  return <div className={styles.kpiStrip}>{metrics.slice(0,4).map(function(m,i){const delta=m.delta;return <div className={styles.kpiCell} key={(m.label||"metric")+"-"+i}><span className={styles.kpiIcon}><ReportIcon kind={icons[i]}/></span><div><div className={styles.kpiValueRow}><strong>{m.value}</strong>{delta&&<em className={String(delta).startsWith("-")?styles.kpiDeltaDown:styles.kpiDeltaUp}>{delta}</em>}</div><b>{m.label}</b>{m.note&&<small>{m.note}</small>}</div></div>})}</div>;
 }
 
 function DemandChart({points=[],title="Demand pattern",subtitle="How visible demand changed during the period."}){
@@ -76,7 +115,15 @@ function DetailRows({items=[]}){
 function SavedReports({windowData,siteId,limit=8}){
   const rows=(windowData&&windowData.saved_reports||[]).slice(0,limit);
   if(!rows.length)return null;
-  return <section className={styles.section}><div className={styles.sectionHead}><div><h3>Completed daily reports</h3><p>Open a completed day for the full daily management report.</p></div></div><div className={styles.savedReportTable}>{rows.map(function(x,i){const d=String(x.service_date||"");return <a key={(x.report_id||d||i)+"-"+i} className={styles.savedReportRow} href={withSite("/reports/?view=yesterday&date="+encodeURIComponent(d),siteId)}><span><b>{dateLabel(d)}</b><small>{x.summary||"Completed daily report"}</small></span><em>Open report</em></a>})}</div></section>;
+  return <section className={styles.savedReportsCard}>
+    <div className={styles.savedReportsHead}><div><span className={styles.panelEyebrow}>Daily reports</span><h3>Completed service days</h3><p>Open a day to see the full management story, actions and security detail.</p></div><span>{rows.length} shown</span></div>
+    <div className={styles.savedReportTable}>{rows.map(function(x,i){const d=String(x.service_date||"");const highlights=x.highlights||[];return <a key={(x.report_id||d||i)+"-"+i} className={styles.savedReportRow} href={withSite("/reports/?view=yesterday&date="+encodeURIComponent(d),siteId)}>
+      <span className={styles.savedReportDate}><b>{shortDate(d)}</b><small>{new Date(d+"T12:00:00").toLocaleDateString([], {weekday:"short"})}</small></span>
+      <span className={styles.savedReportCopy}><b>{x.title||"Daily management report"}</b><small>{x.summary||highlights[0]||"Completed daily report"}</small></span>
+      <span className={styles.savedReportState}><i/>Completed</span>
+      <em aria-hidden="true">→</em>
+    </a>})}</div>
+  </section>;
 }
 
 function ConfidenceDetails({coverage,visibility=[],sufficiency}){
