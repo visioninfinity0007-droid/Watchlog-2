@@ -50,7 +50,7 @@ information. The product tells first; the customer asks second.
 |---|---|
 | A DVR that records 30 days | Recording is not monitoring. Nobody watches it. |
 | A phone app from the camera vendor | Shows live video on demand. Does not tell you anything happened. |
-| Guards on site | Guards cover what they can see, on shift. Cameras cover everything, always. |
+| Guards on site | Guards provide human presence. WatchLog adds a separate evidence and management-information layer from compatible cameras, with coverage gaps shown explicitly. |
 | A monitoring contract | Provides a different service model. WatchLog adds management intelligence to compatible CCTV the business already owns. |
 
 **We do not sell fear.** Competitors in this category lean on break-in
@@ -94,7 +94,7 @@ Product surfaces:
 - **the site connection** — customer-facing term for the local WatchLog connection. The implementation term “agent” stays internal
 - **the portal** — where customers sign in
 - **a site** — one physical location with one recorder
-- **an incident** — one thing the cameras reported
+- **an incident** — an evidence-backed activity that meets a configured incident definition and is grouped for review
 
 Never call an incident an "alert" in customer-facing copy. An alert
 demands action; most incidents do not.
@@ -163,7 +163,7 @@ The portal is an **owner intelligence product**, not a CCTV control room and not
 - Real product screenshots, including the dark dashboard
 - Real camera stills — with faces and plates blurred, always
 - Plain photography of ordinary business premises in daylight
-- Simple diagrams: site → agent → cloud → report
+- Simple diagrams: site → WatchLog → portal / report
 
 **Banned**
 - Hooded intruders, crowbars, smashed glass
