@@ -197,7 +197,7 @@ def _download_timeout(deadline: float) -> tuple[float, float]:
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise DriverError(
-            f"Hikvision footage download exceeded the {DOWNLOAD_BUDGET_SECONDS}s transfer budget"
+            "Hikvision footage download exceeded the bounded transfer deadline"
         )
     # requests' read timeout is an inactivity timeout, not a total transfer
     # deadline. Keep it short and enforce the wall-clock deadline while reading.
@@ -214,7 +214,7 @@ def _read_download_response(response, *, deadline: float) -> bytes | None:
         for chunk in response.iter_content(chunk_size=256 * 1024):
             if time.monotonic() >= deadline:
                 raise DriverError(
-                    f"Hikvision footage download exceeded the {DOWNLOAD_BUDGET_SECONDS}s transfer budget"
+                    "Hikvision footage download exceeded the bounded transfer deadline"
                 )
             if not chunk:
                 continue
@@ -234,7 +234,7 @@ def _read_download_response(response, *, deadline: float) -> bytes | None:
         response.close()
 
 
-def _download_uri(driver: HikvisionDriver, playback_uri: str, *, deadline: float = None) -> bytes | None:
+def _download_uri(driver: HikvisionDriver, playback_uri: str, *, deadline: float | None = None) -> bytes | None:
     """Download one recorder-returned playback URI without blocking other NVR work.
 
     Hikvision firmware generations expose three compatible shapes in the field:
@@ -303,6 +303,9 @@ def _download_uri(driver: HikvisionDriver, playback_uri: str, *, deadline: float
         driver.last_activity_monotonic = time.monotonic()
         try:
             data = _read_download_response(response, deadline=deadline)
+        except requests.RequestException as error:
+            last_error = NvrUnreachable(f"{url}: {explain(error)}")
+            continue
         except (DriverError, NvrUnreachable) as error:
             last_error = error
             continue
@@ -311,7 +314,7 @@ def _download_uri(driver: HikvisionDriver, playback_uri: str, *, deadline: float
 
     if time.monotonic() >= deadline:
         raise DriverError(
-            f"Hikvision footage download exceeded the {DOWNLOAD_BUDGET_SECONDS}s transfer budget"
+            "Hikvision footage download exceeded the bounded transfer deadline"
         )
     if last_error is not None:
         raise last_error
@@ -344,6 +347,8 @@ def get_clip(driver: HikvisionDriver, channel: str, start: datetime, end: dateti
     try:
         result = search_recordings(driver, str(channel), start, end, offset=0, limit=8)
         matches = list(result.get("matches") or [])
+    except NvrAuthFailed:
+        raise
     except (DriverError, NvrUnreachable) as error:
         search_error = error
 
@@ -361,6 +366,8 @@ def get_clip(driver: HikvisionDriver, channel: str, start: datetime, end: dateti
         )
         if data:
             return data
+    except NvrAuthFailed:
+        raise
     except (DriverError, NvrUnreachable) as error:
         download_error = error
 
@@ -377,6 +384,8 @@ def get_clip(driver: HikvisionDriver, channel: str, start: datetime, end: dateti
             data = _download_uri(driver, uri, deadline=deadline)
             if data:
                 return data
+        except NvrAuthFailed:
+            raise
         except (DriverError, NvrUnreachable) as error:
             download_error = error
 
