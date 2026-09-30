@@ -14,3 +14,16 @@
 [class*="portal_tabActive"]{color:#5b21ff!important}
 [class*="analytics_subnav"] [class*="current"]{color:#5b21ff!important;border-bottom-color:#5b21ff!important}
 .shell input:focus,.shell select:focus,.shell textarea:focus{border-color:#c9baff!important;box-shadow:0 0 0 3px rgba(91,33,255,.08)!important}
+
+/* Phase 2 evidence grouping: organize camera views by business meaning, not channel number. */
+.evidence-groups{display:grid;gap:30px;margin-top:26px}
+.evidence-group{display:grid;gap:12px}
+.evidence-group-head{display:flex;align-items:flex-end;justify-content:space-between;gap:18px}
+.evidence-group-head h2{margin:0!important;color:#17171c!important;font-size:19px!important;text-transform:none!important;letter-spacing:-.03em!important}
+.evidence-group-head p{margin:5px 0 0;color:#7a7f89;font-size:12.5px;line-height:1.5}
+.evidence-group-head>span{color:#8f939c;font-size:11px;white-space:nowrap}
+.camera-view-card{border-color:#e6e6eb!important;border-radius:14px!important;background:#fff!important;box-shadow:0 1px 2px rgba(16,24,40,.02)!important}
+.camera-view-media{background:#f3f3f5!important}
+.camera-view-title small{color:#7d818b!important}
+.camera-view-meta>span:first-child{color:#90949d!important}
+@media(max-width:760px){.evidence-groups{gap:24px}.evidence-group-head{align-items:flex-start}.evidence-group-head>span{display:none}}
