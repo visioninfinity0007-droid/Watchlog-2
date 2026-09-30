@@ -21,7 +21,7 @@ function ReportTabs({mode,setMode}){
 
 function KpiStrip({metrics=[]}){
   if(!metrics.length)return null;
-  return <div className={styles.kpiStrip}>{metrics.slice(0,4).map(function(m,i){return <div className={styles.kpiCell} key={(m.label||"metric")+"-"+i}><div><strong>{m.value}</strong><b>{m.label}</b>{m.note&&<small>{m.note}</small>}</div></div>})}</div>;
+  return <div className={styles.kpiStrip}>{metrics.slice(0,4).map(function(m,i){return <div className={styles.kpiCell} key={(m.label||"metric")+"-"+i}><span className={styles.kpiIcon}>•</span><div><strong>{m.value}</strong><b>{m.label}</b>{m.note&&<small>{m.note}</small>}</div></div>})}</div>;
 }
 
 function DemandChart({points=[],title="Demand pattern",subtitle="How visible demand changed during the period."}){
@@ -39,7 +39,7 @@ function DemandChart({points=[],title="Demand pattern",subtitle="How visible dem
     <div className={styles.panelHeader}><div><span className={styles.panelEyebrow}>Business</span><h3>{title}</h3><p>{subtitle}</p></div><span className={styles.dataBoundary}>Relative demand</span></div>
     <div className={styles.chartFrame}>
       <svg className={styles.areaChart} viewBox={"0 0 "+W+" "+H} role="img" aria-label={title}>
-        <defs><linearGradient id="unifiedDemandFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity=".22"/><stop offset="100%" stopColor="currentColor" stopOpacity=".02"/></linearGradient></defs>
+        <defs><linearGradient id="chaiDemandFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity=".22"/><stop offset="100%" stopColor="currentColor" stopOpacity=".02"/></linearGradient></defs>
         {[0,1,2,3,4].map(function(i){const gy=top+plotH-(i/4)*plotH;return <line key={i} x1={left} x2={W-right} y1={gy} y2={gy} className={styles.chartGrid}/>})}
         <path d={area} className={styles.chartArea}/>
         <path d={line} className={styles.chartLine}/>
@@ -54,7 +54,7 @@ function DemandChart({points=[],title="Demand pattern",subtitle="How visible dem
 function SecurityPanel({items=[],coveredDays=null}){
   const critical=items.filter(function(x){return x&&x.severity==="critical"}).length;
   const attention=items.filter(function(x){return x&&x.severity==="attention"}).length;
-  const title=critical?"Critical attention":attention?"Attention required":items.length?"No critical exception in completed reports":"No security exception recorded";
+  const title=critical?"Critical attention":attention?"Attention required":items.length?"No critical exception in completed reports":"No security exception recorded in the available coverage";
   const note=!items.length&&coveredDays!=null?"This applies only to the "+coveredDays+" completed day"+(coveredDays===1?"":"s")+" represented here.":"";
   return <section className={styles.securitySnapshot}>
     <div className={styles.securitySnapshotHead}><div><span className={styles.panelEyebrow}>Security</span><h3>{title}</h3></div></div>
@@ -156,12 +156,13 @@ function normalizeDaily({view,day,snapshot,requestedReportDate}){
 }
 
 function normalizePeriod({view,period,windowData}){
-  const days=view==="week"?7:30,data=period||windowData&&windowData.structured_restaurant_metrics||{},s=data.summary||{},daily=data.daily||[],saved=windowData&&windowData.saved_reports||[];
-  const observed=Number(s.observed_service_days||0),previousObserved=Number(data.previous_period&&data.previous_period.observed_service_days||0),minimum=days===7?3:7;
+  const days=view==="week"?7:30,data=period||windowData&&windowData.structured_restaurant_metrics||{},s=data.summary||{},daily=data.daily||[],weeks=data.weekly_trend||[],saved=windowData&&windowData.saved_reports||[];
+  const observed=Number(s.observed_service_days||0),previousObserved=Number(data.previous_period&&data.previous_period.observed_service_days||0),minimum=days===7?4:10;
   const trendReady=observed>=minimum,comparisonReady=trendReady&&previousObserved>=minimum,weekdayReady=days===30&&observed>=14;
   const busiestDay=s.busiest_day||null,busiestHour=s.busiest_hour||null;
-  const maxDaily=Math.max.apply(null,[1].concat(daily.map(function(x){return Number(x.estimated_covers||0)})));
-  const timeline=trendReady?daily.filter(function(x){return Number(x.camera_observations||0)>0}).map(function(x){return {time:shortDate(x.service_date),level:clampLevel(x.estimated_covers,maxDaily),label:x.estimated_covers==null?"Demand":"Estimated covers "+x.estimated_covers,detail:x.peak_visible_diners==null?"":"Peak visible diners "+x.peak_visible_diners}}):[];
+  const series=days===30?weeks:daily.filter(function(x){return Number(x.camera_observations||0)>0});
+  const maxTrend=Math.max.apply(null,[1].concat(series.map(function(x){return Number(x.estimated_covers||0)})));
+  const timeline=trendReady?series.map(function(x){const d=x.service_date||x.week_start;return {time:shortDate(d),level:clampLevel(x.estimated_covers,maxTrend),label:x.estimated_covers==null?"Demand":"Estimated covers "+x.estimated_covers,detail:days===30?(x.observed_days+" represented service day"+(Number(x.observed_days)===1?"":"s")+" in this week"):(x.peak_visible_diners==null?"":"Peak visible diners "+x.peak_visible_diners)}}):[];
   const metrics=trendReady?[
     {value:val(s.avg_estimated_covers_per_observed_day),label:"Avg estimated covers",note:"Per represented service day"},
     {value:busiestDay&&busiestDay.service_date?shortDate(busiestDay.service_date):"—",label:"Busiest represented day",note:busiestDay&&busiestDay.estimated_covers!=null?"Estimated covers "+busiestDay.estimated_covers:""},
@@ -208,7 +209,8 @@ export default function UnifiedRestaurantReport({view,day,period,windowData,snap
       <KpiStrip metrics={model.metrics}/>
       <div className={styles.analyticsSplit}><DemandChart points={model.timeline} title={view==="daily"?"Demand so far today":view==="yesterday"?"Demand through the service day":view==="week"?"Demand across the week":"Demand across the month"} subtitle={model.trendReady===false?"A trend will appear when enough service days are represented.":"The strongest and weakest represented periods at a glance."}/><SecurityPanel items={model.security||[]} coveredDays={model.kind==="period"?model.observed:null}/></div>
       {actionBlock}
-      {model.kind==="period"&&<SavedReports windowData={windowData} siteId={siteId} limit={view==="week"?7:10}/>}
+      {view==="yesterday"&&!snapshot&&<SavedReports windowData={windowData} siteId={siteId} limit={1}/>}
+      {model.kind==="period"&&<SavedReports windowData={windowData} siteId={siteId} limit={view==="week"?7:6}/>}
       <ConfidenceDetails coverage={model.coverage} visibility={model.visibility} sufficiency={model.sufficiency}/>
     </>}
 
@@ -217,7 +219,7 @@ export default function UnifiedRestaurantReport({view,day,period,windowData,snap
       <KpiStrip metrics={model.metrics}/>
       <DemandChart points={model.timeline} title={view==="daily"?"Demand so far today":view==="yesterday"?"Demand through the service day":view==="week"?"Service-day trend":"Period trend"} subtitle="Use the trend to understand timing and direction; detailed figures remain limited to represented periods."/>
       <section className={styles.operationsPanelV3}><div className={styles.panelHeader}><div><span className={styles.panelEyebrow}>Business detail</span><h3>What management should know</h3><p>Grouped by business question rather than by camera.</p></div></div><DetailRows items={model.operations||[]}/></section>
-      {model.kind==="period"&&<SavedReports windowData={windowData} siteId={siteId} limit={view==="week"?7:10}/>}
+      {model.kind==="period"&&<SavedReports windowData={windowData} siteId={siteId} limit={view==="week"?7:6}/>}
       {actionBlock}
       <ConfidenceDetails coverage={model.coverage} visibility={model.visibility} sufficiency={model.sufficiency}/>
     </>}
@@ -226,7 +228,7 @@ export default function UnifiedRestaurantReport({view,day,period,windowData,snap
       <section className={styles.sectionIntroV3}><span className={styles.panelEyebrow}>Security</span><h2>{view==="daily"?"Current security attention":view==="yesterday"?"Security posture for the completed day":view==="week"?"Security exceptions across the week":"Recurring security exceptions"}</h2><p>Only management-relevant exceptions are shown. Routine movement stays routine, and missing coverage is never treated as proof that nothing happened.</p></section>
       <SecurityPanel items={model.security||[]} coveredDays={model.kind==="period"?model.observed:null}/>
       {model.security&&model.security.length>0&&<section className={styles.securityEventPanel}><div className={styles.panelHeader}><div><span className={styles.panelEyebrow}>Events & exceptions</span><h3>Security timeline</h3><p>Only items with management value are included.</p></div></div><div className={styles.securityEventList}>{model.security.map(function(x,i){return <div className={styles.securityEventRow} key={(x.title||i)+"-"+i}><span className={styles.securityDot+" "+(x.severity==="critical"?styles.dotCritical:x.severity==="attention"?styles.dotAttention:styles.dotGood)}/><div><b>{x.title||"Security note"}</b><p>{x.body||x.summary||""}</p></div>{x.service_date&&<strong>{shortDate(x.service_date)}</strong>}</div>})}</div></section>}
-      {model.kind==="period"&&<SavedReports windowData={windowData} siteId={siteId} limit={view==="week"?7:10}/>}
+      {model.kind==="period"&&<SavedReports windowData={windowData} siteId={siteId} limit={view==="week"?7:6}/>}
       <ConfidenceDetails coverage={model.coverage} visibility={model.visibility} sufficiency={model.sufficiency}/>
     </>}
   </div>;
