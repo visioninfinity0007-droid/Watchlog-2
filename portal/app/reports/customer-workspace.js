@@ -498,8 +498,8 @@ function PriorityActions({items=[],fallback=[],siteId,reportId}){
   if(!rows.length)return null;
   return <section className={styles.actionPanelV3}><div className={styles.panelHeader}><div><span className={styles.panelEyebrow}>Next actions</span><h3>What management should follow up</h3><p>Respond to any recommendation so the WatchLog team can incorporate your feedback and help with implementation.</p></div></div>
     {loadError&&<div className={styles.feedbackLoadError}>{loadError}</div>}
-    <div className={styles.actionRowsV3}>{rows.slice(0,3).map((a,i)=><RecommendationRow key={(a.id||a.title||i)+"-"+i} action={a} index={i} existing={feedback[a.id]} siteId={siteId} reportId={reportId} onSaved={saved}/>)}</div>
-    {rows.length>3&&<details className={styles.moreActions}><summary>Show {rows.length-3} more improvements</summary><div className={styles.moreActionRows}>{rows.slice(3).map((a,i)=><RecommendationRow compact key={(a.id||a.title||i)+"-"+i} action={a} index={i+3} existing={feedback[a.id]} siteId={siteId} reportId={reportId} onSaved={saved}/>)}</div></details>}
+    <div className={styles.actionRowsV3}>{rows.slice(0,3).map((a,i)=><RecommendationRow key={(a.id||a.title||i)+"-"+i} action={a} index={i} existing={feedback[a.id]} siteId={siteId} reportId={a.report_id||reportId} onSaved={saved}/>)}</div>
+    {rows.length>3&&<details className={styles.moreActions}><summary>Show {rows.length-3} more improvements</summary><div className={styles.moreActionRows}>{rows.slice(3).map((a,i)=><RecommendationRow compact key={(a.id||a.title||i)+"-"+i} action={a} index={i+3} existing={feedback[a.id]} siteId={siteId} reportId={a.report_id||reportId} onSaved={saved}/>)}</div></details>}
   </section>;
 }
 
