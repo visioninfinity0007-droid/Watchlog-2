@@ -132,12 +132,12 @@ export default function CustomerHome(){
     title="Monitoring needs attention.";
     copy=String(faults.length)+" monitoring "+(faults.length===1?"item needs":"items need")+" checking.";
     tone="warn";
-  }else if(coverage!==null&&coverage<95){
-    title="The current picture is incomplete.";
+  }else if(coverage!==null&&coverage<100){
+    title="Monitoring coverage is incomplete.";
     copy="Monitoring coverage is "+coverage+"% for the current reporting period. Unverified time is not treated as quiet time.";
     tone="warn";
   }else if(coverage!==null){
-    title="Everything looks normal right now.";
+    title="Nothing needs your attention right now.";
     copy="Monitoring coverage is "+coverage+"% for the current reporting period, with no current issue reported.";
     tone="good";
   }
