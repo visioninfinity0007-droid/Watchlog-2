@@ -119,7 +119,7 @@ export default function CustomerHome(){
   const attention=unread.filter(needsAttention);
   const urgent=attention.filter(function(x){return sev(x.severity)==="critical"});
   const currentCoverage=pct(daily&&daily.coverage&&daily.coverage.coverage_ratio);
-  const completedCoverage=pct(latestReport&&latestReport.coverage_ratio);
+  const completedCoverage=pct(latestReport&&latestReport.payload&&latestReport.payload.coverage&&latestReport.payload.coverage.coverage_ratio);
   const coverage=currentCoverage!==null?currentCoverage:completedCoverage;
   const coverageScope=currentCoverage!==null?"current reporting period":completedCoverage!==null?"latest completed service day":"current reporting period";
   const completedMetrics=((latestReport&&latestReport.payload&&latestReport.payload.metrics)||[]).slice(0,4);
