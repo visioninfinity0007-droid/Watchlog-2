@@ -42,7 +42,7 @@ export default function CustomerNotifications(){
   const[items,setItems]=useState([]);
   const[busy,setBusy]=useState(false);
   const[error,setError]=useState("");
-  const[filter,setFilter]=useState("all");
+  const[filter,setFilter]=useState(()=>{try{const f=new URLSearchParams(location.search).get("filter");return ["security","monitoring","reports"].includes(f)?f:"all"}catch{return "all"}});
 
   const load=useCallback(async(id)=>{
     setBusy(true);setError("");
@@ -142,7 +142,7 @@ export default function CustomerNotifications(){
           ["security","Security"],
           ["monitoring","Monitoring"],
           ["reports","Reports"]
-        ].map(([key,name])=><button key={key} type="button" role="tab" aria-selected={filter===key} className={filter===key?s.activeFilter:""} onClick={()=>setFilter(key)}><span>{name}</span><b>{counts[key]||0}</b></button>)}
+        ].map(([key,name])=><button key={key} type="button" role="tab" aria-selected={filter===key} className={filter===key?s.activeFilter:""} onClick={()=>{setFilter(key);const q=new URLSearchParams(location.search);if(key==="all")q.delete("filter");else q.set("filter",key);history.replaceState(null,"","/notifications/?"+q.toString())}}><span>{name}</span><b>{counts[key]||0}</b></button>)}
       </div>
 
       {busy?<div className={s.empty}>Checking for updates…</div>:visible.length?<div className={s.list}>
