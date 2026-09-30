@@ -118,7 +118,7 @@ jobs:
       - name: Canonical report unification + operational PDF (one dataset -> portal/WhatsApp/PDF, real PDF)
         run: python -m pytest prototype/tests/test_intelligence_report.py -q
       - name: Recorded-footage + release regressions (Dahua/Hikvision extraction, media truth, build identity)
-        run: python -m pytest prototype/tests/test_dahua_archive_close.py prototype/tests/test_dahua_archive_download.py prototype/tests/test_hikvision_archive.py prototype/tests/test_incident_footage_truth.py prototype/tests/test_build_metadata.py -q
+        run: python -m pytest prototype/tests/test_dahua_archive_close.py prototype/tests/test_dahua_archive_download.py prototype/tests/test_hikvision_archive.py prototype/tests/test_incident_footage_truth.py prototype/tests/test_incident_clip_stale_recovery.py prototype/tests/test_build_metadata.py -q
       - name: Automatic outage recovery — detection, bounded/resumable/idempotent backfill, footage AI, wiring
         run: python -m pytest prototype/tests/test_recovery.py prototype/tests/test_recovery_wiring.py prototype/tests/test_recovery_ai.py -q
       - name: Setup archive proof — recorder actually retains retrievable footage (verified/empty/unsupported/unknown)
