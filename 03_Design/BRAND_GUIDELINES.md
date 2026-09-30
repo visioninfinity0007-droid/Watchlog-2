@@ -100,10 +100,11 @@ demands action; most incidents do not.
    palette of brand colours — one, and everything else is ink, white and
    greys. That is the discipline of the chosen direction.
 
-2. **Light for selling, dark for working.** The marketing site is
-   white-dominant. The product is near-black, because operators read it
-   for long stretches and camera stills sit better on a dark canvas.
-   A deliberate split, not an inconsistency.
+2. **Light for management, dark where evidence benefits from it.** The customer
+   portal is light-dominant so an owner can scan it quickly on desktop or phone.
+   Near-black surfaces are reserved for evidence, monitoring-confidence detail,
+   and other focused operational contexts where contrast genuinely helps.
+   Dark is a functional tool, not the default product personality.
 
 3. **The brand colour is never a status colour.** Violet is not green,
    amber or red — those three mean *healthy*, *attention* and *fault* and
@@ -132,6 +133,22 @@ demands action; most incidents do not.
    tabular figures, or the dashboard looks like it is malfunctioning.
 
 ---
+
+
+### Customer portal experience
+
+The portal is an **owner intelligence product**, not a CCTV control room and not a chatbot homepage.
+
+- **Home tells first.** The signed-in first screen answers what matters now, what needs attention,
+  what changed when supported, and whether the monitoring picture is complete enough to trust.
+- **Ask WatchLog answers second.** AI is prominent and impressive, but the customer does not need
+  to know what question to ask before the product provides value.
+- **Business meaning before system detail.** Customer-facing screens lead with management meaning;
+  camera/system configuration is progressively disclosed only when the user needs it.
+- **Unknown remains visible.** Missing coverage, unsupported business figures, and unverified health
+  are shown as unavailable or not verified, never silently converted to zero or "nothing happened".
+- **Evidence is one step away.** Important conclusions should lead to supporting camera evidence
+  where evidence is available and the customer is authorized to view it.
 
 ## 6. Imagery
 
