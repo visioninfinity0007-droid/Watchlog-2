@@ -44,6 +44,9 @@ export default function CustomerHome(){
   const[items,setItems]=useState([]);
   const[daily,setDaily]=useState(null);
   const[analytics,setAnalytics]=useState(null);
+  const[restaurantConfig,setRestaurantConfig]=useState(null);
+  const[latestReport,setLatestReport]=useState(null);
+  const[latestReportDate,setLatestReportDate]=useState("");
   const[busy,setBusy]=useState(true);
   const[partial,setPartial]=useState(false);
   const[error,setError]=useState("");
@@ -52,18 +55,31 @@ export default function CustomerHome(){
     if(!id)return;
     setBusy(true);setPartial(false);setError("");
     const sb=supabase();
+    setRestaurantConfig(null);setLatestReport(null);setLatestReportDate("");
     const results=await Promise.all([
       sb.rpc("wl_ai_context",{p_site_id:id}),
       sb.rpc("wl_notifications",{p_site_id:id,p_limit:20}),
       sb.rpc("wl_my_daily_intelligence",{p_site_id:id,p_date:null}),
-      sb.rpc("wl_analytics_overview",{p_days:1,p_site_id:id})
+      sb.rpc("wl_analytics_overview",{p_days:1,p_site_id:id}),
+      sb.rpc("wl_restaurant_site_config",{p_site_id:id})
     ]);
-    const c=results[0],q=results[1],d=results[2],a=results[3];
+    const c=results[0],q=results[1],d=results[2],a=results[3],rc=results[4];
     setCtx(c.error?null:(c.data||null));
     setItems(q.error?[]:(q.data||[]));
     setDaily(d.error?null:(d.data||null));
     setAnalytics(a.error?null:(a.data||null));
-    if(c.error||q.error||d.error||a.error)setPartial(true);
+    const isRestaurant=!rc.error&&rc.data?.enabled===true;
+    setRestaurantConfig(isRestaurant?(rc.data||null):null);
+    if(isRestaurant){
+      const resolved=await sb.rpc("wl_my_last_completed_business_date",{p_site_id:id});
+      const reportDate=!resolved.error&&resolved.data?String(resolved.data):"";
+      if(reportDate){
+        const snap=await sb.rpc("wl_my_report_snapshot",{p_site_id:id,p_date:reportDate});
+        if(!snap.error){setLatestReport(snap.data||null);setLatestReportDate(reportDate)}
+        else setPartial(true);
+      }
+    }
+    if(c.error||q.error||d.error||a.error||rc.error)setPartial(true);
     setBusy(false);
   },[]);
 
@@ -102,7 +118,12 @@ export default function CustomerHome(){
   const unread=items.filter(function(x){return !x.read});
   const attention=unread.filter(needsAttention);
   const urgent=attention.filter(function(x){return sev(x.severity)==="critical"});
-  const coverage=pct(daily&&daily.coverage&&daily.coverage.coverage_ratio);
+  const currentCoverage=pct(daily&&daily.coverage&&daily.coverage.coverage_ratio);
+  const completedCoverage=pct(latestReport&&latestReport.coverage_ratio);
+  const coverage=currentCoverage!==null?currentCoverage:completedCoverage;
+  const coverageScope=currentCoverage!==null?"current reporting period":completedCoverage!==null?"latest completed service day":"current reporting period";
+  const completedMetrics=((latestReport&&latestReport.payload&&latestReport.payload.metrics)||[]).slice(0,4);
+  const completedHighlights=((latestReport&&latestReport.payload&&latestReport.payload.highlights)||[]).slice(0,3);
 
   const summary=(analytics&&analytics.summary)||{};
   const ruleCount=((analytics&&analytics.by_rule)||[]).length;
@@ -134,11 +155,11 @@ export default function CustomerHome(){
     tone="warn";
   }else if(coverage!==null&&coverage<100){
     title="Monitoring coverage is incomplete.";
-    copy="Monitoring coverage is "+coverage+"% for the current reporting period. Unverified time is not treated as quiet time.";
+    copy="Monitoring coverage is "+coverage+"% for the "+coverageScope+". Unverified time is not treated as quiet time.";
     tone="warn";
   }else if(coverage!==null){
     title="Nothing needs your attention right now.";
-    copy="Monitoring coverage is "+coverage+"% for the current reporting period, with no current issue reported.";
+    copy="Monitoring coverage is "+coverage+"% for the "+coverageScope+", with no current issue reported.";
     tone="good";
   }
 
@@ -166,7 +187,7 @@ export default function CustomerHome(){
 
         <section className={styles.metrics}>
           <div><span>Needs attention</span><strong>{attention.length}</strong><small>{attention.length?"new item"+(attention.length===1?"":"s"):"nothing new"}</small></div>
-          <div><span>Monitoring coverage</span><strong>{coverage===null?"—":String(coverage)+"%"}</strong><small>{coverage===null?"not verified yet":"current reporting period"}</small></div>
+          <div><span>Monitoring coverage</span><strong>{coverage===null?"—":String(coverage)+"%"}</strong><small>{coverage===null?"not verified yet":coverageScope}</small></div>
           <div><span>Cameras</span><strong>{cams.length?String(healthy)+"/"+String(cams.length):"—"}</strong><small>{cams.length?"confirmed healthy":"not configured"}</small></div>
           <div><span>Measured activity</span><strong>{analyticsReady?n(activity):"—"}</strong><small>{analyticsReady?"last 24 hours":"not configured yet"}</small></div>
         </section>
@@ -182,18 +203,20 @@ export default function CustomerHome(){
         <section className={styles.split}>
           <div className={styles.panel}>
             <div className={styles.sectionHead}><div><span>Business activity</span><h2>Recent activity</h2></div><a href={withSite("/analytics/",siteId)}>Open insights</a></div>
-            {analyticsReady?<div className={styles.facts}>
+            {restaurantConfig&&completedMetrics.length?<><div className={styles.facts}>
+              {completedMetrics.map(function(m,i){return <div key={(m.label||i)+"-"+i}><strong>{m.value==null?"—":String(m.value)}</strong><span>{m.label||"Business metric"}</span></div>})}
+            </div>{completedHighlights.length?<p className={styles.businessSummary}>{completedHighlights[0]}</p>:null}<a className={styles.inlineLink} href={withSite("/reports/?view=yesterday"+(latestReportDate?"&date="+encodeURIComponent(latestReportDate):""),siteId)}>Open completed service-day report →</a></>:analyticsReady?<div className={styles.facts}>
               <div><strong>{n(summary.visitor_in)}</strong><span>Visitor entries</span></div>
               <div><strong>{n(summary.vehicles_in)}</strong><span>Vehicle entries</span></div>
               <div><strong>{n(summary.zone_entries)}</strong><span>Area entries</span></div>
               <div><strong>{n(afterHours)}</strong><span>After-hours activity</span></div>
-            </div>:<div className={styles.empty}><h3>Business activity insights are not ready yet.</h3><p>WatchLog will show measured patterns here when this site has configured activity insights.</p><a href={withSite("/analytics/studio/",siteId)}>Choose what to measure</a></div>}
+            </div>:<div className={styles.empty}><h3>Business activity insights are not ready yet.</h3><p>WatchLog will show measured patterns here when this site has supported activity insights.</p><a href={restaurantConfig?withSite("/reports/?view=yesterday",siteId):withSite("/analytics/studio/",siteId)}>{restaurantConfig?"Open latest report":"Choose what to measure"}</a></div>}
           </div>
 
           <aside className={styles.coverage}>
             <div className={styles.sectionHead}><div><span>Monitoring confidence</span><h2>Can I trust this picture?</h2></div><a href={withSite("/site-health/",siteId)}>Details</a></div>
             <strong>{coverage===null?"Not verified":String(coverage)+"%"}</strong>
-            <p>{coverage===null?"WatchLog does not have a verified coverage figure for the current reporting period yet.":coverage>=95?"Monitoring coverage is strong for the current reporting period.":"WatchLog verified "+coverage+"% of the current reporting period. Unverified time is not treated as quiet time."}</p>
+            <p>{coverage===null?"WatchLog does not have a verified coverage figure for this view yet.":coverage===100?"The "+coverageScope+" is fully represented.":"WatchLog verified "+coverage+"% of the "+coverageScope+". Unverified time is not treated as quiet time."}</p>
             <div className={styles.health}><i className={connected?styles.dotGood:seen?styles.dotBad:styles.dotUnknown}/><div><b>{connected?"Site connected":seen?"Site connection unavailable":"Site not connected yet"}</b><small>{cams.length?String(healthy)+" of "+String(cams.length)+" monitored cameras confirmed healthy":"Camera health will appear after setup"}</small></div></div>
           </aside>
         </section>
