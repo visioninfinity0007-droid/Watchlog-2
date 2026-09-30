@@ -8,6 +8,7 @@ import Mark from "../mark";
 import ui from "../portal.module.css";
 import styles from "./reports.module.css";
 import useReport from "./use-report";
+import UnifiedRestaurantReport from "./unified-restaurant-report";
 
 const VIEWS=[["daily","Today"],["yesterday","Yesterday"],["monthly","30 days"],["executive","Executive"]];
 const RESTAURANT_VIEWS=[["daily","Today"],["yesterday","Yesterday"],["week","Last 7 days"],["monthly","Last 30 days"]];
@@ -602,26 +603,16 @@ export default function CustomerReports(){
 
   let reportBody=null;
   if(r.isChaiWalaRestaurant){
-    if(r.view==="daily"||r.view==="yesterday"){
-      const manualBusinessReport=r.view==="yesterday"&&r.snapshot?.payload?.manual_business_report===true;
-      reportBody=manualBusinessReport
-        ? <ReviewedRestaurantReport snapshot={r.snapshot} siteId={r.siteId}/>
-        : <>
-            <RestaurantOperations data={r.restaurant} periodLabel={r.view==="daily"?"Today":"Yesterday"}/>
-            <ManagementReading answer={r.answer} label={r.view==="daily"?"Today's management reading":"Yesterday's management reading"}/>
-            {r.view==="yesterday"&&(r.snapshot?<EvidenceReport snapshot={r.snapshot} siteId={r.siteId}/>:<>
-              <div className={ui.emptyCard}>No saved business report is available for this service day yet.</div>
-              <SavedReportHistory windowData={r.reportWindow} siteId={r.siteId} mode="latest"/>
-            </>)}
-          </>;
-    }else if(r.view==="week"||r.view==="monthly"){
-      const days=r.view==="week"?7:30;
-      reportBody=<>
-        <RestaurantPeriodReport data={r.restaurantPeriod} days={days}/>
-        <ManagementReading answer={r.answer} label={days===7?"What the last 7 days suggest":"What the last 30 days suggest"}/>
-        <SavedReportHistory windowData={r.reportWindow} siteId={r.siteId}/>
-      </>;
-    }
+    reportBody=<UnifiedRestaurantReport
+      view={r.view}
+      day={r.restaurant}
+      period={r.restaurantPeriod}
+      windowData={r.reportWindow}
+      snapshot={r.snapshot}
+      siteId={r.siteId}
+      requestedReportDate={r.requestedReportDate}
+      renderActions={(items,reportId)=><PriorityActions items={items} siteId={r.siteId} reportId={reportId}/>}
+    />;
   }else if(r.isOffice){
     if(r.view==="daily"||r.view==="yesterday"){
       reportBody=<>
@@ -640,5 +631,5 @@ export default function CustomerReports(){
     reportBody=r.view==="yesterday"?(r.snapshot?<EvidenceReport snapshot={r.snapshot} siteId={r.siteId}/>:<div className={ui.emptyCard}>No saved evidence report is available for the last completed business day yet.</div>):<section className="daily-report-card"><div className="daily-report-head"><Mark size={26}/><b>{label} report</b></div><div className="daily-report-body">{r.answer?<RichText text={r.answer}/>:<p style={{margin:0}}>No report is available yet.</p>}</div></section>;
   }
 
-  return <div className="shell"><Nav active="Reports" email={r.email} currentSiteId={r.siteId}/><main className="main"><header className="target-page-head"><div><div className="target-eyebrow">Reports</div><h1>{r.isChaiWalaRestaurant?(r.site?.name||"Chai Wala - Chota Bukhari"):r.isOffice?(r.site?.name||"Office site"):"Management report"}</h1><p>{r.isChaiWalaRestaurant?(r.view==="yesterday"&&r.snapshot?.report_date?dateLabel(r.snapshot.report_date)+" · Demand, customers, service flow, security and next actions.":"Demand, customers, service flow, security and next actions."):r.isOffice?"Security attention, working-day activity, after-hours exceptions, monitoring reliability and practical improvements.":"What happened, what needs attention, and whether WatchLog was watching reliably."}</p></div><div className="target-actions"><a className={ui.secondaryLink} href={withSite("/reports/delivery/",r.siteId)}>Delivery</a></div></header>{r.error&&<div className="err">{r.error}</div>}<div className={ui.tabs}>{views.map(([k,l])=><button key={k} className={ui.tab+" "+(r.view===k?ui.tabActive:"")} onClick={()=>r.setView(k)}>{l}</button>)}</div>{r.busy?<div className={ui.emptyCard}>Preparing the report…</div>:reportBody}<div className={ui.sectionHead}><div><h2>Need more detail?</h2><p>Ask WatchLog about any part of this report.</p></div><a className={ui.primaryLink} href={withSite("/ai/?prompt="+encodeURIComponent(prompt),r.siteId)}>Ask WatchLog</a></div></main></div>;
+  return <div className="shell"><Nav active="Reports" email={r.email} currentSiteId={r.siteId}/><main className="main"><header className="target-page-head"><div><div className="target-eyebrow">Reports</div><h1>{r.isChaiWalaRestaurant?(r.site?.name||"Chai Wala - Chota Bukhari"):r.isOffice?(r.site?.name||"Office site"):"Management report"}</h1><p>{r.isChaiWalaRestaurant?(r.view==="daily"?"Live management view for the current service day.":r.view==="yesterday"?(r.snapshot?.report_date?dateLabel(r.snapshot.report_date)+" · Completed business and security report.":"Completed business and security report."):(r.view==="week"?"Weekly business and security review.":"Monthly business and security review.")):r.isOffice?"Security attention, working-day activity, after-hours exceptions, monitoring reliability and practical improvements.":"What happened, what needs attention, and whether WatchLog was watching reliably."}</p></div><div className="target-actions"><a className={ui.secondaryLink} href={withSite("/reports/delivery/",r.siteId)}>Delivery</a></div></header>{r.error&&<div className="err">{r.error}</div>}<div className={ui.tabs}>{views.map(([k,l])=><button key={k} className={ui.tab+" "+(r.view===k?ui.tabActive:"")} onClick={()=>r.setView(k)}>{l}</button>)}</div>{r.busy?<div className={ui.emptyCard}>Preparing the report…</div>:reportBody}<div className={ui.sectionHead}><div><h2>Need more detail?</h2><p>Ask WatchLog about any part of this report.</p></div><a className={ui.primaryLink} href={withSite("/ai/?prompt="+encodeURIComponent(prompt),r.siteId)}>Ask WatchLog</a></div></main></div>;
 }
