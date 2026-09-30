@@ -2,7 +2,7 @@
 
 Uses the documented ContentMgmt search/download flow:
   POST /ISAPI/ContentMgmt/search -> playbackURI
-  POST /ISAPI/ContentMgmt/download -> recorded bytes
+  GET/POST /ISAPI/ContentMgmt/download -> recorded bytes
 
 Everything is read-only and bounded. The implementation deliberately fails closed:
 a firmware that does not support the endpoint returns unknown/unsupported rather than
@@ -28,7 +28,8 @@ SEARCH_LIMIT = 40
 SEARCH_TIMEOUT = (5, 15)
 DOWNLOAD_CONNECT_TIMEOUT = 6
 DOWNLOAD_READ_TIMEOUT = 15
-DOWNLOAD_BUDGET_SECONDS = 45
+DOWNLOAD_BUDGET_SECONDS = 60
+DIRECT_DOWNLOAD_BUDGET_SECONDS = 30
 ARCHIVE_PROOF_WINDOW = 1800
 
 
@@ -327,9 +328,11 @@ def _by_time_uri(driver: HikvisionDriver, channel: str, start: datetime, end: da
 def get_clip(driver: HikvisionDriver, channel: str, start: datetime, end: datetime) -> bytes | None:
     """Download one bounded incident window with a hard total transfer budget.
 
-    Search first and use the recorder-returned playbackURI because it can carry
-    firmware-specific file metadata. A generic by-time URI is the final
-    compatibility fallback. All download attempts share the same deadline.
+    Search first to learn whether this firmware exposes recorder metadata, but
+    download the exact requested time window before trying a recorder-returned
+    file URI. Search results can point at a much larger recording file; making
+    that the first transfer is how a 30-second incident request can appear to
+    hang or exceed the clip-size limit.
     """
     if end <= start:
         raise DriverError("invalid Hikvision incident footage time window")
@@ -337,30 +340,41 @@ def get_clip(driver: HikvisionDriver, channel: str, start: datetime, end: dateti
     deadline = time.monotonic() + DOWNLOAD_BUDGET_SECONDS
     search_error = None
     download_error = None
+    matches = []
     try:
         result = search_recordings(driver, str(channel), start, end, offset=0, limit=8)
-        for row in result.get("matches") or []:
-            uri = row.get("playback_uri")
-            if not uri:
-                continue
-            try:
-                data = _download_uri(driver, uri, deadline=deadline)
-                if data:
-                    return data
-            except (DriverError, NvrUnreachable) as error:
-                download_error = error
-                if time.monotonic() >= deadline:
-                    break
+        matches = list(result.get("matches") or [])
     except (DriverError, NvrUnreachable) as error:
         search_error = error
 
-    if time.monotonic() < deadline:
+    # Prefer the documented download-by-time shape so a short request stays a
+    # short request even when ContentMgmt search returns a large backing file.
+    direct_deadline = min(
+        deadline,
+        time.monotonic() + DIRECT_DOWNLOAD_BUDGET_SECONDS,
+    )
+    try:
+        data = _download_uri(
+            driver,
+            _by_time_uri(driver, str(channel), start, end),
+            deadline=direct_deadline,
+        )
+        if data:
+            return data
+    except (DriverError, NvrUnreachable) as error:
+        download_error = error
+
+    # Older firmware may require the recorder-returned playback URI (including
+    # name/size metadata). Keep that compatibility fallback, but only within the
+    # remaining global budget.
+    for row in matches:
+        if time.monotonic() >= deadline:
+            break
+        uri = row.get("playback_uri")
+        if not uri:
+            continue
         try:
-            data = _download_uri(
-                driver,
-                _by_time_uri(driver, str(channel), start, end),
-                deadline=deadline,
-            )
+            data = _download_uri(driver, uri, deadline=deadline)
             if data:
                 return data
         except (DriverError, NvrUnreachable) as error:
