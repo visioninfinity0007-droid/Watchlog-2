@@ -131,8 +131,7 @@ colour at full strength as text.
 - Every timestamp shows the site's local time, and says so.
 - Where device and server clocks differ, show the skew rather than hiding
   it — the disagreement is information.
-- Empty states say what will appear and when: "No incidents yet. The
-  first will appear within a minute of anything moving."
+- Empty states state only what the available evidence supports: "No incident episodes are recorded for the verified period." If coverage is incomplete, say so beside the empty state.
 - Simulated or demonstration data is labelled in the interface itself,
   not only in the docs.
 
