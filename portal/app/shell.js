@@ -83,20 +83,21 @@ export function Nav({active,email,right,currentSiteId=""}){
         {moreOpen&&<div className="productRailSubnav">{MORE_TABS.map(([label,href,match])=><a key={href} href={withSite(href,siteId)} className={"productRailSubLink"+(active===match?" active":"")}>{label}</a>)}</div>}
       </nav>
 
-      <div className="productRailSectionLabel productRailRecentLabel">Recent</div>
-      <div className="productRailRecent">
-        {!navReady?<RailSkeleton lines={5}/>:conversations.slice(0,8).map(c=>{
-          const title=c.title||"WatchLog conversation";
-          const siteName=c.site_name||"Site conversation";
-          const conversationSite=allowedSite(sites,c.site_id)?c.site_id:siteId;
-          const isCurrent=Boolean(convId)&&String(c.id)===String(convId);
-          return <a key={c.id} title={`${title} · ${siteName}`} aria-current={isCurrent?"page":undefined} href={`/ai/?site=${encodeURIComponent(conversationSite||"")}&conversation=${encodeURIComponent(c.id)}`} onClick={()=>conversationSite&&choose(conversationSite,c.site_name||"")} className={"productRailConversation"+(isCurrent?" active":"")}><span>{title}</span><small>{siteName}</small></a>;
-        })}
-        {navReady&&!conversations.length&&<div className="productRailEmpty">Your recent conversations will appear here.</div>}
-      </div>
+      {active==="WatchLog AI"&&<>
+        <div className="productRailSectionLabel productRailRecentLabel">Recent conversations</div>
+        <div className="productRailRecent">
+          {!navReady?<RailSkeleton lines={5}/>:conversations.slice(0,8).map(c=>{
+            const title=c.title||"WatchLog conversation";
+            const siteName=c.site_name||"Site conversation";
+            const conversationSite=allowedSite(sites,c.site_id)?c.site_id:siteId;
+            const isCurrent=Boolean(convId)&&String(c.id)===String(convId);
+            return <a key={c.id} title={`${title} · ${siteName}`} aria-current={isCurrent?"page":undefined} href={`/ai/?site=${encodeURIComponent(conversationSite||"")}&conversation=${encodeURIComponent(c.id)}`} onClick={()=>conversationSite&&choose(conversationSite,c.site_name||"")} className={"productRailConversation"+(isCurrent?" active":"")}><span>{title}</span><small>{siteName}</small></a>;
+          })}
+          {navReady&&!conversations.length&&<div className="productRailEmpty">Your recent conversations will appear here.</div>}
+        </div>
+      </>}
 
       <div className="productRailBottom">
-        <a className="productRailAsk" href={withSite("/ai/",siteId)} onClick={()=>setMobileOpen(false)}><span>✦</span> Ask WatchLog</a>
         {right&&<div className="productRailUtility">{right}</div>}
         {platform&&<a href="/admin/" className="productRailAdmin">WatchLog Admin</a>}
         <button className="productRailSignout" onClick={signOut}>Sign out</button>
