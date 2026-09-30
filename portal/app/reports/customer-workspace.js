@@ -30,12 +30,12 @@ function AnalyticsQuality({quality}){
   const validation=q.accuracy_validation||{};
   if(!Number(q.scored_frames||0)&&!cameras.length){
     return <section className={styles.qualityShell}>
-      <div className={styles.sectionHead}><div><h3>Analytics quality & improvement recommendations</h3><p>Camera geometry and image quality determine how trustworthy customer/table analytics can be.</p></div></div>
+      <div className={styles.sectionHead}><div><h3>Report reliability & improvement recommendations</h3><p>Camera geometry and image quality determine how trustworthy customer/table analytics can be.</p></div></div>
       <div className={styles.qualityWaiting}><b>Camera-quality insights are not available for this period yet.</b><span>WatchLog only shows reliability guidance when the available coverage supports it. An accuracy percentage is shown only when it can be supported reliably.</span></div>
     </section>;
   }
   return <section className={styles.qualityShell}>
-    <div className={styles.sectionHead}><div><h3>Analytics quality & improvement recommendations</h3><p>Repeated camera-view problems are surfaced before WatchLog recommends operational changes.</p></div><span className={styles.qualityScored}>Quality reviewed</span></div>
+    <div className={styles.sectionHead}><div><h3>Report reliability & improvement recommendations</h3><p>Repeated camera-view problems are surfaced before WatchLog recommends operational changes.</p></div><span className={styles.qualityScored}>Quality reviewed</span></div>
     <div className={styles.qualityGrid}>{cameras.map(c=>{
       const visibility=scorePct(c.visibility_quality),count=scorePct(c.people_count_confidence),tables=scorePct(c.table_tracking_confidence),glare=scorePct(c.glare_level),occ=scorePct(c.occlusion_level),angle=scorePct(c.camera_angle_adequacy);
       return <article className={styles.qualityCard} key={c.camera_id||c.camera}>
@@ -147,7 +147,7 @@ function RestaurantPeriodReport({data,days}){
 
   return <section className={styles.periodShell}>
     <div className={styles.periodHero}>
-      <div><div className={styles.kicker}>Chai Wala · restaurant intelligence</div><h2>{title}</h2><p>{shortDate(data.period?.start_service_date)} – {shortDate(data.period?.end_service_date)} · service days run 4 PM–4 AM</p></div>
+      <div><div className={styles.kicker}>Chai Wala · restaurant performance</div><h2>{title}</h2><p>{shortDate(data.period?.start_service_date)} – {shortDate(data.period?.end_service_date)} · service days run 4 PM–4 AM</p></div>
       <div className={styles.periodHeroFacts}>
         <span><b>{observed}</b>/{days} observed days</span>
         <span><b>{coverageLabel(coverage)}</b> avg coverage</span>
