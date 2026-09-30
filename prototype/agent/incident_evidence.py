@@ -46,6 +46,28 @@ def _safe_reason(error: Exception) -> str:
     return text or "Recorder could not provide this footage."
 
 
+def _clip_media(data: bytes, driver_name: str) -> tuple[str, str]:
+    """Return truthful transport metadata for the bytes we actually received."""
+    head = bytes(data[:32])
+    # ISO-BMFF/MP4 stores the ftyp box after the 4-byte box length.
+    if len(head) >= 12 and head[4:8] == b"ftyp":
+        return "video/mp4", "mp4"
+    if head.startswith(b"DHAV") or "dahua" in str(driver_name).lower():
+        return "video/x-dav", "dav"
+    # Hikvision generations can return PS/proprietary recorder-native bytes.
+    # Keep them downloadable without falsely labelling them as MP4.
+    return "application/octet-stream", "dav"
+
+
+def _clip_is_unsupported(driver) -> bool:
+    """Only call a recorder unsupported when its driver explicitly says so."""
+    try:
+        cap = driver.historical_capability() if hasattr(driver, "historical_capability") else {}
+    except Exception:  # noqa: BLE001 — inability to inspect capability is UNKNOWN, not unsupported
+        return False
+    return isinstance(cap, dict) and cap.get("segments") == "unsupported"
+
+
 def _upload(cloud, state, request_id: str, data: bytes, driver_name: str) -> None:
     if not data:
         raise DriverError("recorder returned no incident footage")
@@ -62,10 +84,7 @@ def _upload(cloud, state, request_id: str, data: bytes, driver_name: str) -> Non
             p_sequence_no=seq,
             p_data_b64=base64.b64encode(chunk).decode("ascii"),
         )
-    if driver_name == "dahua-cgi":
-        content_type, extension = "video/x-dav", "dav"
-    else:
-        content_type, extension = "application/octet-stream", "dav"
+    content_type, extension = _clip_media(data, driver_name)
     cloud.call(
         "wl_agent_complete_clip",
         p_agent_id=state["agent_id"],
@@ -76,7 +95,6 @@ def _upload(cloud, state, request_id: str, data: bytes, driver_name: str) -> Non
         p_sha256=digest,
         p_total_bytes=len(data),
     )
-
 
 def footage_worker(cfg, state: dict, stop: threading.Event) -> None:
     cloud = core.Cloud(cfg.supabase_url, cfg.publishable_key)
@@ -122,16 +140,24 @@ def footage_worker(cfg, state: dict, stop: threading.Event) -> None:
                 )
                 data = driver.get_clip(channel, start, end)
                 if not data:
+                    unsupported = _clip_is_unsupported(driver)
+                    reason = (
+                        "This recorder does not expose on-demand incident footage through the "
+                        "validated WatchLog path."
+                        if unsupported else
+                        "The recorder returned no video for the requested time window."
+                    )
                     cloud.call(
                         "wl_agent_fail_clip",
                         p_agent_id=state["agent_id"],
                         p_agent_key=state["agent_key"],
                         p_request_id=request_id,
-                        p_reason="This recorder does not expose on-demand incident footage through the validated WatchLog path.",
-                        p_unsupported=True,
+                        p_reason=reason,
+                        p_unsupported=unsupported,
                     )
                     core.log(
-                        f"incident footage: {info.vendor} {info.model or ''} returned unsupported/no footage"
+                        f"incident footage: {info.vendor} {info.model or ''} returned no footage "
+                        f"(unsupported={unsupported})"
                     )
                     continue
                 _upload(cloud, state, request_id, data, driver.name)
