@@ -262,9 +262,8 @@ def get_clip(driver: DahuaDriver, channel: str, start: datetime, end: datetime) 
         "/cgi-bin/loadfile.cgi",
         params={
             "action": "startLoad",
-            # loadfile.cgi is 1-based even though mediaFileFind condition.Channel is 0-based.
-            # Sending channel 0 for WatchLog Camera 1 returns an empty HTTP 200 body on real
-            # Dahua firmware, which the evidence worker previously mislabeled as unsupported.
+            # Dahua's time-range loadfile API is 1-based. Do not reuse the
+            # archive-search index here: WatchLog Camera 1 must be sent as channel 1.
             "channel": native_channel + 1,
             "startTime": _fmt(local_start),
             "endTime": _fmt(local_end),
