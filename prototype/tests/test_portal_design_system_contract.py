@@ -14,6 +14,7 @@ icons = (APP / "icons.js").read_text(encoding="utf-8")
 system_css = (APP / "portal-system.css").read_text(encoding="utf-8")
 evidence = (APP / "incidents" / "legacy.js").read_text(encoding="utf-8")
 health = (APP / "site-health" / "health-workspace.js").read_text(encoding="utf-8")
+error_helper = (ROOT / "portal" / "lib" / "supabase.js").read_text(encoding="utf-8")
 
 problems = []
 
@@ -68,6 +69,12 @@ for phrase in ("<strong>{rows.length}</strong>incident", "<small>Detection sourc
 for phrase in ("Monitoring is not fully verified", "recording states are still unverified", "Unknown states are not treated as healthy"):
     if phrase not in health:
         problems.append(f"system-health truth language missing: {phrase}")
+
+for phrase in ("statement timeout", "schema cache", "WatchLog could not complete that request. Try again."):
+    if phrase not in error_helper:
+        problems.append(f"customer-safe error mapping missing: {phrase}")
+if "return m;" in error_helper:
+    problems.append("shared customer error helper must not fall through to raw backend messages")
 
 if problems:
     raise SystemExit("Portal design-system contract failed:\n- " + "\n- ".join(problems))
