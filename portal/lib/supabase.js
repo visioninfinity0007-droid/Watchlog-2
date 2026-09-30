@@ -49,5 +49,5 @@ export function say(error) {
     /schema cache|function .* does not exist|relation .* does not exist|column .* does not exist|syntax error|sqlstate|pgrst\d+|postgres|supabase|violates .* constraint|internal server error/i.test(m)
   )
     return "WatchLog could not complete that request. Try again.";
-  return m || "WatchLog could not complete that request. Try again.";
+  return "WatchLog could not complete that request. Try again.";
 }
