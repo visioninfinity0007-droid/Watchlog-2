@@ -256,8 +256,7 @@ def get_clip(driver: DahuaDriver, channel: str, start: datetime, end: datetime) 
         "/cgi-bin/loadfile.cgi",
         params={
             "action": "startLoad",
-            "channel": native_channel,
-            "startTime": _fmt(local_start),
+            # loadfile.cgi is 1-based even though mediaFileFind condition.Channel is 0-based.\n            # Sending channel 0 for WatchLog Camera 1 returns an empty HTTP 200 body on real\n            # Dahua firmware, which the evidence worker previously mislabeled as unsupported.\n            "channel": native_channel + 1,\n            "startTime": _fmt(local_start),
             "endTime": _fmt(local_end),
             "subtype": 0,
         },
