@@ -20,7 +20,7 @@ function ContextLoader(){return <div className={styles.contextLoading} aria-hidd
 
 export default function CustomerAI(){
   const c=useCustomerChat();
-  const[railCollapsed,setRailCollapsed]=useState(false);
+  const[railCollapsed,setRailCollapsed]=useState(true);
   const endRef=useRef(null);
 
   useEffect(()=>{
