@@ -22,7 +22,7 @@ function RestaurantInsights({siteId,site,date,day,snapshot,windowData}){
   const peakVisible=hourly.reduce((m,x)=>Math.max(m,Number(x.peak_visible_customers||0)),0);
   const peakTables=hourly.reduce((m,x)=>Math.max(m,Number(x.peak_occupied_tables||0)),0);
   const businessReady=manual||Number(q.camera_observations||0)>0||Number(q.table_observations||0)>0;
-  const coverage=pct(snapshot?.coverage_ratio);
+  const coverage=pct(snapshot?.payload?.coverage?.coverage_ratio);
   const saved=(windowData?.saved_reports||[]).slice(0,4);
   const manualMetrics=(payload.metrics||[]).slice(0,4);
   const highlights=(payload.highlights||[]).slice(0,4);
