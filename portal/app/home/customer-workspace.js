@@ -189,7 +189,7 @@ export default function CustomerHome(){
           <div><span>Needs attention</span><strong>{attention.length}</strong><small>{attention.length?"new item"+(attention.length===1?"":"s"):"nothing new"}</small></div>
           <div><span>Monitoring coverage</span><strong>{coverage===null?"—":String(coverage)+"%"}</strong><small>{coverage===null?"not verified yet":coverageScope}</small></div>
           <div><span>Cameras</span><strong>{cams.length?String(healthy)+"/"+String(cams.length):"—"}</strong><small>{cams.length?"confirmed healthy":"not configured"}</small></div>
-          <div><span>Measured activity</span><strong>{analyticsReady?n(activity):"—"}</strong><small>{analyticsReady?"last 24 hours":"not configured yet"}</small></div>
+          <div><span>{restaurantConfig&&completedMetrics.length?(completedMetrics[0].label||"Latest business insight"):"Measured activity"}</span><strong>{restaurantConfig&&completedMetrics.length?String(completedMetrics[0].value??"—"):analyticsReady?n(activity):"—"}</strong><small>{restaurantConfig&&completedMetrics.length?"latest completed service day":analyticsReady?"last 24 hours":"not configured yet"}</small></div>
         </section>
 
         <section className={styles.section}>
@@ -202,7 +202,7 @@ export default function CustomerHome(){
 
         <section className={styles.split}>
           <div className={styles.panel}>
-            <div className={styles.sectionHead}><div><span>Business activity</span><h2>Recent activity</h2></div><a href={withSite("/analytics/",siteId)}>Open insights</a></div>
+            <div className={styles.sectionHead}><div><span>Business activity</span><h2>{restaurantConfig&&completedMetrics.length?"Latest completed service day":"Recent activity"}</h2></div><a href={withSite("/analytics/",siteId)}>Open insights</a></div>
             {restaurantConfig&&completedMetrics.length?<><div className={styles.facts}>
               {completedMetrics.map(function(m,i){return <div key={(m.label||i)+"-"+i}><strong>{m.value==null?"—":String(m.value)}</strong><span>{m.label||"Business metric"}</span></div>})}
             </div>{completedHighlights.length?<p className={styles.businessSummary}>{completedHighlights[0]}</p>:null}<a className={styles.inlineLink} href={withSite("/reports/?view=yesterday"+(latestReportDate?"&date="+encodeURIComponent(latestReportDate):""),siteId)}>Open completed service-day report →</a></>:analyticsReady?<div className={styles.facts}>
