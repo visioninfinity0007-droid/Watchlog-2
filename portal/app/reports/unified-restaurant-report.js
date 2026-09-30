@@ -177,7 +177,7 @@ function normalizePeriod({view,period,windowData}){
   if(trendReady&&num(s.median_observed_time_to_food_minutes)!=null)operations.push({title:"Service timing",status:s.median_observed_time_to_food_minutes+" min",body:"This is the median visible seating-to-first-food interval across supported table sessions."});
   if(comparisonReady&&num(data.comparison&&data.comparison.estimated_covers_pct)!=null){const d=Number(data.comparison.estimated_covers_pct);operations.push({title:"Compared with the prior period",status:(d>0?"+":"")+d+"%",body:"Estimated covers changed across two periods with enough represented days to support a comparison."})}
   const actions=[],seen=new Set();
-  saved.forEach(function(r){(r.action_items||[]).forEach(function(a){const key=a.id||a.title||a.body;if(key&&!seen.has(key)){seen.add(key);actions.push(a)}})});
+  saved.forEach(function(r){(r.action_items||[]).forEach(function(a){const key=a.id||a.title||a.body;if(key&&!seen.has(key)){seen.add(key);actions.push(Object.assign({},a,{report_id:r.report_id}))}})});
   const summary=trendReady
     ?(days===7?"The last 7 days":"The last 30 days")+" contain enough represented service days for a management trend. "+(busiestHour&&busiestHour.local_hour?"Visible demand was strongest most often around "+busiestHour.local_hour+". ":"")+(comparisonReady?"Prior-period comparison is shown only where both periods have enough represented days.":"The prior period does not yet have enough comparable days for a reliable change statement.")
     :"Only "+observed+" of "+days+" service days currently have enough business coverage for comparable figures. The completed daily reports remain available, but WatchLog is not presenting a "+days+"-day trend as if the full period were represented.";
