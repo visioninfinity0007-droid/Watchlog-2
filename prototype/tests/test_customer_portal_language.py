@@ -175,6 +175,14 @@ def main():
     ):
         if phrase.lower() in reports_rendered.lower():
             problems.append(f"reports surface: customer-facing process language found: {phrase!r}")
+    evidence_surface = (ROOT / "portal/app/incidents/legacy.js").read_text(encoding="utf-8")
+    for phrase in ("Camera evidence", "Camera event history", "Available for review"):
+        if phrase not in evidence_surface:
+            problems.append(f"camera-evidence surface missing semantic-layer copy: {phrase!r}")
+    for phrase in ("<strong>{rows.length}</strong>incident", "<small>Detection source</small>", "<small>Review state</small>"):
+        if phrase in evidence_surface:
+            problems.append(f"camera-evidence surface collapses events into incidents: {phrase!r}")
+
     # Saved Video (was "recorder archive"), across the archive surface (workspace + saved-video-*).
     archive_surface = _surface("archive")
     for phrase in ("Search saved video", "Recovered from saved video", "Not available at this site"):
