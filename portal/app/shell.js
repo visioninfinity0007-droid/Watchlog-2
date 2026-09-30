@@ -58,7 +58,7 @@ export function Nav({active,email,right,currentSiteId=""}){
   },[currentSiteId,siteId,sites]);
 
   const currentSite=useMemo(()=>sites.find(x=>x.id===siteId)||null,[sites,siteId]);
-  const route=ACTIVE_ROUTE[active]||"/ai/";
+  const route=ACTIVE_ROUTE[active]||"/home/";
   function choose(id,name){setSiteId(id);rememberSite(id,name);setMobileOpen(false)}
   async function signOut(){await supabase().auth.signOut();location.replace("/login/")}
 
@@ -67,11 +67,10 @@ export function Nav({active,email,right,currentSiteId=""}){
     {mobileOpen&&<button className="productRailScrim" onClick={()=>setMobileOpen(false)} aria-label="Close navigation"/>}
     <aside className={`productRail ${mobileOpen?"open":""}`} aria-busy={!navReady}>
       <div className="productRailMobileHead">
-        <a href={withSite("/ai/",siteId)} className="productRailBrand"><Mark size={28}/><b>WatchLog</b></a>
+        <a href={withSite("/home/",siteId)} className="productRailBrand"><Mark size={28}/><b>WatchLog</b></a>
         <button className="productRailMenu" onClick={()=>setMobileOpen(false)} aria-label="Close WatchLog navigation">×</button>
       </div>
 
-      <a className="productRailNewChat" href={withSite("/ai/",siteId)}><span className="productRailPlus">＋</span><span>New chat</span></a>
 
       <div className="productRailSectionLabel">Sites</div>
       <div className="productRailSites">
@@ -103,6 +102,13 @@ export function Nav({active,email,right,currentSiteId=""}){
         <button className="productRailSignout" onClick={signOut}>Sign out</button>
       </div>
     </aside>
+    <nav className="productMobileBottom" aria-label="WatchLog mobile navigation">
+      <a href={withSite("/home/",siteId)} className={active==="Home"?"active":""}>Home</a>
+      <a href={withSite("/notifications/",siteId)} className={active==="Notifications"?"active":""}>Attention</a>
+      <a href={withSite("/ai/",siteId)} className={"ask"+(active==="WatchLog AI"?" active":"")}>Ask</a>
+      <a href={withSite("/reports/?view=yesterday",siteId)} className={active==="Reports"?"active":""}>Reports</a>
+      <button type="button" className={MORE_ACTIVE.has(active)?"active":""} onClick={()=>setMobileOpen(true)}>More</button>
+    </nav>
   </>;
 }
 
