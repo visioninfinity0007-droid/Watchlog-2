@@ -89,7 +89,7 @@ function ConfidenceDetails({coverage,visibility=[],sufficiency}){
   </div>;
 }
 
-function normalizeDaily({view,day,snapshot,requestedReportDate}){
+function normalizeDaily({view,day,securityDay,snapshot,requestedReportDate}){
   const p=snapshot&&snapshot.payload||{};
   if(view==="yesterday"&&p.manual_business_report===true){
     return {
@@ -148,7 +148,7 @@ function normalizeDaily({view,day,snapshot,requestedReportDate}){
     eyebrow:view==="daily"?"Today · in progress":requestedReportDate?"Selected service day":"Yesterday",
     headline:view==="daily"?"Today in one view":"Service day in one view",
     summary:summary,highlights:highlights,metrics:metrics,timeline:timeline,
-    security:p.incidents||[],operations:operations,actions:p.action_items||p.priority_actions||[],
+    security:(p.incidents&&p.incidents.length?p.incidents:(securityDay&&securityDay.incidents||[])),operations:operations,actions:p.action_items||p.priority_actions||[],
     coverage:{status:coverageRatio==null?"Coverage not yet rated":pct(coverageRatio)+" service-window coverage",summary:"Figures reflect only the periods with enough visibility to support them.",note:"Missing periods are unknown, not zero activity."},
     visibility:visibility,reportId:snapshot&&snapshot.report_id||null,
     sufficiency:{level:hasBusiness?"good":"limited",message:hasBusiness?"The report shows only figures that can be supported for the represented service period.":"There is not enough comparable business coverage yet for a complete daily management view."}
@@ -195,9 +195,9 @@ function normalizePeriod({view,period,windowData}){
   return {kind:"period",date:null,period:data.period||windowData&&windowData.period||{},eyebrow:days===7?"Last 7 days":"Last 30 days",headline:days===7?"The week in one view":"The month in one view",summary:summary,highlights:highlights,metrics:metrics,timeline:timeline,security:security,operations:operations,actions:actions,coverage:coverage,visibility:[],reportId:null,sufficiency:sufficiency,trendReady:trendReady,weekdayReady:weekdayReady,observed:observed,days:days};
 }
 
-export default function UnifiedRestaurantReport({view,day,period,windowData,snapshot,siteId,requestedReportDate,renderActions}){
+export default function UnifiedRestaurantReport({view,day,securityDay,period,windowData,snapshot,siteId,requestedReportDate,renderActions}){
   const[mode,setMode]=useState("overview");
-  const model=useMemo(function(){return view==="week"||view==="monthly"?normalizePeriod({view:view,period:period,windowData:windowData}):normalizeDaily({view:view,day:day,snapshot:snapshot,requestedReportDate:requestedReportDate})},[view,day,period,windowData,snapshot,requestedReportDate]);
+  const model=useMemo(function(){return view==="week"||view==="monthly"?normalizePeriod({view:view,period:period,windowData:windowData}):normalizeDaily({view:view,day:day,securityDay:securityDay,snapshot:snapshot,requestedReportDate:requestedReportDate})},[view,day,securityDay,period,windowData,snapshot,requestedReportDate]);
   const periodText=model.date?dateLabel(model.date):model.period&&model.period.start_service_date&&model.period.end_service_date?shortDate(model.period.start_service_date)+" – "+shortDate(model.period.end_service_date):periodName(view);
   const actionBlock=model.actions&&model.actions.length?(renderActions?renderActions(model.actions,model.reportId):<ActionList items={model.actions}/>):null;
 
