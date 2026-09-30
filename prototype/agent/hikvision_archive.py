@@ -11,6 +11,7 @@ fabricating recovered evidence.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import time
 import uuid
 import xml.etree.ElementTree as ET
 from urllib.parse import urlparse
@@ -20,11 +21,14 @@ import requests
 from requests.auth import HTTPBasicAuth
 
 from drivers.base import DriverError, NvrAuthFailed, NvrUnreachable, explain
-from drivers.hikvision import HikvisionDriver, HIKVISION_HTTP_LOCK
+from drivers.hikvision import HikvisionDriver
 
 MAX_CLIP_BYTES = 32 * 1024 * 1024
 SEARCH_LIMIT = 40
-DOWNLOAD_TIMEOUT = (8, 90)
+SEARCH_TIMEOUT = (5, 15)
+DOWNLOAD_CONNECT_TIMEOUT = 6
+DOWNLOAD_READ_TIMEOUT = 15
+DOWNLOAD_BUDGET_SECONDS = 45
 ARCHIVE_PROOF_WINDOW = 1800
 
 
@@ -52,49 +56,53 @@ def _track(channel: str, kind: str = "stream") -> int:
 
 
 def _post(driver: HikvisionDriver, path: str, body: str, *, stream=False, timeout=None):
+    """POST one bounded ISAPI request on this worker's dedicated driver.
+
+    The incident-footage worker opens its own driver/session. A process-global
+    Hikvision HTTP lock is therefore unnecessary and harmful: holding it while
+    a recorder stalls can starve health/archive work on other driver instances.
+    """
     url = driver.base_url + path
-    with HIKVISION_HTTP_LOCK:
-        try:
-            response = driver.s.post(
-                url,
-                data=body.encode("utf-8"),
-                headers={"Content-Type": "application/xml"},
-                stream=stream,
-                timeout=timeout or driver.timeout,
-            )
-        except requests.RequestException as error:
-            raise NvrUnreachable(f"{url}: {explain(error)}") from error
+    try:
+        response = driver.s.post(
+            url,
+            data=body.encode("utf-8"),
+            headers={"Content-Type": "application/xml"},
+            stream=stream,
+            timeout=timeout or driver.timeout,
+        )
+    except requests.RequestException as error:
+        raise NvrUnreachable(f"{url}: {explain(error)}") from error
 
-        if response.status_code == 401:
-            challenge = (response.headers.get("WWW-Authenticate") or "").lower()
-            if "basic" in challenge and "digest" not in challenge:
-                driver.s.auth = HTTPBasicAuth(driver.username, driver.password)
-                response.close()
-                try:
-                    response = driver.s.post(
-                        url,
-                        data=body.encode("utf-8"),
-                        headers={"Content-Type": "application/xml"},
-                        stream=stream,
-                        timeout=timeout or driver.timeout,
-                    )
-                except requests.RequestException as error:
-                    raise NvrUnreachable(f"{url}: {explain(error)}") from error
-        if response.status_code in (401, 403):
+    if response.status_code == 401:
+        challenge = (response.headers.get("WWW-Authenticate") or "").lower()
+        if "basic" in challenge and "digest" not in challenge:
+            driver.s.auth = HTTPBasicAuth(driver.username, driver.password)
             response.close()
-            raise NvrAuthFailed(
-                f"{url}: HTTP {response.status_code} — recorder rejected the username or password"
-            )
-        if response.status_code >= 400:
             try:
-                detail = response.text[:180]
-            except Exception:
-                detail = ""
-            response.close()
-            raise DriverError(f"{url}: HTTP {response.status_code} {detail}".strip())
-        driver.last_activity_monotonic = __import__("time").monotonic()
-        return response
-
+                response = driver.s.post(
+                    url,
+                    data=body.encode("utf-8"),
+                    headers={"Content-Type": "application/xml"},
+                    stream=stream,
+                    timeout=timeout or driver.timeout,
+                )
+            except requests.RequestException as error:
+                raise NvrUnreachable(f"{url}: {explain(error)}") from error
+    if response.status_code in (401, 403):
+        response.close()
+        raise NvrAuthFailed(
+            f"{url}: HTTP {response.status_code} — recorder rejected the username or password"
+        )
+    if response.status_code >= 400:
+        try:
+            detail = response.text[:180]
+        except Exception:
+            detail = ""
+        response.close()
+        raise DriverError(f"{url}: HTTP {response.status_code} {detail}".strip())
+    driver.last_activity_monotonic = time.monotonic()
+    return response
 
 def _strip(root: ET.Element) -> ET.Element:
     for node in root.iter():
@@ -129,7 +137,7 @@ def search_recordings(driver: HikvisionDriver, channel: str, start: datetime, en
     if end <= start:
         raise DriverError("invalid Hikvision archive time window")
     response = _post(driver, "/ISAPI/ContentMgmt/search",
-                     _search_body(channel, start, end, offset, limit), timeout=(8, 30))
+                     _search_body(channel, start, end, offset, limit), timeout=SEARCH_TIMEOUT)
     try:
         root = _strip(ET.fromstring(response.content))
     except ET.ParseError as error:
@@ -184,11 +192,29 @@ def enumerate_historical_events(driver: HikvisionDriver, channel, start, end,
     return {"status": "supported", "events": events, "next_cursor": nxt}
 
 
-def _read_download_response(response) -> bytes | None:
+def _download_timeout(deadline: float) -> tuple[float, float]:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise DriverError(
+            f"Hikvision footage download exceeded the {DOWNLOAD_BUDGET_SECONDS}s transfer budget"
+        )
+    # requests' read timeout is an inactivity timeout, not a total transfer
+    # deadline. Keep it short and enforce the wall-clock deadline while reading.
+    return (
+        min(float(DOWNLOAD_CONNECT_TIMEOUT), max(1.0, remaining)),
+        min(float(DOWNLOAD_READ_TIMEOUT), max(1.0, remaining)),
+    )
+
+
+def _read_download_response(response, *, deadline: float) -> bytes | None:
     try:
         chunks = []
         total = 0
         for chunk in response.iter_content(chunk_size=256 * 1024):
+            if time.monotonic() >= deadline:
+                raise DriverError(
+                    f"Hikvision footage download exceeded the {DOWNLOAD_BUDGET_SECONDS}s transfer budget"
+                )
             if not chunk:
                 continue
             total += len(chunk)
@@ -198,7 +224,7 @@ def _read_download_response(response) -> bytes | None:
         data = b"".join(chunks)
         if not data:
             return None
-        head = data[:500].lower()
+        head = data[:500].lstrip().lower()
         if (b"<responsestatus" in head or b"<html" in head or
                 b"<!doctype" in head or b"<cmsearchresult" in head):
             return None
@@ -207,7 +233,14 @@ def _read_download_response(response) -> bytes | None:
         response.close()
 
 
-def _download_uri(driver: HikvisionDriver, playback_uri: str) -> bytes | None:
+def _download_uri(driver: HikvisionDriver, playback_uri: str, *, deadline: float = None) -> bytes | None:
+    """Download one recorder-returned playback URI without blocking other NVR work.
+
+    Hikvision firmware generations expose three compatible shapes in the field:
+    modern plug-in-free GET with playbackURI as a query parameter, legacy GET
+    with a downloadRequest XML body, and POST with the same body. Try them in
+    that order, but share ONE hard wall-clock budget across all attempts.
+    """
     body = (
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<downloadRequest version="1.0" xmlns="http://www.isapi.org/ver20/XMLSchema">'
@@ -215,53 +248,72 @@ def _download_uri(driver: HikvisionDriver, playback_uri: str) -> bytes | None:
         '</downloadRequest>'
     )
     url = driver.base_url + "/ISAPI/ContentMgmt/download"
+    deadline = deadline or (time.monotonic() + DOWNLOAD_BUDGET_SECONDS)
+    payload = body.encode("utf-8")
+    attempts = (
+        ("GET", {"params": {"playbackURI": playback_uri}}),
+        ("GET", {"data": payload}),
+        ("POST", {"data": payload}),
+    )
 
-    # Firmware families differ here: older RaCM documents use GET-with-body
-    # while newer NVR examples also accept POST-with-body. Try both, using
-    # only the recorder-returned playback URI and keeping the transfer bounded.
     last_error = None
-    with HIKVISION_HTTP_LOCK:
-        for method in ("GET", "POST"):
-            try:
-                response = driver.s.request(
-                    method, url, data=body.encode("utf-8"),
-                    headers={"Content-Type": "application/xml"},
-                    stream=True, timeout=DOWNLOAD_TIMEOUT,
-                )
-            except requests.RequestException as error:
-                last_error = error
-                continue
+    for method, extra in attempts:
+        if time.monotonic() >= deadline:
+            break
+        try:
+            response = driver.s.request(
+                method,
+                url,
+                headers={"Content-Type": "application/xml"},
+                stream=True,
+                timeout=_download_timeout(deadline),
+                **extra,
+            )
+        except requests.RequestException as error:
+            last_error = NvrUnreachable(f"{url}: {explain(error)}")
+            continue
 
-            if response.status_code == 401:
-                challenge = (response.headers.get("WWW-Authenticate") or "").lower()
-                if "basic" in challenge and "digest" not in challenge:
-                    driver.s.auth = HTTPBasicAuth(driver.username, driver.password)
-                    response.close()
-                    try:
-                        response = driver.s.request(
-                            method, url, data=body.encode("utf-8"),
-                            headers={"Content-Type": "application/xml"},
-                            stream=True, timeout=DOWNLOAD_TIMEOUT,
-                        )
-                    except requests.RequestException as error:
-                        last_error = error
-                        continue
-            if response.status_code in (401, 403):
+        if response.status_code == 401:
+            challenge = (response.headers.get("WWW-Authenticate") or "").lower()
+            if "basic" in challenge and "digest" not in challenge:
+                driver.s.auth = HTTPBasicAuth(driver.username, driver.password)
                 response.close()
-                raise NvrAuthFailed(
-                    f"{url}: HTTP {response.status_code} — recorder rejected the username or password"
-                )
-            if response.status_code >= 400:
-                response.close()
-                continue
+                try:
+                    response = driver.s.request(
+                        method,
+                        url,
+                        headers={"Content-Type": "application/xml"},
+                        stream=True,
+                        timeout=_download_timeout(deadline),
+                        **extra,
+                    )
+                except requests.RequestException as error:
+                    last_error = NvrUnreachable(f"{url}: {explain(error)}")
+                    continue
+        if response.status_code in (401, 403):
+            response.close()
+            raise NvrAuthFailed(
+                f"{url}: HTTP {response.status_code} — recorder rejected the username or password"
+            )
+        if response.status_code >= 400:
+            response.close()
+            continue
 
-            driver.last_activity_monotonic = __import__("time").monotonic()
-            data = _read_download_response(response)
-            if data:
-                return data
+        driver.last_activity_monotonic = time.monotonic()
+        try:
+            data = _read_download_response(response, deadline=deadline)
+        except (DriverError, NvrUnreachable) as error:
+            last_error = error
+            continue
+        if data:
+            return data
 
+    if time.monotonic() >= deadline:
+        raise DriverError(
+            f"Hikvision footage download exceeded the {DOWNLOAD_BUDGET_SECONDS}s transfer budget"
+        )
     if last_error is not None:
-        raise NvrUnreachable(f"{url}: {explain(last_error)}") from last_error
+        raise last_error
     return None
 
 def _by_time_uri(driver: HikvisionDriver, channel: str, start: datetime, end: datetime) -> str:
@@ -273,16 +325,18 @@ def _by_time_uri(driver: HikvisionDriver, channel: str, start: datetime, end: da
 
 
 def get_clip(driver: HikvisionDriver, channel: str, start: datetime, end: datetime) -> bytes | None:
-    """Download a bounded incident window.
+    """Download one bounded incident window with a hard total transfer budget.
 
-    Search first and use the recorder-returned playbackURI. That URI often
-    carries firmware-specific name/size metadata required by ContentMgmt.
-    Only if search yields no usable URI do we try a generic by-time URI.
+    Search first and use the recorder-returned playbackURI because it can carry
+    firmware-specific file metadata. A generic by-time URI is the final
+    compatibility fallback. All download attempts share the same deadline.
     """
     if end <= start:
         raise DriverError("invalid Hikvision incident footage time window")
 
+    deadline = time.monotonic() + DOWNLOAD_BUDGET_SECONDS
     search_error = None
+    download_error = None
     try:
         result = search_recordings(driver, str(channel), start, end, offset=0, limit=8)
         for row in result.get("matches") or []:
@@ -290,23 +344,30 @@ def get_clip(driver: HikvisionDriver, channel: str, start: datetime, end: dateti
             if not uri:
                 continue
             try:
-                data = _download_uri(driver, uri)
+                data = _download_uri(driver, uri, deadline=deadline)
                 if data:
                     return data
-            except (DriverError, NvrUnreachable):
-                continue
+            except (DriverError, NvrUnreachable) as error:
+                download_error = error
+                if time.monotonic() >= deadline:
+                    break
     except (DriverError, NvrUnreachable) as error:
         search_error = error
 
-    # Compatibility fallback for firmware that supports download-by-time but
-    # returns no search row for a very small incident window.
-    try:
-        data = _download_uri(driver, _by_time_uri(driver, str(channel), start, end))
-        if data:
-            return data
-    except (DriverError, NvrUnreachable):
-        pass
+    if time.monotonic() < deadline:
+        try:
+            data = _download_uri(
+                driver,
+                _by_time_uri(driver, str(channel), start, end),
+                deadline=deadline,
+            )
+            if data:
+                return data
+        except (DriverError, NvrUnreachable) as error:
+            download_error = error
 
+    if download_error is not None:
+        raise download_error
     if search_error is not None:
         raise search_error
     return None
