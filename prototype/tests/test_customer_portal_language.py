@@ -128,10 +128,6 @@ def main():
             "Area occupancy peak",
             "requested camera views",
         ],
-        "portal/app/operations/page.js": [
-            "Review operational exceptions that need attention.",
-            "require a person to review them",
-        ],
         "portal/app/executive/page.js": [
             "Site connection unavailable",
             "Recorder events",
@@ -175,6 +171,14 @@ def main():
     ):
         if phrase.lower() in reports_rendered.lower():
             problems.append(f"reports surface: customer-facing process language found: {phrase!r}")
+    incident_surface = (ROOT / "portal/app/incidents/customer-workspace.js").read_text(encoding="utf-8")
+    for phrase in ("Incident review", "Management action", "Acknowledge", "Resolve", "Supporting evidence"):
+        if phrase not in incident_surface:
+            problems.append(f"incident review missing consolidated customer workflow: {phrase!r}")
+    operations_route = (ROOT / "portal/app/operations/page.js").read_text(encoding="utf-8")
+    if 'location.replace("/incidents/"' not in operations_route:
+        problems.append("legacy /operations/ route must resolve to the consolidated Incident Review")
+
     evidence_surface = (ROOT / "portal/app/incidents/legacy.js").read_text(encoding="utf-8")
     for phrase in ("Camera evidence", "Camera event history", "Available for review"):
         if phrase not in evidence_surface:
