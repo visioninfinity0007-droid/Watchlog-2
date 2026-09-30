@@ -10,8 +10,8 @@ Every value below exists as a token. Cite the token, not the number.
 
 ## Visual grammar
 
-- **Slate establishes authority; teal marks live state, links and primary
-  actions.** Neither is ever used to signal health or fault.
+- **Ink and neutral surfaces establish authority; deep violet marks the WatchLog brand, links and
+  primary actions.** Violet is never used to signal health or fault.
 - **Green, amber and red mean healthy, attention and fault. Nothing
   else.** They never appear as decoration, background wash, or brand
   colour.
@@ -22,6 +22,27 @@ Every value below exists as a token. Cite the token, not the number.
 - The distinctive motif is **the timeline**: events on a horizontal axis,
   a still image attached to a moment. It recurs in the logo mark, the
   activity chart, and the incident strip.
+
+
+## Owner portal hierarchy
+
+The customer portal is designed for a business owner who may spend only seconds in it.
+
+1. **Home:** state what matters now before presenting navigation or analysis.
+2. **Attention:** collect important security, monitoring and management items that merit review.
+3. **Insights:** explain measured business activity and comparisons only when the underlying data supports them.
+4. **Reports:** present completed management summaries and their delivery history.
+5. **Ask WatchLog:** answer specific questions from governed facts and link back to supporting information.
+6. **More:** hold cameras/evidence, system health, configuration, team, setup/support and account administration.
+
+The first customer viewport should answer as many of these as the available facts permit:
+- Does anything need my attention?
+- What happened?
+- What changed?
+- Can I trust the monitoring picture?
+
+Do not fill a dashboard grid with unsupported or decorative KPIs. If a figure is not ready, omit it or say
+why it is unavailable. AI is a primary capability, not the prerequisite for receiving value.
 
 ## Layout
 
