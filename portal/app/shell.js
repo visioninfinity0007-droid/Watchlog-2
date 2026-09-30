@@ -64,7 +64,7 @@ export function Nav({active,email,right,currentSiteId=""}){
   async function signOut(){await supabase().auth.signOut();location.replace("/login/")}
 
   return <>
-    <MobileLauncher/>
+    <MobileLauncher href={withSite("/home/",siteId)}/>
     {mobileOpen&&<button className="productRailScrim" onClick={()=>setMobileOpen(false)} aria-label="Close navigation"/>}
     <aside className={`productRail ${mobileOpen?"open":""}`} aria-busy={!navReady}>
       <div className="productRailMobileHead">
