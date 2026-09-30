@@ -18,3 +18,12 @@
 .auth-card .err{background:#fff4f4!important;color:#9f3535!important;border:1px solid #efcece}
 .auth-card .ok-note{background:#eff9f4!important;color:#146c4b!important;border:1px solid #cdebdc}
 @media(max-width:520px){.center{padding:18px}.auth-card{padding:28px 22px!important;border-radius:14px!important}}
+
+.auth-card .card{background:#f8f8fa!important;color:#3f434b!important;border:1px solid #e5e5ea!important;box-shadow:none!important}
+.auth-card .card h2,.auth-card .card strong,.auth-card .card b{color:#202228!important}
+.auth-card .card .muted{color:#747984!important}
+.auth-card .setup-progress-row{border-bottom-color:#e7e7ec!important}
+.auth-card .setup-progress-dot{border-color:#d6d7dd!important;color:#5f6672!important}
+.auth-card .setup-progress-row.active .setup-progress-dot{background:#f0ecff!important;border-color:#5b21ff!important;color:#5b21ff!important}
+.auth-card .setup-progress-state{color:#5b21ff!important}
+.auth-card .code-box{background:#f8f6ff!important;color:#4413cc!important;border-color:#ddd4ff!important}
