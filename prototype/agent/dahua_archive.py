@@ -246,10 +246,16 @@ def get_clip(driver: DahuaDriver, channel: str, start: datetime, end: datetime) 
         raise DriverError(f"invalid camera channel: {channel}")
 
     local_start, local_end = _localize_window(driver, start, end)
-    # Search first. This both proves the archive has media in the requested
-    # channel/window and prevents a download call for an empty period.
-    if not find_recordings(driver, channel, start, end, max_items=1):
-        return None
+    # mediaFileFind channel numbering differs across Dahua firmware families.
+    # Treat search as a useful proof when it works, not as a gate for the
+    # documented time-range download. The bounded loadfile endpoint is allowed
+    # to be the final authority for this exact channel/time window.
+    try:
+        find_recordings(driver, channel, start, end, max_items=1)
+    except NvrAuthFailed:
+        raise
+    except (DriverError, NvrUnreachable):
+        pass
 
     response = _request(
         driver,
