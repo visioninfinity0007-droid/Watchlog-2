@@ -49,6 +49,7 @@ export default function useReport(){
   const[snapshot,setSnapshot]=useState(null);
   const[reportWindow,setReportWindow]=useState(null);
   const[restaurant,setRestaurant]=useState(null);
+  const[restaurantSecurity,setRestaurantSecurity]=useState(null);
   const[restaurantPeriod,setRestaurantPeriod]=useState(null);
   const[restaurantConfig,setRestaurantConfig]=useState(null);
   const[officeDay,setOfficeDay]=useState(null);
@@ -86,7 +87,7 @@ export default function useReport(){
     if(!siteId)return;
     let live=true;
     (async()=>{
-      setBusy(true);setAnswer("");setSnapshot(null);setReportWindow(null);setRestaurant(null);setRestaurantPeriod(null);setOfficeDay(null);setOfficePeriod(null);setError("");
+      setBusy(true);setAnswer("");setSnapshot(null);setReportWindow(null);setRestaurant(null);setRestaurantSecurity(null);setRestaurantPeriod(null);setOfficeDay(null);setOfficePeriod(null);setError("");
       const sb=supabase();
       const [cfg,ctx]=await Promise.all([
         sb.rpc("wl_restaurant_site_config",{p_site_id:siteId}),
@@ -178,9 +179,16 @@ export default function useReport(){
           if(!resolved.error&&resolved.data)date=String(resolved.data);
         }
         if(restaurantEnabled){
-          const rr=await sb.rpc("wl_restaurant_day",{p_site_id:siteId,p_date:date});
+          const [rr,securityDay]=await Promise.all([
+            sb.rpc("wl_restaurant_day",{p_site_id:siteId,p_date:date}),
+            sb.rpc("wl_my_daily_intelligence",{p_site_id:siteId,p_date:date})
+          ]);
           if(!live)return;
           if(!rr.error)rest=rr.data||null;
+          if(!securityDay.error){
+            const d=securityDay.data||{};
+            setRestaurantSecurity({incidents:d.incidents||[],attention:d.attention||{},coverage:d.coverage||{}});
+          }
         }
         if(officeEnabled){
           const od=await sb.rpc("wl_my_daily_intelligence",{p_site_id:siteId,p_date:date});
@@ -220,10 +228,17 @@ export default function useReport(){
       }
 
       if(chaiLayout&&view==="daily"){
-        const rr=await sb.rpc("wl_restaurant_day",{p_site_id:siteId,p_date:null});
+        const [rr,securityDay]=await Promise.all([
+          sb.rpc("wl_restaurant_day",{p_site_id:siteId,p_date:null}),
+          sb.rpc("wl_my_daily_intelligence",{p_site_id:siteId,p_date:null})
+        ]);
         if(!live)return;
         if(rr.error){setBusy(false);setError(say(rr.error));return}
         setRestaurant(rr.data||null);
+        if(!securityDay.error){
+          const d=securityDay.data||{};
+          setRestaurantSecurity({incidents:d.incidents||[],attention:d.attention||{},coverage:d.coverage||{}});
+        }
         setBusy(false);
         return;
       }
@@ -240,5 +255,5 @@ export default function useReport(){
 
   const isChaiWalaRestaurant=restaurantConfig?.report_layout_profile==="chaiwala_restaurant_ops_v1";
   const isOffice=siteContext?.site_type==="office";
-  return{email,siteId,site,view,setView,requestedReportDate,answer,snapshot,reportWindow,restaurant,restaurantPeriod,restaurantConfig,isChaiWalaRestaurant,officeDay,officePeriod,siteContext,isOffice,busy,error};
+  return{email,siteId,site,view,setView,requestedReportDate,answer,snapshot,reportWindow,restaurant,restaurantSecurity,restaurantPeriod,restaurantConfig,isChaiWalaRestaurant,officeDay,officePeriod,siteContext,isOffice,busy,error};
 }
