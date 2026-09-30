@@ -2,7 +2,6 @@
 
 import {useMemo,useState} from "react";
 import {withSite} from "../site-context";
-import ui from "../portal.module.css";
 import styles from "./reports.module.css";
 
 function num(v){return v==null||Number.isNaN(Number(v))?null:Number(v)}
@@ -21,7 +20,7 @@ function ReportTabs({mode,setMode}){
 
 function ReportStatus({view,model}){
   const limited=model&&model.sufficiency&&model.sufficiency.level==="limited";
-  const label=view==="daily"?"In progress":limited?"Building period":"Completed";
+  const label=view==="daily"?"In progress":limited?"Limited coverage":"Completed";
   const cls=view==="daily"?styles.reportStatusLive:limited?styles.reportStatusBuilding:styles.reportStatusReady;
   return <span className={styles.reportStatus+" "+cls}><i/>{label}</span>;
 }
@@ -288,7 +287,7 @@ export default function UnifiedRestaurantReport({view,day,securityDay,period,win
       <section className={styles.sectionIntroV4}><span className={styles.panelEyebrow}>Business</span><h2>{view==="daily"?"Today’s demand and service flow":view==="yesterday"?"Customers, tables and service flow":view==="week"?"What changed across the week":"What patterns are becoming meaningful"}</h2><p>{view==="daily"?"Current trading activity, table use and service pressure without treating an in-progress day as complete.":view==="yesterday"?"Demand, table use, service channels and closing discipline for the completed service day.":view==="week"?"Repeated demand and service patterns across represented service days.":"Longer-term demand and service patterns only where enough represented days exist."}</p></section>
       <KpiStrip metrics={model.metrics}/>
       <div className={styles.businessGridV4}>
-        <div>{showBuild?<PeriodBuildState model={model} windowData={windowData} siteId={siteId}/>:<DemandChart points={model.timeline} title={view==="week"?"Service-day trend":view==="monthly"?"Weekly demand pattern":chartTitle} subtitle="The main period trend stays primary; supporting detail is grouped below."/ >}</div>
+        <div>{showBuild?<PeriodBuildState model={model} windowData={windowData} siteId={siteId}/>:<DemandChart points={model.timeline} title={view==="week"?"Service-day trend":view==="monthly"?"Weekly demand pattern":chartTitle} subtitle="The main period trend stays primary; supporting detail is grouped below."/>}</div>
         <section className={styles.operationsPanelV3}><div className={styles.panelHeader}><div><span className={styles.panelEyebrow}>Business signals</span><h3>What management should know</h3><p>Grouped by operating question rather than by camera.</p></div></div><DetailRows items={model.operations||[]}/></section>
       </div>
       {actionBlock}
