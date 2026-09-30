@@ -606,6 +606,7 @@ export default function CustomerReports(){
     reportBody=<UnifiedRestaurantReport
       view={r.view}
       day={r.restaurant}
+      securityDay={r.restaurantSecurity}
       period={r.restaurantPeriod}
       windowData={r.reportWindow}
       snapshot={r.snapshot}
