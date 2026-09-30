@@ -73,6 +73,33 @@ why it is unavailable. AI is a primary capability, not the prerequisite for rece
   digits shift width as they update and the dashboard appears to flicker.
 - Timestamps, IDs and IP addresses use `font.family.mono`.
 
+## Iconography
+
+The portal uses one canonical icon component: `portal/app/icons.js` → `PortalIcon`.
+
+- Outline icons only: 24px view box, rounded joins/caps, approximately 1.8px stroke.
+- Navigation renders at 17–18px beside a text label. An icon never replaces the label for a primary customer action.
+- Icons use `currentColor`; they inherit neutral text or the violet active state. They do not introduce new colours.
+- Status is never communicated by an arbitrary icon alone. Status keeps its written word plus the green/amber/red/unknown system.
+- Do not mix Lucide, Heroicons, emoji, filled glyphs and custom SVGs page-by-page. Add a new semantic drawing to `PortalIcon` only when the existing vocabulary cannot express it.
+- The current vocabulary covers Home, Attention, Insights, Reports, Ask WatchLog, Cameras & Evidence, System Health, Camera Settings, Saved Video, Team, Setup & Support, Account, Sites and More.
+
+## Portal typography
+
+- **Geist is the portal face. Inter is the fallback.** Do not add a second decorative/display font to the customer portal.
+- Owner-facing headings use tight tracking and restrained weight; the product should feel precise rather than promotional.
+- Live figures use tabular numerals.
+- Technical monospace is reserved for identifiers/timestamps where character-by-character reading is genuinely useful; never use monospace to make customer UI look “technical”.
+
+## Chart system
+
+- One primary data series uses WatchLog violet. Comparison/baseline series use neutral greys.
+- Green, amber and red are reserved for health/attention/fault states, not ordinary chart series.
+- Never use rainbow categorical palettes unless categories cannot be distinguished by label/position and the extra colours are semantically necessary.
+- Missing or unverified coverage is a gap/unknown state, never a zero-value point.
+- Every chart must answer one business question. Prefer direct labels and short explanatory text over legends that force decoding.
+- No 3D charts, decorative gradients, glowing lines or animated “AI” effects.
+
 ## Motion
 
 - One easing curve everywhere: `motion.ease`.
