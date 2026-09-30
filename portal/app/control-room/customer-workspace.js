@@ -339,6 +339,9 @@ export default function CustomerCameraView() {
             </p>
           </div>
           <div className="target-actions">
+            <a className={ui.secondaryLink} href={withSite("/incidents/evidence/", siteId)}>
+              Incident evidence
+            </a>
             <a className={ui.secondaryLink} href={withSite("/archive/", siteId)}>
               Saved video
             </a>
