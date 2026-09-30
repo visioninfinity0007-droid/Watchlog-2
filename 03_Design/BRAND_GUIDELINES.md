@@ -11,28 +11,36 @@ only place they may be changed.
 
 ## 1. What WatchLog is
 
-WatchLog watches the cameras a business already owns and tells them what
-happened.
+WatchLog turns the CCTV a business already owns into useful business and
+security information.
 
-It is **not** a camera brand, **not** a guarding company, and **not** a
-replacement for either. It is the layer that turns a recorder nobody
-looks at into a daily report somebody reads.
+It is **not** a camera brand, **not** a guarding company, **not** a VMS
+replacement, and **not** an AI chatbot attached to CCTV. It is the
+intelligence layer that helps an owner understand what happened, what
+needs attention, what changed, and whether the monitoring picture is
+complete enough to trust.
 
-**One line:** *Your cameras already see everything. WatchLog tells you
-what they saw.*
+**One line:** *Know what happened at your business — without watching
+hours of CCTV.*
 
 ### Who it is for
-Businesses that bought CCTV, had it installed, and have not opened the
-footage since. Warehouses, retail chains, schools, factories, offices —
-anywhere with a recorder in a cupboard and nobody watching it.
+Business owners and owner-managers who already have CCTV and want useful
+management information from it. The same product can support restaurants,
+retail, offices, warehouses, factories and other sites, while the
+available business metrics remain specific to what each camera setup can
+actually support.
 
 ### The problem, stated honestly
-Cameras record. Nobody reviews. Footage is only ever looked at *after*
-something goes wrong, and by then it is evidence rather than security.
+CCTV records a large amount of evidence, but an owner rarely has time to
+review hours of footage just to understand the business day. Traditional
+camera apps show video; they do not automatically turn it into a concise
+management picture.
 
 ### What WatchLog changes
-Every incident is logged with a still image the moment it happens, and a
-summary lands every morning. Nothing needs to be watched live.
+WatchLog surfaces important activity, monitoring confidence, business
+patterns where supported, management reports and supporting evidence. It
+also lets the customer ask WatchLog specific questions about the verified
+information. The product tells first; the customer asks second.
 
 ---
 
@@ -43,7 +51,7 @@ summary lands every morning. Nothing needs to be watched live.
 | A DVR that records 30 days | Recording is not monitoring. Nobody watches it. |
 | A phone app from the camera vendor | Shows live video on demand. Does not tell you anything happened. |
 | Guards on site | Guards cover what they can see, on shift. Cameras cover everything, always. |
-| A monitoring contract | Costs many times more and usually needs the cameras replaced. |
+| A monitoring contract | Provides a different service model. WatchLog adds management intelligence to compatible CCTV the business already owns. |
 
 **We do not sell fear.** Competitors in this category lean on break-in
 imagery, red alarm styling, and "protect what matters". WatchLog sells
@@ -83,8 +91,7 @@ engineers. It is also read at 8am over tea, on a phone.
 
 Product surfaces:
 - **WatchLog** — the product as a whole
-- **the agent** — the small program installed at a site (lowercase; it is
-  not a brand)
+- **the site connection** — customer-facing term for the local WatchLog connection. The implementation term “agent” stays internal
 - **the portal** — where customers sign in
 - **a site** — one physical location with one recorder
 - **an incident** — one thing the cameras reported
