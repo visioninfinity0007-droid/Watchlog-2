@@ -128,11 +128,6 @@ def main():
             "Area occupancy peak",
             "requested camera views",
         ],
-        "portal/app/executive/page.js": [
-            "Site connection unavailable",
-            "Recorder events",
-            "SOP exceptions",
-        ],
     }
     for rel, phrases in required.items():
         text = (ROOT / rel).read_text(encoding="utf-8")
@@ -178,6 +173,9 @@ def main():
     operations_route = (ROOT / "portal/app/operations/page.js").read_text(encoding="utf-8")
     if 'location.replace("/incidents/"' not in operations_route:
         problems.append("legacy /operations/ route must resolve to the consolidated Incident Review")
+    executive_route = (ROOT / "portal/app/executive/page.js").read_text(encoding="utf-8")
+    if 'location.replace("/reports/?"' not in executive_route:
+        problems.append("legacy /executive/ route must resolve to canonical Reports")
 
     evidence_surface = (ROOT / "portal/app/incidents/legacy.js").read_text(encoding="utf-8")
     for phrase in ("Camera evidence", "Camera event history", "Available for review"):
