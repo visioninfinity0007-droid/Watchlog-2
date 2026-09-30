@@ -5,6 +5,7 @@ import "./ai-first-shell.css";
 import "./product-polish.css";
 import "./visual-hotfix.css";
 import "./owner-shell.css";
+import "./portal-system.css";
 
 export const metadata = {
   title: "WatchLog",
