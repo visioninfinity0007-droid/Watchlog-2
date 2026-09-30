@@ -302,6 +302,12 @@ def main():
         problems.append("guided setup must request capability-aware AI recommendations")
     if "NEXT_PUBLIC_INSTALLER_URL" not in setup_surface:
         problems.append("guided setup must use the configured canonical WatchLog installer URL")
+    for phrase in ("WatchLog is connected", "Monitoring is active", "Approve current setup"):
+        if phrase not in setup_surface:
+            problems.append(f"connected-site setup experience missing: {phrase!r}")
+    setup_base = (ROOT / "portal/app/setup/use-setup-base.js").read_text(encoding="utf-8")
+    if 's.key==="monitoring"' not in setup_base:
+        problems.append("setup must distinguish a live monitoring site from pre-start onboarding")
 
     if problems:
         raise SystemExit("Customer portal language contract failed:\n- " + "\n- ".join(problems))
