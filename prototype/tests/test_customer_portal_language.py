@@ -3,7 +3,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# AI-first refactor: each customer route's page.js is a thin re-export of its *-workspace.js (and, for
+# Owner-first portal: customer routes may use thin page.js wrappers around workspace components (and, for
 # the split surfaces, a legacy.js served at a subroute such as /settings/account/,
 # /control-room/advanced/ and /incidents/evidence/). The finished-product language contract therefore
 # scans the REAL customer copy across every customer route — not the thin stubs — so the forbidden
@@ -116,7 +116,7 @@ def main():
         # Account/billing/plan/role surface served at /settings/account/ (settings/legacy.js).
         "portal/app/settings/legacy.js": ["WatchLog Support", "setup code", "Download WatchLog for Windows"],
         # AI-first Site Health (health-workspace.js): connection + camera-system + verifiability signals.
-        "portal/app/site-health/health-workspace.js": ["Connection", "WatchLog", "Camera system", "Not verified"],
+        "portal/app/site-health/health-workspace.js": ["Connection", "WatchLog", "Camera system", "Not verified", "Monitoring is not fully verified"],
         # Activity Rules studio (renamed from "analytics setup").
         "portal/app/analytics/studio/page.js": ["Activity Rules", "Save activity rule", "WatchLog update required", "Review and evidence"],
         "portal/app/account-suspended/page.js": ["temporarily paused", "have not been deleted", "WatchLog support channel"],
@@ -144,9 +144,9 @@ def main():
             if phrase not in text:
                 problems.append(f"{rel}: expected customer product phrase missing: {phrase!r}")
 
-    # AI home (/ai/) copy lives across the ai workspace surface (customer-welcome/prompts/header/workspace).
+    # Ask WatchLog remains the governed question workspace, but it is no longer the signed-in homepage.
     ai_home = _surface("ai")
-    for phrase in ("WatchLog AI", "How can I help with", "Ask WatchLog about ", "Device changes require approval."):
+    for phrase in ("WatchLog AI", "Ask WatchLog about ", "Device changes require approval."):
         if phrase not in ai_home:
             problems.append(f"ai workspace: expected customer product phrase missing: {phrase!r}")
 
