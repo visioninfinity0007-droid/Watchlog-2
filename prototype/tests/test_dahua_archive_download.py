@@ -44,7 +44,7 @@ class Driver:
         self.s = Session()
 
 
-def _download_channel(channel: str) -> int:
+def _download_channel(channel: str, *, search_has_rows: bool = True) -> int:
     d = Driver()
     start = datetime(2026, 9, 25, 8, 0, tzinfo=timezone.utc)
     end = datetime(2026, 9, 25, 8, 0, 10, tzinfo=timezone.utc)
@@ -53,7 +53,7 @@ def _download_channel(channel: str) -> int:
     try:
         # Isolate the loadfile call: archive search itself deliberately uses
         # Dahua's different zero-based condition.Channel convention.
-        da.find_recordings = lambda *a, **k: [{"FilePath": "/mnt/dvr/example.dav"}]
+        da.find_recordings = lambda *a, **k: ([{"FilePath": "/mnt/dvr/example.dav"}] if search_has_rows else [])
         da._localize_window = lambda driver, a, b: (
             a.astimezone(timezone.utc).replace(tzinfo=None),
             b.astimezone(timezone.utc).replace(tzinfo=None),
@@ -74,6 +74,12 @@ def test_loadfile_channel_is_one_based_for_camera_1():
 
 def test_loadfile_channel_is_one_based_for_camera_8():
     assert _download_channel("8") == 8
+
+
+def test_empty_archive_search_does_not_block_documented_time_download():
+    # mediaFileFind conventions vary across firmware; loadfile-by-time is the
+    # actual bounded extraction authority and must still be attempted.
+    assert _download_channel("1", search_has_rows=False) == 1
 
 
 if __name__ == "__main__":
