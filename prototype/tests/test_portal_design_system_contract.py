@@ -73,7 +73,7 @@ for phrase in ("Monitoring is not fully verified", "recording states are still u
 for phrase in ("statement timeout", "schema cache", "WatchLog could not complete that request. Try again."):
     if phrase not in error_helper:
         problems.append(f"customer-safe error mapping missing: {phrase}")
-if "return m;" in error_helper:
+if "return m" in error_helper:
     problems.append("shared customer error helper must not fall through to raw backend messages")
 
 if problems:
