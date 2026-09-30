@@ -206,22 +206,51 @@ def main():
     if "requireTenant" not in camera_view:
         problems.append("Camera View must use the shared tenant/account guard")
 
-    # AI-first shell: WatchLog AI is the home (brand, new chat, Ask WatchLog); Reports and Setup are the
-    # primary jobs; Settings and the Camera View (Control Room) stay reachable under More. The nav is
-    # data-driven from nav-config.js and rendered by shell.js.
-    if '"WatchLog AI":"/ai/"' not in nav_config:
-        problems.append("AI-first nav: WatchLog AI must be the home route")
-    for token in ('["Reports","/reports/?view=yesterday","Reports"]', '["Setup","/setup/","Setup"]', '["Settings","/settings/","Settings"]'):
-        if token not in nav_config:
-            problems.append(f"AI-first nav missing primary job: {token}")
-    if '["Cameras","/control-room/","Control Room"]' not in nav_config:
-        problems.append("Control Room must remain reachable as the Camera View tool")
+    # Owner-first shell: signed-in customers land on Home, where WatchLog proactively shows
+    # attention, monitoring confidence and available business activity before asking the customer
+    # to start a chat. Ask WatchLog remains a primary job, while advanced tools stay under More.
+    owner_home = (ROOT / "portal/app/home/customer-workspace.js").read_text(encoding="utf-8")
+    if '"Home":"/home/"' not in nav_config:
+        problems.append("owner-first nav: Home must be the customer home route")
+    for token in (
+        '["Home","/home/","Home"]',
+        '["Attention","/notifications/","Notifications"]',
+        '["Insights","/analytics/","Analytics"]',
+        '["Reports","/reports/?view=yesterday","Reports"]',
+        '["Ask WatchLog","/ai/","WatchLog AI"]',
+    ):
+        if token not in nav_config.replace("\\n", "").replace(" ", ""):
+            # The config is intentionally formatted for readability; compare without layout whitespace below.
+            compact = re.sub(r"\\s+", "", nav_config)
+            if re.sub(r"\\s+", "", token) not in compact:
+                problems.append(f"owner-first nav missing primary job: {token}")
+    for token in (
+        '["Cameras & Evidence","/control-room/","Control Room"]',
+        '["System Health","/site-health/","Site Health"]',
+        '["Setup & Support","/setup/","Setup"]',
+        '["Account","/settings/","Settings"]',
+    ):
+        compact = re.sub(r"\\s+", "", nav_config)
+        if re.sub(r"\\s+", "", token) not in compact:
+            problems.append(f"owner-first More menu missing tool: {token}")
     if "MAIN_TABS" not in shell or "MORE_TABS" not in shell:
-        problems.append("AI-first shell must render the data-driven nav from nav-config")
-    if 'withSite("/ai/",siteId)' not in shell:
-        problems.append("AI-first shell must route the home/brand to WatchLog AI")
-    if 'location.replace(tenant ? "/ai/" : "/onboarding/")' not in home:
-        problems.append("signed-in tenants must land in WatchLog AI")
+        problems.append("owner-first shell must render the data-driven nav from nav-config")
+    if 'withSite("/home/",siteId)' not in shell:
+        problems.append("owner-first shell must route the brand and Home navigation to /home/")
+    if 'location.replace(tenant ? "/home/" : "/onboarding/")' not in home:
+        problems.append("signed-in tenants must land on owner Home")
+    for phrase in (
+        "What matters now, what needs attention, and what WatchLog can verify.",
+        "Monitoring coverage",
+        "Nothing needs your attention right now.",
+        "Business activity insights are not ready yet.",
+        "Ask WatchLog",
+    ):
+        if phrase not in owner_home:
+            problems.append(f"owner Home missing customer-facing foundation copy: {phrase!r}")
+    for rpc in ("wl_ai_context", "wl_notifications", "wl_my_daily_intelligence", "wl_analytics_overview"):
+        if f'rpc("{rpc}"' not in owner_home:
+            problems.append(f"owner Home must reuse governed customer data: {rpc}")
 
     # The browser invokes the authenticated Edge Function and never contains an AI secret.
     if 'functions.invoke("watchlog-ai"' not in ai_home:
