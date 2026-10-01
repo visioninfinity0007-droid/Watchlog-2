@@ -321,6 +321,7 @@ jobs:
       SUPABASE_DB_USER: postgres
       SUPABASE_DB_PASSWORD: postgres
       SUPABASE_DB_NAME: postgres
+      WATCHLOG_CI_PLAIN_POSTGRES: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
