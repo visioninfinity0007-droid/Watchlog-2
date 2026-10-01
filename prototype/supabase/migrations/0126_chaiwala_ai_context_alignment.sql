@@ -168,7 +168,7 @@ begin
 exception when others then
   -- Restaurant extraction must never block canonical visual-review completion.
   return new;
-end $function$
+end $function$;
 
 
 CREATE OR REPLACE FUNCTION public.wl_vision_claim_snapshots_v2(p_limit integer DEFAULT 2, p_worker_id text DEFAULT NULL::text, p_provider_external boolean DEFAULT true)
