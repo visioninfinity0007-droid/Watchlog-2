@@ -57,7 +57,10 @@ try {
   # corrupt the (half-)installed binary then roll back to the backed-up old one
   Set-Content -LiteralPath $agent -Value "HALF-BROKEN" -Encoding ascii
   $rb = Run-Stage $box 'rollback' @()
-  Check "rollback succeeds (exit 0)" ($rb -eq 0)
+  # This minimal sandbox intentionally has no run-agent/register-service payload and
+  # no Scheduled Task. Rollback must restore the bytes but fail closed rather than
+  # falsely claiming the previous background Agent restarted.
+  Check "rollback without background task fails closed (exit 14)" ($rb -eq 14)
   Check "rollback restores the previous working binary" (((Get-Content -LiteralPath $agent -Raw).Trim()) -eq "OLD-0.3.4")
   Remove-Item -LiteralPath $agent -Force
   $missing = Run-Stage $box 'verify-version' @("-ExpectedVersion","0.3.6")
