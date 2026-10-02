@@ -494,7 +494,7 @@ def _archive_dt(value):
     return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=timezone.utc)
 
 
-def _archive_scan_handlers(cfg: Config, detector):
+def _archive_scan_handlers(cfg: Config, detector, stop: threading.Event):
     """Build bounded recorder-frame retrieval + the same local analytics used live."""
     import recovery_ai
 
@@ -610,7 +610,7 @@ def archive_worker(cfg: Config, state: dict, stop: threading.Event,
     if not cfg.analytics_enabled:
         return
     cloud = core.Cloud(cfg.supabase_url, cfg.publishable_key)
-    retrieve_frames, analyze_frame = _archive_scan_handlers(cfg, detector)
+    retrieve_frames, analyze_frame = _archive_scan_handlers(cfg, detector, stop)
     archive = ArchiveRuntime(cloud=cloud, state=state,
                              retrieve_frames=retrieve_frames, analyze=analyze_frame, log=core.log)
     runtime = AgentRuntime(cloud=cloud, state=state,
