@@ -100,7 +100,7 @@ class RecoveryWiring(unittest.TestCase):
     def test_hikvision_clip_path_has_total_time_budget(self):
         self.assertIn("CLIP_TOTAL_SECONDS = 90", HIK_ARCHIVE)
         self.assertIn("MAX_DOWNLOAD_CANDIDATES = 2", HIK_ARCHIVE)
-        self.assertIn("deadline=time.monotonic()", HIK_ARCHIVE.replace(" + CLIP_TOTAL_SECONDS", ""))
+        self.assertIn("deadline = time.monotonic() + CLIP_TOTAL_SECONDS", HIK_ARCHIVE)
 
     def test_default_on_but_disable_flag_exists(self):
         self.assertIn('get("recovery_enabled") or "true"', SRC)   # ON by default, disable-able
