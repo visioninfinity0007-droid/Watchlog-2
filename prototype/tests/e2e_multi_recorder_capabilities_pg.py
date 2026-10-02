@@ -143,6 +143,27 @@ def run() -> int:
             )
             key_a = "caps-agent-a"
             agent_a = add_agent(ta, sa, key_a, "a")
+
+            contract = as_anon(
+                "select wl_multi_recorder_agent_contract(%s,%s)",
+                agent_a, key_a,
+            )[0]
+            step(
+                contract["ok"] is True
+                and contract["version"] == 1
+                and set(contract["features"]) == {
+                    "recorders",
+                    "recorder_cameras",
+                    "recorder_events",
+                    "recorder_health",
+                    "recorder_recovery",
+                    "recorder_reconciliation",
+                    "recorder_capabilities",
+                },
+                "multi-recorder Agent contract advertises the complete 0144-0147 surface",
+                json.dumps(contract, default=str),
+            )
+
             recs = sync_recorders(agent_a, key_a, [
                 {
                     "local_key": "rec-a",
@@ -319,6 +340,15 @@ def run() -> int:
                 ).fetchall()
                 owner = rows[0][1] if rows else None
                 return {g for g, _ in rows if g != owner}
+
+            got = execute_grantees(
+                "public.wl_multi_recorder_agent_contract(uuid,text)"
+            )
+            step(
+                got == {"anon"},
+                "multi-recorder contract handshake EXECUTE ACL is exactly anon (+owner)",
+                str(sorted(got)),
+            )
 
             got = execute_grantees(
                 "public.wl_sync_recorder_capabilities(uuid,text,uuid,jsonb)"
