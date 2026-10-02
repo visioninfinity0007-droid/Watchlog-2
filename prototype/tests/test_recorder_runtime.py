@@ -199,3 +199,51 @@ def test_exactly_one_primary_required_for_contexts():
             assert False, "no-primary registry must fail"
         except ValueError:
             pass
+
+
+def test_sync_cloud_identity_persists_mapping_and_reloads_context():
+    with _Env():
+        local_id = str(uuid.uuid4())
+        cloud_id = "33333333-3333-3333-3333-333333333333"
+        cs.save_recorder_credential(local_id, "operator", "pw")
+        rr.save_registry({
+            "schema": rr.REGISTRY_SCHEMA,
+            "recorders": [{
+                "local_id": local_id,
+                "cloud_recorder_id": None,
+                "display_name": "Primary Recorder",
+                "url": "http://192.0.2.30",
+                "driver": "onvif",
+                "vendor": "Hikvision",
+                "model": "TEST",
+                "is_primary": True,
+                "is_configured": True,
+            }],
+        })
+        base = _base()
+        contexts = rt.load_contexts(base)
+        calls = []
+
+        class Cloud:
+            def call(self, name, **kwargs):
+                calls.append((name, kwargs))
+                assert name == "wl_sync_recorders"
+                payload = kwargs["p_recorders"]
+                assert len(payload) == 1
+                assert payload[0]["local_key"] == local_id
+                raw = json.dumps(payload)
+                assert "operator" not in raw and "pw" not in raw
+                return {local_id: cloud_id}
+
+        refreshed = rt.sync_cloud_identity(
+            base,
+            {"agent_id": "agent", "agent_key": "key"},
+            Cloud(),
+            contexts=contexts,
+        )
+
+        assert len(calls) == 1
+        assert len(refreshed) == 1
+        assert refreshed[0].cloud_recorder_id == cloud_id
+        assert refreshed[0].config.recorder_cloud_id == cloud_id
+        assert rr.primary_recorder()["cloud_recorder_id"] == cloud_id
