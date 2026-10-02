@@ -7,6 +7,49 @@
 -- Recorder capability sync never fabricates or unions a site-wide capability:
 -- one recorder proving a feature does not prove every recorder/camera at the site.
 
+create or replace function public.wl_multi_recorder_agent_contract(
+  p_agent_id uuid,
+  p_agent_key text
+) returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $function$
+declare
+  v_agent public.agents;
+begin
+  v_agent := public.wl_auth_agent(p_agent_id,p_agent_key);
+  if v_agent.id is null then
+    raise exception 'agent not recognised' using errcode='28000';
+  end if;
+
+  if public.wl_current_site_agent(v_agent.site_id) is distinct from v_agent.id then
+    raise exception 'agent is not current site authority' using errcode='42501';
+  end if;
+
+  return jsonb_build_object(
+    'ok',true,
+    'version',1,
+    'features',jsonb_build_array(
+      'recorders',
+      'recorder_cameras',
+      'recorder_events',
+      'recorder_health',
+      'recorder_recovery',
+      'recorder_reconciliation',
+      'recorder_capabilities'
+    ),
+    'server_time',now()
+  );
+end
+$function$;
+
+revoke all on function public.wl_multi_recorder_agent_contract(uuid,text)
+  from public,anon,authenticated,service_role;
+grant execute on function public.wl_multi_recorder_agent_contract(uuid,text)
+  to anon;
+
 create or replace function public.wl_overlay_recorder_camera_truth(
   p_site_id uuid,
   p_recorder_id uuid,
