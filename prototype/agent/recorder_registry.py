@@ -47,10 +47,16 @@ def _validate_record(rec: dict) -> dict:
     if not display_name:
         raise ValueError("recorder display_name is required")
 
+    cloud_recorder_id = None
+    if rec.get("cloud_recorder_id"):
+        try:
+            cloud_recorder_id = str(uuid.UUID(str(rec.get("cloud_recorder_id")).strip()))
+        except ValueError as exc:
+            raise ValueError("cloud_recorder_id must be a UUID") from exc
+
     out = {
         "local_id": local_id,
-        "cloud_recorder_id": (str(rec.get("cloud_recorder_id")).strip()
-                              if rec.get("cloud_recorder_id") else None),
+        "cloud_recorder_id": cloud_recorder_id,
         "display_name": display_name,
         "url": str(rec.get("url") or "").strip(),
         "driver": str(rec.get("driver") or "auto").strip().lower() or "auto",
