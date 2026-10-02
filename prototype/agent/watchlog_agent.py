@@ -908,17 +908,20 @@ def persist_health(holder: dict, state: dict, cfg: Config, cam: dict, assessment
             if ch is None:
                 continue
             store.observe("camera", str(ch), c.get("health", "unknown"),
-                          c.get("reason", "unknown"), c.get("source", "probe"), device_ts)
+                          c.get("reason", "unknown"), c.get("source", "probe"), device_ts,
+                          recorder_id=getattr(cfg, "recorder_cloud_id", None))
         # checkpoint: proof local monitoring continued this cycle (no raw probe/image data)
         store.checkpoint(device_ts,
                          nvr_state=(assessment.get("nvr") or {}).get("state", "unknown"),
-                         cameras_observed=len(cam.get("cameras", [])), cycle_ok=True)
+                         cameras_observed=len(cam.get("cameras", [])), cycle_ok=True,
+                         recorder_id=getattr(cfg, "recorder_cloud_id", None))
         store.compact()
     except Exception as e:                              # noqa: BLE001
         log(f"health persist skipped: {type(e).__name__}")
 
 
-def persist_recording_storage(holder: dict, state: dict, rs: dict) -> None:
+def persist_recording_storage(holder: dict, state: dict, rs: dict,
+                              recorder_id: str | None = None) -> None:
     """Increment 6: record recording/storage transitions into the LOCAL durable store (on change),
     so an HDD/recording change during a cloud outage survives and reconciles after reconnect. Fully
     guarded. The NVR recording ROLLUP is derived server-side (from per-channel + storage), so it is
@@ -933,10 +936,12 @@ def persist_recording_storage(holder: dict, state: dict, rs: dict) -> None:
             ch = c.get("channel")
             if ch is not None:
                 store.observe("camera_recording", str(ch), c.get("state", "unknown"),
-                              c.get("reason", "unknown"), "probe", device_ts)
+                              c.get("reason", "unknown"), "probe", device_ts,
+                              recorder_id=recorder_id)
         st = rs.get("storage") or {}
         store.observe("nvr_storage", str(state["agent_id"]), st.get("state", "unknown"),
-                      st.get("reason", "unknown"), "probe", device_ts)
+                      st.get("reason", "unknown"), "probe", device_ts,
+                      recorder_id=recorder_id)
     except Exception as e:                              # noqa: BLE001
         log(f"recording/storage persist skipped: {type(e).__name__}")
 
@@ -946,7 +951,8 @@ def persist_recording_storage(holder: dict, state: dict, rs: dict) -> None:
 # anything else — notably unmapped_channel, where the camera may simply not be enrolled YET — is
 # retried under a bounded policy (health_store.defer_transitions), then quarantined if it never maps.
 _PERMANENT_REJECTIONS = frozenset({"missing_id", "wrong_layer", "missing_state",
-                                   "invalid_timestamp", "invalid_sequence"})
+                                   "invalid_timestamp", "invalid_sequence",
+                                   "invalid_recorder_id"})
 
 
 _TX_DISPOSITION_KEYS = ("accepted_ids", "duplicate_ids", "rejected")
@@ -1070,6 +1076,7 @@ def health_cycle(cloud: Cloud, state: dict, cfg: Config, holder: dict) -> None:
     import camera_health
     import nvr_health
     driver = None
+    recorder_id = getattr(cfg, "recorder_cloud_id", None)
     try:
         try:
             if cfg.nvr_driver in ("auto", ""):
@@ -1084,8 +1091,15 @@ def health_cycle(cloud: Cloud, state: dict, cfg: Config, holder: dict) -> None:
 
         # --- NVR connectivity/auth + inventory (increment 3) ---
         try:
-            res = cloud.call("wl_report_health", p_agent_id=state["agent_id"],
-                             p_agent_key=state["agent_key"], p_report=assessment)
+            if recorder_id:
+                res = cloud.call("wl_report_recorder_health",
+                                 p_agent_id=state["agent_id"],
+                                 p_agent_key=state["agent_key"],
+                                 p_recorder_id=recorder_id,
+                                 p_report=assessment)
+            else:
+                res = cloud.call("wl_report_health", p_agent_id=state["agent_id"],
+                                 p_agent_key=state["agent_key"], p_report=assessment)
             log(f"health reported: nvr={assessment['nvr'].get('state')} "
                 f"present={res.get('present')} missing={res.get('missing')} "
                 f"disabled={res.get('disabled')} unknown={res.get('unknown')}")
@@ -1109,8 +1123,16 @@ def health_cycle(cloud: Cloud, state: dict, cfg: Config, holder: dict) -> None:
             # increment 5: persist transitions + checkpoint LOCALLY first — survives an outage.
             persist_health(holder, state, cfg, cam, assessment)
             try:
-                cr = cloud.call("wl_report_camera_health", p_agent_id=state["agent_id"],
-                                p_agent_key=state["agent_key"], p_report=cam)
+                if recorder_id:
+                    cr = cloud.call("wl_report_recorder_camera_health",
+                                    p_agent_id=state["agent_id"],
+                                    p_agent_key=state["agent_key"],
+                                    p_recorder_id=recorder_id,
+                                    p_report=cam)
+                else:
+                    cr = cloud.call("wl_report_camera_health",
+                                    p_agent_id=state["agent_id"],
+                                    p_agent_key=state["agent_key"], p_report=cam)
                 log(f"camera health: op={cr.get('operational')} deg={cr.get('degraded')} "
                     f"off={cr.get('offline')} unk={cr.get('unknown')}")
             except Exception as e:                      # noqa: BLE001
@@ -1128,7 +1150,9 @@ def health_cycle(cloud: Cloud, state: dict, cfg: Config, holder: dict) -> None:
             inv = {str(c.get("channel")): ("disabled" if not c.get("enabled", True) else "present")
                    for c in assessment.get("channels", {}).get("reported", []) if c.get("channel")}
             rs = recording_health.assess_recording_storage(driver, chans, nvr_state, inventory=inv)
-            persist_recording_storage(holder, state, rs)     # record transitions on change (durable)
+            persist_recording_storage(
+                holder, state, rs, recorder_id=recorder_id
+            )     # record transitions on change (durable)
         except Exception as e:                          # noqa: BLE001
             log(f"recording/storage assess skipped: {type(e).__name__}: {nvr_health.redact(str(e))}")
 
@@ -2167,8 +2191,16 @@ def recovery_worker(cfg: Config, state: dict, cloud: Cloud, stop: threading.Even
             return item.get("channel")
         return getattr(item, "channel", None)
 
-    cams = [str(ch) for ch in (_channel_id(c) for c in (channels or []))
+    channel_rows = list(channels or [])
+    cams = [str(ch) for ch in (_channel_id(c) for c in channel_rows)
             if ch is not None] or None
+    camera_channels = {
+        str(c.get("camera_id")): str(c.get("channel"))
+        for c in channel_rows
+        if isinstance(c, dict) and c.get("camera_id") and c.get("channel") is not None
+    }
+    camera_ids = list(camera_channels)
+    recorder_id = getattr(cfg, "recorder_cloud_id", None)
     holder = holder if holder is not None else {}
 
     # Build the on-site detector ONCE (same packaged AI as the live path) so deep recovery can run
@@ -2190,16 +2222,31 @@ def recovery_worker(cfg: Config, state: dict, cloud: Cloud, stop: threading.Even
         return bool(seen and time.monotonic() - seen < 150.0)
 
     while not stop.is_set():
+        if recorder_id and not camera_channels:
+            log("recovery: recorder-aware camera map unavailable; retrying after next sync")
+            stop.wait(cfg.recovery_seconds)
+            continue
+
+        def _open_recovery_interval(started_at, ended_at):
+            common = dict(
+                p_agent_id=state["agent_id"],
+                p_agent_key=state["agent_key"],
+                p_started_at=started_at,
+                p_ended_at=ended_at,
+                p_cameras=camera_ids,
+            )
+            if recorder_id:
+                return cloud.call("wl_open_recorder_recovery_interval",
+                                  p_recorder_id=recorder_id, **common)
+            return cloud.call("wl_open_recovery_interval", **common)
+
         # A very long Internet outage can fill the bounded local spool. trim() records
         # exactly which local-observation interval had to be evicted; convert that durable
         # marker into the same recorder-archive recovery pipeline once the NVR is live.
         try:
             overflow_gap = spool.pending_recovery_gap()
             if overflow_gap and recorder_is_live():
-                cloud.call("wl_open_recovery_interval",
-                           p_agent_id=state["agent_id"], p_agent_key=state["agent_key"],
-                           p_started_at=overflow_gap[0], p_ended_at=overflow_gap[1],
-                           p_cameras=cams or [])
+                _open_recovery_interval(overflow_gap[0], overflow_gap[1])
                 if spool.clear_recovery_gap(*overflow_gap):
                     log(f"recovery: spool overflow {overflow_gap[0]}..{overflow_gap[1]}; "
                         "opened recorder-archive reconciliation")
@@ -2215,9 +2262,7 @@ def recovery_worker(cfg: Config, state: dict, cloud: Cloud, stop: threading.Even
                 now = now_utc()
                 outage = rec.detect_outage(last_live, now, cfg.recovery_threshold_seconds)
                 if outage:
-                    cloud.call("wl_open_recovery_interval", p_agent_id=state["agent_id"],
-                               p_agent_key=state["agent_key"], p_started_at=iso(outage[0]),
-                               p_ended_at=iso(outage[1]), p_cameras=cams or [])
+                    _open_recovery_interval(iso(outage[0]), iso(outage[1]))
                     rec.persist_last_live(cfg.last_live_path, now)
                     log(f"recovery: detected recorder gap {iso(outage[0])}..{iso(outage[1])}; "
                         "opened resumable archive recovery")
@@ -2235,6 +2280,8 @@ def recovery_worker(cfg: Config, state: dict, cloud: Cloud, stop: threading.Even
                     live_pending=lambda: spool.count() > cfg.recovery_live_backlog,
                     detector=detector, ai_max_frames=cfg.recovery_ai_max_frames,
                     snapshot_interval_seconds=cfg.recovery_snapshot_seconds,
+                    recorder_id=recorder_id,
+                    camera_channels=camera_channels,
                     log=log)
                 runner.run_once(limit=1)
             finally:
@@ -2591,6 +2638,13 @@ def main() -> None:
             mapping = cloud.call("wl_sync_cameras", p_agent_id=state["agent_id"],
                                  p_agent_key=state["agent_key"],
                                  p_cameras=channels)
+            if isinstance(mapping, dict):
+                for camera in channels:
+                    if not isinstance(camera, dict):
+                        continue
+                    camera_id = mapping.get(str(camera.get("channel")))
+                    if camera_id:
+                        camera["camera_id"] = str(camera_id)
             log(f"cameras synced: {len(mapping or [])} channels")
         # BOOT SAFETY: catch the TRANSPORT failure too, not just CloudError(RuntimeError).
         # The -AtStartup trigger fires before the network stack is ready. The NVR is on the
