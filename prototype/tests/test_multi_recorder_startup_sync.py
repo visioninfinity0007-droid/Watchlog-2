@@ -289,3 +289,22 @@ def test_new_registry_staging_failure_can_keep_proven_singleton(monkeypatch, tmp
         cfg, {"agent_id": "agent", "agent_key": "key"},
         Cloud(), None, [{"channel": "1"}], None,
     ) is None
+
+
+def test_no_camera_inventory_defers_cutover_before_cloud_contract(monkeypatch, tmp_path):
+    cfg = _patch_singleton(monkeypatch, tmp_path)
+    local = _ctx(cfg)
+    monkeypatch.setattr(core.recorder_runtime, "load_contexts", lambda _cfg: [local])
+    cloud = Cloud()
+
+    out = core._try_single_recorder_context_cutover(
+        cfg,
+        {"agent_id": "agent", "agent_key": "key"},
+        cloud,
+        None,
+        [],
+        None,
+    )
+
+    assert out is None
+    assert cloud.calls == []
