@@ -31,6 +31,13 @@ begin
   return jsonb_build_object(
     'ok',true,
     'version',1,
+    'configured_recorders',(
+      select count(*)
+        from public.recorders r
+       where r.tenant_id=v_agent.tenant_id
+         and r.site_id=v_agent.site_id
+         and r.is_configured
+    ),
     'features',jsonb_build_array(
       'recorders',
       'recorder_cameras',
