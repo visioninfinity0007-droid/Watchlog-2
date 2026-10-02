@@ -83,9 +83,17 @@ class RecoveryRunner:
                  chunk_seconds: int = DEFAULT_CHUNK_SECONDS, throttle_seconds: float = 0.0,
                  live_pending=None, detector=None, frame_provider=None, ai_max_frames=None,
                  snapshot_interval_seconds=recovery_ai.DEFAULT_SNAPSHOT_INTERVAL_SECONDS,
-                 log=print):
+                 recorder_id: str | None = None, camera_channels=None, log=print):
         self.cloud, self.agent_id, self.agent_key = cloud, agent_id, agent_key
-        self.driver, self.on_event = driver, on_event
+        self.driver = driver
+        self.recorder_id = str(recorder_id) if recorder_id else None
+        self.camera_channels = {
+            str(camera_id): str(channel)
+            for camera_id, channel in dict(camera_channels or {}).items()
+            if camera_id is not None and channel is not None
+        }
+        self._event_sink = on_event
+        self.on_event = self._emit_event
         self.chunk_seconds = max(60, int(chunk_seconds))
         self.throttle_seconds = max(0.0, float(throttle_seconds))
         self.live_pending = live_pending or (lambda: False)
@@ -98,24 +106,68 @@ class RecoveryRunner:
         self.snapshot_interval_seconds = max(30, int(snapshot_interval_seconds))
         self._log = log
 
+    def _emit_event(self, event):
+        out = dict(event or {})
+        if self.recorder_id:
+            existing = out.get("recorder_id")
+            if existing and str(existing) != self.recorder_id:
+                raise RuntimeError("recovered event recorder identity mismatch")
+            out["recorder_id"] = self.recorder_id
+        self._event_sink(out)
+
+    def _interval_channels(self, iv) -> list:
+        camera_ids = [str(x) for x in (iv.get("cameras") or []) if x is not None]
+        if camera_ids:
+            if not self.camera_channels:
+                if all("-" not in x for x in camera_ids):
+                    return camera_ids
+                raise RuntimeError("recovery camera UUIDs cannot be mapped to recorder channels")
+            missing = [cid for cid in camera_ids if cid not in self.camera_channels]
+            if missing:
+                raise RuntimeError("recovery interval contains an unmapped camera UUID")
+            return list(dict.fromkeys(self.camera_channels[cid] for cid in camera_ids))
+        if self.camera_channels:
+            return list(dict.fromkeys(self.camera_channels.values()))
+        return ["1"]
+
     def report_outage(self, last_live, now, cameras=None):
         """Report a detected outage as a pending recovery interval (idempotent server-side)."""
-        return self.cloud.call("wl_open_recovery_interval", p_agent_id=self.agent_id,
-                               p_agent_key=self.agent_key, p_started_at=_iso(_as_dt(last_live)),
-                               p_ended_at=_iso(_as_dt(now)), p_cameras=list(cameras or []))
+        common = dict(
+            p_agent_id=self.agent_id,
+            p_agent_key=self.agent_key,
+            p_started_at=_iso(_as_dt(last_live)),
+            p_ended_at=_iso(_as_dt(now)),
+            p_cameras=list(cameras or []),
+        )
+        if self.recorder_id:
+            return self.cloud.call("wl_open_recorder_recovery_interval",
+                                   p_recorder_id=self.recorder_id, **common)
+        return self.cloud.call("wl_open_recovery_interval", **common)
 
     def _complete(self, interval_id, status, recovered, seen, cursor):
-        self.cloud.call("wl_complete_recovery", p_agent_id=self.agent_id, p_agent_key=self.agent_key,
-                        p_id=interval_id, p_status=status, p_recovered_count=recovered,
-                        p_checkpoint={"cursor": _iso(cursor) if cursor else None,
-                                      "seen_keys": sorted(seen)[:20000]})
+        common = dict(
+            p_agent_id=self.agent_id,
+            p_agent_key=self.agent_key,
+            p_id=interval_id,
+            p_status=status,
+            p_recovered_count=recovered,
+            p_checkpoint={"cursor": _iso(cursor) if cursor else None,
+                          "seen_keys": sorted(seen)[:20000]},
+        )
+        if self.recorder_id:
+            self.cloud.call("wl_complete_recorder_recovery",
+                            p_recorder_id=self.recorder_id, **common)
+        else:
+            self.cloud.call("wl_complete_recovery", **common)
 
     def _recover_interval(self, iv) -> dict:
+        if self.recorder_id and iv.get("recorder_id") and str(iv["recorder_id"]) != self.recorder_id:
+            raise RuntimeError("claimed recovery interval belongs to another recorder")
         seen = set((iv.get("checkpoint") or {}).get("seen_keys") or [])
         resume = _as_dt((iv.get("checkpoint") or {}).get("cursor"))
         start = resume or _as_dt(iv["started_at"])
         end = _as_dt(iv["ended_at"])
-        cams = list(iv.get("cameras") or []) or [None]     # None => driver decides / all
+        cams = self._interval_channels(iv)
         recovered, any_unsupported, any_supported = 0, False, False
 
         for chunk_start, chunk_end in backfill._windows(start, end, self.chunk_seconds):
@@ -123,8 +175,7 @@ class RecoveryRunner:
                 # LIVE has priority — checkpoint progress and yield; a later claim resumes here.
                 self._complete(iv["id"], "in_progress", recovered, seen, chunk_start)
                 return {"id": iv["id"], "status": "in_progress", "recovered": recovered, "yielded": True}
-            for cam in cams:
-                ch = cam if cam is not None else "1"
+            for ch in cams:
                 # (a) recorder-native event replay (the recorder's OWN recorded events)
                 res = backfill.backfill_events(self.driver, ch, chunk_start, chunk_end,
                                                seen=seen, on_event=self.on_event)
@@ -172,8 +223,21 @@ class RecoveryRunner:
         """Claim up to `limit` pending recovery intervals and recover each. Returns per-interval outcomes."""
         if self.live_pending():
             return []                  # never start recovery while live work is pending
-        claimed = self.cloud.call("wl_agent_claim_recovery", p_agent_id=self.agent_id,
-                                  p_agent_key=self.agent_key, p_limit=limit) or []
+        if self.recorder_id:
+            claimed = self.cloud.call(
+                "wl_agent_claim_recorder_recovery",
+                p_agent_id=self.agent_id,
+                p_agent_key=self.agent_key,
+                p_recorder_id=self.recorder_id,
+                p_limit=limit,
+            ) or []
+        else:
+            claimed = self.cloud.call(
+                "wl_agent_claim_recovery",
+                p_agent_id=self.agent_id,
+                p_agent_key=self.agent_key,
+                p_limit=limit,
+            ) or []
         return [self._recover_interval(iv) for iv in claimed]
 
 
