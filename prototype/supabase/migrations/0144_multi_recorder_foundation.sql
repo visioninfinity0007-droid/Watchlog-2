@@ -742,6 +742,250 @@ revoke all on function public.wl_sync_capabilities(uuid,text,jsonb)
 grant execute on function public.wl_sync_capabilities(uuid,text,jsonb)
   to public, anon, authenticated, service_role;
 
+-- Event provenance must also become recorder-aware before two collectors can run.
+-- Keep recorder_id nullable for historical/non-agent rows, but every new Agent ingest
+-- resolves one explicit recorder deterministically.
+alter table public.events
+  add column if not exists recorder_id uuid;
+
+-- Existing camera-linked history inherits recorder provenance without changing event IDs.
+update public.events e
+   set recorder_id = c.recorder_id
+  from public.cameras c
+ where e.recorder_id is null
+   and e.camera_id = c.id
+   and c.recorder_id is not null;
+
+alter table public.events
+  drop constraint if exists events_recorder_lineage_fkey;
+
+alter table public.events
+  add constraint events_recorder_lineage_fkey
+  foreign key (recorder_id, tenant_id, site_id)
+  references public.recorders(id, tenant_id, site_id)
+  on delete restrict;
+
+create index if not exists events_recorder_device_ts_idx
+  on public.events(recorder_id, device_ts desc)
+  where recorder_id is not null;
+
+-- Preserve historical dedupe continuity for the original/primary recorder:
+-- primary ch1 keeps the old site:ch1 namespace. Additional recorders namespace
+-- their channel with recorder UUID so Recorder A ch1 and Recorder B ch1 cannot collide.
+create or replace function public.wl_recorder_event_dedupe_key(
+  p_site_id uuid,
+  p_recorder_id uuid,
+  p_channel text,
+  p_event_id text,
+  p_device_ts timestamptz,
+  p_event_type text
+) returns text
+language sql
+stable
+set search_path = public
+as $function$
+  select public.wl_dedupe_key(
+    p_site_id,
+    case
+      when exists (
+        select 1 from public.recorders r
+         where r.id=p_recorder_id
+           and r.site_id=p_site_id
+           and r.is_primary
+      ) then p_channel
+      else p_recorder_id::text || ':' || coalesce(p_channel,'?')
+    end,
+    p_event_id,
+    p_device_ts,
+    p_event_type
+  )
+$function$;
+
+revoke all on function public.wl_recorder_event_dedupe_key(
+  uuid,uuid,text,text,timestamptz,text
+) from public, anon, authenticated, service_role;
+
+-- Recorder-aware replacement of the existing Agent ingest function.
+-- Legacy payloads without recorder_id still work while the site has exactly one
+-- recorder. Once multiple recorder rows exist, missing recorder_id fails closed.
+create or replace function public.wl_ingest_events(
+  p_agent_id uuid,
+  p_agent_key text,
+  p_events jsonb
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $function$
+declare
+  v_agent public.agents;
+  v_received int;
+  v_inserted int;
+  v_map jsonb;
+  v_snaps int := 0;
+  v_legacy_recorder_id uuid := null;
+begin
+  v_agent := public.wl_auth_agent(p_agent_id, p_agent_key);
+  if v_agent.id is null then
+    raise exception 'agent not recognised' using errcode='28000';
+  end if;
+
+  if p_events is null or jsonb_typeof(p_events) <> 'array' then
+    raise exception 'events must be a JSON array' using errcode='22023';
+  end if;
+
+  select count(*) into v_received
+    from jsonb_array_elements(p_events);
+
+  if exists (
+    select 1 from jsonb_array_elements(p_events) e
+     where nullif(e->>'recorder_id','') is null
+  ) then
+    v_legacy_recorder_id := public.wl_legacy_recorder_for_agent(v_agent.id);
+  end if;
+
+  if exists (
+    select 1
+      from jsonb_array_elements(p_events) e
+     where nullif(e->>'recorder_id','') is not null
+       and not exists (
+         select 1 from public.recorders r
+          where r.id=(e->>'recorder_id')::uuid
+            and r.tenant_id=v_agent.tenant_id
+            and r.site_id=v_agent.site_id
+            and r.is_configured
+       )
+  ) then
+    raise exception 'event recorder not configured for this agent site'
+      using errcode='42501';
+  end if;
+
+  with incoming as (
+    select
+      coalesce(nullif(e->>'recorder_id','')::uuid, v_legacy_recorder_id) as recorder_id,
+      e->>'channel'                                     as channel,
+      coalesce(nullif(e->>'event_type',''), 'unknown')  as event_type,
+      nullif(e->>'device_event_id','')                  as device_event_id,
+      (e->>'device_ts')::timestamptz                    as device_ts,
+      coalesce((e->>'agent_ts')::timestamptz, now())    as agent_ts,
+      coalesce(e->'payload', '{}'::jsonb)               as payload
+    from jsonb_array_elements(p_events) e
+    where e->>'device_ts' is not null
+  ),
+  keyed as (
+    select i.*,
+           public.wl_recorder_event_dedupe_key(
+             v_agent.site_id,i.recorder_id,i.channel,i.device_event_id,
+             i.device_ts,i.event_type
+           ) as dedupe_key
+      from incoming i
+  ),
+  deduped as (
+    select distinct on (dedupe_key) *
+      from keyed
+     order by dedupe_key, device_ts
+  ),
+  ins as (
+    insert into public.events(
+      tenant_id,site_id,recorder_id,camera_id,agent_id,event_type,
+      device_event_id,device_ts,agent_ts,dedupe_key,payload
+    )
+    select
+      v_agent.tenant_id,
+      v_agent.site_id,
+      d.recorder_id,
+      c.id,
+      v_agent.id,
+      d.event_type,
+      d.device_event_id,
+      d.device_ts,
+      d.agent_ts,
+      d.dedupe_key,
+      d.payload
+      from deduped d
+      left join public.cameras c
+        on c.site_id=v_agent.site_id
+       and c.tenant_id=v_agent.tenant_id
+       and c.recorder_id=d.recorder_id
+       and c.channel=d.channel
+    on conflict (tenant_id,dedupe_key) do nothing
+    returning id,dedupe_key,device_ts
+  )
+  select count(*),
+         coalesce(
+           jsonb_agg(jsonb_build_object('id',id,'k',dedupe_key,'ts',device_ts)),
+           '[]'::jsonb
+         )
+    into v_inserted,v_map
+    from ins;
+
+  if v_map <> '[]'::jsonb then
+    with supplied as (
+      select
+        coalesce(nullif(e->>'recorder_id','')::uuid, v_legacy_recorder_id) as recorder_id,
+        public.wl_recorder_event_dedupe_key(
+          v_agent.site_id,
+          coalesce(nullif(e->>'recorder_id','')::uuid, v_legacy_recorder_id),
+          e->>'channel',
+          nullif(e->>'device_event_id',''),
+          (e->>'device_ts')::timestamptz,
+          coalesce(nullif(e->>'event_type',''),'unknown')
+        ) as k,
+        e->>'channel' as channel,
+        e->>'snapshot_b64' as b64,
+        (e->>'device_ts')::timestamptz as captured_at
+        from jsonb_array_elements(p_events) e
+       where nullif(e->>'snapshot_b64','') is not null
+         and e->>'device_ts' is not null
+    ),
+    decoded as (
+      select distinct on (s.k)
+             (m->>'id')::bigint as event_id,
+             s.recorder_id,
+             s.channel,
+             s.captured_at,
+             decode(s.b64,'base64') as img
+        from jsonb_array_elements(v_map) m
+        join supplied s on s.k=m->>'k'
+       order by s.k
+    ),
+    put as (
+      insert into public.snapshots(
+        tenant_id,event_id,site_id,camera_id,image,bytes,captured_at
+      )
+      select
+        v_agent.tenant_id,
+        d.event_id,
+        v_agent.site_id,
+        c.id,
+        d.img,
+        octet_length(d.img),
+        d.captured_at
+        from decoded d
+        left join public.cameras c
+          on c.site_id=v_agent.site_id
+         and c.tenant_id=v_agent.tenant_id
+         and c.recorder_id=d.recorder_id
+         and c.channel=d.channel
+       where octet_length(d.img) between 1 and 3145728
+      on conflict (event_id) do nothing
+      returning 1
+    )
+    select count(*) into v_snaps from put;
+  end if;
+
+  update public.agents set last_seen_at=now() where id=v_agent.id;
+
+  return jsonb_build_object(
+    'received',v_received,
+    'inserted',v_inserted,
+    'skipped',v_received-v_inserted,
+    'snapshots',v_snaps,
+    'server_time',now()
+  );
+end
+$function$;
+
 -- The new recorder/channel key is now authoritative. Keeping the old site-level
 -- unique constraint would still prevent Recorder A ch1 + Recorder B ch1.
 alter table public.cameras
