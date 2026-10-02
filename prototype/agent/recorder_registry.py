@@ -209,6 +209,53 @@ def migrate_legacy_singleton(config_path: Path) -> dict | None:
     return loaded
 
 
+def apply_cloud_mapping(mapping: dict) -> dict:
+    """Persist local_id -> cloud recorder UUID after wl_sync_recorders succeeds.
+
+    Every configured recorder must be present. Existing cloud identity is immutable:
+    a changed UUID means the local registry and cloud no longer agree about recorder
+    lineage, so fail closed rather than silently re-attributing cameras/evidence.
+    """
+    if not isinstance(mapping, dict):
+        raise ValueError("recorder cloud mapping must be an object")
+
+    current = load_registry()
+    rows = list(current["recorders"])
+    configured = [row for row in rows if row.get("is_configured")]
+    expected = {row["local_id"] for row in configured}
+    supplied = {str(k) for k in mapping}
+
+    missing = expected - supplied
+    unknown = supplied - {row["local_id"] for row in rows}
+    if missing:
+        raise ValueError("cloud mapping missing configured recorder")
+    if unknown:
+        raise ValueError("cloud mapping contains unknown local recorder")
+
+    cloud_ids: list[str] = []
+    for row in configured:
+        raw = str(mapping.get(row["local_id"]) or "").strip()
+        try:
+            cloud_id = str(uuid.UUID(raw))
+        except ValueError as exc:
+            raise ValueError("cloud recorder id must be a UUID") from exc
+        previous = row.get("cloud_recorder_id")
+        if previous and str(previous) != cloud_id:
+            raise ValueError("cloud recorder identity changed unexpectedly")
+        row["cloud_recorder_id"] = cloud_id
+        cloud_ids.append(cloud_id)
+
+    if len(cloud_ids) != len(set(cloud_ids)):
+        raise ValueError("duplicate cloud recorder id")
+
+    saved = save_registry({"schema": REGISTRY_SCHEMA, "recorders": rows})
+    # Read-after-write before callers use the identity for event/health attribution.
+    check = load_registry()
+    if check != saved:
+        raise ValueError("recorder cloud mapping verification failed")
+    return saved
+
+
 def add_recorder(*, display_name: str, url: str, driver: str,
                  username: str, password: str, is_primary: bool = False,
                  vendor: str | None = None, model: str | None = None,
