@@ -24,6 +24,16 @@ RESERVED_FILE = TOOLS / "reserved_migrations.json"
 NAME = re.compile(r"^(\d{4})_[a-z0-9_]+\.sql$")
 DESTRUCTIVE = re.compile(r"\b(drop\s+table|truncate|delete\s+from)\b", re.I)
 
+# Historical collision already shipped before the migration ledger was reconciled.
+# Do NOT renumber these files now: that would rewrite history. Freeze the exact
+# pair here so any different/new duplicate remains a hard lint failure.
+LEGACY_DUPLICATES = {
+    115: {
+        "0115_context_aware_visual_review.sql",
+        "0115_recorder_push_status.sql",
+    },
+}
+
 
 def load_reserved() -> set[int]:
     """Numbers permitted to be absent (owned by another branch). Optional file."""
@@ -68,8 +78,21 @@ def main() -> int:
         # but then it must be removed from the reservation to keep intent clear.
         warns.append(f"reserved migration(s) {sorted(dup)} are present — "
                      f"drop them from reserved_migrations.json")
-    if len(set(nums)) != len(nums):
-        errs.append("duplicate migration numbers")
+    names_by_num: dict[int, set[str]] = {}
+    for f in files:
+        m = NAME.match(f.name)
+        if m:
+            names_by_num.setdefault(int(m.group(1)), set()).add(f.name)
+    duplicate_nums = {n: names for n, names in names_by_num.items() if len(names) > 1}
+    for n, names in sorted(duplicate_nums.items()):
+        expected = LEGACY_DUPLICATES.get(n)
+        if expected is None or names != expected:
+            errs.append(f"duplicate migration number {n:04d}: {sorted(names)}")
+        else:
+            warns.append(
+                f"legacy duplicate migration {n:04d} frozen as {sorted(names)}; "
+                "do not add/rename without ledger reconciliation"
+            )
 
     for w in warns:
         print("  WARN " + w)
