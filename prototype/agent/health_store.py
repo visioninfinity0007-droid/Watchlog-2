@@ -57,6 +57,7 @@ create table if not exists last_state (
 create table if not exists transitions (
   seq        integer primary key autoincrement,   -- monotonic, stable across restarts
   dedupe_key text unique,                          -- "<agent>:<seq>"
+  recorder_id text,                                -- cloud recorder UUID; NULL = legacy singleton
   layer      text not null,
   entity     text not null,
   from_state text,
@@ -74,6 +75,7 @@ create index if not exists transitions_status_idx on transitions(status, seq);
 
 create table if not exists checkpoints (
   seq             integer primary key autoincrement,
+  recorder_id     text,                              -- cloud recorder UUID; NULL = legacy singleton
   device_ts       text not null,
   nvr_state       text not null,
   cameras_observed integer not null,
@@ -195,6 +197,8 @@ class HealthStore:
                         self.db.execute(f"alter table {tbl} add column last_reason text")
                     if "quarantined_at" not in cols:
                         self.db.execute(f"alter table {tbl} add column quarantined_at integer")
+                    if "recorder_id" not in cols:
+                        self.db.execute(f"alter table {tbl} add column recorder_id text")
                     # Conservative backfill: a row already quarantined by an older agent gets a FRESH
                     # forensic window (now), NEVER the old observation time — so migration can never
                     # immediately prune it just because the original event is old.
@@ -206,47 +210,58 @@ class HealthStore:
     # -- writes (all fail-safe) ----------------------------------------------------
 
     def observe(self, layer: str, entity: str, new_state: str, reason: str,
-                source: str, device_ts: str) -> Optional[dict]:
-        """Record a transition IFF the state changed from the last observed for this entity.
-        Returns the new row, or None (no change, or a persistence failure)."""
-        key = f"{layer}:{entity}"
+                source: str, device_ts: str, recorder_id: str | None = None) -> Optional[dict]:
+        """Record a transition IFF state changed for this recorder-scoped entity.
+
+        recorder_id=None preserves the historical singleton key/payload exactly.
+        """
+        rid = str(recorder_id).strip() if recorder_id else None
+        key = f"{rid}:{layer}:{entity}" if rid else f"{layer}:{entity}"
         with self._lock:
             try:
                 cur = self.db.execute("select state from last_state where key=?", (key,)).fetchone()
                 prev = cur["state"] if cur else None
                 if prev == new_state:
-                    return None                       # steady state -> nothing to record
+                    return None
                 self.db.execute("begin")
                 self.db.execute(
-                    "insert into transitions (dedupe_key, layer, entity, from_state, to_state,"
-                    " reason, source, device_ts) values (?,?,?,?,?,?,?,?)",
-                    (None, layer, entity, prev, new_state, reason, source, str(device_ts)))
+                    "insert into transitions (dedupe_key, recorder_id, layer, entity, from_state,"
+                    " to_state, reason, source, device_ts) values (?,?,?,?,?,?,?,?,?)",
+                    (None, rid, layer, entity, prev, new_state, reason, source, str(device_ts)))
                 seq = self.db.execute("select last_insert_rowid()").fetchone()[0]
-                dedupe_key = f"{self.agent_id}:{self.epoch}:{seq}"   # epoch-qualified: rebuild-proof
+                dedupe_key = f"{self.agent_id}:{self.epoch}:{seq}"
                 self.db.execute("update transitions set dedupe_key=? where seq=?", (dedupe_key, seq))
                 self.db.execute(
                     "insert into last_state(key,state) values(?,?) "
                     "on conflict(key) do update set state=excluded.state", (key, new_state))
                 self.db.execute("commit")
-                return {"seq": seq, "dedupe_key": dedupe_key, "layer": layer, "entity": entity,
-                        "from_state": prev, "to_state": new_state, "reason": reason,
-                        "source": source, "device_ts": str(device_ts)}
+                out = {"seq": seq, "dedupe_key": dedupe_key, "layer": layer, "entity": entity,
+                       "from_state": prev, "to_state": new_state, "reason": reason,
+                       "source": source, "device_ts": str(device_ts)}
+                if rid:
+                    out["recorder_id"] = rid
+                return out
             except sqlite3.Error as e:
                 _log(f"observe failed ({e}); dropping in-memory, will re-observe next cycle")
                 self._safe_rollback()
                 return None
 
     def checkpoint(self, device_ts: str, nvr_state: str, cameras_observed: int,
-                   cycle_ok: bool = True) -> Optional[dict]:
+                   cycle_ok: bool = True, recorder_id: str | None = None) -> Optional[dict]:
+        rid = str(recorder_id).strip() if recorder_id else None
         with self._lock:
             try:
                 self.db.execute(
-                    "insert into checkpoints (device_ts, nvr_state, cameras_observed, cycle_ok)"
-                    " values (?,?,?,?)",
-                    (str(device_ts), str(nvr_state), int(cameras_observed), 1 if cycle_ok else 0))
+                    "insert into checkpoints (recorder_id, device_ts, nvr_state, cameras_observed,"
+                    " cycle_ok) values (?,?,?,?,?)",
+                    (rid, str(device_ts), str(nvr_state), int(cameras_observed),
+                     1 if cycle_ok else 0))
                 seq = self.db.execute("select last_insert_rowid()").fetchone()[0]
-                return {"seq": seq, "device_ts": str(device_ts), "nvr_state": str(nvr_state),
-                        "cameras_observed": int(cameras_observed), "cycle_ok": bool(cycle_ok)}
+                out = {"seq": seq, "device_ts": str(device_ts), "nvr_state": str(nvr_state),
+                       "cameras_observed": int(cameras_observed), "cycle_ok": bool(cycle_ok)}
+                if rid:
+                    out["recorder_id"] = rid
+                return out
             except sqlite3.Error as e:
                 _log(f"checkpoint failed ({e})")
                 return None
@@ -365,15 +380,24 @@ class HealthStore:
     def export_batch(self, limit: int) -> dict:
         """The reconciliation payload: pending transitions + checkpoints, defined fields only
         (no secrets, no bytes)."""
-        txs = [{"id": r["dedupe_key"], "seq": r["seq"], "store_epoch": self.epoch,
-                "layer": r["layer"], "entity": r["entity"],
-                "from": r["from_state"], "to": r["to_state"], "reason": r["reason"],
-                "source": r["source"], "device_ts": r["device_ts"]}
-               for r in self.pending_transitions(limit)]
-        cps = [{"id": f"{self.agent_id}:{self.epoch}:cp:{r['seq']}", "store_epoch": self.epoch,
-                "seq": r["seq"], "device_ts": r["device_ts"], "nvr_state": r["nvr_state"],
-                "cameras_observed": r["cameras_observed"], "cycle_ok": bool(r["cycle_ok"])}
-               for r in self.pending_checkpoints(limit)]
+        txs = []
+        for r in self.pending_transitions(limit):
+            item = {"id": r["dedupe_key"], "seq": r["seq"], "store_epoch": self.epoch,
+                    "layer": r["layer"], "entity": r["entity"],
+                    "from": r["from_state"], "to": r["to_state"], "reason": r["reason"],
+                    "source": r["source"], "device_ts": r["device_ts"]}
+            if r.get("recorder_id"):
+                item["recorder_id"] = r["recorder_id"]
+            txs.append(item)
+        cps = []
+        for r in self.pending_checkpoints(limit):
+            item = {"id": f"{self.agent_id}:{self.epoch}:cp:{r['seq']}",
+                    "store_epoch": self.epoch, "seq": r["seq"],
+                    "device_ts": r["device_ts"], "nvr_state": r["nvr_state"],
+                    "cameras_observed": r["cameras_observed"], "cycle_ok": bool(r["cycle_ok"])}
+            if r.get("recorder_id"):
+                item["recorder_id"] = r["recorder_id"]
+            cps.append(item)
         return {"transitions": txs, "checkpoints": cps}
 
     def total_checkpoints(self) -> int:
