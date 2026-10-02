@@ -65,13 +65,14 @@ class Event:
     device_ts: datetime
     device_event_id: str | None = None
     payload: dict = field(default_factory=dict)
-    # Cloud recorder UUID assigned by wl_sync_recorders. Drivers never invent
-    # this; the Agent stamps it at the RecorderContext boundary.
-    recorder_id: str | None = None
     # base64 JPEG, attached by the agent after the driver yields the
     # event. Kept off the driver so a slow or broken camera snapshot can
     # never delay or lose the event itself.
     snapshot_b64: str | None = None
+    # Cloud recorder UUID assigned by wl_sync_recorders. Drivers never invent
+    # this; the Agent stamps it at the RecorderContext boundary. Kept after the
+    # historical fields so older positional Event(...) constructors stay valid.
+    recorder_id: str | None = None
 
     def to_json(self, agent_ts: datetime) -> dict:
         out = {
