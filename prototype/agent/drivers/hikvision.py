@@ -36,6 +36,11 @@ from requests.auth import HTTPBasicAuth, HTTPDigestAuth
 from .base import (Channel, DeviceInfo, DriverError, Event, NvrDriver,
                    explain)
 
+# requests.Session mutates auth state during Digest/Basic fallback. Archive
+# search/download and normal ISAPI reads may run on background threads, so
+# serialize HTTP operations that share a driver session.
+HIKVISION_HTTP_LOCK = threading.RLock()
+
 # ISAPI namespaces vary by firmware; strip them rather than guess.
 _TAG = re.compile(r"\{.*?\}")
 
