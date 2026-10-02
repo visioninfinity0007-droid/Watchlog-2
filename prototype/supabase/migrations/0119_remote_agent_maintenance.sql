@@ -46,7 +46,7 @@ as $
     'site_control_runtime',
     'remote_update_v1'
   ]
-$$;
+$;
 
 create or replace function public.wl_agent_semver_triplet(p_version text)
 returns int[]
