@@ -590,6 +590,26 @@ def open_archive_driver(cfg: Config):
         return driver, info
 
 
+def prove_recorder_archive(driver, channel) -> dict:
+    """Run the matching vendor archive proof without guessing capabilities."""
+    name = str(getattr(driver, "name", "") or "")
+    try:
+        if name == "dahua-cgi":
+            import dahua_archive
+            dahua_archive.install()
+            return dahua_archive.prove_recorder_archive(driver, channel)
+        if name == "hikvision-isapi":
+            import hikvision_archive
+            hikvision_archive.install()
+            return hikvision_archive.prove_recorder_archive(driver, channel)
+    except Exception as error:  # noqa: BLE001
+        return {"status": "unknown", "detail": f"archive proof failed: {type(error).__name__}"}
+    return {
+        "status": "unsupported",
+        "detail": "Recorded-media access is not validated through this recorder transport.",
+    }
+
+
 # --- enrollment --------------------------------------------------------
 
 def enroll(cfg: Config, cloud: Cloud, device) -> dict:
@@ -1449,7 +1469,6 @@ def cmd_accept(cfg: Config, *, _state=None, _open_driver=None, _cloud_factory=No
     flow is testable with no cloud, recorder or spool.
     """
     import acceptance
-    import dahua_archive
     from types import SimpleNamespace
 
     open_driver_fn = _open_driver or open_driver
@@ -1460,7 +1479,7 @@ def cmd_accept(cfg: Config, *, _state=None, _open_driver=None, _cloud_factory=No
         spool_factory = lambda: Spool(cfg.spool_path, cfg.spool_max_rows)   # noqa: E731
     else:
         spool_factory = _spool_factory
-    archive_fn = _archive or dahua_archive.prove_recorder_archive
+    archive_fn = _archive or prove_recorder_archive
     live_seconds = int(live_seconds if live_seconds is not None
                        else (os.environ.get("WATCHLOG_ACCEPT_LIVE_SECONDS") or 10))
     state = _state if _state is not None else load_state(cfg.state_path)
@@ -1504,10 +1523,6 @@ def cmd_accept(cfg: Config, *, _state=None, _open_driver=None, _cloud_factory=No
         chans = holder.get("channels") or []
         if driver is None or not chans:
             return "warn", "recorder/cameras unavailable to check the archive"
-        try:
-            dahua_archive.install()
-        except Exception:  # noqa: BLE001 — a driver without the impl reports 'unsupported' honestly
-            pass
         channel = chans[0].get("channel") if isinstance(chans[0], dict) else getattr(chans[0], "channel", None)
         proof = archive_fn(driver, channel)
         status, _passed = acceptance.map_archive_status((proof or {}).get("status"))
@@ -1982,7 +1997,6 @@ def cmd_recheck_archive_json(cfg: Config, *, _open_driver=None, _archive=None, _
     (size + magic + decoder + result — never image contents or secrets). Exit 0 always.
     """
     import json as _json
-    import dahua_archive
     import recovery_ai
 
     now = _now or now_utc()
@@ -1990,18 +2004,13 @@ def cmd_recheck_archive_json(cfg: Config, *, _open_driver=None, _archive=None, _
            "checked_at": iso(now), "channel": None, "frame_decoded": None, "diagnostics": {}, "detail": ""}
     driver = None
     try:
-        driver, _info = (_open_driver or open_driver)(cfg)
+        driver, _info = (_open_driver or open_archive_driver)(cfg)
     except Exception:  # noqa: BLE001
         driver = None
     if driver is None:
         out["detail"] = "recorder not reachable"
         print("ARCHIVE_JSON " + _json.dumps(out, separators=(",", ":")))
         return 0
-    try:
-        dahua_archive.install()
-    except Exception:  # noqa: BLE001
-        pass
-
     channel = "1"
     for prof in (getattr(cfg, "camera_profiles", None) or []):
         if prof.get("monitored", True) and prof.get("channel"):
@@ -2010,7 +2019,7 @@ def cmd_recheck_archive_json(cfg: Config, *, _open_driver=None, _archive=None, _
     out["channel"] = channel
 
     try:
-        proof = (_archive or dahua_archive.prove_recorder_archive)(driver, channel) or {}
+        proof = (_archive or prove_recorder_archive)(driver, channel) or {}
         status = proof.get("status")
     except Exception:  # noqa: BLE001
         proof, status = {}, "error"
@@ -2196,14 +2205,7 @@ def recovery_worker(cfg: Config, state: dict, cloud: Cloud, stop: threading.Even
             log(f"recovery: gap detector skipped: {type(e).__name__}")
 
         try:
-            driver, _info = open_driver(cfg)
-            try:
-                import dahua_archive
-                import hikvision_archive
-                dahua_archive.install()
-                hikvision_archive.install()             # both vendors expose bounded archive reads
-            except Exception:                           # noqa: BLE001
-                pass
+            driver, _info = open_archive_driver(cfg)
             try:
                 runner = rec.RecoveryRunner(
                     cloud, state["agent_id"], state["agent_key"], driver,
