@@ -64,6 +64,8 @@ import wsdiscovery
 from drivers import DRIVERS, DriverError, autodetect, build
 
 import credential_store
+import recorder_registry
+import recorder_runtime
 from wl_version import VERSION as AGENT_VERSION  # single source of truth
 
 HEARTBEAT_SECONDS = 60
@@ -645,6 +647,134 @@ def enroll(cfg: Config, cloud: Cloud, device) -> dict:
     log(f"enrolled: agent_id={state['agent_id']} site={state['site_id']}")
     log(f"agent identity stored (encrypted) at {cfg.state_path}")
     return state
+
+
+_MULTI_RECORDER_CONTRACT_VERSION = 1
+_MULTI_RECORDER_REQUIRED_FEATURES = frozenset({
+    "recorders",
+    "recorder_cameras",
+    "recorder_events",
+    "recorder_health",
+    "recorder_recovery",
+    "recorder_reconciliation",
+    "recorder_capabilities",
+})
+
+
+def _try_single_recorder_context_cutover(cfg: Config, state: dict, cloud: Cloud,
+                                         device, channels: list[dict],
+                                         capabilities):
+    """Safely move a proven singleton runtime onto explicit recorder identity.
+
+    The legacy config/credential remains intact. No recorder-aware runtime is
+    returned unless the database advertises the complete 0144-0147 contract and
+    every identity/camera/capability sync succeeds. Missing/older cloud support
+    falls back to the proven legacy singleton path.
+
+    A local or cloud multi-recorder state is NOT silently reduced to one recorder:
+    worker fan-out is a separate gate and must be present before such a site runs.
+    """
+    try:
+        recorder_registry.migrate_legacy_singleton(cfg._ini_path)
+        contexts = recorder_runtime.load_contexts(cfg)
+    except Exception as error:  # noqa: BLE001
+        log(f"recorder registry staging unavailable; keeping legacy runtime "
+            f"({type(error).__name__})")
+        return None
+
+    if not contexts:
+        return None
+    if len(contexts) != 1:
+        raise SystemExit(
+            "FATAL: multiple configured recorders exist locally, but this build "
+            "does not yet enable recorder worker fan-out. Monitoring stopped "
+            "rather than silently ignoring a recorder."
+        )
+
+    try:
+        contract = cloud.call(
+            "wl_multi_recorder_agent_contract",
+            p_agent_id=state["agent_id"],
+            p_agent_key=state["agent_key"],
+        ) or {}
+    except (RuntimeError, requests.RequestException, OSError) as error:
+        log(f"multi-recorder cloud contract unavailable; keeping legacy runtime "
+            f"({type(error).__name__})")
+        return None
+
+    version = int(contract.get("version") or 0)
+    features = set(contract.get("features") or [])
+    if (not contract.get("ok")
+            or version != _MULTI_RECORDER_CONTRACT_VERSION
+            or not _MULTI_RECORDER_REQUIRED_FEATURES.issubset(features)):
+        log("multi-recorder cloud contract incomplete; keeping legacy runtime")
+        return None
+
+    before_count = int(contract.get("configured_recorders") or 0)
+    if before_count > 1:
+        raise SystemExit(
+            "FATAL: the cloud site already has multiple configured recorders, "
+            "but this build does not yet enable recorder worker fan-out."
+        )
+
+    ctx = contexts[0]
+    if device is not None:
+        ctx.vendor = getattr(device, "vendor", None) or ctx.vendor
+        ctx.model = getattr(device, "model", None) or ctx.model
+        ctx.firmware = getattr(device, "firmware", None) or ctx.firmware
+
+    try:
+        refreshed = recorder_runtime.sync_cloud_identity(
+            cfg, state, cloud, contexts=[ctx]
+        )
+        if len(refreshed) != 1 or not refreshed[0].cloud_recorder_id:
+            raise ValueError("explicit recorder identity was not persisted")
+        ctx = refreshed[0]
+
+        contract_after = cloud.call(
+            "wl_multi_recorder_agent_contract",
+            p_agent_id=state["agent_id"],
+            p_agent_key=state["agent_key"],
+        ) or {}
+        if int(contract_after.get("configured_recorders") or 0) != 1:
+            raise RuntimeError("cloud recorder count changed during singleton cutover")
+
+        explicit_channels = [
+            dict(row) for row in (channels or []) if isinstance(row, dict)
+        ]
+        mapping = cloud.call(
+            "wl_sync_recorder_cameras",
+            p_agent_id=state["agent_id"],
+            p_agent_key=state["agent_key"],
+            p_recorder_id=ctx.cloud_recorder_id,
+            p_cameras=explicit_channels,
+        ) or {}
+        if not isinstance(mapping, dict):
+            raise ValueError("recorder camera sync returned an invalid mapping")
+        for camera in explicit_channels:
+            channel = str(camera.get("channel") or "")
+            camera_id = mapping.get(channel)
+            if channel and not camera_id:
+                raise ValueError("recorder camera sync omitted a discovered channel")
+            if camera_id:
+                camera["camera_id"] = str(camera_id)
+
+        if capabilities is not None:
+            cloud.call(
+                "wl_sync_recorder_capabilities",
+                p_agent_id=state["agent_id"],
+                p_agent_key=state["agent_key"],
+                p_recorder_id=ctx.cloud_recorder_id,
+                p_capabilities=capabilities,
+            )
+    except (RuntimeError, requests.RequestException, OSError, ValueError) as error:
+        log(f"recorder-aware startup sync incomplete; keeping legacy runtime "
+            f"({type(error).__name__})")
+        return None
+
+    log(f"recorder identity active: {ctx.display_name} "
+        f"({ctx.cloud_recorder_id})")
+    return ctx.config, explicit_channels
 
 
 # --- workers -----------------------------------------------------------
@@ -2633,7 +2763,14 @@ def main() -> None:
     if args.enroll_only:
         return
 
-    if channels:
+    cutover = _try_single_recorder_context_cutover(
+        cfg, state, cloud, device, channels, capabilities
+    )
+    recorder_aware = cutover is not None
+    if recorder_aware:
+        cfg, channels = cutover
+
+    if channels and not recorder_aware:
         try:
             mapping = cloud.call("wl_sync_cameras", p_agent_id=state["agent_id"],
                                  p_agent_key=state["agent_key"],
@@ -2659,7 +2796,7 @@ def main() -> None:
     # Report what analytics the recorder supports, so the portal can show
     # them. Captured above while the driver was open; a failure to upload
     # must not stop the agent doing its actual job.
-    if capabilities and capabilities.get("channels"):
+    if capabilities and capabilities.get("channels") and not recorder_aware:
         try:
             cloud.call("wl_sync_capabilities", p_agent_id=state["agent_id"],
                        p_agent_key=state["agent_key"], p_capabilities=capabilities)
