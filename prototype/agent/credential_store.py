@@ -29,6 +29,7 @@ import configparser
 import hashlib
 import json
 import os
+import uuid
 from pathlib import Path
 
 from windows_secret import (CREDENTIAL_STORE_VERSION, SecretError,
@@ -59,6 +60,58 @@ def agent_key_path() -> Path:
 
 def nvr_credential_path() -> Path:
     return secrets_dir() / "nvr_credential.dpapi"
+
+
+def recorder_credentials_dir() -> Path:
+    """Directory for per-recorder encrypted credentials (multi-recorder foundation)."""
+    return secrets_dir() / "recorders"
+
+
+def _normalized_recorder_id(local_recorder_id: str) -> str:
+    """Require the local recorder key to be a UUID before using it in a path."""
+    try:
+        return str(uuid.UUID(str(local_recorder_id or "").strip()))
+    except (ValueError, AttributeError, TypeError) as exc:
+        raise SecretError("invalid local recorder id") from exc
+
+
+def recorder_credential_path(local_recorder_id: str) -> Path:
+    return recorder_credentials_dir() / (_normalized_recorder_id(local_recorder_id) + ".dpapi")
+
+
+def save_recorder_credential(local_recorder_id: str, username: str, password: str) -> None:
+    """Write one recorder credential to its own encrypted DPAPI blob."""
+    write_json_secret(recorder_credential_path(local_recorder_id), {
+        "username": username,
+        "password": password,
+        "credential_version": CREDENTIAL_STORE_VERSION,
+    })
+
+
+def load_recorder_credential(local_recorder_id: str) -> dict:
+    """Read one recorder credential. There is never a plaintext fallback."""
+    return read_json_secret(recorder_credential_path(local_recorder_id))
+
+
+def load_recorder_credential_readonly(local_recorder_id: str) -> dict | None:
+    """Read one recorder credential without creating/migrating anything."""
+    path = recorder_credential_path(local_recorder_id)
+    if not path.exists():
+        return None
+    return read_json_secret(path)
+
+
+def recorder_credential_generation(local_recorder_id: str) -> str:
+    """Generation token for one encrypted recorder credential."""
+    path = recorder_credential_path(local_recorder_id)
+    if not path.exists():
+        return "absent"
+    try:
+        data = path.read_bytes()
+        digest = hashlib.blake2b(data, digest_size=8).hexdigest()
+        return f"{path.stat().st_mtime_ns}:{len(data)}:{digest}"
+    except OSError:
+        return "unknown"
 
 
 def legacy_env_path() -> Path:
