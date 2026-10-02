@@ -542,6 +542,54 @@ def open_driver(cfg: Config):
         raise primary
 
 
+def open_archive_driver(cfg: Config):
+    """Open the best read-only recorder transport for archive/evidence work.
+
+    Live monitoring may legitimately use ONVIF when that was the proven enrollment
+    path. Recorded-media APIs are vendor-specific, however. When an ONVIF probe
+    identifies the recorder vendor, make one bounded attempt to open the matching
+    native HTTP driver with the SAME on-site credential/address. Failure falls back
+    to the already-open ONVIF driver and therefore remains honestly unsupported.
+    """
+    driver, info = open_driver(cfg)
+    try:
+        import dahua_archive
+        import hikvision_archive
+        dahua_archive.install()
+        hikvision_archive.install()
+    except Exception:  # noqa: BLE001 — capability remains honest if optional wiring fails
+        pass
+
+    if getattr(driver, "name", "") != "onvif":
+        return driver, info
+
+    vendor = str(getattr(info, "vendor", "") or "").strip().lower()
+    native_name = None
+    if "dahua" in vendor:
+        native_name = "dahua-cgi"
+    elif "hikvision" in vendor:
+        native_name = "hikvision-isapi"
+    if not native_name:
+        return driver, info
+
+    candidate = None
+    try:
+        candidate = build(native_name, cfg.nvr_url, cfg.nvr_username, cfg.nvr_password)
+        native_info = candidate.probe()
+        driver.close()
+        log(f"archive: using vendor-native {native_name} transport for recorded media")
+        return candidate, native_info
+    except Exception as error:  # noqa: BLE001 — live ONVIF path stays untouched
+        if candidate is not None:
+            try:
+                candidate.close()
+            except Exception:
+                pass
+        log(f"archive: vendor-native {native_name} unavailable; "
+            f"keeping {driver.name} ({type(error).__name__})")
+        return driver, info
+
+
 # --- enrollment --------------------------------------------------------
 
 def enroll(cfg: Config, cloud: Cloud, device) -> dict:
@@ -768,19 +816,23 @@ def upload_once(cloud: Cloud, state: dict, spool) -> int:
     return res["inserted"]
 
 
-def heartbeat(cloud: Cloud, state: dict, device) -> None:
+def heartbeat(cloud: Cloud, state: dict, device, *, recorder_live: bool | None = None) -> None:
     cloud.call("wl_heartbeat", p_agent_id=state["agent_id"],
                p_agent_key=state["agent_key"], p_agent_version=AGENT_VERSION,
                p_device_vendor=device.vendor if device else None,
                p_device_model=device.model if device else None,
                p_device_driver=device.driver if device else None)
     stamp = iso(now_utc())
+    # The device object is startup identity and may remain populated long after a
+    # recorder disconnects. Repair/Upgrade health proof must advance recorder_seen_at
+    # only from CURRENT recorder transport activity.
+    recorder_is_live = bool(device) if recorder_live is None else bool(recorder_live)
     update_runtime_health(
         heartbeat_at=stamp,
         agent_id=state.get("agent_id"),
         site_id=state.get("site_id"),
         tenant_id=state.get("tenant_id"),
-        recorder_seen_at=(stamp if device else None),
+        recorder_seen_at=(stamp if recorder_is_live else None),
         recorder_vendor=(device.vendor if device else None),
         recorder_model=(device.model if device else None),
         recorder_driver=(device.driver if device else None),
