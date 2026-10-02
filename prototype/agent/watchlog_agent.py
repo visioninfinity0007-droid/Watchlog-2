@@ -674,22 +674,45 @@ def _try_single_recorder_context_cutover(cfg: Config, state: dict, cloud: Cloud,
     A local or cloud multi-recorder state is NOT silently reduced to one recorder:
     worker fan-out is a separate gate and must be present before such a site runs.
     """
+    registry_existed = recorder_registry.registry_path().exists()
     try:
         recorder_registry.migrate_legacy_singleton(cfg._ini_path)
-        contexts = recorder_runtime.load_contexts(cfg)
     except Exception as error:  # noqa: BLE001
+        if registry_existed or recorder_registry.registry_path().exists():
+            raise SystemExit(
+                "FATAL: the local recorder registry exists but cannot be verified. "
+                "Monitoring stopped rather than falling back to ambiguous recorder identity."
+            ) from error
         log(f"recorder registry staging unavailable; keeping legacy runtime "
             f"({type(error).__name__})")
         return None
 
-    if not contexts:
-        return None
-    if len(contexts) != 1:
+    try:
+        registry = recorder_registry.load_registry()
+        configured_rows = [
+            row for row in registry.get("recorders", []) if row.get("is_configured")
+        ]
+    except Exception as error:  # noqa: BLE001
+        raise SystemExit(
+            "FATAL: the local recorder registry cannot be read safely."
+        ) from error
+
+    if len(configured_rows) > 1:
         raise SystemExit(
             "FATAL: multiple configured recorders exist locally, but this build "
             "does not yet enable recorder worker fan-out. Monitoring stopped "
             "rather than silently ignoring a recorder."
         )
+
+    try:
+        contexts = recorder_runtime.load_contexts(cfg)
+    except Exception as error:  # noqa: BLE001
+        raise SystemExit(
+            "FATAL: configured recorder identity or credential could not be verified."
+        ) from error
+
+    if not contexts:
+        return None
 
     try:
         contract = cloud.call(
@@ -737,7 +760,10 @@ def _try_single_recorder_context_cutover(cfg: Config, state: dict, cloud: Cloud,
             p_agent_key=state["agent_key"],
         ) or {}
         if int(contract_after.get("configured_recorders") or 0) != 1:
-            raise RuntimeError("cloud recorder count changed during singleton cutover")
+            raise SystemExit(
+                "FATAL: cloud recorder identity is no longer singleton after sync. "
+                "Monitoring stopped rather than running a partial recorder set."
+            )
 
         explicit_channels = [
             dict(row) for row in (channels or []) if isinstance(row, dict)
