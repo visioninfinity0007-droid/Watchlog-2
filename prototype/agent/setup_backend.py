@@ -22,6 +22,8 @@ import watchlog_agent as core
 import wsdiscovery
 from drivers import DriverError, build
 import credential_store
+import recorder_registry
+from recorder_registry import RegistryError
 from windows_secret import SecretError
 
 from wl_version import VERSION as SETUP_AGENT_VERSION  # single source of truth
@@ -102,7 +104,8 @@ def migrate_legacy_credentials(config_path: Path) -> bool:
     credential was migrated."""
     migrated = credential_store.migrate_legacy_if_needed(config_path)
     merge_public_defaults(config_path)
-    return migrated
+    registry_migrated, _registry = recorder_registry.migrate_singleton_if_needed(config_path)
+    return bool(migrated or registry_migrated)
 
 
 def merge_public_defaults(config_path: Path, defaults_path: Path | None = None) -> list:
@@ -1126,6 +1129,13 @@ def finalize_install(config_path: Path, public: dict, enrollment_code: str,
         raise ValueError("Windows could not securely store the recorder credential on this PC.") from exc
     _write_proven_config(config_path, public, enrollment_code, recorder, username, site_type, profiles)
     _seed_recorder_identity(config_path, recorder)
+    try:
+        recorder_registry.migrate_singleton_if_needed(config_path)
+    except (RegistryError, SecretError) as exc:
+        raise ValueError(
+            "Windows could not prepare the recorder configuration for this PC. "
+            "The existing recorder credential was kept so Repair can retry safely."
+        ) from exc
 
     progress("Connecting this site to WatchLog…")
     cloud = core.Cloud(public["supabase_url"].rstrip("/"), public["supabase_publishable_key"])
