@@ -209,3 +209,69 @@ def test_registry_rejects_multiple_configured_primaries():
             assert False, "multiple primary recorders must fail"
         except ValueError:
             pass
+
+
+def test_apply_cloud_mapping_persists_and_is_idempotent():
+    with _Env() as wl:
+        wl.mkdir(parents=True, exist_ok=True)
+        ini = wl / "watchlog.ini"
+        ini.write_text(
+            "[watchlog]\nnvr_url = http://192.0.2.50\nnvr_driver = auto\n",
+            encoding="utf-8",
+        )
+        cs.save_nvr_credential("admin", "pw")
+        row = rr.migrate_legacy_singleton(ini)
+        cloud_id = str(uuid.uuid4())
+
+        saved = rr.apply_cloud_mapping({row["local_id"]: cloud_id})
+        assert saved["recorders"][0]["cloud_recorder_id"] == cloud_id
+        assert rr.primary_recorder()["cloud_recorder_id"] == cloud_id
+
+        again = rr.apply_cloud_mapping({row["local_id"]: cloud_id})
+        assert again == saved
+
+
+def test_apply_cloud_mapping_rejects_identity_change_or_partial_mapping():
+    with _Env() as wl:
+        wl.mkdir(parents=True, exist_ok=True)
+        ini = wl / "watchlog.ini"
+        ini.write_text(
+            "[watchlog]\nnvr_url = http://192.0.2.51\nnvr_driver = auto\n",
+            encoding="utf-8",
+        )
+        cs.save_nvr_credential("admin", "pw")
+        row = rr.migrate_legacy_singleton(ini)
+        first = str(uuid.uuid4())
+        rr.apply_cloud_mapping({row["local_id"]: first})
+
+        try:
+            rr.apply_cloud_mapping({row["local_id"]: str(uuid.uuid4())})
+            assert False, "cloud recorder identity must be immutable once persisted"
+        except ValueError:
+            pass
+
+        try:
+            rr.apply_cloud_mapping({})
+            assert False, "configured recorder may not be omitted from cloud mapping"
+        except ValueError:
+            pass
+
+        assert rr.primary_recorder()["cloud_recorder_id"] == first
+
+
+def test_registry_rejects_invalid_cloud_recorder_uuid():
+    with _Env():
+        row = {
+            "local_id": str(uuid.uuid4()),
+            "cloud_recorder_id": "not-a-uuid",
+            "display_name": "Primary",
+            "url": "",
+            "driver": "auto",
+            "is_primary": True,
+            "is_configured": True,
+        }
+        try:
+            rr.save_registry({"schema": rr.REGISTRY_SCHEMA, "recorders": [row]})
+            assert False, "invalid cloud recorder UUID must fail"
+        except ValueError:
+            pass
