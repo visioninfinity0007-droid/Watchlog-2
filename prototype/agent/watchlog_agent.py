@@ -659,6 +659,23 @@ def _is_auth_failure(err: Exception) -> bool:
             or "sender not authorized" in s)
 
 
+def _credential_generation_for_cfg(cfg) -> str:
+    local_id = getattr(cfg, "recorder_local_id", None)
+    if local_id:
+        return credential_store.recorder_credential_generation(local_id)
+    return credential_store.credential_generation()
+
+
+def _reload_credential_for_cfg(cfg) -> None:
+    local_id = getattr(cfg, "recorder_local_id", None)
+    if local_id:
+        cred = credential_store.load_recorder_credential(local_id)
+        cfg.nvr_username = cred.get("username") or ""
+        cfg.nvr_password = cred.get("password") or ""
+        return
+    cfg.load_recorder_credential()
+
+
 def _reconnect_wait(stop: threading.Event, cfg: "Config", auth_failures: int,
                     last_gen: str) -> tuple[str, str]:
     """Interruptible backoff between driver reconnects. Returns (outcome, gen).
@@ -679,10 +696,10 @@ def _reconnect_wait(stop: threading.Event, cfg: "Config", auth_failures: int,
         if stop.wait(min(step, total - waited)):
             return "stop", last_gen
         waited += step
-        gen = credential_store.credential_generation()
+        gen = _credential_generation_for_cfg(cfg)
         if gen != last_gen:
             log("recorder credential changed in Setup; reloading and retrying now")
-            cfg.load_recorder_credential()
+            _reload_credential_for_cfg(cfg)
             return "reload", gen
     return "timeout", last_gen
 
@@ -693,7 +710,7 @@ def collector(cfg: Config, spool, stop: threading.Event, holder: dict = None) ->
     # seconds, and a flapping NVR must not re-pay that on every retry.
     detector = vision.build(cfg, log)
     auth_failures = 0
-    last_gen = credential_store.credential_generation()
+    last_gen = _credential_generation_for_cfg(cfg)
     while not stop.is_set():
         driver = None
         auth_error = False
@@ -716,6 +733,9 @@ def collector(cfg: Config, spool, stop: threading.Event, holder: dict = None) ->
             for ev in driver.stream_events(stop):
                 if stop.is_set():
                     break
+                recorder_id = getattr(cfg, "recorder_cloud_id", None)
+                if recorder_id:
+                    ev = ev.with_recorder_id(recorder_id)
                 if holder is not None:
                     holder["recorder_live_at"] = time.monotonic()
                     holder["recorder_live_wall"] = now_utc()
