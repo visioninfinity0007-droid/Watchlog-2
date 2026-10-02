@@ -592,7 +592,7 @@ alter table public.recovery_intervals
 update public.recovery_intervals ri
    set recorder_id = x.recorder_id
   from (
-    select site_id,min(id) as recorder_id
+    select site_id,(array_agg(id order by id))[1] as recorder_id
       from public.recorders
      where is_configured
      group by site_id
@@ -1057,3 +1057,104 @@ revoke all on function public.wl_complete_recovery(
 grant execute on function public.wl_complete_recovery(
   uuid,text,uuid,text,int,jsonb,jsonb
 ) to anon,authenticated;
+
+
+-- ---------------------------------------------------------------------
+-- Site-wide coverage remains conservative during the multi-recorder rollout.
+--
+-- The existing coverage function was written when one Agent == one recorder and
+-- treats any recovered interval at the site as recovery of the site-wide gap.
+-- A recorder-specific recovery may cover only some cameras, so it MUST NOT
+-- upgrade the whole site to RECOVERED. Legacy NULL-recorder intervals keep the
+-- exact old behavior for deployed single-recorder Agents. A later governed
+-- camera/recorder coverage layer may compose recorder-specific recovery safely.
+-- ---------------------------------------------------------------------
+create or replace function public.wl_site_coverage_report_classes(
+  p_site_id uuid,
+  p_from timestamptz,
+  p_to timestamptz
+) returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $function$
+declare
+  v_base jsonb;
+  v_wall numeric;
+  v_unv numeric;
+  v_mon numeric;
+  v_rec numeric;
+  v_a timestamptz;
+  v_b timestamptz;
+begin
+  v_base := public.wl_site_coverage_report(p_site_id,p_from,p_to);
+  v_a := least(p_from,p_to);
+  v_b := greatest(p_from,p_to);
+  v_wall := coalesce((v_base->>'wall_seconds')::numeric,0);
+  v_unv := coalesce((v_base->>'unverified_seconds')::numeric,0);
+  v_mon := coalesce((v_base->>'monitored_seconds')::numeric,0);
+
+  with gaps as (
+    select tstzrange(
+      (x->>'start')::timestamptz,
+      (x->>'end')::timestamptz,
+      '[)'
+    ) r
+    from jsonb_array_elements(coalesce(v_base->'gaps','[]'::jsonb)) x
+    where (x->>'start') is not null
+      and (x->>'end') is not null
+      and (x->>'start')::timestamptz<(x->>'end')::timestamptz
+  ),
+  gmr as (
+    select coalesce(range_agg(r),'{}'::tstzmultirange) rr from gaps
+  ),
+  rec as (
+    select tstzrange(
+      greatest(ri.started_at,v_a),
+      least(ri.ended_at,v_b),
+      '[)'
+    ) r
+    from public.recovery_intervals ri
+    where ri.site_id=p_site_id
+      and ri.recorder_id is null
+      and ri.status='recovered'
+      and greatest(ri.started_at,v_a)<least(ri.ended_at,v_b)
+  ),
+  rmr as (
+    select coalesce(range_agg(r),'{}'::tstzmultirange) rr from rec
+  ),
+  inter as (
+    select ((select rr from gmr)*(select rr from rmr)) m
+  )
+  select coalesce((
+    select sum(extract(epoch from (upper(x)-lower(x))))
+    from (select unnest((select m from inter)) x) z
+  ),0)::numeric
+  into v_rec;
+
+  v_rec := least(v_rec,v_unv);
+
+  return v_base||jsonb_build_object(
+    'classes',
+    jsonb_build_object(
+      'live_seconds',round(v_mon,1),
+      'recovered_seconds',round(v_rec,1),
+      'unverified_seconds',round(greatest(0,v_unv-v_rec),1),
+      'live_ratio',case when v_wall>0 then round(v_mon/v_wall,4) else 1 end,
+      'recovered_ratio',case when v_wall>0 then round(v_rec/v_wall,4) else 0 end,
+      'unverified_ratio',case when v_wall>0
+        then round(greatest(0,v_unv-v_rec)/v_wall,4) else 0 end,
+      'total_coverage_ratio',case when v_wall>0
+        then round((v_mon+v_rec)/v_wall,4) else 1 end
+    )
+  );
+end
+$function$;
+
+revoke all on function public.wl_site_coverage_report_classes(
+  uuid,timestamptz,timestamptz
+) from public,anon;
+grant execute on function public.wl_site_coverage_report_classes(
+  uuid,timestamptz,timestamptz
+) to authenticated,service_role;
