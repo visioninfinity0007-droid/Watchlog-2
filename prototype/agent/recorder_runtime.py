@@ -127,3 +127,32 @@ def stage_and_load_legacy(base_cfg, config_path) -> list[RecorderContext]:
     """
     recorder_registry.migrate_legacy_singleton(config_path)
     return load_contexts(base_cfg)
+
+
+def sync_cloud_identity(base_cfg, state: dict, cloud, contexts=None) -> list[RecorderContext]:
+    """Bind staged local recorder UUIDs to governed cloud recorder UUIDs.
+
+    Caller must first prove the DB's multi-recorder contract. The mapping is
+    persisted transactionally and reloaded before any recorder-aware runtime
+    config is returned.
+    """
+    current = list(contexts if contexts is not None else load_contexts(base_cfg))
+    configured = [ctx for ctx in current if getattr(ctx.config, "nvr_url", "")]
+    if not configured:
+        return []
+
+    payload = [ctx.cloud_descriptor() for ctx in configured]
+    mapping = cloud.call(
+        "wl_sync_recorders",
+        p_agent_id=state["agent_id"],
+        p_agent_key=state["agent_key"],
+        p_recorders=payload,
+    )
+    recorder_registry.apply_cloud_mapping(mapping)
+
+    refreshed = load_contexts(base_cfg)
+    expected = {ctx.local_id for ctx in configured}
+    actual = {ctx.local_id for ctx in refreshed if ctx.cloud_recorder_id}
+    if actual != expected:
+        raise ValueError("cloud recorder mapping did not cover every configured recorder")
+    return refreshed
