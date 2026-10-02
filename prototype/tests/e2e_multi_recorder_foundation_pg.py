@@ -237,6 +237,84 @@ def run() -> int:
             step(len(rows) == 2 and len({str(r[0]) for r in rows}) == 2,
                  "database permits overlapping channel numbers across recorders")
 
+            # Event ingestion must carry the recorder namespace too. These two
+            # events are intentionally identical except recorder_id; both are valid.
+            event_ts = "2026-10-02T12:34:56Z"
+            event_type = "multi_recorder_probe"
+            ingested = as_anon(
+                "select wl_ingest_events(%s,%s,%s::jsonb)",
+                agent_a, key_a,
+                json.dumps([
+                    {
+                        "recorder_id": str(rec_a_id),
+                        "channel": "1",
+                        "event_type": event_type,
+                        "device_ts": event_ts,
+                        "agent_ts": event_ts,
+                        "snapshot_b64": "YWJj",
+                    },
+                    {
+                        "recorder_id": str(rec_b_id),
+                        "channel": "1",
+                        "event_type": event_type,
+                        "device_ts": event_ts,
+                        "agent_ts": event_ts,
+                        "snapshot_b64": "ZGVm",
+                    },
+                ]),
+            )[0]
+            step(ingested["received"] == 2 and ingested["inserted"] == 2
+                 and ingested["snapshots"] == 2,
+                 "same channel/time/type from two recorders inserts two events + snapshots",
+                 json.dumps(ingested, default=str))
+
+            event_rows = cur.execute(
+                """select recorder_id,camera_id,dedupe_key
+                     from public.events
+                    where agent_id=%s and event_type=%s
+                    order by recorder_id""",
+                (agent_a, event_type),
+            ).fetchall()
+            event_by_recorder = {str(r[0]): (str(r[1]), r[2]) for r in event_rows}
+            step(len(event_rows) == 2
+                 and event_by_recorder[str(rec_a_id)][0] == str(map_a["1"])
+                 and event_by_recorder[str(rec_b_id)][0] == str(map_b["1"])
+                 and len({r[2] for r in event_rows}) == 2,
+                 "events resolve camera by recorder+channel and dedupe independently")
+
+            old_primary_key = cur.execute(
+                "select wl_dedupe_key(%s,'1',null,%s::timestamptz,%s)",
+                (sa, event_ts, event_type),
+            ).fetchone()[0]
+            step(event_by_recorder[str(rec_a_id)][1] == old_primary_key
+                 and event_by_recorder[str(rec_b_id)][1] != old_primary_key,
+                 "primary recorder preserves legacy dedupe namespace; secondary is namespaced")
+
+            snapshot_cameras = {
+                str(r[0]) for r in cur.execute(
+                    """select s.camera_id
+                         from public.snapshots s
+                         join public.events e on e.id=s.event_id
+                        where e.agent_id=%s and e.event_type=%s""",
+                    (agent_a, event_type),
+                ).fetchall()
+            }
+            step(snapshot_cameras == {str(map_a["1"]), str(map_b["1"])},
+                 "snapshots resolve through recorder+channel, not site+channel")
+
+            raised, msg = as_anon_raises(
+                "select wl_ingest_events(%s,%s,%s::jsonb)",
+                agent_a, key_a,
+                json.dumps([{
+                    "channel": "1",
+                    "event_type": "legacy_ambiguous_event",
+                    "device_ts": "2026-10-02T12:35:00Z",
+                    "agent_ts": "2026-10-02T12:35:00Z",
+                }]),
+            )
+            step(raised and "ambiguous" in msg.lower(),
+                 "legacy event ingest fails closed on multi-recorder site", msg)
+
             raised, msg = as_anon_raises(
                 "select wl_sync_cameras(%s,%s,%s::jsonb)",
                 agent_a, key_a,
@@ -278,6 +356,20 @@ def run() -> int:
                 json.dumps([{"channel": "9", "name": "Wrong tenant", "is_configured": True}]),
             )
             step(raised, "Agent A cannot sync cameras into tenant B recorder", msg)
+
+            raised, msg = as_anon_raises(
+                "select wl_ingest_events(%s,%s,%s::jsonb)",
+                agent_a, key_a,
+                json.dumps([{
+                    "recorder_id": str(foreign_recorder),
+                    "channel": "1",
+                    "event_type": "wrong_tenant_event",
+                    "device_ts": "2026-10-02T12:36:00Z",
+                    "agent_ts": "2026-10-02T12:36:00Z",
+                }]),
+            )
+            step(raised and "not configured for this agent site" in msg.lower(),
+                 "Agent A cannot ingest events into tenant B recorder", msg)
 
             # Authenticated table reads are RLS tenant-scoped.
             a_seen = as_authenticated(
@@ -346,6 +438,7 @@ def run() -> int:
             for sig in (
                 "public.wl_legacy_recorder_for_agent(uuid)",
                 "public.wl_sync_recorder_cameras_core(uuid,uuid,uuid,jsonb)",
+                "public.wl_recorder_event_dedupe_key(uuid,uuid,text,text,timestamptz,text)",
             ):
                 got = execute_grantees(sig)
                 step(got == set(), f"{sig} EXECUTE ACL is owner only", str(sorted(got)))
