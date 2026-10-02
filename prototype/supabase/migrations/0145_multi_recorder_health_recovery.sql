@@ -386,15 +386,93 @@ as $function$
 declare
   v_agent public.agents;
   v_recorder_id uuid;
+  v_result jsonb;
+  v_now timestamptz := now();
+  v_nvr jsonb := coalesce(p_report->'nvr','{}'::jsonb);
+  v_reachable boolean;
+  v_auth_ok boolean;
+  v_reason text := coalesce(v_nvr->>'reason','unknown');
+  v_prev public.nvr_health;
 begin
   v_agent := public.wl_auth_agent(p_agent_id,p_agent_key);
   if v_agent.id is null then
     raise exception 'agent not recognised' using errcode='28000';
   end if;
+
+  -- Asserts that recorder identity is still unambiguous. This is what prevents
+  -- an old Agent from applying one NVR's health to a multi-recorder site.
   v_recorder_id := public.wl_legacy_recorder_for_agent(v_agent.id);
-  return public.wl_report_recorder_health_core(
+
+  v_result := public.wl_report_recorder_health_core(
     v_agent.id,v_agent.tenant_id,v_agent.site_id,v_recorder_id,p_report
   );
+
+  -- Compatibility mirror: existing fault/read-model functions still consume
+  -- nvr_health(agent_id). Keep it current for the deployed singleton Agent path
+  -- until those readers are deliberately moved to recorder_health.
+  if v_nvr ? 'reachable' and jsonb_typeof(v_nvr->'reachable')='boolean' then
+    v_reachable := (v_nvr->>'reachable')::boolean;
+  else
+    v_reachable := null;
+  end if;
+  if v_nvr ? 'auth_ok' and jsonb_typeof(v_nvr->'auth_ok')='boolean' then
+    v_auth_ok := (v_nvr->>'auth_ok')::boolean;
+  else
+    v_auth_ok := null;
+  end if;
+  if v_reason not in (
+    'ok','unknown','nvr_unreachable','nvr_auth_failed','agent_unreachable',
+    'probe_timeout','stale_frame','video_loss','channel_missing',
+    'channel_disabled','storage_fault','not_recording','tamper',
+    'disk_error','disk_full'
+  ) then
+    v_reason := 'unknown';
+  end if;
+
+  select * into v_prev from public.nvr_health where agent_id=v_agent.id;
+
+  insert into public.nvr_health as nh(
+    agent_id,tenant_id,site_id,nvr_reachable,nvr_auth_ok,
+    reason_code,last_ok_at,last_change_at,updated_at
+  ) values (
+    v_agent.id,v_agent.tenant_id,v_agent.site_id,v_reachable,v_auth_ok,
+    v_reason,
+    case when v_reachable and coalesce(v_auth_ok,true) then v_now else null end,
+    v_now,v_now
+  )
+  on conflict (agent_id) do update
+     set nvr_reachable=excluded.nvr_reachable,
+         nvr_auth_ok=excluded.nvr_auth_ok,
+         reason_code=excluded.reason_code,
+         last_ok_at=case
+           when excluded.nvr_reachable and coalesce(excluded.nvr_auth_ok,true)
+           then v_now else nh.last_ok_at end,
+         last_change_at=case
+           when nh.nvr_reachable is distinct from excluded.nvr_reachable
+             or nh.nvr_auth_ok is distinct from excluded.nvr_auth_ok
+           then v_now else nh.last_change_at end,
+         updated_at=v_now;
+
+  if v_prev.agent_id is null
+     or v_prev.nvr_reachable is distinct from v_reachable
+     or v_prev.nvr_auth_ok is distinct from v_auth_ok
+  then
+    insert into public.nvr_health_transitions(
+      tenant_id,site_id,agent_id,layer,from_state,to_state,reason_code
+    ) values (
+      v_agent.tenant_id,v_agent.site_id,v_agent.id,
+      case when v_auth_ok is false then 'auth' else 'connectivity' end,
+      coalesce(v_prev.reason_code,'unknown'),v_reason,v_reason
+    );
+  end if;
+
+  update public.agents
+     set device_vendor=coalesce(nullif(v_nvr->>'vendor',''),device_vendor),
+         device_model=coalesce(nullif(v_nvr->>'model',''),device_model),
+         last_seen_at=v_now
+   where id=v_agent.id;
+
+  return v_result;
 end
 $function$;
 
