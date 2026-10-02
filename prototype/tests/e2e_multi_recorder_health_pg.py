@@ -385,6 +385,12 @@ def run() -> int:
             )[0]
             step(legacy["ok"] is True and legacy["present"] == 1,
                  "legacy health RPC remains compatible on one-recorder site")
+            legacy_nvr = cur.execute(
+                "select nvr_reachable,nvr_auth_ok from nvr_health where agent_id=%s",
+                (agent_b,),
+            ).fetchone()
+            step(legacy_nvr == (True, True),
+                 "legacy wrapper keeps nvr_health current for existing fault/read models")
 
             legacy_open = as_anon(
                 "select wl_open_recovery_interval(%s,%s,%s,%s,array[%s::uuid])",
