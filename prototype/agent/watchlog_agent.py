@@ -713,6 +713,9 @@ def _try_single_recorder_context_cutover(cfg: Config, state: dict, cloud: Cloud,
 
     if not contexts:
         return None
+    if not channels:
+        log("recorder-aware startup deferred until camera inventory is available")
+        return None
 
     try:
         contract = cloud.call(
