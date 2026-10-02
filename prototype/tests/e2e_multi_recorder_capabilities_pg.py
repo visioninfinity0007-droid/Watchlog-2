@@ -151,6 +151,7 @@ def run() -> int:
             step(
                 contract["ok"] is True
                 and contract["version"] == 1
+                and contract["configured_recorders"] == 0
                 and set(contract["features"]) == {
                     "recorders",
                     "recorder_cameras",
@@ -179,6 +180,17 @@ def run() -> int:
                 },
             ])
             rec_a, rec_b = recs["rec-a"], recs["rec-b"]
+
+            contract_after = as_anon(
+                "select wl_multi_recorder_agent_contract(%s,%s)",
+                agent_a, key_a,
+            )[0]
+            step(
+                contract_after["configured_recorders"] == 2,
+                "contract count reflects the configured recorder registry after sync",
+                json.dumps(contract_after, default=str),
+            )
+
             cam_a = sync_camera(agent_a, key_a, rec_a, "1", "A Camera 1")
             cam_b = sync_camera(agent_a, key_a, rec_b, "1", "B Camera 1")
 
