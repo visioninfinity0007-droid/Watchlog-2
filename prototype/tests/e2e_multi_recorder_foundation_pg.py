@@ -130,6 +130,10 @@ def run() -> int:
             key_a = "agent-key-a"
             agent_a = add_agent(ta, sa, key_a, "a")
 
+            # 0144 is already present in the disposable DB. Disable only its
+            # compatibility trigger while creating one simulated pre-0144 row;
+            # re-running the migration below drops/recreates the trigger.
+            cur.execute("alter table public.cameras disable trigger trg_camera_assign_default_recorder")
             cur.execute("alter table public.cameras alter column recorder_id drop not null")
             legacy_camera_id = cur.execute(
                 """insert into public.cameras(
@@ -140,9 +144,11 @@ def run() -> int:
                 (ta, sa),
             ).fetchone()[0]
 
-            # Ensure no recorder exists for this just-created site so this really
-            # exercises the 0144 backfill path.
-            cur.execute("delete from public.recorders where site_id=%s", (sa,))
+            step(cur.execute(
+                "select count(*) from public.recorders where site_id=%s", (sa,)
+            ).fetchone()[0] == 0,
+                 "simulated pre-0144 site starts with camera but no recorder row")
+
             cur.execute(MIG.read_text(encoding="utf-8"))
 
             backfilled = cur.execute(
