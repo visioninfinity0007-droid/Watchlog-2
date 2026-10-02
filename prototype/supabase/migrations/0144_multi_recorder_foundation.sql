@@ -146,6 +146,73 @@ alter table public.cameras
 create index if not exists cameras_site_recorder_idx
   on public.cameras(site_id, recorder_id);
 
+-- Compatibility for existing trusted/internal inserts that predate recorder_id.
+-- If the site is still unambiguously single-recorder, assign (or lazily create)
+-- its default recorder before NOT NULL/FK checks. Once multiple recorder rows
+-- exist, recorder_id becomes mandatory and the insert fails closed.
+create or replace function public.wl_camera_assign_default_recorder()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $function$
+declare
+  v_site public.sites;
+  v_count integer;
+  v_recorder public.recorders;
+begin
+  if new.recorder_id is not null then
+    return new;
+  end if;
+
+  select * into v_site
+    from public.sites
+   where id=new.site_id and tenant_id=new.tenant_id;
+  if v_site.id is null then
+    raise exception 'camera site/tenant lineage invalid' using errcode='42501';
+  end if;
+
+  select count(*) into v_count
+    from public.recorders
+   where site_id=new.site_id and tenant_id=new.tenant_id;
+
+  if v_count=0 then
+    insert into public.recorders(
+      tenant_id,site_id,local_key,display_name,
+      is_primary,is_configured,capabilities,capabilities_at
+    ) values (
+      new.tenant_id,new.site_id,'legacy-default',v_site.name || ' Recorder',
+      true,true,v_site.capabilities,v_site.capabilities_at
+    )
+    returning * into v_recorder;
+  elsif v_count=1 then
+    select * into v_recorder
+      from public.recorders
+     where site_id=new.site_id and tenant_id=new.tenant_id
+     limit 1;
+    if not coalesce(v_recorder.is_configured,false) then
+      raise exception 'site recorder is not configured' using errcode='42501';
+    end if;
+  else
+    raise exception 'recorder_id required for multi-recorder site'
+      using errcode='42501';
+  end if;
+
+  new.recorder_id := v_recorder.id;
+  return new;
+end
+$function$;
+
+revoke all on function public.wl_camera_assign_default_recorder()
+  from public, anon, authenticated, service_role;
+
+drop trigger if exists trg_camera_assign_default_recorder on public.cameras;
+create trigger trg_camera_assign_default_recorder
+before insert on public.cameras
+for each row
+when (new.recorder_id is null)
+execute function public.wl_camera_assign_default_recorder();
+
 -- Owner-only helper used after a wrapper has authenticated an Agent.
 -- It lazily creates the legacy default recorder for a new single-recorder site.
 -- Once a site has more than one recorder row, the legacy path fails closed.
