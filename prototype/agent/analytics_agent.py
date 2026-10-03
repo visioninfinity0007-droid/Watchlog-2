@@ -27,6 +27,7 @@ import analytics
 import analytics_setup
 import watchlog_agent as core
 import recorder_runtime
+import recorder_analytics
 from action_runtime import ActionRuntime
 from archive_runtime import ArchiveRuntime
 from drivers import DriverError
@@ -312,6 +313,8 @@ def analytics_worker(cfg: Config, state: dict, detector,
     spool = Spool(cfg.analytics_spool_path)
     cached = analytics.load_config(cfg.analytics_config_path)
     version = int(cached.get("version") or 0)
+    # Control engine/runtime owns the one site-level lease. Recorder-specific
+    # inference state lives in RecorderAnalyticsMux below.
     engine = analytics.AnalyticsEngine(log=core.log)
     engine.configure(cached.get("config"))
     # The top-level orchestration seam: the engine's per-frame output flows through the
@@ -328,13 +331,17 @@ def analytics_worker(cfg: Config, state: dict, detector,
     runtime = AgentRuntime(cloud=cloud, state=state, engine=engine, lease=lease, actions=actions,
                            dedup_path=cfg.analytics_config_path.parent / "analytics_action_dedup.json",
                            log=core.log)
+    mux = recorder_analytics.RecorderAnalyticsMux(
+        cloud=cloud, state=state, lease=lease, actions=actions,
+        dedup_dir=cfg.analytics_config_path.parent, log=core.log)
+    mux.configure(cached.get("config"))
     sampler = FairSampler(cfg.analytics_max_fps)
     counters = {"samples_ok": 0, "sample_errors": 0,
                 "last_sample_at": None, "last_config_at": None}
     if cached.get("config"):
         core.log(f"analytics: loaded cached config v{version}")
 
-    driver = None
+    drivers = {}
     next_config = 0.0
     next_upload = 0.0
     next_status = 0.0
@@ -376,15 +383,24 @@ def analytics_worker(cfg: Config, state: dict, detector,
                         analytics.save_config(cfg.analytics_config_path, version,
                                               payload["config"])
                         engine.configure(payload["config"])
+                        mux.configure(payload["config"])
                         sampler.reset()
+                        # Config changes may add/move cameras across recorders. Close
+                        # cached transports so every next sample resolves fresh identity.
+                        for _drv in list(drivers.values()):
+                            try:
+                                _drv.close()
+                            except Exception:
+                                pass
+                        drivers.clear()
                         core.log(f"analytics: config updated to v{version}; "
-                                 f"{len(engine.sample_plan())} camera(s) active")
+                                 f"{mux.camera_count} camera(s) active")
                     snapshot_requests = payload.get("snapshot_requests") or []
                     if snapshot_requests:
                         # Each request resolves its own recorder. A dead primary
                         # recorder must not block a healthy secondary-recorder snapshot.
                         _service_snapshot_requests(
-                            cloud, state, cfg, driver, snapshot_requests)
+                            cloud, state, cfg, None, snapshot_requests)
                 except (RuntimeError, requests.RequestException, DriverError) as error:
                     core.log("analytics: config poll failed; cached rules remain active: "
                              + str(error).splitlines()[0][:180])
@@ -392,7 +408,7 @@ def analytics_worker(cfg: Config, state: dict, detector,
                     core.log(f"analytics: config error {type(error).__name__}: "
                              f"{str(error)[:160]}")
 
-            plan = engine.sample_plan()
+            plan = mux.sample_plan()
             capacity = sampler.summary(plan)
             capacity_signature = (capacity.get("active_cameras"),
                                   capacity.get("effective_max_seconds"),
@@ -413,10 +429,17 @@ def analytics_worker(cfg: Config, state: dict, detector,
             elif plan:
                 choice = sampler.choose(plan, clock)
                 if choice:
-                    channel, _requested, _effective = choice
+                    target, _requested, _effective = choice
+                    recorder_id, channel = mux.resolve_target(target)
+                    driver_key = recorder_id or "__legacy__"
                     try:
+                        driver = drivers.get(driver_key)
                         if driver is None:
-                            driver = _open_analytics_driver(cfg)
+                            job_cfg = recorder_runtime.config_for_cloud_recorder(
+                                cfg, recorder_id
+                            )
+                            driver = _open_analytics_driver(job_cfg)
+                            drivers[driver_key] = driver
                         raw = driver.get_snapshot(channel)
                         if raw:
                             found = detector.detect(raw)
@@ -424,10 +447,9 @@ def analytics_worker(cfg: Config, state: dict, detector,
                                 image = Image.open(io.BytesIO(raw))
                                 image.load()
                                 when = core.now_utc()
-                                # on_frame runs the engine AND dispatches configured evidence
-                                # actions for exception firings (idempotent + cooldown-guarded).
-                                events = runtime.on_frame(
-                                    channel, found, image.size, when)
+                                # One site authority, recorder-isolated engine/tracker state.
+                                events = mux.on_frame(
+                                    target, found, image.size, when)
                                 for event in events:
                                     spool.add(event)
                                 dropped = spool.trim()
@@ -438,18 +460,19 @@ def analytics_worker(cfg: Config, state: dict, detector,
                                 counters["last_sample_at"] = core.iso(when)
                     except (DriverError, requests.RequestException) as error:
                         counters["sample_errors"] += 1
-                        core.log(f"analytics: sampler ch{channel} failed: "
-                                 f"{str(error)[:140]}")
+                        core.log(f"analytics: sampler recorder={recorder_id or 'legacy'} "
+                                 f"ch{channel} failed: {str(error)[:140]}")
+                        driver = drivers.pop(driver_key, None)
                         if driver is not None:
                             try:
                                 driver.close()
                             except Exception:
                                 pass
-                            driver = None
                     except Exception as error:
                         counters["sample_errors"] += 1
-                        core.log(f"analytics: sampler ch{channel} error: "
-                                 f"{type(error).__name__}: {str(error)[:140]}")
+                        core.log(f"analytics: sampler recorder={recorder_id or 'legacy'} "
+                                 f"ch{channel} error: {type(error).__name__}: "
+                                 f"{str(error)[:140]}")
 
             if clock >= next_upload:
                 next_upload = clock + cfg.analytics_upload_seconds
@@ -483,13 +506,14 @@ def analytics_worker(cfg: Config, state: dict, detector,
 
             stop.wait(0.1)
     finally:
-        if driver is not None:
+        for driver in list(drivers.values()):
             try:
                 driver.close()
             except Exception:
                 pass
+        drivers.clear()
         try:
-            stopped = _status_payload(version, sampler, engine.sample_plan(),
+            stopped = _status_payload(version, sampler, mux.sample_plan(),
                                       spool, counters, detector)
             stopped["stopped_at"] = core.iso(core.now_utc())
             _write_json_atomic(cfg.analytics_status_path, stopped)
