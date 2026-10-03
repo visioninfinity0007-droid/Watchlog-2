@@ -156,9 +156,13 @@ class RecoveryRunner:
         resume = _as_dt((iv.get("checkpoint") or {}).get("cursor"))
         start = resume or _as_dt(iv["started_at"])
         end = _as_dt(iv["ended_at"])
-        # Recorder-aware claims expose explicit archive channels. Legacy claims
-        # historically used the overloaded "cameras" field as channels.
-        cams = list(iv.get("channels") or iv.get("cameras") or []) or [None]
+        # Recorder-aware claims expose explicit archive channels. Never fall
+        # back to canonical camera UUIDs on the recorder-aware path: an empty
+        # channel set means the archive target is not known and must remain
+        # unknown rather than treating a UUID as an NVR channel.
+        cams = list(
+            (iv.get("channels") if self.recorder_id else iv.get("cameras")) or []
+        ) or [None]
         recovered, any_unsupported, any_supported = 0, False, False
 
         for chunk_start, chunk_end in backfill._windows(start, end, self.chunk_seconds):
