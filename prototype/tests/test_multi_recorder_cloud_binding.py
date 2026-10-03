@@ -16,6 +16,7 @@ import credential_store as cs  # noqa: E402
 import multi_recorder_orchestrator as mro  # noqa: E402
 import recorder_registry as rr  # noqa: E402
 from spool import Spool  # noqa: E402
+from health_store import HealthStore  # noqa: E402
 import windows_secret as ws  # noqa: E402
 
 
@@ -73,6 +74,8 @@ def seed_two(root):
     base = SimpleNamespace(
         state_path=root / "agent_state.json",
         spool_path=root / "spool.sqlite",
+        health_store_path=root / "health.sqlite",
+        last_live_path=root / "last_live.json",
         spool_max_rows=1000,
         nvr_url="legacy", nvr_driver="auto",
         nvr_username="legacy", nvr_password="legacy",
@@ -349,3 +352,123 @@ def test_malformed_legacy_spool_aborts_before_secondary_cloud_sync():
         assert rr.recorder(a)["cloud_recorder_id"] == mapping[a]
         assert rr.recorder(b)["cloud_recorder_id"] is None
         assert probes == []
+
+
+def test_legacy_primary_health_is_stamped_before_secondary_cloud_sync():
+    with Env() as env:
+        a, b, base = seed_two(env.root)
+        store = HealthStore(base.health_store_path, "agent")
+        try:
+            store.observe(
+                "camera", "1", "offline", "probe_timeout", "probe",
+                "2026-10-02T12:10:00Z",
+            )
+            store.checkpoint(
+                "2026-10-02T12:10:01Z", "degraded", 1, True
+            )
+        finally:
+            store.close()
+
+        base.last_live_path.write_text(
+            '{"last_live":"2026-10-02T12:00:00+00:00"}',
+            encoding="utf-8",
+        )
+
+        mapping = {
+            a: "aaaaaaaa-1111-1111-1111-111111111111",
+            b: "bbbbbbbb-2222-2222-2222-222222222222",
+        }
+        cloud = FakeCloud(mapping)
+        mro.prepare_recorders(
+            base, {"agent_id": "agent", "agent_key": "key"}, cloud,
+            lambda cfg: (
+                Driver("A" if cfg.recorder_local_id == a else "B"),
+                info("Hikvision" if cfg.recorder_local_id == a else "Dahua",
+                     "A" if cfg.recorder_local_id == a else "B",
+                     "SER-A" if cfg.recorder_local_id == a else "SER-B"),
+            ),
+        )
+
+        store = HealthStore(base.health_store_path, "agent")
+        try:
+            batch = store.export_batch(20)
+            assert len(batch["transitions"]) == 1
+            assert len(batch["checkpoints"]) == 1
+            assert batch["transitions"][0]["recorder_id"] == mapping[a]
+            assert batch["checkpoints"][0]["recorder_id"] == mapping[a]
+
+            states = store.db.execute(
+                "select key from last_state order by key"
+            ).fetchall()
+            assert [row["key"] for row in states] == [
+                f"{mapping[a]}:camera:1"
+            ]
+        finally:
+            store.close()
+
+        # Primary cutover reuses the original durable files; it does not move
+        # the outage boundary or strand the pre-upgrade health queue.
+        assert base.health_store_path.exists()
+        assert base.last_live_path.exists()
+        assert "2026-10-02T12:00:00" in base.last_live_path.read_text(encoding="utf-8")
+
+        identity_calls = [kw for name, kw in cloud.calls if name == "wl_sync_recorders"]
+        assert len(identity_calls) == 2
+        assert [r["local_key"] for r in identity_calls[0]["p_recorders"]] == [a]
+        assert {r["local_key"] for r in identity_calls[1]["p_recorders"]} == {a, b}
+
+
+def test_conflicting_primary_health_identity_aborts_before_secondary_cloud_sync():
+    with Env() as env:
+        a, b, base = seed_two(env.root)
+        other = "cccccccc-3333-3333-3333-333333333333"
+        store = HealthStore(base.health_store_path, "agent")
+        try:
+            store.observe(
+                "camera", "1", "offline", "probe_timeout", "probe",
+                "2026-10-02T12:20:00Z", recorder_id=other,
+            )
+            # Also include one legacy row to prove the cutover validates the
+            # entire store before changing any NULL provenance.
+            store.observe(
+                "camera", "2", "offline", "probe_timeout", "probe",
+                "2026-10-02T12:20:01Z",
+            )
+        finally:
+            store.close()
+
+        mapping = {
+            a: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+            b: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+        }
+        cloud = FakeCloud(mapping)
+        probes = []
+        try:
+            mro.prepare_recorders(
+                base, {"agent_id": "agent", "agent_key": "key"}, cloud,
+                lambda cfg: probes.append(cfg) or (_ for _ in ()).throw(AssertionError()),
+            )
+            assert False, "conflicting health provenance must stop cutover"
+        except ValueError as exc:
+            assert "another recorder" in str(exc)
+
+        identity_calls = [kw for name, kw in cloud.calls if name == "wl_sync_recorders"]
+        assert len(identity_calls) == 1
+        assert [r["local_key"] for r in identity_calls[0]["p_recorders"]] == [a]
+        assert rr.recorder(a)["cloud_recorder_id"] == mapping[a]
+        assert rr.recorder(b)["cloud_recorder_id"] is None
+        assert probes == []
+
+        store = HealthStore(base.health_store_path, "agent")
+        try:
+            rows = store.db.execute(
+                "select entity,recorder_id from transitions order by seq"
+            ).fetchall()
+            # No partial stamping: the legacy row stays NULL because validation
+            # failed before the transaction began.
+            assert [(r["entity"], r["recorder_id"]) for r in rows] == [
+                ("1", other),
+                ("2", None),
+            ]
+        finally:
+            store.close()
