@@ -77,6 +77,14 @@ def _bound_config(base_cfg, row: dict):
     bound.recorder_state_dir = recorder_state
     bound.health_store_path = recorder_state / "health.sqlite"
     bound.last_live_path = recorder_state / "last_live.json"
+    # Preserve the historical site spool as the primary recorder's spool so
+    # queued pre-upgrade events are not moved or lost. Secondary recorders get
+    # independent spools/recovery-gap markers.
+    bound.spool_path = (
+        Path(getattr(base_cfg, "spool_path"))
+        if row.get("is_primary")
+        else recorder_state / "spool.sqlite"
+    )
     return bound
 
 
