@@ -903,16 +903,19 @@ def persist_health(holder: dict, state: dict, cfg: Config, cam: dict, assessment
         return
     try:
         device_ts = iso(datetime.now(timezone.utc))
+        recorder_id = holder.get("recorder_cloud_id") or getattr(cfg, "recorder_cloud_id", None)
         for c in cam.get("cameras", []):
             ch = c.get("channel")
             if ch is None:
                 continue
             store.observe("camera", str(ch), c.get("health", "unknown"),
-                          c.get("reason", "unknown"), c.get("source", "probe"), device_ts)
+                          c.get("reason", "unknown"), c.get("source", "probe"), device_ts,
+                          recorder_id=recorder_id)
         # checkpoint: proof local monitoring continued this cycle (no raw probe/image data)
         store.checkpoint(device_ts,
                          nvr_state=(assessment.get("nvr") or {}).get("state", "unknown"),
-                         cameras_observed=len(cam.get("cameras", [])), cycle_ok=True)
+                         cameras_observed=len(cam.get("cameras", [])), cycle_ok=True,
+                         recorder_id=recorder_id)
         store.compact()
     except Exception as e:                              # noqa: BLE001
         log(f"health persist skipped: {type(e).__name__}")
@@ -929,14 +932,17 @@ def persist_recording_storage(holder: dict, state: dict, rs: dict) -> None:
         return
     try:
         device_ts = iso(datetime.now(timezone.utc))
+        recorder_id = holder.get("recorder_cloud_id")
         for c in (rs.get("recording") or {}).get("channels", []):
             ch = c.get("channel")
             if ch is not None:
                 store.observe("camera_recording", str(ch), c.get("state", "unknown"),
-                              c.get("reason", "unknown"), "probe", device_ts)
+                              c.get("reason", "unknown"), "probe", device_ts,
+                              recorder_id=recorder_id)
         st = rs.get("storage") or {}
         store.observe("nvr_storage", str(state["agent_id"]), st.get("state", "unknown"),
-                      st.get("reason", "unknown"), "probe", device_ts)
+                      st.get("reason", "unknown"), "probe", device_ts,
+                      recorder_id=recorder_id)
     except Exception as e:                              # noqa: BLE001
         log(f"recording/storage persist skipped: {type(e).__name__}")
 
@@ -945,8 +951,11 @@ def persist_recording_storage(holder: dict, state: dict, rs: dict) -> None:
 # STRUCTURAL poison can never become valid on a resend, so it is quarantined AT ONCE (observable);
 # anything else — notably unmapped_channel, where the camera may simply not be enrolled YET — is
 # retried under a bounded policy (health_store.defer_transitions), then quarantined if it never maps.
-_PERMANENT_REJECTIONS = frozenset({"missing_id", "wrong_layer", "missing_state",
-                                   "invalid_timestamp", "invalid_sequence"})
+_PERMANENT_REJECTIONS = frozenset({
+    "missing_id", "wrong_layer", "missing_state",
+    "invalid_timestamp", "invalid_sequence",
+    "invalid_recorder_id", "missing_recorder",
+})
 
 
 _TX_DISPOSITION_KEYS = ("accepted_ids", "duplicate_ids", "rejected")
@@ -1084,8 +1093,16 @@ def health_cycle(cloud: Cloud, state: dict, cfg: Config, holder: dict) -> None:
 
         # --- NVR connectivity/auth + inventory (increment 3) ---
         try:
-            res = cloud.call("wl_report_health", p_agent_id=state["agent_id"],
-                             p_agent_key=state["agent_key"], p_report=assessment)
+            recorder_id = getattr(cfg, "recorder_cloud_id", None)
+            health_rpc = "wl_report_recorder_health" if recorder_id else "wl_report_health"
+            health_args = dict(
+                p_agent_id=state["agent_id"],
+                p_agent_key=state["agent_key"],
+                p_report=assessment,
+            )
+            if recorder_id:
+                health_args["p_recorder_id"] = recorder_id
+            res = cloud.call(health_rpc, **health_args)
             log(f"health reported: nvr={assessment['nvr'].get('state')} "
                 f"present={res.get('present')} missing={res.get('missing')} "
                 f"disabled={res.get('disabled')} unknown={res.get('unknown')}")
@@ -1109,8 +1126,18 @@ def health_cycle(cloud: Cloud, state: dict, cfg: Config, holder: dict) -> None:
             # increment 5: persist transitions + checkpoint LOCALLY first — survives an outage.
             persist_health(holder, state, cfg, cam, assessment)
             try:
-                cr = cloud.call("wl_report_camera_health", p_agent_id=state["agent_id"],
-                                p_agent_key=state["agent_key"], p_report=cam)
+                camera_health_rpc = (
+                    "wl_report_recorder_camera_health"
+                    if recorder_id else "wl_report_camera_health"
+                )
+                camera_health_args = dict(
+                    p_agent_id=state["agent_id"],
+                    p_agent_key=state["agent_key"],
+                    p_report=cam,
+                )
+                if recorder_id:
+                    camera_health_args["p_recorder_id"] = recorder_id
+                cr = cloud.call(camera_health_rpc, **camera_health_args)
                 log(f"camera health: op={cr.get('operational')} deg={cr.get('degraded')} "
                     f"off={cr.get('offline')} unk={cr.get('unknown')}")
             except Exception as e:                      # noqa: BLE001
@@ -2150,6 +2177,23 @@ def cmd_probe(cfg: Config) -> None:
     print()
 
 
+def _open_recovery_interval_for_cfg(cloud: Cloud, state: dict, cfg: Config,
+                                    started_at, ended_at, channels) -> dict:
+    recorder_id = getattr(cfg, "recorder_cloud_id", None)
+    args = dict(
+        p_agent_id=state["agent_id"],
+        p_agent_key=state["agent_key"],
+        p_started_at=started_at,
+        p_ended_at=ended_at,
+    )
+    if recorder_id:
+        args["p_recorder_id"] = recorder_id
+        args["p_channels"] = list(channels or [])
+        return cloud.call("wl_open_recorder_recovery_interval", **args)
+    args["p_cameras"] = list(channels or [])
+    return cloud.call("wl_open_recovery_interval", **args)
+
+
 def recovery_worker(cfg: Config, state: dict, cloud: Cloud, stop: threading.Event,
                     spool, channels=None, holder=None) -> None:
     """Automatic NVR outage recovery (0.4.4 §1/§2/§5). On start, the persisted last-live vs now
@@ -2196,10 +2240,9 @@ def recovery_worker(cfg: Config, state: dict, cloud: Cloud, stop: threading.Even
         try:
             overflow_gap = spool.pending_recovery_gap()
             if overflow_gap and recorder_is_live():
-                cloud.call("wl_open_recovery_interval",
-                           p_agent_id=state["agent_id"], p_agent_key=state["agent_key"],
-                           p_started_at=overflow_gap[0], p_ended_at=overflow_gap[1],
-                           p_cameras=cams or [])
+                _open_recovery_interval_for_cfg(
+                    cloud, state, cfg, overflow_gap[0], overflow_gap[1], cams or []
+                )
                 if spool.clear_recovery_gap(*overflow_gap):
                     log(f"recovery: spool overflow {overflow_gap[0]}..{overflow_gap[1]}; "
                         "opened recorder-archive reconciliation")
@@ -2215,9 +2258,9 @@ def recovery_worker(cfg: Config, state: dict, cloud: Cloud, stop: threading.Even
                 now = now_utc()
                 outage = rec.detect_outage(last_live, now, cfg.recovery_threshold_seconds)
                 if outage:
-                    cloud.call("wl_open_recovery_interval", p_agent_id=state["agent_id"],
-                               p_agent_key=state["agent_key"], p_started_at=iso(outage[0]),
-                               p_ended_at=iso(outage[1]), p_cameras=cams or [])
+                    _open_recovery_interval_for_cfg(
+                        cloud, state, cfg, iso(outage[0]), iso(outage[1]), cams or []
+                    )
                     rec.persist_last_live(cfg.last_live_path, now)
                     log(f"recovery: detected recorder gap {iso(outage[0])}..{iso(outage[1])}; "
                         "opened resumable archive recovery")
@@ -2230,6 +2273,7 @@ def recovery_worker(cfg: Config, state: dict, cloud: Cloud, stop: threading.Even
                 runner = rec.RecoveryRunner(
                     cloud, state["agent_id"], state["agent_key"], driver,
                     lambda ev: spool.add(ev),
+                    recorder_id=getattr(cfg, "recorder_cloud_id", None),
                     chunk_seconds=cfg.recovery_chunk_seconds,
                     throttle_seconds=cfg.recovery_throttle_seconds,
                     live_pending=lambda: spool.count() > cfg.recovery_live_backlog,
