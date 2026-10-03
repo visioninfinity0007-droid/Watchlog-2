@@ -70,21 +70,25 @@ def _bound_config(base_cfg, row: dict):
     bound.recorder_cloud_id = row.get("cloud_recorder_id")
     bound.recorder_display_name = row.get("display_name") or "Recorder"
 
-    # Recorder-scoped durable state. Sharing one health DB or last-live marker
-    # would let Recorder B overwrite Recorder A's transition/outage truth.
+    # Recorder-scoped durable state. At cutover the PRIMARY must preserve
+    # every historical singleton path in place: moving its spool, health ledger
+    # or last-live marker would strand queued evidence / lose the outage boundary.
+    # Secondary recorders get independent state files.
     state_parent = Path(getattr(base_cfg, "state_path")).parent
     recorder_state = state_parent / "recorders" / row["local_id"]
     bound.recorder_state_dir = recorder_state
-    bound.health_store_path = recorder_state / "health.sqlite"
-    bound.last_live_path = recorder_state / "last_live.json"
-    # Preserve the historical site spool as the primary recorder's spool so
-    # queued pre-upgrade events are not moved or lost. Secondary recorders get
-    # independent spools/recovery-gap markers.
-    bound.spool_path = (
-        Path(getattr(base_cfg, "spool_path"))
-        if row.get("is_primary")
-        else recorder_state / "spool.sqlite"
-    )
+    if row.get("is_primary"):
+        bound.spool_path = Path(getattr(base_cfg, "spool_path"))
+        bound.health_store_path = Path(
+            getattr(base_cfg, "health_store_path", state_parent / "health.sqlite")
+        )
+        bound.last_live_path = Path(
+            getattr(base_cfg, "last_live_path", state_parent / "last_live.json")
+        )
+    else:
+        bound.spool_path = recorder_state / "spool.sqlite"
+        bound.health_store_path = recorder_state / "health.sqlite"
+        bound.last_live_path = recorder_state / "last_live.json"
     return bound
 
 
