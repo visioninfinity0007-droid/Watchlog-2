@@ -156,3 +156,39 @@ def sync_cloud_identity(base_cfg, state: dict, cloud, contexts=None) -> list[Rec
     if actual != expected:
         raise ValueError("cloud recorder mapping did not cover every configured recorder")
     return refreshed
+
+def config_for_cloud_recorder(base_cfg, recorder_id: str | None):
+    """Resolve one cloud job to exactly one local recorder Config.
+
+    Legacy jobs without recorder_id are accepted only when the local recorder
+    registry is absent/singleton. A multi-recorder registry with a missing target
+    fails closed. No channel/vendor heuristic is allowed.
+    """
+    wanted = str(recorder_id or "").strip() or None
+    base_cloud = str(getattr(base_cfg, "recorder_cloud_id", "") or "").strip() or None
+
+    if wanted and base_cloud == wanted:
+        return base_cfg
+
+    try:
+        contexts = load_contexts(base_cfg)
+    except FileNotFoundError:
+        contexts = []
+
+    if wanted:
+        matches = [
+            ctx for ctx in contexts
+            if str(ctx.cloud_recorder_id or "") == wanted
+        ]
+        if len(matches) != 1:
+            raise ValueError("cloud recorder target is not mapped to exactly one local recorder")
+        return matches[0].config
+
+    # Pre-0148 / legacy singleton claim. Never allow it to become an implicit
+    # primary-recorder fallback once more than one configured recorder exists.
+    if len(contexts) > 1:
+        raise ValueError("recorder_id required for multi-recorder job")
+    if len(contexts) == 1:
+        return contexts[0].config
+    return base_cfg
+
