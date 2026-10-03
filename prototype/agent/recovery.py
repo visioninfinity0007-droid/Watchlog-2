@@ -157,12 +157,24 @@ class RecoveryRunner:
         start = resume or _as_dt(iv["started_at"])
         end = _as_dt(iv["ended_at"])
         # Recorder-aware claims expose explicit archive channels. Never fall
-        # back to canonical camera UUIDs on the recorder-aware path: an empty
-        # channel set means the archive target is not known and must remain
-        # unknown rather than treating a UUID as an NVR channel.
-        cams = list(
-            (iv.get("channels") if self.recorder_id else iv.get("cameras")) or []
-        ) or [None]
+        # back to canonical camera UUIDs or guess channel 1 on this path.
+        # Missing channels mean the archive target is unknown, so complete the
+        # interval truthfully as unrecoverable instead of querying the wrong
+        # recorder channel. The legacy singleton path keeps its historical
+        # driver-decides/all fallback.
+        if self.recorder_id:
+            cams = list(iv.get("channels") or [])
+            if not cams:
+                self._complete(iv["id"], "unrecoverable", 0, seen, start)
+                return {
+                    "id": iv["id"],
+                    "status": "unrecoverable",
+                    "recovered": 0,
+                    "yielded": False,
+                    "reason": "missing_channels",
+                }
+        else:
+            cams = list(iv.get("cameras") or []) or [None]
         recovered, any_unsupported, any_supported = 0, False, False
 
         for chunk_start, chunk_end in backfill._windows(start, end, self.chunk_seconds):
