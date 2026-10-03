@@ -690,6 +690,70 @@ revoke all on function public.wl_sync_cameras(uuid,text,jsonb)
 grant execute on function public.wl_sync_cameras(uuid,text,jsonb)
   to anon, authenticated, service_role;
 
+-- Explicit capability sync for multi-recorder Agents. Capability truth is
+-- recorder-scoped; this path never promotes one recorder's capability to the site.
+create or replace function public.wl_sync_recorder_capabilities(
+  p_agent_id uuid,
+  p_agent_key text,
+  p_recorder_id uuid,
+  p_capabilities jsonb
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $function$
+declare
+  v_agent public.agents;
+  v_effective jsonb;
+begin
+  v_agent := public.wl_auth_agent(p_agent_id,p_agent_key);
+  if v_agent.id is null then
+    raise exception 'agent not recognised' using errcode='28000';
+  end if;
+
+  if public.wl_current_site_agent(v_agent.site_id) is distinct from v_agent.id then
+    raise exception 'agent is not current site authority' using errcode='42501';
+  end if;
+
+  if not exists (
+    select 1 from public.recorders r
+     where r.id=p_recorder_id
+       and r.tenant_id=v_agent.tenant_id
+       and r.site_id=v_agent.site_id
+       and r.is_configured
+  ) then
+    raise exception 'recorder not configured for this agent site'
+      using errcode='42501';
+  end if;
+
+  -- Camera truth overlay is still site/camera based today; it can only reduce
+  -- claims. The resulting snapshot is stored on the exact recorder and is not
+  -- copied onto public.sites.capabilities.
+  v_effective := public.wl_overlay_camera_truth(v_agent.site_id,p_capabilities);
+
+  update public.recorders
+     set capabilities=v_effective,
+         capabilities_at=now(),
+         updated_at=now()
+   where id=p_recorder_id
+     and tenant_id=v_agent.tenant_id
+     and site_id=v_agent.site_id;
+
+  return jsonb_build_object(
+    'ok',true,
+    'recorder_id',p_recorder_id,
+    'channels',coalesce(jsonb_array_length(v_effective->'channels'),0)
+  );
+end
+$function$;
+
+revoke all on function public.wl_sync_recorder_capabilities(
+  uuid,text,uuid,jsonb
+) from public,anon,authenticated,service_role;
+grant execute on function public.wl_sync_recorder_capabilities(
+  uuid,text,uuid,jsonb
+) to anon;
+
 -- Preserve legacy capability sync for true single-recorder sites and mirror the
 -- effective payload onto that recorder. Once a site has multiple recorder rows,
 -- the ambiguous legacy capability path fails closed.
