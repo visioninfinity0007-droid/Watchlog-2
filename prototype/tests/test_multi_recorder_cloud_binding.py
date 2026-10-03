@@ -91,6 +91,22 @@ class FakeCloud:
 
     def call(self, name, **kw):
         self.calls.append((name, kw))
+        if name == "wl_multi_recorder_agent_contract":
+            return {
+                "ok": True,
+                "version": 2,
+                "configured_recorders": 1,
+                "features": [
+                    "recorders",
+                    "recorder_cameras",
+                    "recorder_events",
+                    "recorder_health",
+                    "recorder_recovery",
+                    "recorder_reconciliation",
+                    "recorder_capabilities",
+                    "recorder_job_routing",
+                ],
+            }
         if name == "wl_sync_recorders":
             return {
                 str(row["local_key"]): self.mapping[str(row["local_key"])]
@@ -163,6 +179,7 @@ def test_all_cloud_identities_bind_before_per_recorder_probe():
 
         # Multi-recorder cutover binds primary first, stamps legacy backlog,
         # then syncs the complete set before any probe.
+        assert cloud.calls[0][0] == "wl_multi_recorder_agent_contract"
         identity_calls = [(name, kw) for name, kw in cloud.calls if name == "wl_sync_recorders"]
         assert len(identity_calls) == 2
         assert [r["local_key"] for r in identity_calls[0][1]["p_recorders"]] == [a]
@@ -188,6 +205,44 @@ def test_all_cloud_identities_bind_before_per_recorder_probe():
 
         assert rr.recorder(a)["vendor"] == "Hikvision"
         assert rr.recorder(b)["vendor"] == "Dahua"
+
+
+def test_incomplete_cloud_contract_aborts_before_any_identity_mutation():
+    with Env() as env:
+        a, b, base = seed_two(env.root)
+
+        class ContractCloud(FakeCloud):
+            def call(self, name, **kw):
+                if name == "wl_multi_recorder_agent_contract":
+                    self.calls.append((name, kw))
+                    return {
+                        "ok": True,
+                        "version": 1,
+                        "features": ["recorders", "recorder_cameras"],
+                    }
+                return super().call(name, **kw)
+
+        mapping = {
+            a: "11111111-1111-1111-1111-111111111111",
+            b: "22222222-2222-2222-2222-222222222222",
+        }
+        cloud = ContractCloud(mapping)
+        probes = []
+        try:
+            mro.prepare_recorders(
+                base, {"agent_id": "agent", "agent_key": "key"}, cloud,
+                lambda cfg: probes.append(cfg) or (_ for _ in ()).throw(AssertionError()),
+            )
+            assert False, "incomplete backend contract must fail closed"
+        except RuntimeError as exc:
+            assert "contract version" in str(exc) or "contract missing" in str(exc)
+
+        assert probes == []
+        assert rr.recorder(a)["cloud_recorder_id"] is None
+        assert rr.recorder(b)["cloud_recorder_id"] is None
+        assert [name for name, _ in cloud.calls] == [
+            "wl_multi_recorder_agent_contract"
+        ]
 
 
 def test_incomplete_cloud_mapping_fails_before_any_probe():
