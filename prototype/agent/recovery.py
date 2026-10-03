@@ -101,21 +101,30 @@ class RecoveryRunner:
         self._log = log
 
     def report_outage(self, last_live, now, cameras=None):
-        """Report a detected outage under this exact recorder identity."""
-        args = dict(
+        """Report a detected outage under this exact recorder identity.
+
+        The legacy RPC consumes canonical camera UUIDs. The recorder-aware RPC
+        consumes recorder-local channel strings. Callers pass the list that
+        belongs to the active runtime mode; never reinterpret one as the other.
+        """
+        common = dict(
             p_agent_id=self.agent_id,
             p_agent_key=self.agent_key,
             p_started_at=_iso(_as_dt(last_live)),
             p_ended_at=_iso(_as_dt(now)),
-            p_cameras=list(cameras or []),
         )
         if self.recorder_id:
             return self.cloud.call(
                 "wl_open_recorder_recovery_interval",
                 p_recorder_id=self.recorder_id,
-                **args,
+                p_channels=[str(x) for x in (cameras or [])],
+                **common,
             )
-        return self.cloud.call("wl_open_recovery_interval", **args)
+        return self.cloud.call(
+            "wl_open_recovery_interval",
+            p_cameras=list(cameras or []),
+            **common,
+        )
 
     def _complete(self, interval_id, status, recovered, seen, cursor):
         args = dict(
@@ -148,7 +157,11 @@ class RecoveryRunner:
         resume = _as_dt((iv.get("checkpoint") or {}).get("cursor"))
         start = resume or _as_dt(iv["started_at"])
         end = _as_dt(iv["ended_at"])
-        cams = list(iv.get("cameras") or []) or [None]     # None => driver decides / all
+        # Recorder-aware claims return both canonical camera UUIDs and recorder-local
+        # channel strings. The archive driver must receive the channel, never a camera UUID.
+        cams = list(
+            (iv.get("channels") if self.recorder_id else iv.get("cameras")) or []
+        ) or [None]     # None => driver decides / all
         recovered, any_unsupported, any_supported = 0, False, False
 
         for chunk_start, chunk_end in backfill._windows(start, end, self.chunk_seconds):
