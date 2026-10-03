@@ -407,7 +407,7 @@ segments as (
   select
     s.ts started_at,
     s.nxt ended_at,
-    coalesce(sum(distinct case
+    coalesce(sum(case
       when u.r && tstzrange(s.ts,s.nxt,'[)') then u.camera_count
       else 0 end),0)::int affected_camera_count
   from segments0 s
