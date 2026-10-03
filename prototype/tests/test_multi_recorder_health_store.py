@@ -164,3 +164,102 @@ def test_recorder_scope_does_not_change_epoch_dedupe_identity():
             assert b["dedupe_key"].startswith(f"agent-1:{store.epoch}:")
         finally:
             store.close()
+
+
+def test_cutover_stamp_attributes_legacy_rows_and_last_state_atomically():
+    with tempfile.TemporaryDirectory() as td:
+        path = Path(td) / "health.sqlite"
+        rid = "dddddddd-dddd-dddd-dddd-dddddddddddd"
+        store = HealthStore(path, "agent-1")
+        try:
+            tx = store.observe(
+                "camera", "1", "offline", "probe_timeout", "probe",
+                "2026-10-02T12:05:00Z",
+            )
+            cp = store.checkpoint(
+                "2026-10-02T12:05:01Z", "degraded", 1, True
+            )
+            assert tx and cp
+            dedupe = tx["dedupe_key"]
+            result = store.stamp_missing_recorder_id(rid)
+            assert result["transitions"] == 1
+            assert result["checkpoints"] == 1
+            assert result["last_state"] == 1
+            assert result["recorder_id"] == rid
+
+            batch = store.export_batch(20)
+            assert batch["transitions"][0]["recorder_id"] == rid
+            assert batch["checkpoints"][0]["recorder_id"] == rid
+            assert batch["transitions"][0]["id"] == dedupe
+
+            keys = store.db.execute(
+                "select key,state from last_state order by key"
+            ).fetchall()
+            assert [(r["key"], r["state"]) for r in keys] == [
+                (f"{rid}:camera:1", "offline")
+            ]
+
+            # Re-running the cutover is idempotent and does not rewrite identity.
+            again = store.stamp_missing_recorder_id(rid)
+            assert again["transitions"] == 0
+            assert again["checkpoints"] == 0
+            assert again["last_state"] == 0
+        finally:
+            store.close()
+
+
+def test_cutover_stamp_rejects_conflicting_provenance_without_partial_write():
+    with tempfile.TemporaryDirectory() as td:
+        path = Path(td) / "health.sqlite"
+        target = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"
+        other = "ffffffff-ffff-ffff-ffff-ffffffffffff"
+        store = HealthStore(path, "agent-1")
+        try:
+            store.observe(
+                "camera", "1", "offline", "probe_timeout", "probe",
+                "2026-10-02T12:06:00Z", recorder_id=other,
+            )
+            store.observe(
+                "camera", "2", "offline", "probe_timeout", "probe",
+                "2026-10-02T12:06:01Z",
+            )
+            store.checkpoint(
+                "2026-10-02T12:06:02Z", "unknown", 2, True
+            )
+
+            try:
+                store.stamp_missing_recorder_id(target)
+                assert False, "conflicting recorder provenance must fail closed"
+            except ValueError as exc:
+                assert "another recorder" in str(exc)
+
+            rows = store.db.execute(
+                "select entity,recorder_id from transitions order by seq"
+            ).fetchall()
+            assert [(r["entity"], r["recorder_id"]) for r in rows] == [
+                ("1", other),
+                ("2", None),
+            ]
+            cp = store.db.execute(
+                "select recorder_id from checkpoints order by seq"
+            ).fetchone()
+            assert cp["recorder_id"] is None
+            keys = [r["key"] for r in store.db.execute(
+                "select key from last_state order by key"
+            ).fetchall()]
+            assert f"{target}:camera:2" not in keys
+        finally:
+            store.close()
+
+
+def test_cutover_stamp_rejects_invalid_target_uuid():
+    with tempfile.TemporaryDirectory() as td:
+        store = HealthStore(Path(td) / "health.sqlite", "agent-1")
+        try:
+            try:
+                store.stamp_missing_recorder_id("not-a-uuid")
+                assert False, "invalid cloud recorder id must fail"
+            except ValueError as exc:
+                assert "UUID" in str(exc)
+        finally:
+            store.close()
