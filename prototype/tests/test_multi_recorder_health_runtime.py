@@ -146,7 +146,8 @@ class _Cloud:
             "recorder_id": RID,
             "started_at": "2026-10-02T10:00:00+00:00",
             "ended_at": "2026-10-02T10:05:00+00:00",
-            "cameras": ["1"],
+            "cameras": ["aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"],
+            "channels": ["1"],
             "checkpoint": {},
         }
 
@@ -202,6 +203,9 @@ def test_recovery_runner_uses_recorder_rpcs_and_stamps_events():
     for name, kwargs in cloud.calls:
         if "recorder_recovery" in name:
             assert kwargs["p_recorder_id"] == RID
+        if name == "wl_open_recorder_recovery_interval":
+            assert kwargs["p_channels"] == ["1"]
+            assert "p_cameras" not in kwargs
 
 
 def test_singleton_recovery_runner_keeps_legacy_rpcs():
@@ -232,6 +236,8 @@ def test_singleton_recovery_runner_keeps_legacy_rpcs():
         "wl_open_recovery_interval",
         "wl_agent_claim_recovery",
     ]
+    assert cloud.calls[0][1]["p_cameras"] == []
+    assert "p_channels" not in cloud.calls[0][1]
 
 
 def test_health_cycle_uses_recorder_specific_live_rpcs(monkeypatch, tmp_path):
