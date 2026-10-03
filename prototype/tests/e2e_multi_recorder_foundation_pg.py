@@ -414,6 +414,92 @@ def run() -> int:
             step(raised and "current site authority" in msg.lower(),
                  "stale Agent cannot mutate explicit recorder registry", msg)
 
+            # ------------------------------------------------------------------
+            # Controlled rollback: disabling a bound secondary preserves history
+            # but restores an unambiguous active singleton for legacy Agents.
+            # ------------------------------------------------------------------
+            uc, tc, sc = bootstrap(
+                "multi-recorder-c@watchlog.test", "Multi Recorder C", "Rollback C"
+            )
+            key_c = "agent-key-c"
+            agent_c = add_agent(tc, sc, key_c, "c")
+            rollback_map = as_anon(
+                "select wl_sync_recorders(%s,%s,%s::jsonb)",
+                agent_c, key_c,
+                json.dumps([
+                    {
+                        "local_key": "primary-c",
+                        "display_name": "Primary C",
+                        "is_primary": True,
+                        "is_configured": True,
+                    },
+                    {
+                        "local_key": "secondary-c",
+                        "display_name": "Secondary C",
+                        "is_primary": False,
+                        "is_configured": True,
+                    },
+                ]),
+            )[0]
+            primary_c = rollback_map["primary-c"]
+            secondary_c = rollback_map["secondary-c"]
+            primary_cam = as_anon(
+                "select wl_sync_recorder_cameras(%s,%s,%s,%s::jsonb)",
+                agent_c, key_c, primary_c,
+                json.dumps([{"channel":"1","name":"Primary C1","is_configured":True}]),
+            )[0]["1"]
+            secondary_cam = as_anon(
+                "select wl_sync_recorder_cameras(%s,%s,%s,%s::jsonb)",
+                agent_c, key_c, secondary_c,
+                json.dumps([{"channel":"1","name":"Secondary C1","is_configured":True}]),
+            )[0]["1"]
+
+            raised, msg = as_anon_raises(
+                "select wl_sync_cameras(%s,%s,%s::jsonb)",
+                agent_c, key_c,
+                json.dumps([{"channel":"1","name":"Legacy blocked","is_configured":True}]),
+            )
+            step(raised and "ambiguous" in msg.lower(),
+                 "two configured recorders block legacy singleton sync before rollback", msg)
+
+            as_anon(
+                "select wl_sync_recorders(%s,%s,%s::jsonb)",
+                agent_c, key_c,
+                json.dumps([
+                    {
+                        "local_key": "primary-c",
+                        "display_name": "Primary C",
+                        "is_primary": True,
+                        "is_configured": True,
+                    },
+                    {
+                        "local_key": "secondary-c",
+                        "display_name": "Secondary C",
+                        "is_primary": False,
+                        "is_configured": False,
+                    },
+                ]),
+            )
+            legacy_after_disable = as_anon(
+                "select wl_sync_cameras(%s,%s,%s::jsonb)",
+                agent_c, key_c,
+                json.dumps([{"channel":"1","name":"Legacy restored","is_configured":True}]),
+            )[0]
+            secondary_truth = cur.execute(
+                """select r.is_configured,c.id
+                     from recorders r
+                     join cameras c on c.recorder_id=r.id
+                    where r.id=%s and c.id=%s""",
+                (secondary_c, secondary_cam),
+            ).fetchone()
+            step(
+                str(legacy_after_disable["1"]) == str(primary_cam)
+                and secondary_truth is not None
+                and secondary_truth[0] is False
+                and str(secondary_truth[1]) == str(secondary_cam),
+                "disabled secondary preserves recorder/camera history and restores legacy singleton path",
+            )
+
             # Exact EXECUTE ACLs.
             def execute_grantees(sig):
                 rows = cur.execute(
