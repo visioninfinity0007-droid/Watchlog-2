@@ -207,6 +207,108 @@ class HealthStore:
             except sqlite3.Error as e:
                 _log(f"migrate skipped ({e})")
 
+    def stamp_missing_recorder_id(self, recorder_id: str) -> dict:
+        """Transactionally attribute the legacy singleton ledger to one recorder.
+
+        This is a CUTOVER operation, not a fail-soft monitoring write. It raises
+        on malformed/conflicting provenance so a secondary recorder is never
+        created while primary health evidence is ambiguous.
+
+        All historical local rows belong to the primary because this runs before
+        multi-recorder workers exist. Dedupe ids / epochs / statuses are preserved.
+        last_state keys are namespaced too so the first post-cutover cycle does
+        not manufacture a duplicate transition merely because the key changed.
+        """
+        try:
+            rid = str(uuid.UUID(str(recorder_id or "").strip()))
+        except (ValueError, AttributeError) as exc:
+            raise ValueError("recorder_id must be a UUID") from exc
+
+        with self._lock:
+            # Validate every existing explicit row BEFORE beginning writes.
+            for tbl in ("transitions", "checkpoints"):
+                rows = self.db.execute(
+                    f"select distinct recorder_id from {tbl} "
+                    "where recorder_id is not null and trim(recorder_id)<>''"
+                ).fetchall()
+                for row in rows:
+                    try:
+                        existing = str(uuid.UUID(str(row["recorder_id"])))
+                    except ValueError as exc:
+                        raise ValueError(
+                            f"{tbl} contains invalid recorder identity"
+                        ) from exc
+                    if existing != rid:
+                        raise ValueError(
+                            f"{tbl} contains evidence for another recorder"
+                        )
+
+            states = self.db.execute(
+                "select key,state from last_state order by key"
+            ).fetchall()
+            legacy_states = []
+            existing_scoped = {}
+            for row in states:
+                key, state = str(row["key"]), row["state"]
+                first = key.split(":", 1)[0]
+                try:
+                    scoped = str(uuid.UUID(first))
+                except ValueError:
+                    legacy_states.append((key, state))
+                    continue
+                if scoped != rid:
+                    raise ValueError(
+                        "last_state contains evidence for another recorder"
+                    )
+                existing_scoped[key] = state
+
+            # A partial previous cutover may contain both legacy and scoped keys.
+            # Accept it only when they agree.
+            for key, state in legacy_states:
+                target = f"{rid}:{key}"
+                if target in existing_scoped and existing_scoped[target] != state:
+                    raise ValueError(
+                        "legacy/scoped last_state conflict during recorder cutover"
+                    )
+
+            try:
+                self.db.execute("begin immediate")
+                tx = self.db.execute(
+                    "update transitions set recorder_id=? "
+                    "where recorder_id is null or trim(recorder_id)=''",
+                    (rid,),
+                ).rowcount
+                cp = self.db.execute(
+                    "update checkpoints set recorder_id=? "
+                    "where recorder_id is null or trim(recorder_id)=''",
+                    (rid,),
+                ).rowcount
+
+                state_count = 0
+                for key, state in legacy_states:
+                    target = f"{rid}:{key}"
+                    self.db.execute(
+                        "insert into last_state(key,state) values(?,?) "
+                        "on conflict(key) do nothing",
+                        (target, state),
+                    )
+                    self.db.execute("delete from last_state where key=?", (key,))
+                    state_count += 1
+
+                self.db.execute("commit")
+                return {
+                    "transitions": int(tx or 0),
+                    "checkpoints": int(cp or 0),
+                    "last_state": state_count,
+                    "recorder_id": rid,
+                }
+            except Exception:
+                try:
+                    self.db.execute("rollback")
+                except Exception:
+                    pass
+                raise
+
     # -- writes (all fail-safe) ----------------------------------------------------
 
     def observe(self, layer: str, entity: str, new_state: str, reason: str,
