@@ -241,7 +241,8 @@ begin
   select count(*) into v_count
     from public.recorders
    where site_id = v_agent.site_id
-     and tenant_id = v_agent.tenant_id;
+     and tenant_id = v_agent.tenant_id
+     and is_configured;
 
   if v_count = 0 then
     insert into public.recorders(
@@ -269,12 +270,8 @@ begin
     from public.recorders
    where site_id = v_agent.site_id
      and tenant_id = v_agent.tenant_id
+     and is_configured
    limit 1;
-
-  if not coalesce(v_recorder.is_configured, false) then
-    raise exception 'legacy recorder is not configured'
-      using errcode='42501';
-  end if;
 
   return v_recorder.id;
 end
