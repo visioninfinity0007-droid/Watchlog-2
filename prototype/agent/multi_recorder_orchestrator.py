@@ -28,34 +28,79 @@ class PreparedRecorder:
     error: str | None = None
 
 
-def bind_cloud_identities(cloud, state: dict,
-                          contexts: list[recorder_runtime.RecorderContext]) -> dict:
-    """Bind every configured local recorder to its cloud UUID before workers start."""
-    if not contexts:
-        return {}
+def _apply_mapping(contexts, mapping: dict) -> None:
+    recorder_registry.apply_cloud_mapping(mapping)
+    by_local = {ctx.local_id: ctx for ctx in contexts}
+    for local_id, cloud_id in mapping.items():
+        ctx = by_local[str(local_id)]
+        cloud_id = str(cloud_id)
+        ctx.cloud_recorder_id = cloud_id
+        ctx.config.recorder_cloud_id = cloud_id
+        ctx.holder["recorder_cloud_id"] = cloud_id
 
-    payload = [ctx.cloud_descriptor() for ctx in contexts]
+
+def _sync_identity_payload(cloud, state: dict, contexts) -> dict:
     mapping = cloud.call(
         "wl_sync_recorders",
         p_agent_id=state["agent_id"],
         p_agent_key=state["agent_key"],
-        p_recorders=payload,
+        p_recorders=[ctx.cloud_descriptor() for ctx in contexts],
     )
     if not isinstance(mapping, dict):
         raise RuntimeError("recorder sync returned no identity mapping")
-
     expected = {ctx.local_id for ctx in contexts}
     returned = {str(k) for k in mapping}
     if returned != expected:
         raise RuntimeError("recorder sync mapping did not exactly match configured recorders")
+    return mapping
 
-    recorder_registry.apply_cloud_mapping(mapping)
 
-    for ctx in contexts:
-        cloud_id = str(mapping[ctx.local_id])
-        ctx.cloud_recorder_id = cloud_id
-        ctx.config.recorder_cloud_id = cloud_id
-        ctx.holder["recorder_cloud_id"] = cloud_id
+def _stamp_primary_legacy_spool(primary: recorder_runtime.RecorderContext) -> int:
+    """Make queued singleton events unambiguous before any secondary cloud recorder exists."""
+    if not primary.cloud_recorder_id:
+        raise RuntimeError("primary recorder cloud identity is not bound")
+    from spool import Spool
+    spool = Spool(primary.config.spool_path, primary.config.spool_max_rows)
+    try:
+        return spool.stamp_missing_recorder_id(primary.cloud_recorder_id)
+    finally:
+        spool.close()
+
+
+def bind_cloud_identities(cloud, state: dict,
+                          contexts: list[recorder_runtime.RecorderContext]) -> dict:
+    """Bind every configured recorder before workers start.
+
+    Multi-recorder cutover is two-phase:
+      1. bind/adopt the primary recorder only;
+      2. stamp every queued legacy primary event with that cloud recorder UUID;
+      3. only then sync the complete recorder set, which may create secondaries.
+
+    If backlog stamping fails, no secondary cloud recorder is created and the old
+    single-recorder runtime remains recoverable.
+    """
+    if not contexts:
+        return {}
+
+    primaries = [ctx for ctx in contexts if ctx.is_primary]
+    if len(primaries) != 1:
+        raise RuntimeError("multi-recorder cutover requires exactly one primary")
+    primary = primaries[0]
+
+    if len(contexts) > 1:
+        if not primary.cloud_recorder_id:
+            primary_mapping = _sync_identity_payload(cloud, state, [primary])
+            _apply_mapping(contexts, primary_mapping)
+        _stamp_primary_legacy_spool(primary)
+
+    mapping = _sync_identity_payload(cloud, state, contexts)
+    _apply_mapping(contexts, mapping)
+
+    # A one-recorder registry may also contain legacy queued events. Stamping it
+    # is harmless and means a later add-recorder cutover has no old ambiguity.
+    if len(contexts) == 1:
+        _stamp_primary_legacy_spool(primary)
+
     return mapping
 
 
