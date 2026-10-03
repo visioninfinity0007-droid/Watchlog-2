@@ -334,3 +334,25 @@ def add_recorder(*, display_name: str, url: str, driver: str,
             pass
         raise
     return recorder(local_id) or row
+
+
+def remove_unbound_recorder(local_id: str) -> dict:
+    """Rollback a recorder that has never acquired cloud identity.
+
+    Bound recorders are historical entities and must be disabled through a
+    governed cloud workflow instead of being deleted locally.
+    """
+    wanted = str(local_id or "").strip()
+    current = load_registry()
+    row = next((r for r in current["recorders"] if r["local_id"] == wanted), None)
+    if row is None:
+        raise ValueError("recorder not found")
+    if row.get("cloud_recorder_id"):
+        raise ValueError("cloud-bound recorder cannot be removed locally")
+    if row.get("is_primary"):
+        raise ValueError("primary recorder cannot be removed by rollback")
+
+    remaining = [r for r in current["recorders"] if r["local_id"] != wanted]
+    save_registry({"schema": REGISTRY_SCHEMA, "recorders": remaining})
+    credential_store.delete_recorder_credential(wanted)
+    return row
