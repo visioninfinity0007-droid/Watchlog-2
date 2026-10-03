@@ -15,6 +15,7 @@ sys.path.insert(0, str(AGENT))
 import credential_store as cs  # noqa: E402
 import multi_recorder_orchestrator as mro  # noqa: E402
 import recorder_registry as rr  # noqa: E402
+from spool import Spool  # noqa: E402
 import windows_secret as ws  # noqa: E402
 
 
@@ -71,6 +72,8 @@ def seed_two(root):
     })
     base = SimpleNamespace(
         state_path=root / "agent_state.json",
+        spool_path=root / "spool.sqlite",
+        spool_max_rows=1000,
         nvr_url="legacy", nvr_driver="auto",
         nvr_username="legacy", nvr_password="legacy",
         heartbeat_seconds=60, recovery_enabled=True,
@@ -86,7 +89,11 @@ class FakeCloud:
     def call(self, name, **kw):
         self.calls.append((name, kw))
         if name == "wl_sync_recorders":
-            return dict(self.mapping)
+            return {
+                str(row["local_key"]): self.mapping[str(row["local_key"])]
+                for row in kw["p_recorders"]
+                if str(row["local_key"]) in self.mapping
+            }
         if name == "wl_sync_recorder_cameras":
             return {str(c["channel"]): f"camera-{kw['p_recorder_id']}-{c['channel']}"
                     for c in kw["p_cameras"]}
@@ -151,9 +158,14 @@ def test_all_cloud_identities_bind_before_per_recorder_probe():
         assert all(x.error is None for x in prepared)
         assert probe_calls == [a, b]
 
-        # Identity call is always first and contains no local addresses or credentials.
-        name, args = cloud.calls[0]
-        assert name == "wl_sync_recorders"
+        # Multi-recorder cutover binds primary first, stamps legacy backlog,
+        # then syncs the complete set before any probe.
+        identity_calls = [(name, kw) for name, kw in cloud.calls if name == "wl_sync_recorders"]
+        assert len(identity_calls) == 2
+        assert [r["local_key"] for r in identity_calls[0][1]["p_recorders"]] == [a]
+        assert {r["local_key"] for r in identity_calls[1][1]["p_recorders"]} == {a, b}
+
+        name, args = identity_calls[0]
         raw = json.dumps(args["p_recorders"])
         assert "192.0.2." not in raw
         assert "a-user" not in raw and "a-pw" not in raw
@@ -191,7 +203,9 @@ def test_incomplete_cloud_mapping_fails_before_any_probe():
             pass
 
         assert probes == []
-        assert rr.recorder(a)["cloud_recorder_id"] is None
+        # Primary may already be safely adopted/stamped; secondary is never bound
+        # when the full mapping is incomplete.
+        assert rr.recorder(a)["cloud_recorder_id"] == "11111111-1111-1111-1111-111111111111"
         assert rr.recorder(b)["cloud_recorder_id"] is None
 
 
@@ -252,3 +266,86 @@ def test_camera_sync_failure_is_recorder_local_after_identity_binding():
         assert by_local[a].error is None
         assert by_local[b].error and "camera sync unavailable" in by_local[b].error
         assert rr.recorder(b)["cloud_recorder_id"] == mapping[b]
+
+
+def test_legacy_primary_spool_is_stamped_before_secondary_cloud_sync():
+    with Env() as env:
+        a, b, base = seed_two(env.root)
+        spool = Spool(base.spool_path, base.spool_max_rows)
+        try:
+            spool.add({
+                "channel": "1",
+                "event_type": "motion",
+                "device_ts": "2026-10-02T12:00:00Z",
+                "agent_ts": "2026-10-02T12:00:00Z",
+                "payload": {},
+            })
+            spool.add({
+                "channel": "2",
+                "event_type": "motion",
+                "device_ts": "2026-10-02T12:00:01Z",
+                "agent_ts": "2026-10-02T12:00:01Z",
+                "payload": {},
+            })
+        finally:
+            spool.close()
+
+        mapping = {
+            a: "11111111-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+            b: "22222222-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+        }
+        cloud = FakeCloud(mapping)
+        mro.prepare_recorders(
+            base, {"agent_id": "agent", "agent_key": "key"}, cloud,
+            lambda cfg: (
+                Driver("A" if cfg.recorder_local_id == a else "B"),
+                info("Hikvision" if cfg.recorder_local_id == a else "Dahua",
+                     "A" if cfg.recorder_local_id == a else "B",
+                     "SER-A" if cfg.recorder_local_id == a else "SER-B"),
+            ),
+        )
+
+        spool = Spool(base.spool_path, base.spool_max_rows)
+        try:
+            _, rows = spool.take(10)
+        finally:
+            spool.close()
+        assert len(rows) == 2
+        assert all(row["recorder_id"] == mapping[a] for row in rows)
+
+        identity_calls = [kw for name, kw in cloud.calls if name == "wl_sync_recorders"]
+        assert len(identity_calls) == 2
+        assert len(identity_calls[0]["p_recorders"]) == 1
+        assert len(identity_calls[1]["p_recorders"]) == 2
+
+
+def test_malformed_legacy_spool_aborts_before_secondary_cloud_sync():
+    with Env() as env:
+        a, b, base = seed_two(env.root)
+        spool = Spool(base.spool_path, base.spool_max_rows)
+        try:
+            spool.db.execute("insert into spool(payload) values (?)", ("not-json",))
+        finally:
+            spool.close()
+
+        mapping = {
+            a: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+            b: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+        }
+        cloud = FakeCloud(mapping)
+        probes = []
+        try:
+            mro.prepare_recorders(
+                base, {"agent_id": "agent", "agent_key": "key"}, cloud,
+                lambda cfg: probes.append(cfg) or (_ for _ in ()).throw(AssertionError()),
+            )
+            assert False, "malformed legacy backlog must stop cutover"
+        except json.JSONDecodeError:
+            pass
+
+        identity_calls = [kw for name, kw in cloud.calls if name == "wl_sync_recorders"]
+        assert len(identity_calls) == 1
+        assert [r["local_key"] for r in identity_calls[0]["p_recorders"]] == [a]
+        assert rr.recorder(a)["cloud_recorder_id"] == mapping[a]
+        assert rr.recorder(b)["cloud_recorder_id"] is None
+        assert probes == []
