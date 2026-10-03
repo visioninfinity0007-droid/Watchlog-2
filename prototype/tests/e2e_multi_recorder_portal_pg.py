@@ -241,8 +241,8 @@ def run() -> int:
             step(by_id[str(rec_a)]["state"] == "healthy"
                  and by_id[str(rec_b)]["state"] == "offline",
                  "recorder availability remains independent")
-            step(by_id[str(rec_a)]["camera_ids"] == [cam_a]
-                 and by_id[str(rec_b)]["camera_ids"] == [cam_b],
+            step([str(x) for x in by_id[str(rec_a)]["camera_ids"]] == [str(cam_a)]
+                 and [str(x) for x in by_id[str(rec_b)]["camera_ids"]] == [str(cam_b)],
                  "overlapping Channel 1 cameras group under the correct recorder")
             step(by_id[str(rec_a)]["camera_count"] == 1
                  and by_id[str(rec_b)]["camera_count"] == 1,
