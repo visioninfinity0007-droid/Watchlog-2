@@ -1370,7 +1370,15 @@ def command_worker(cfg: Config, state: dict, cloud: Cloud, stop: threading.Event
                 busy = True
                 action = cmd.get("action")
                 is_write = action in site_control.WRITE_ACTIONS
-                driver = build(cfg.nvr_driver, cfg.nvr_url, cfg.nvr_username, cfg.nvr_password)
+                job_cfg = recorder_runtime.config_for_cloud_recorder(
+                    cfg, cmd.get("recorder_id")
+                )
+                driver = build(
+                    job_cfg.nvr_driver,
+                    job_cfg.nvr_url,
+                    job_cfg.nvr_username,
+                    job_cfg.nvr_password,
+                )
                 try:
                     res = (site_control.execute_write(driver, action, cmd.get("params"))
                            if is_write else
