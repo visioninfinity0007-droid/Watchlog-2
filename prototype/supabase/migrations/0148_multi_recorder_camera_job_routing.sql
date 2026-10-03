@@ -99,7 +99,7 @@ begin
     return v_requested_recorder;
   end if;
 
-  select count(*),min(r.id)
+  select count(*),(array_agg(r.id order by r.id))[1]
     into v_count,v_only
     from public.recorders r
    where r.tenant_id=p_tenant_id
@@ -206,7 +206,7 @@ create index if not exists site_commands_recorder_status_idx
 update public.site_commands c
    set recorder_id=x.recorder_id
   from (
-    select tenant_id,site_id,min(id) as recorder_id
+    select tenant_id,site_id,(array_agg(id order by id))[1] as recorder_id
       from public.recorders
      where is_configured
      group by tenant_id,site_id
@@ -356,13 +356,16 @@ begin
      and r.site_id=p_site_id
      and r.is_configured;
 
-  if v_recorder.id is null or nullif(v_recorder.model,'') is null then
-    raise exception 'target recorder model unknown; cannot verify a safe write'
+  if v_recorder.id is null
+     or nullif(v_recorder.vendor,'') is null
+     or nullif(v_recorder.model,'') is null
+  then
+    raise exception 'target recorder identity unknown; cannot verify a safe write'
       using errcode='42501';
   end if;
 
   v_capjson := public.wl_recorder_capability(
-    coalesce(nullif(v_recorder.vendor,''),'Dahua'),
+    v_recorder.vendor,
     v_recorder.model,
     v_cap
   );
