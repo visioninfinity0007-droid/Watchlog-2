@@ -57,6 +57,8 @@ def _base():
     state_path = Path(os.environ.get("PROGRAMDATA", ".")) / "WatchLog" / "agent_state.json"
     return SimpleNamespace(
         state_path=state_path,
+        spool_path=state_path.parent / "spool.sqlite",
+        spool_max_rows=1000,
         nvr_url="legacy-url",
         nvr_driver="legacy-driver",
         nvr_username="legacy-user",
@@ -215,3 +217,15 @@ def test_contexts_isolate_health_and_recovery_state_paths():
         assert str(b) in str(cb.config.last_live_path)
         assert ca.config.health_store_path.name == "health.sqlite"
         assert cb.config.last_live_path.name == "last_live.json"
+
+
+def test_primary_preserves_legacy_spool_secondary_is_isolated():
+    with _Env():
+        a, b = _seed_two()
+        base = _base()
+        ca, cb = rt.load_contexts(base)
+        assert ca.is_primary is True
+        assert ca.config.spool_path == base.spool_path
+        assert cb.config.spool_path != base.spool_path
+        assert str(b) in str(cb.config.spool_path)
+        assert cb.config.spool_path.name == "spool.sqlite"
