@@ -58,6 +58,8 @@ def _base():
     return SimpleNamespace(
         state_path=state_path,
         spool_path=state_path.parent / "spool.sqlite",
+        health_store_path=state_path.parent / "health.sqlite",
+        last_live_path=state_path.parent / "last_live.json",
         spool_max_rows=1000,
         nvr_url="legacy-url",
         nvr_driver="legacy-driver",
@@ -205,27 +207,37 @@ def test_exactly_one_primary_required_for_contexts():
             pass
 
 
-def test_contexts_isolate_health_and_recovery_state_paths():
-    with _Env():
-        a, b = _seed_two()
-        ca, cb = rt.load_contexts(_base())
-        assert ca.config.health_store_path != cb.config.health_store_path
-        assert ca.config.last_live_path != cb.config.last_live_path
-        assert str(a) in str(ca.config.health_store_path)
-        assert str(b) in str(cb.config.health_store_path)
-        assert str(a) in str(ca.config.last_live_path)
-        assert str(b) in str(cb.config.last_live_path)
-        assert ca.config.health_store_path.name == "health.sqlite"
-        assert cb.config.last_live_path.name == "last_live.json"
-
-
-def test_primary_preserves_legacy_spool_secondary_is_isolated():
+def test_primary_preserves_all_legacy_durable_paths_secondary_is_isolated():
     with _Env():
         a, b = _seed_two()
         base = _base()
         ca, cb = rt.load_contexts(base)
+
         assert ca.is_primary is True
         assert ca.config.spool_path == base.spool_path
+        assert ca.config.health_store_path == base.health_store_path
+        assert ca.config.last_live_path == base.last_live_path
+
         assert cb.config.spool_path != base.spool_path
+        assert cb.config.health_store_path != base.health_store_path
+        assert cb.config.last_live_path != base.last_live_path
         assert str(b) in str(cb.config.spool_path)
+        assert str(b) in str(cb.config.health_store_path)
+        assert str(b) in str(cb.config.last_live_path)
         assert cb.config.spool_path.name == "spool.sqlite"
+        assert cb.config.health_store_path.name == "health.sqlite"
+        assert cb.config.last_live_path.name == "last_live.json"
+
+
+def test_primary_existing_last_live_marker_stays_at_same_path():
+    with _Env():
+        _seed_two()
+        base = _base()
+        base.last_live_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = '{"last_live":"2026-10-02T12:00:00+00:00"}'
+        base.last_live_path.write_text(payload, encoding="utf-8")
+
+        primary, secondary = rt.load_contexts(base)
+        assert primary.config.last_live_path == base.last_live_path
+        assert primary.config.last_live_path.read_text(encoding="utf-8") == payload
+        assert secondary.config.last_live_path != base.last_live_path
