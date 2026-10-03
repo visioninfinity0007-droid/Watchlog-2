@@ -159,7 +159,7 @@ class RecoveryRunner:
         end = _as_dt(iv["ended_at"])
         # New recorder-aware claims return recorder-local channel strings.
         # Legacy claims retain the historical cameras payload contract.
-        cams = list(iv.get("channels") if self.recorder_id else iv.get("cameras") or []) or [None]
+        cams = list((iv.get("channels") if self.recorder_id else iv.get("cameras")) or []) or [None]
         recovered, any_unsupported, any_supported = 0, False, False
 
         for chunk_start, chunk_end in backfill._windows(start, end, self.chunk_seconds):
