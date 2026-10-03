@@ -14,18 +14,27 @@ Authoritative repository:
 
 `Alkalid-security/Watchlog`
 
-Authoritative branch:
+Authoritative production branch:
 
 `main`
 
-Current source line under validation:
+Current multi-recorder integration candidate under validation:
 
-**5.0.27**
+**5.1.0** on `feat/multi-recorder-integration`
 
-5.0.27 is a **repair candidate, not a promoted fleet baseline** until its exact
-merge SHA, Windows workflow run, artifact IDs/hashes and physical HASCO +
-Al-Khalid acceptance are recorded below. Build 69 / 5.0.17 remains the
-field-proven discovery/connectivity baseline until that happens.
+5.1.0 is **not on main, not deployed, and not a promoted fleet baseline**. It
+combines the 5.0.27 runtime-repair line with first-class multi-recorder identity,
+per-recorder credentials/runtime isolation, deterministic recorder job routing,
+recorder-aware analytics/coverage, Manage Recorders setup, and owner portal
+recorder grouping.
+
+Its exact integration SHA, Windows workflow run, artifact IDs/hashes and physical
+mixed-recorder acceptance must be recorded before promotion. Build 69 / 5.0.17
+remains the field-proven discovery/connectivity baseline until that happens.
+
+The underlying **5.0.27 repair candidate** remains unpromoted; 5.1.0 supersedes
+it as the intended integration release only after the full multi-recorder gate
+passes.
 
 Existing-site Repair/Upgrade implementation merge:
 
