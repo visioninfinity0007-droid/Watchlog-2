@@ -168,6 +168,42 @@ def test_recorder_recovery_uses_new_rpcs_channels_and_stamps_events():
             assert args["p_recorder_id"] == RID
 
 
+def test_recorder_recovery_never_uses_camera_uuid_as_archive_channel():
+    cloud = RecorderCloud()
+    cloud.interval["channels"] = []
+    cloud.interval["cameras"] = ["aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"]
+    events = []
+    driver = backfill.ReferenceArchiveDriver([{
+        "ts": (T0 + timedelta(minutes=5)).isoformat(),
+        "type": "person",
+        "device_event_id": "must-not-run",
+    }])
+    runner = recovery.RecoveryRunner(
+        cloud, "agent", "key", driver, events.append,
+        recorder_id=RID,
+        chunk_seconds=3600,
+        log=lambda *a: None,
+    )
+
+    out = runner.run_once(limit=1)
+
+    assert out == [{
+        "id": "iv-r1",
+        "status": "unrecoverable",
+        "recovered": 0,
+        "yielded": False,
+        "reason": "missing_channels",
+    }]
+    assert events == []
+    completes = [
+        args for name, args in cloud.calls
+        if name == "wl_complete_recorder_recovery"
+    ]
+    assert len(completes) == 1
+    assert completes[0]["p_status"] == "unrecoverable"
+    assert completes[0]["p_recorder_id"] == RID
+
+
 class LegacyCloud:
     def __init__(self):
         self.calls = []
