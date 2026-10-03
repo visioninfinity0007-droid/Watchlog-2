@@ -33,6 +33,11 @@ create table if not exists spool_recovery_gap (
   started_at  text not null,
   ended_at    text not null
 );
+create table if not exists spool_recovery_gap_recorder (
+  recorder_id text primary key,
+  started_at  text not null,
+  ended_at    text not null
+);
 """
 
 
@@ -89,49 +94,95 @@ class Spool:
             if n <= self.max_rows:
                 return 0
             excess = n - self.max_rows
-            times = self.db.execute(
-                "select created_at from spool order by id limit ?", (excess,)
+            dropped = self.db.execute(
+                "select created_at, payload from spool order by id limit ?", (excess,)
             ).fetchall()
-            if times:
-                started, ended = times[0][0], times[-1][0]
-                current = self.db.execute(
-                    "select started_at, ended_at from spool_recovery_gap where singleton=1"
-                ).fetchone()
-                if current:
-                    started = min(started, current[0])
-                    ended = max(ended, current[1])
-                self.db.execute(
-                    "insert into spool_recovery_gap(singleton,started_at,ended_at) "
-                    "values(1,?,?) "
-                    "on conflict(singleton) do update set "
-                    "started_at=excluded.started_at, ended_at=excluded.ended_at",
-                    (started, ended),
-                )
+            if dropped:
+                # Recorder-aware events carry recorder_id. Preserve one recovery
+                # window per recorder so a mixed-NVR spool overflow can never be
+                # handed to whichever recovery worker happens to run first.
+                grouped = {}
+                legacy_times = []
+                for created_at, raw in dropped:
+                    recorder_id = None
+                    try:
+                        recorder_id = (json.loads(raw) or {}).get("recorder_id")
+                    except Exception:
+                        recorder_id = None
+                    if recorder_id:
+                        grouped.setdefault(str(recorder_id), []).append(created_at)
+                    else:
+                        legacy_times.append(created_at)
+
+                for recorder_id, times in grouped.items():
+                    started, ended = min(times), max(times)
+                    current = self.db.execute(
+                        "select started_at, ended_at from spool_recovery_gap_recorder "
+                        "where recorder_id=?", (recorder_id,)
+                    ).fetchone()
+                    if current:
+                        started = min(started, current[0])
+                        ended = max(ended, current[1])
+                    self.db.execute(
+                        "insert into spool_recovery_gap_recorder(recorder_id,started_at,ended_at) "
+                        "values(?,?,?) on conflict(recorder_id) do update set "
+                        "started_at=excluded.started_at, ended_at=excluded.ended_at",
+                        (recorder_id, started, ended),
+                    )
+
+                if legacy_times:
+                    started, ended = min(legacy_times), max(legacy_times)
+                    current = self.db.execute(
+                        "select started_at, ended_at from spool_recovery_gap where singleton=1"
+                    ).fetchone()
+                    if current:
+                        started = min(started, current[0])
+                        ended = max(ended, current[1])
+                    self.db.execute(
+                        "insert into spool_recovery_gap(singleton,started_at,ended_at) "
+                        "values(1,?,?) "
+                        "on conflict(singleton) do update set "
+                        "started_at=excluded.started_at, ended_at=excluded.ended_at",
+                        (started, ended),
+                    )
             self.db.execute(
                 "delete from spool where id in "
                 "(select id from spool order by id limit ?)", (excess,))
             return excess
 
-    def pending_recovery_gap(self):
-        """Return the durable spool-overflow interval, if any."""
-        with self._lock:
-            row = self.db.execute(
-                "select started_at, ended_at from spool_recovery_gap where singleton=1"
-            ).fetchone()
-        return tuple(row) if row else None
+    def pending_recovery_gap(self, recorder_id: str | None = None):
+        """Return the durable spool-overflow interval for one recorder.
 
-    def clear_recovery_gap(self, started_at: str, ended_at: str) -> bool:
-        """Clear only the exact interval we successfully handed to the cloud.
-
-        If new overflow extended the interval while recovery was being opened, the
-        equality guard preserves the newer/wider marker for the next pass.
+        recorder_id=None is the historical singleton/legacy marker.
         """
         with self._lock:
-            cur = self.db.execute(
-                "delete from spool_recovery_gap where singleton=1 "
-                "and started_at=? and ended_at=?",
-                (started_at, ended_at),
-            )
+            if recorder_id:
+                row = self.db.execute(
+                    "select started_at, ended_at from spool_recovery_gap_recorder "
+                    "where recorder_id=?", (str(recorder_id),)
+                ).fetchone()
+            else:
+                row = self.db.execute(
+                    "select started_at, ended_at from spool_recovery_gap where singleton=1"
+                ).fetchone()
+        return tuple(row) if row else None
+
+    def clear_recovery_gap(self, started_at: str, ended_at: str,
+                           recorder_id: str | None = None) -> bool:
+        """Clear only the exact interval successfully handed to the cloud."""
+        with self._lock:
+            if recorder_id:
+                cur = self.db.execute(
+                    "delete from spool_recovery_gap_recorder where recorder_id=? "
+                    "and started_at=? and ended_at=?",
+                    (str(recorder_id), started_at, ended_at),
+                )
+            else:
+                cur = self.db.execute(
+                    "delete from spool_recovery_gap where singleton=1 "
+                    "and started_at=? and ended_at=?",
+                    (started_at, ended_at),
+                )
             return cur.rowcount > 0
 
     def close(self) -> None:
