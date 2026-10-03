@@ -26,6 +26,7 @@ from PIL import Image
 import analytics
 import analytics_setup
 import watchlog_agent as core
+import recorder_runtime
 from action_runtime import ActionRuntime
 from archive_runtime import ArchiveRuntime
 from drivers import DriverError
@@ -232,15 +233,26 @@ def _send_bootstrap_once(cloud, state, cfg):
     return True
 
 
-def _service_snapshot_requests(cloud, state, driver, requests_list):
+def _service_snapshot_requests(cloud, state, cfg, driver, requests_list):
     completed = 0
     for request_row in (requests_list or [])[:SNAPSHOT_REQUESTS_PER_POLL]:
         channel = str(request_row.get("channel") or "")
         camera_id = request_row.get("camera_id")
         if not channel or not camera_id:
             continue
+        job_driver = None
+        close_job_driver = False
         try:
-            raw = driver.get_snapshot(channel)
+            job_cfg = recorder_runtime.config_for_cloud_recorder(
+                cfg, request_row.get("recorder_id")
+            )
+            if job_cfg is cfg and driver is not None:
+                job_driver = driver
+            else:
+                job_driver = _open_analytics_driver(job_cfg)
+                close_job_driver = True
+
+            raw = job_driver.get_snapshot(channel)
             if not raw:
                 core.log(f"analytics: config snapshot ch{channel} returned no image")
                 continue
@@ -258,6 +270,12 @@ def _service_snapshot_requests(cloud, state, driver, requests_list):
         except Exception as error:
             core.log(f"analytics: configuration still ch{channel} failed: "
                      f"{type(error).__name__}: {str(error)[:120]}")
+        finally:
+            if close_job_driver and job_driver is not None:
+                try:
+                    job_driver.close()
+                except Exception:
+                    pass
     return completed
 
 
@@ -366,7 +384,7 @@ def analytics_worker(cfg: Config, state: dict, detector,
                         if driver is None:
                             driver = _open_analytics_driver(cfg)
                         _service_snapshot_requests(
-                            cloud, state, driver, snapshot_requests)
+                            cloud, state, cfg, driver, snapshot_requests)
                 except (RuntimeError, requests.RequestException, DriverError) as error:
                     core.log("analytics: config poll failed; cached rules remain active: "
                              + str(error).splitlines()[0][:180])
@@ -517,7 +535,10 @@ def _archive_scan_handlers(cfg: Config, detector, stop: threading.Event):
         attempted_segments = 0
         frames = []
         try:
-            driver, _info = core.open_archive_driver(cfg)
+            job_cfg = recorder_runtime.config_for_cloud_recorder(
+                cfg, camera.get("recorder_id")
+            )
+            driver, _info = core.open_archive_driver(job_cfg)
             enumerate_fn = getattr(driver, "enumerate_historical_events", None)
             if not callable(enumerate_fn):
                 return None
@@ -566,9 +587,16 @@ def _archive_scan_handlers(cfg: Config, detector, stop: threading.Event):
         if camera is None:
             return []
         requested = tuple(sorted(str(x) for x in (rule_ids or [])))
-        engine = engines.get(requested)
+        recorder_id = str(camera.get("recorder_id") or "")
+        engine_key = (recorder_id, requested)
+        engine = engines.get(engine_key)
         if engine is None:
             filtered = json.loads(json.dumps(config))
+            if recorder_id:
+                filtered["cameras"] = [
+                    row for row in (filtered.get("cameras") or [])
+                    if str(row.get("recorder_id") or "") == recorder_id
+                ]
             if requested:
                 wanted = set(requested)
                 for row in filtered.get("cameras") or []:
@@ -578,7 +606,7 @@ def _archive_scan_handlers(cfg: Config, detector, stop: threading.Event):
                     ]
             engine = analytics.AnalyticsEngine(log=core.log)
             engine.configure(filtered)
-            engines[requested] = engine
+            engines[engine_key] = engine
         try:
             detections = detector.detect(jpeg)
             if detections is None:
