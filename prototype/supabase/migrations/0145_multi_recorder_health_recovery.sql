@@ -709,7 +709,7 @@ create or replace function public.wl_open_recorder_recovery_interval(
   p_recorder_id uuid,
   p_started_at timestamptz,
   p_ended_at timestamptz,
-  p_cameras uuid[] default '{}'
+  p_channels text[] default '{}'
 ) returns jsonb
 language plpgsql
 security definer
@@ -718,6 +718,8 @@ as $function$
 declare
   v_agent public.agents;
   v_id uuid;
+  v_cameras uuid[] := '{}';
+  v_channel_count int := 0;
 begin
   v_agent := public.wl_auth_agent(p_agent_id,p_agent_key);
   if v_agent.id is null then
@@ -739,18 +741,18 @@ begin
     return jsonb_build_object('ok',false,'reason','empty_interval');
   end if;
 
-  if exists (
-    select 1
-      from unnest(coalesce(p_cameras,'{}'::uuid[])) cid
-     where not exists (
-       select 1 from public.cameras c
-        where c.id=cid
-          and c.tenant_id=v_agent.tenant_id
-          and c.site_id=v_agent.site_id
-          and c.recorder_id=p_recorder_id
-     )
+  select coalesce(array_agg(c.id order by c.channel),'{}'::uuid[]), count(*)
+    into v_cameras,v_channel_count
+    from public.cameras c
+   where c.tenant_id=v_agent.tenant_id
+     and c.site_id=v_agent.site_id
+     and c.recorder_id=p_recorder_id
+     and c.channel=any(coalesce(p_channels,'{}'::text[]));
+
+  if v_channel_count <> (
+    select count(distinct x) from unnest(coalesce(p_channels,'{}'::text[])) x
   ) then
-    raise exception 'recovery camera does not belong to recorder'
+    raise exception 'recovery channel does not belong to recorder'
       using errcode='42501';
   end if;
 
@@ -770,7 +772,7 @@ begin
     started_at,ended_at,cameras
   ) values (
     v_agent.tenant_id,v_agent.site_id,v_agent.id,p_recorder_id,
-    p_started_at,p_ended_at,coalesce(p_cameras,'{}'::uuid[])
+    p_started_at,p_ended_at,v_cameras
   )
   returning id into v_id;
 
@@ -781,10 +783,10 @@ end
 $function$;
 
 revoke all on function public.wl_open_recorder_recovery_interval(
-  uuid,text,uuid,timestamptz,timestamptz,uuid[]
+  uuid,text,uuid,timestamptz,timestamptz,text[]
 ) from public,anon,authenticated,service_role;
 grant execute on function public.wl_open_recorder_recovery_interval(
-  uuid,text,uuid,timestamptz,timestamptz,uuid[]
+  uuid,text,uuid,timestamptz,timestamptz,text[]
 ) to anon;
 
 create or replace function public.wl_agent_claim_recorder_recovery(
@@ -854,6 +856,11 @@ begin
         'id',id,'recorder_id',recorder_id,
         'started_at',started_at,'ended_at',ended_at,
         'cameras',to_jsonb(cameras),
+        'channels',coalesce((
+          select jsonb_agg(cm.channel order by cm.channel)
+            from public.cameras cm
+           where cm.id=any(claimed.cameras)
+        ),'[]'::jsonb),
         'checkpoint',checkpoint,'attempts',attempts
       )
       order by ended_at desc
