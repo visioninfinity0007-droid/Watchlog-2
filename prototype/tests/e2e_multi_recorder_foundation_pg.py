@@ -330,6 +330,32 @@ def run() -> int:
             step(raised and "ambiguous" in msg.lower(),
                  "legacy capability sync fails closed on multi-recorder site", msg)
 
+            cap_a = as_anon(
+                "select wl_sync_recorder_capabilities(%s,%s,%s,%s::jsonb)",
+                agent_a, key_a, rec_a_id,
+                json.dumps({"channels": [{"channel": "1", "snapshot": True}]}),
+            )[0]
+            cap_b = as_anon(
+                "select wl_sync_recorder_capabilities(%s,%s,%s,%s::jsonb)",
+                agent_a, key_a, rec_b_id,
+                json.dumps({"channels": [{"channel": "1", "snapshot": False}]}),
+            )[0]
+            cap_rows = {
+                str(r[0]): r[1]
+                for r in cur.execute(
+                    "select id,capabilities from recorders where id in (%s,%s)",
+                    (rec_a_id, rec_b_id),
+                ).fetchall()
+            }
+            site_cap = cur.execute(
+                "select capabilities from sites where id=%s", (sa,)
+            ).fetchone()[0]
+            step(cap_a["ok"] is True and cap_b["ok"] is True
+                 and cap_rows[str(rec_a_id)] != cap_rows[str(rec_b_id)],
+                 "explicit capability sync stores independent recorder snapshots")
+            step(site_cap == cap,
+                 "explicit recorder capability sync does not overwrite site compatibility snapshot")
+
             # ------------------------------------------------------------------
             # Tenant/site isolation.
             # ------------------------------------------------------------------
@@ -431,6 +457,7 @@ def run() -> int:
             for sig in (
                 "public.wl_sync_recorders(uuid,text,jsonb)",
                 "public.wl_sync_recorder_cameras(uuid,text,uuid,jsonb)",
+                "public.wl_sync_recorder_capabilities(uuid,text,uuid,jsonb)",
             ):
                 got = execute_grantees(sig)
                 step(got == {"anon"}, f"{sig} EXECUTE ACL is exactly anon (+owner)", str(sorted(got)))
