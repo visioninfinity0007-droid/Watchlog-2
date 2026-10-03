@@ -279,33 +279,33 @@ def run() -> int:
             start = datetime(2026, 10, 2, 9, 0, tzinfo=timezone.utc)
             end = datetime(2026, 10, 2, 9, 30, tzinfo=timezone.utc)
             open_a = as_anon(
-                "select wl_open_recorder_recovery_interval(%s,%s,%s,%s,%s,array[%s::uuid])",
-                agent_a, key_a, rec_a, start, end, cam_a,
+                "select wl_open_recorder_recovery_interval(%s,%s,%s,%s,%s,array[%s::text])",
+                agent_a, key_a, rec_a, start, end, "1",
             )[0]
             open_b = as_anon(
-                "select wl_open_recorder_recovery_interval(%s,%s,%s,%s,%s,array[%s::uuid])",
-                agent_a, key_a, rec_b, start, end, cam_b,
+                "select wl_open_recorder_recovery_interval(%s,%s,%s,%s,%s,array[%s::text])",
+                agent_a, key_a, rec_b, start, end, "1",
             )[0]
             step(open_a["id"] != open_b["id"],
                  "same outage window can be opened independently for two recorders")
 
             duplicate_a = as_anon(
-                "select wl_open_recorder_recovery_interval(%s,%s,%s,%s,%s,array[%s::uuid])",
-                agent_a, key_a, rec_a, start, end, cam_a,
+                "select wl_open_recorder_recovery_interval(%s,%s,%s,%s,%s,array[%s::text])",
+                agent_a, key_a, rec_a, start, end, "1",
             )[0]
             step(duplicate_a.get("duplicate") is True
                  and str(duplicate_a["id"]) == str(open_a["id"]),
                  "same recorder recovery window remains idempotent")
 
             raised, msg = as_anon_raises(
-                "select wl_open_recorder_recovery_interval(%s,%s,%s,%s,%s,array[%s::uuid])",
+                "select wl_open_recorder_recovery_interval(%s,%s,%s,%s,%s,array[%s::text])",
                 agent_a, key_a, rec_a,
                 datetime(2026, 10, 2, 10, 0, tzinfo=timezone.utc),
                 datetime(2026, 10, 2, 10, 5, tzinfo=timezone.utc),
-                cam_b,
+                "999",
             )
             step(raised and "does not belong" in msg.lower(),
-                 "recovery refuses camera from another recorder", msg)
+                 "recovery refuses channel not owned by recorder", msg)
 
             claimed_a = as_anon(
                 "select wl_agent_claim_recorder_recovery(%s,%s,%s,1,900)",
@@ -313,7 +313,8 @@ def run() -> int:
             )[0]
             step(len(claimed_a) == 1
                  and str(claimed_a[0]["id"]) == str(open_a["id"])
-                 and str(claimed_a[0]["recorder_id"]) == str(rec_a),
+                 and str(claimed_a[0]["recorder_id"]) == str(rec_a)
+                 and claimed_a[0]["channels"] == ["1"],
                  "Recorder A claim cannot take Recorder B recovery work")
 
             complete_a = as_anon(
@@ -437,7 +438,7 @@ def run() -> int:
             for sig in (
                 "public.wl_report_recorder_health(uuid,text,uuid,jsonb)",
                 "public.wl_report_recorder_camera_health(uuid,text,uuid,jsonb)",
-                "public.wl_open_recorder_recovery_interval(uuid,text,uuid,timestamptz,timestamptz,uuid[])",
+                "public.wl_open_recorder_recovery_interval(uuid,text,uuid,timestamptz,timestamptz,text[])",
                 "public.wl_agent_claim_recorder_recovery(uuid,text,uuid,integer,integer)",
                 "public.wl_complete_recorder_recovery(uuid,text,uuid,uuid,text,integer,jsonb,jsonb)",
             ):
