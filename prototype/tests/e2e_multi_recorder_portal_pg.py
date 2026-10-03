@@ -1,0 +1,274 @@
+#!/usr/bin/env python3
+"""Customer-safe multi-recorder owner read model (0150): real Postgres gate.
+
+Runs in a disposable/test database and rolls back.
+
+Proves:
+- tenant A sees only its own configured recorders;
+- recorder state is independent for overlapping Channel 1 recorders;
+- camera IDs group under the correct recorder;
+- tenant B cannot read tenant A's site;
+- the payload does not expose vendor/model/driver/local address/credential fields;
+- exact EXECUTE ACL is authenticated only.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+MIG = ROOT / "supabase" / "migrations" / "0150_multi_recorder_owner_read_model.sql"
+
+ENV = {}
+env_path = ROOT.parent / ".env"
+for line in env_path.read_text(errors="ignore").splitlines() if env_path.exists() else []:
+    m = re.match(r"^([A-Za-z0-9_]+)=(.*)$", line)
+    if m:
+        ENV.setdefault(m.group(1), m.group(2).strip().strip('"').strip("'"))
+for k in ("SUPABASE_DB_HOST", "SUPABASE_DB_PORT", "SUPABASE_DB_USER",
+          "SUPABASE_DB_PASSWORD", "SUPABASE_DB_NAME"):
+    if os.environ.get(k):
+        ENV[k] = os.environ[k]
+
+import psycopg  # noqa: E402
+
+STEPS: list[bool] = []
+
+
+def step(ok: bool, name: str, detail: str = "") -> None:
+    STEPS.append(bool(ok))
+    print(f"  {'PASS' if ok else 'FAIL'}  {name}" + (f" — {detail}" if detail else ""))
+
+
+def run() -> int:
+    dsn = dict(
+        host=ENV["SUPABASE_DB_HOST"],
+        port=int(ENV.get("SUPABASE_DB_PORT", 5432)),
+        user=ENV["SUPABASE_DB_USER"],
+        password=ENV["SUPABASE_DB_PASSWORD"],
+        dbname=ENV.get("SUPABASE_DB_NAME", "postgres"),
+        connect_timeout=30,
+        autocommit=False,
+    )
+
+    with psycopg.connect(**dsn) as conn, conn.cursor() as cur:
+        try:
+            cur.execute(MIG.read_text(encoding="utf-8"))
+
+            def claims(uid):
+                return json.dumps({"sub": str(uid), "role": "authenticated"})
+
+            def as_auth(uid, sql, *params):
+                cur.execute("savepoint auth_sp")
+                cur.execute("select set_config('request.jwt.claims', %s, true)", (claims(uid),))
+                cur.execute("set local role authenticated")
+                try:
+                    row = cur.execute(sql, params or None).fetchone()
+                finally:
+                    cur.execute("reset role")
+                    cur.execute("release savepoint auth_sp")
+                return row
+
+            def as_auth_raises(uid, sql, *params):
+                cur.execute("savepoint auth_err")
+                cur.execute("select set_config('request.jwt.claims', %s, true)", (claims(uid),))
+                cur.execute("set local role authenticated")
+                raised, message = False, ""
+                try:
+                    cur.execute(sql, params or None).fetchone()
+                except psycopg.Error as exc:
+                    raised, message = True, str(exc).splitlines()[0]
+                cur.execute("rollback to savepoint auth_err")
+                return raised, message
+
+            def as_anon_raises(sql, *params):
+                cur.execute("savepoint anon_err")
+                cur.execute("set local role anon")
+                raised, message = False, ""
+                try:
+                    cur.execute(sql, params or None).fetchone()
+                except psycopg.Error as exc:
+                    raised, message = True, str(exc).splitlines()[0]
+                cur.execute("rollback to savepoint anon_err")
+                return raised, message
+
+            def bootstrap(email, company, site_name):
+                uid = cur.execute(
+                    "insert into auth.users(id,email) values (gen_random_uuid(),%s) returning id",
+                    (email,),
+                ).fetchone()[0]
+                boot = as_auth(uid, "select wl_bootstrap_tenant(%s,%s)", company, site_name)[0]
+                site = cur.execute(
+                    "select id from sites where tenant_id=%s order by created_at limit 1",
+                    (boot["tenant_id"],),
+                ).fetchone()[0]
+                return uid, boot["tenant_id"], site
+
+            def add_agent(tenant_id, site_id, key, suffix):
+                return cur.execute(
+                    """insert into public.agents(
+                         tenant_id,site_id,agent_key_hash,hostname,platform,
+                         agent_version,last_seen_at
+                       ) values (
+                         %s,%s,encode(sha256(convert_to(%s,'UTF8')),'hex'),
+                         %s,'windows','5.0.27',now()
+                       ) returning id""",
+                    (tenant_id, site_id, key, f"agent-{suffix}"),
+                ).fetchone()[0]
+
+            def anon_call(sql, *params):
+                cur.execute("savepoint anon_sp")
+                cur.execute("set local role anon")
+                try:
+                    row = cur.execute(sql, params or None).fetchone()
+                finally:
+                    cur.execute("reset role")
+                    cur.execute("release savepoint anon_sp")
+                return row
+
+            ua, ta, sa = bootstrap(
+                "portal-rec-a@watchlog.test", "Portal Recorder A", "Warehouse A"
+            )
+            key_a = "portal-recorder-agent-a"
+            agent_a = add_agent(ta, sa, key_a, "a")
+
+            mapping = anon_call(
+                "select wl_sync_recorders(%s,%s,%s::jsonb)",
+                agent_a, key_a,
+                json.dumps([
+                    {
+                        "local_key": "rec-a",
+                        "display_name": "Loading area recorder",
+                        "vendor": "VendorMustNotLeak",
+                        "model": "ModelMustNotLeak",
+                        "driver": "driver-must-not-leak",
+                        "is_primary": True,
+                        "is_configured": True,
+                    },
+                    {
+                        "local_key": "rec-b",
+                        "display_name": "Main building recorder",
+                        "vendor": "OtherVendorMustNotLeak",
+                        "model": "OtherModelMustNotLeak",
+                        "driver": "other-driver-must-not-leak",
+                        "is_primary": False,
+                        "is_configured": True,
+                    },
+                ]),
+            )[0]
+            rec_a, rec_b = mapping["rec-a"], mapping["rec-b"]
+
+            cam_a = anon_call(
+                "select wl_sync_recorder_cameras(%s,%s,%s,%s::jsonb)",
+                agent_a, key_a, rec_a,
+                json.dumps([{
+                    "channel": "1", "name": "Loading bay", "is_configured": True
+                }]),
+            )[0]["1"]
+            cam_b = anon_call(
+                "select wl_sync_recorder_cameras(%s,%s,%s,%s::jsonb)",
+                agent_a, key_a, rec_b,
+                json.dumps([{
+                    "channel": "1", "name": "Main gate", "is_configured": True
+                }]),
+            )[0]["1"]
+
+            healthy_report = {
+                "nvr": {
+                    "reachable": True, "auth_ok": True,
+                    "reason": "ok", "state": "operational",
+                },
+                "channels": {
+                    "enumerated": True,
+                    "reported": [{"channel": "1", "enabled": True}],
+                },
+            }
+            offline_report = {
+                "nvr": {
+                    "reachable": False, "auth_ok": None,
+                    "reason": "nvr_unreachable", "state": "offline",
+                },
+                "channels": {"enumerated": False, "reported": []},
+            }
+            anon_call(
+                "select wl_report_recorder_health(%s,%s,%s,%s::jsonb)",
+                agent_a, key_a, rec_a, json.dumps(healthy_report),
+            )
+            anon_call(
+                "select wl_report_recorder_health(%s,%s,%s,%s::jsonb)",
+                agent_a, key_a, rec_b, json.dumps(offline_report),
+            )
+
+            payload = as_auth(
+                ua, "select wl_my_site_recorders(%s)", sa
+            )[0]
+            rows = payload["recorders"]
+            by_id = {str(row["id"]): row for row in rows}
+
+            step(payload["enabled"] is True and len(rows) == 2,
+                 "owner read model returns the two configured recorders")
+            step(by_id[str(rec_a)]["state"] == "healthy"
+                 and by_id[str(rec_b)]["state"] == "offline",
+                 "recorder availability remains independent")
+            step(by_id[str(rec_a)]["camera_ids"] == [cam_a]
+                 and by_id[str(rec_b)]["camera_ids"] == [cam_b],
+                 "overlapping Channel 1 cameras group under the correct recorder")
+            step(by_id[str(rec_a)]["camera_count"] == 1
+                 and by_id[str(rec_b)]["camera_count"] == 1,
+                 "configured camera counts are recorder-scoped")
+
+            raw = json.dumps(payload, default=str).lower()
+            forbidden = [
+                "vendormustnotleak", "modelmustnotleak",
+                "drivermust-not-leak", "local_key",
+                "identity_fingerprint", "capabilities", "192.0.2."
+            ]
+            step(not any(word in raw for word in forbidden),
+                 "customer read model omits vendor/model/driver/local/internal fields")
+
+            ub, tb, sb = bootstrap(
+                "portal-rec-b@watchlog.test", "Portal Recorder B", "Office B"
+            )
+            raised, msg = as_auth_raises(
+                ub, "select wl_my_site_recorders(%s)", sa
+            )
+            step(raised, "tenant B cannot read tenant A recorder summary", msg)
+
+            own = as_auth(ub, "select wl_my_site_recorders(%s)", sb)[0]
+            step(own["recorders"] == [],
+                 "site without configured recorder returns an empty governed list")
+
+            raised, msg = as_anon_raises(
+                "select wl_my_site_recorders(%s)", sa
+            )
+            step(raised and "permission denied" in msg.lower(),
+                 "anon cannot execute owner recorder read model", msg)
+
+            rows_acl = cur.execute(
+                """select case when a.grantee=0 then 'PUBLIC'
+                               else a.grantee::regrole::text end,
+                          p.proowner::regrole::text
+                     from pg_proc p,
+                          aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+                    where p.oid='public.wl_my_site_recorders(uuid)'::regprocedure
+                      and a.privilege_type='EXECUTE'"""
+            ).fetchall()
+            owner = rows_acl[0][1] if rows_acl else None
+            grantees = {g for g, _ in rows_acl if g != owner}
+            step(grantees == {"authenticated"},
+                 "owner recorder read model EXECUTE ACL is authenticated only",
+                 str(sorted(grantees)))
+
+        finally:
+            conn.rollback()
+
+    passed = sum(1 for value in STEPS if value)
+    print(f"\n  {passed}/{len(STEPS)} steps passed")
+    return 0 if passed == len(STEPS) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(run())
