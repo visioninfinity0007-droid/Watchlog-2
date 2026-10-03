@@ -76,6 +76,8 @@ def test_build_worker_sets_isolates_spools_holders_and_thread_names(tmp_path):
     try:
         assert len(units) == 2
         assert units[0].spool.path != units[1].spool.path
+        assert units[0].spool.max_rows == a.context.config.spool_max_rows
+        assert units[1].spool.max_rows == b.context.config.spool_max_rows
         assert units[0].holder is not units[1].holder
         assert units[0].holder["recorder_cloud_id"] != units[1].holder["recorder_cloud_id"]
         assert units[0].channels[0]["camera_id"].startswith("aaaaaaaa")
