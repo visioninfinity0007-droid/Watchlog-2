@@ -67,17 +67,45 @@ def _stamp_primary_legacy_spool(primary: recorder_runtime.RecorderContext) -> in
         spool.close()
 
 
+def _stamp_primary_legacy_health(primary: recorder_runtime.RecorderContext,
+                                 state: dict) -> dict:
+    """Attribute the existing singleton health ledger before secondary creation.
+
+    The primary context deliberately keeps the legacy health.sqlite path. Missing
+    health history is fine; conflicting provenance is not and raises fail-closed.
+    """
+    if not primary.cloud_recorder_id:
+        raise RuntimeError("primary recorder cloud identity is not bound")
+    from pathlib import Path
+    path = Path(primary.config.health_store_path)
+    if not path.exists():
+        return {
+            "transitions": 0,
+            "checkpoints": 0,
+            "last_state": 0,
+            "recorder_id": str(primary.cloud_recorder_id),
+        }
+
+    import health_store
+    store = health_store.HealthStore(path, agent_id=state["agent_id"])
+    try:
+        return store.stamp_missing_recorder_id(primary.cloud_recorder_id)
+    finally:
+        store.close()
+
+
 def bind_cloud_identities(cloud, state: dict,
                           contexts: list[recorder_runtime.RecorderContext]) -> dict:
     """Bind every configured recorder before workers start.
 
     Multi-recorder cutover is two-phase:
       1. bind/adopt the primary recorder only;
-      2. stamp every queued legacy primary event with that cloud recorder UUID;
+      2. stamp queued legacy primary events AND durable health evidence with
+         that cloud recorder UUID;
       3. only then sync the complete recorder set, which may create secondaries.
 
-    If backlog stamping fails, no secondary cloud recorder is created and the old
-    single-recorder runtime remains recoverable.
+    If either cutover stamp fails, no secondary cloud recorder is created and
+    the old single-recorder runtime remains recoverable.
     """
     if not contexts:
         return {}
@@ -92,6 +120,7 @@ def bind_cloud_identities(cloud, state: dict,
             primary_mapping = _sync_identity_payload(cloud, state, [primary])
             _apply_mapping(contexts, primary_mapping)
         _stamp_primary_legacy_spool(primary)
+        _stamp_primary_legacy_health(primary, state)
 
     mapping = _sync_identity_payload(cloud, state, contexts)
     _apply_mapping(contexts, mapping)
@@ -100,6 +129,7 @@ def bind_cloud_identities(cloud, state: dict,
     # is harmless and means a later add-recorder cutover has no old ambiguity.
     if len(contexts) == 1:
         _stamp_primary_legacy_spool(primary)
+        _stamp_primary_legacy_health(primary, state)
 
     return mapping
 
