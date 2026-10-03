@@ -1,0 +1,254 @@
+"""Multi-recorder cloud binding + preflight contracts."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+import uuid
+from pathlib import Path
+from types import SimpleNamespace
+
+AGENT = Path(__file__).resolve().parent.parent / "agent"
+sys.path.insert(0, str(AGENT))
+
+import credential_store as cs  # noqa: E402
+import multi_recorder_orchestrator as mro  # noqa: E402
+import recorder_registry as rr  # noqa: E402
+import windows_secret as ws  # noqa: E402
+
+
+def _install_fake_crypto():
+    def wjs(path, obj):
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).write_text("JSON:" + json.dumps(obj), encoding="utf-8")
+
+    def rjs(path):
+        text = Path(path).read_text(encoding="utf-8")
+        if not text.startswith("JSON:"):
+            raise ws.SecretError("corrupt")
+        return json.loads(text[5:])
+
+    cs.write_json_secret = wjs
+    cs.read_json_secret = rjs
+
+
+class Env:
+    def __enter__(self):
+        self.saved = os.environ.get("PROGRAMDATA")
+        self.tmp = tempfile.TemporaryDirectory()
+        os.environ["PROGRAMDATA"] = self.tmp.name
+        _install_fake_crypto()
+        self.root = Path(self.tmp.name) / "WatchLog"
+        return self
+
+    def __exit__(self, *args):
+        if self.saved is None:
+            os.environ.pop("PROGRAMDATA", None)
+        else:
+            os.environ["PROGRAMDATA"] = self.saved
+        self.tmp.cleanup()
+
+
+def seed_two(root):
+    a, b = str(uuid.uuid4()), str(uuid.uuid4())
+    cs.save_recorder_credential(a, "a-user", "a-pw")
+    cs.save_recorder_credential(b, "b-user", "b-pw")
+    rr.save_registry({
+        "schema": rr.REGISTRY_SCHEMA,
+        "recorders": [
+            {
+                "local_id": a, "display_name": "Recorder A",
+                "url": "http://192.0.2.10", "driver": "onvif",
+                "is_primary": True, "is_configured": True,
+            },
+            {
+                "local_id": b, "display_name": "Recorder B",
+                "url": "http://192.0.2.20", "driver": "onvif",
+                "is_primary": False, "is_configured": True,
+            },
+        ],
+    })
+    base = SimpleNamespace(
+        state_path=root / "agent_state.json",
+        nvr_url="legacy", nvr_driver="auto",
+        nvr_username="legacy", nvr_password="legacy",
+        heartbeat_seconds=60, recovery_enabled=True,
+    )
+    return a, b, base
+
+
+class FakeCloud:
+    def __init__(self, mapping):
+        self.mapping = mapping
+        self.calls = []
+
+    def call(self, name, **kw):
+        self.calls.append((name, kw))
+        if name == "wl_sync_recorders":
+            return dict(self.mapping)
+        if name == "wl_sync_recorder_cameras":
+            return {str(c["channel"]): f"camera-{kw['p_recorder_id']}-{c['channel']}"
+                    for c in kw["p_cameras"]}
+        if name == "wl_sync_recorder_capabilities":
+            return {"ok": True}
+        raise AssertionError(name)
+
+
+class Ch:
+    def __init__(self, channel, name):
+        self.channel, self.name = channel, name
+
+
+class Driver:
+    name = "onvif"
+
+    def __init__(self, label):
+        self.label = label
+        self.closed = False
+
+    def list_channels(self):
+        return [Ch("1", f"{self.label} Camera 1")]
+
+    def capabilities(self):
+        return {
+            "channels": [{
+                "channel": "1",
+                "analytics": [{"label": "motion", "supported": True, "active": True}],
+            }]
+        }
+
+    def close(self):
+        self.closed = True
+
+
+def info(vendor, model, serial):
+    return SimpleNamespace(vendor=vendor, model=model, firmware="V1", serial=serial)
+
+
+def test_all_cloud_identities_bind_before_per_recorder_probe():
+    with Env() as env:
+        a, b, base = seed_two(env.root)
+        mapping = {
+            a: "11111111-1111-1111-1111-111111111111",
+            b: "22222222-2222-2222-2222-222222222222",
+        }
+        cloud = FakeCloud(mapping)
+        probe_calls = []
+
+        def open_driver(cfg):
+            probe_calls.append(cfg.recorder_local_id)
+            if cfg.recorder_local_id == a:
+                return Driver("A"), info("Hikvision", "A", "SER-A")
+            return Driver("B"), info("Dahua", "B", "SER-B")
+
+        prepared = mro.prepare_recorders(
+            base, {"agent_id": "agent", "agent_key": "key"}, cloud, open_driver
+        )
+
+        assert len(prepared) == 2
+        assert [x.context.local_id for x in prepared] == [a, b]
+        assert all(x.error is None for x in prepared)
+        assert probe_calls == [a, b]
+
+        # Identity call is always first and contains no local addresses or credentials.
+        name, args = cloud.calls[0]
+        assert name == "wl_sync_recorders"
+        raw = json.dumps(args["p_recorders"])
+        assert "192.0.2." not in raw
+        assert "a-user" not in raw and "a-pw" not in raw
+        assert "b-user" not in raw and "b-pw" not in raw
+
+        assert rr.recorder(a)["cloud_recorder_id"] == mapping[a]
+        assert rr.recorder(b)["cloud_recorder_id"] == mapping[b]
+
+        camera_calls = [kw for name, kw in cloud.calls if name == "wl_sync_recorder_cameras"]
+        assert {kw["p_recorder_id"] for kw in camera_calls} == set(mapping.values())
+        assert all(kw["p_cameras"][0]["channel"] == "1" for kw in camera_calls)
+
+        capability_calls = [
+            kw for name, kw in cloud.calls if name == "wl_sync_recorder_capabilities"
+        ]
+        assert {kw["p_recorder_id"] for kw in capability_calls} == set(mapping.values())
+
+        assert rr.recorder(a)["vendor"] == "Hikvision"
+        assert rr.recorder(b)["vendor"] == "Dahua"
+
+
+def test_incomplete_cloud_mapping_fails_before_any_probe():
+    with Env() as env:
+        a, b, base = seed_two(env.root)
+        cloud = FakeCloud({a: "11111111-1111-1111-1111-111111111111"})
+        probes = []
+
+        try:
+            mro.prepare_recorders(
+                base, {"agent_id": "agent", "agent_key": "key"}, cloud,
+                lambda cfg: probes.append(cfg) or (_ for _ in ()).throw(AssertionError()),
+            )
+            assert False, "partial cloud mapping must fail closed"
+        except RuntimeError:
+            pass
+
+        assert probes == []
+        assert rr.recorder(a)["cloud_recorder_id"] is None
+        assert rr.recorder(b)["cloud_recorder_id"] is None
+
+
+def test_one_unreachable_recorder_does_not_erase_other_preflight():
+    with Env() as env:
+        a, b, base = seed_two(env.root)
+        mapping = {
+            a: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+            b: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+        }
+        cloud = FakeCloud(mapping)
+
+        def open_driver(cfg):
+            if cfg.recorder_local_id == a:
+                return Driver("A"), info("Hikvision", "A", "SER-A")
+            raise RuntimeError("recorder unreachable")
+
+        prepared = mro.prepare_recorders(
+            base, {"agent_id": "agent", "agent_key": "key"}, cloud, open_driver
+        )
+        by_local = {x.context.local_id: x for x in prepared}
+        assert by_local[a].error is None
+        assert by_local[a].channels[0]["channel"] == "1"
+        assert by_local[b].error and "recorder unreachable" in by_local[b].error
+
+        # Both identities were still bound before probing, so the unreachable
+        # recorder can reconnect later without being confused with Recorder A.
+        assert rr.recorder(a)["cloud_recorder_id"] == mapping[a]
+        assert rr.recorder(b)["cloud_recorder_id"] == mapping[b]
+
+
+def test_camera_sync_failure_is_recorder_local_after_identity_binding():
+    with Env() as env:
+        a, b, base = seed_two(env.root)
+        mapping = {
+            a: "aaaaaaaa-1111-1111-1111-111111111111",
+            b: "bbbbbbbb-2222-2222-2222-222222222222",
+        }
+
+        class Cloud(FakeCloud):
+            def call(self, name, **kw):
+                if name == "wl_sync_recorder_cameras" and kw["p_recorder_id"] == mapping[b]:
+                    self.calls.append((name, kw))
+                    raise RuntimeError("camera sync unavailable")
+                return super().call(name, **kw)
+
+        cloud = Cloud(mapping)
+        prepared = mro.prepare_recorders(
+            base, {"agent_id": "agent", "agent_key": "key"}, cloud,
+            lambda cfg: (
+                Driver("A" if cfg.recorder_local_id == a else "B"),
+                info("Hikvision" if cfg.recorder_local_id == a else "Dahua",
+                     "A" if cfg.recorder_local_id == a else "B",
+                     "SER-A" if cfg.recorder_local_id == a else "SER-B"),
+            ),
+        )
+        by_local = {x.context.local_id: x for x in prepared}
+        assert by_local[a].error is None
+        assert by_local[b].error and "camera sync unavailable" in by_local[b].error
+        assert rr.recorder(b)["cloud_recorder_id"] == mapping[b]
