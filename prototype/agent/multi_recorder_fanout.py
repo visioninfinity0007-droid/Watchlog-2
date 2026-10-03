@@ -120,7 +120,7 @@ def build_worker_sets(prepared_recorders, state: dict, cloud,
             if mon_channels else None
         )
 
-        spool = Spool(cfg.spool_path)
+        spool = Spool(cfg.spool_path, cfg.spool_max_rows)
         resume_evt = threading.Event()
         collector = threading.Thread(
             target=core.collector,
