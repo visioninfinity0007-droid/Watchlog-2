@@ -2196,20 +2196,24 @@ def recovery_worker(cfg: Config, state: dict, cloud: Cloud, stop: threading.Even
     recorder_id = getattr(cfg, "recorder_cloud_id", None)
 
     def _open_recovery_interval(started_at, ended_at):
-        args = dict(
+        common = dict(
             p_agent_id=state["agent_id"],
             p_agent_key=state["agent_key"],
             p_started_at=started_at,
             p_ended_at=ended_at,
-            p_cameras=cams or [],
         )
         if recorder_id:
             return cloud.call(
                 "wl_open_recorder_recovery_interval",
                 p_recorder_id=recorder_id,
-                **args,
+                p_channels=cams or [],
+                **common,
             )
-        return cloud.call("wl_open_recovery_interval", **args)
+        return cloud.call(
+            "wl_open_recovery_interval",
+            p_cameras=cams or [],
+            **common,
+        )
 
     # Build the on-site detector ONCE (same packaged AI as the live path) so deep recovery can run
     # WatchLog analysis over recovered footage. A missing runtime/model just means recorder-native
