@@ -129,10 +129,12 @@ class RecoveryRunner:
             p_agent_key=self.agent_key,
             p_started_at=_iso(_as_dt(last_live)),
             p_ended_at=_iso(_as_dt(now)),
-            p_cameras=list(cameras or []),
         )
         if self.recorder_id:
             args["p_recorder_id"] = self.recorder_id
+            args["p_channels"] = list(cameras or [])
+        else:
+            args["p_cameras"] = list(cameras or [])
         return self.cloud.call(self._open_rpc(), **args)
 
     def _complete(self, interval_id, status, recovered, seen, cursor):
@@ -154,7 +156,9 @@ class RecoveryRunner:
         resume = _as_dt((iv.get("checkpoint") or {}).get("cursor"))
         start = resume or _as_dt(iv["started_at"])
         end = _as_dt(iv["ended_at"])
-        cams = list(iv.get("cameras") or []) or [None]     # None => driver decides / all
+        # Recorder-aware claims expose explicit archive channels. Legacy claims
+        # historically used the overloaded "cameras" field as channels.
+        cams = list(iv.get("channels") or iv.get("cameras") or []) or [None]
         recovered, any_unsupported, any_supported = 0, False, False
 
         for chunk_start, chunk_end in backfill._windows(start, end, self.chunk_seconds):
