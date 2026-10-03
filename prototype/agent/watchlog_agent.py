@@ -64,6 +64,7 @@ import wsdiscovery
 from drivers import DRIVERS, DriverError, autodetect, build
 
 import credential_store
+import recorder_runtime
 from wl_version import VERSION as AGENT_VERSION  # single source of truth
 
 HEARTBEAT_SECONDS = 60
@@ -1085,7 +1086,15 @@ def health_cycle(cloud: Cloud, state: dict, cfg: Config, holder: dict) -> None:
                 driver, _ = autodetect(cfg.nvr_url, cfg.nvr_username,
                                        cfg.nvr_password, log=lambda *a, **k: None)
             else:
-                driver = build(cfg.nvr_driver, cfg.nvr_url, cfg.nvr_username, cfg.nvr_password)
+                job_cfg = recorder_runtime.config_for_cloud_recorder(
+                    cfg, cmd.get("recorder_id")
+                )
+                driver = build(
+                    job_cfg.nvr_driver,
+                    job_cfg.nvr_url,
+                    job_cfg.nvr_username,
+                    job_cfg.nvr_password,
+                )
             assessment = nvr_health.assess_nvr_health(driver)
         except DriverError as e:
             assessment = nvr_health.assess_from_error(e)   # still report the classified state
