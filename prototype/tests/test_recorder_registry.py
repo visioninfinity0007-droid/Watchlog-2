@@ -209,3 +209,100 @@ def test_registry_rejects_multiple_configured_primaries():
             assert False, "multiple primary recorders must fail"
         except ValueError:
             pass
+
+
+def test_cloud_mapping_binds_each_local_recorder_once():
+    with _Env() as wl:
+        wl.mkdir(parents=True, exist_ok=True)
+        ini = wl / "watchlog.ini"
+        ini.write_text("[watchlog]\nnvr_url = http://192.0.2.50\nnvr_driver = auto\n", encoding="utf-8")
+        cs.save_nvr_credential("admin", "pw")
+        primary = rr.migrate_legacy_singleton(ini)
+        second = rr.add_recorder(
+            display_name="Recorder B",
+            url="http://192.0.2.51",
+            driver="onvif",
+            username="b",
+            password="pw-b",
+        )
+
+        a_cloud = "11111111-1111-1111-1111-111111111111"
+        b_cloud = "22222222-2222-2222-2222-222222222222"
+        rr.apply_cloud_mapping({
+            primary["local_id"]: a_cloud,
+            second["local_id"]: b_cloud,
+        })
+
+        assert rr.recorder(primary["local_id"])["cloud_recorder_id"] == a_cloud
+        assert rr.recorder(second["local_id"])["cloud_recorder_id"] == b_cloud
+
+        # Idempotent replay is safe.
+        rr.apply_cloud_mapping({
+            primary["local_id"]: a_cloud,
+            second["local_id"]: b_cloud,
+        })
+
+
+def test_cloud_mapping_rejects_unknown_duplicate_and_identity_drift():
+    with _Env() as wl:
+        wl.mkdir(parents=True, exist_ok=True)
+        ini = wl / "watchlog.ini"
+        ini.write_text("[watchlog]\nnvr_url = http://192.0.2.60\nnvr_driver = auto\n", encoding="utf-8")
+        cs.save_nvr_credential("admin", "pw")
+        primary = rr.migrate_legacy_singleton(ini)
+        second = rr.add_recorder(
+            display_name="Recorder B",
+            url="http://192.0.2.61",
+            driver="auto",
+            username="b",
+            password="pw-b",
+        )
+
+        a_cloud = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+        b_cloud = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+
+        try:
+            rr.apply_cloud_mapping({str(uuid.uuid4()): a_cloud})
+            assert False, "unknown local recorder must be rejected"
+        except ValueError:
+            pass
+
+        try:
+            rr.apply_cloud_mapping({
+                primary["local_id"]: a_cloud,
+                second["local_id"]: a_cloud,
+            })
+            assert False, "duplicate cloud recorder id must be rejected"
+        except ValueError:
+            pass
+
+        rr.apply_cloud_mapping({primary["local_id"]: a_cloud})
+        try:
+            rr.apply_cloud_mapping({primary["local_id"]: b_cloud})
+            assert False, "cloud identity drift must fail closed"
+        except ValueError:
+            pass
+
+
+def test_observed_identity_update_is_local_and_non_secret():
+    with _Env() as wl:
+        wl.mkdir(parents=True, exist_ok=True)
+        ini = wl / "watchlog.ini"
+        ini.write_text("[watchlog]\nnvr_url = http://192.0.2.70\nnvr_driver = auto\n", encoding="utf-8")
+        cs.save_nvr_credential("secret-user", "secret-password")
+        primary = rr.migrate_legacy_singleton(ini)
+
+        updated = rr.update_observed_identity(
+            primary["local_id"],
+            vendor="Hikvision",
+            model="DS-TEST",
+            firmware="V1",
+            driver="onvif",
+            identity_fingerprint="serial:abc",
+        )
+        assert updated["vendor"] == "Hikvision"
+        assert updated["model"] == "DS-TEST"
+        assert updated["driver"] == "onvif"
+        raw = rr.registry_path().read_text(encoding="utf-8")
+        assert "secret-user" not in raw
+        assert "secret-password" not in raw
