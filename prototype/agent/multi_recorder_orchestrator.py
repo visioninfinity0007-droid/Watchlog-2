@@ -18,6 +18,19 @@ import recorder_registry
 import recorder_runtime
 
 
+MULTI_RECORDER_CONTRACT_VERSION = 2
+MULTI_RECORDER_REQUIRED_FEATURES = frozenset({
+    "recorders",
+    "recorder_cameras",
+    "recorder_events",
+    "recorder_health",
+    "recorder_recovery",
+    "recorder_reconciliation",
+    "recorder_capabilities",
+    "recorder_job_routing",
+})
+
+
 @dataclass
 class PreparedRecorder:
     context: recorder_runtime.RecorderContext
@@ -26,6 +39,34 @@ class PreparedRecorder:
     capabilities: dict | None
     camera_mapping: dict | None
     error: str | None = None
+
+
+def require_cloud_contract(cloud, state: dict) -> dict:
+    """Require the complete DB contract before any recorder cutover mutation.
+
+    Contract v2 is introduced by the camera-job routing migration. Running a
+    multi-recorder Agent against only part of the DB stack would make some
+    recorder-dependent actions ambiguous, so preflight fails closed instead.
+    """
+    contract = cloud.call(
+        "wl_multi_recorder_agent_contract",
+        p_agent_id=state["agent_id"],
+        p_agent_key=state["agent_key"],
+    )
+    if not isinstance(contract, dict) or not contract.get("ok"):
+        raise RuntimeError("multi-recorder cloud contract unavailable")
+    version = int(contract.get("version") or 0)
+    features = set(contract.get("features") or [])
+    if version != MULTI_RECORDER_CONTRACT_VERSION:
+        raise RuntimeError(
+            f"multi-recorder cloud contract version {version} is not supported"
+        )
+    missing = sorted(MULTI_RECORDER_REQUIRED_FEATURES - features)
+    if missing:
+        raise RuntimeError(
+            "multi-recorder cloud contract missing: " + ", ".join(missing)
+        )
+    return contract
 
 
 def _apply_mapping(contexts, mapping: dict) -> None:
@@ -222,6 +263,7 @@ def prepare_recorders(base_cfg, state: dict, cloud, open_driver_fn) -> list[Prep
     if not contexts:
         return []
 
+    require_cloud_contract(cloud, state)
     bind_cloud_identities(cloud, state, contexts)
     return [
         probe_and_sync_recorder(cloud, state, ctx, open_driver_fn)
