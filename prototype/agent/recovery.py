@@ -80,11 +80,13 @@ class RecoveryRunner:
     """Drives automatic NVR backfill for claimed recovery intervals. Live monitoring first."""
 
     def __init__(self, cloud, agent_id, agent_key, driver, on_event, *,
+                 recorder_id: str | None = None,
                  chunk_seconds: int = DEFAULT_CHUNK_SECONDS, throttle_seconds: float = 0.0,
                  live_pending=None, detector=None, frame_provider=None, ai_max_frames=None,
                  snapshot_interval_seconds=recovery_ai.DEFAULT_SNAPSHOT_INTERVAL_SECONDS,
                  log=print):
         self.cloud, self.agent_id, self.agent_key = cloud, agent_id, agent_key
+        self.recorder_id = str(recorder_id) if recorder_id else None
         self.driver, self.on_event = driver, on_event
         self.chunk_seconds = max(60, int(chunk_seconds))
         self.throttle_seconds = max(0.0, float(throttle_seconds))
@@ -99,16 +101,47 @@ class RecoveryRunner:
         self._log = log
 
     def report_outage(self, last_live, now, cameras=None):
-        """Report a detected outage as a pending recovery interval (idempotent server-side)."""
-        return self.cloud.call("wl_open_recovery_interval", p_agent_id=self.agent_id,
-                               p_agent_key=self.agent_key, p_started_at=_iso(_as_dt(last_live)),
-                               p_ended_at=_iso(_as_dt(now)), p_cameras=list(cameras or []))
+        """Report a detected outage under this exact recorder identity."""
+        args = dict(
+            p_agent_id=self.agent_id,
+            p_agent_key=self.agent_key,
+            p_started_at=_iso(_as_dt(last_live)),
+            p_ended_at=_iso(_as_dt(now)),
+            p_cameras=list(cameras or []),
+        )
+        if self.recorder_id:
+            return self.cloud.call(
+                "wl_open_recorder_recovery_interval",
+                p_recorder_id=self.recorder_id,
+                **args,
+            )
+        return self.cloud.call("wl_open_recovery_interval", **args)
 
     def _complete(self, interval_id, status, recovered, seen, cursor):
-        self.cloud.call("wl_complete_recovery", p_agent_id=self.agent_id, p_agent_key=self.agent_key,
-                        p_id=interval_id, p_status=status, p_recovered_count=recovered,
-                        p_checkpoint={"cursor": _iso(cursor) if cursor else None,
-                                      "seen_keys": sorted(seen)[:20000]})
+        args = dict(
+            p_agent_id=self.agent_id,
+            p_agent_key=self.agent_key,
+            p_id=interval_id,
+            p_status=status,
+            p_recovered_count=recovered,
+            p_checkpoint={"cursor": _iso(cursor) if cursor else None,
+                          "seen_keys": sorted(seen)[:20000]},
+        )
+        if self.recorder_id:
+            self.cloud.call(
+                "wl_complete_recorder_recovery",
+                p_recorder_id=self.recorder_id,
+                **args,
+            )
+            return
+        self.cloud.call("wl_complete_recovery", **args)
+
+    def _emit_event(self, event) -> None:
+        """Stamp recovered evidence with recorder provenance before it hits the spool."""
+        if self.recorder_id and isinstance(event, dict):
+            event = dict(event)
+            event["recorder_id"] = self.recorder_id
+        self.on_event(event)
 
     def _recover_interval(self, iv) -> dict:
         seen = set((iv.get("checkpoint") or {}).get("seen_keys") or [])
@@ -127,7 +160,7 @@ class RecoveryRunner:
                 ch = cam if cam is not None else "1"
                 # (a) recorder-native event replay (the recorder's OWN recorded events)
                 res = backfill.backfill_events(self.driver, ch, chunk_start, chunk_end,
-                                               seen=seen, on_event=self.on_event)
+                                               seen=seen, on_event=self._emit_event)
                 if res.get("status") == backfill.SUPPORTED:
                     any_supported = True
                     recovered += res.get("recovered", 0)
@@ -139,7 +172,7 @@ class RecoveryRunner:
                 # timeline. When the detector is present, activity is classified on the same frames.
                 ai = recovery_ai.backfill_intelligence(
                     self.driver, self.detector, ch, chunk_start, chunk_end, seen=seen,
-                    on_event=self.on_event, frame_provider=self.frame_provider,
+                    on_event=self._emit_event, frame_provider=self.frame_provider,
                     max_frames=self.ai_max_frames,
                     snapshot_interval_seconds=self.snapshot_interval_seconds)
                 if ai.get("status") == backfill.SUPPORTED:
@@ -172,8 +205,21 @@ class RecoveryRunner:
         """Claim up to `limit` pending recovery intervals and recover each. Returns per-interval outcomes."""
         if self.live_pending():
             return []                  # never start recovery while live work is pending
-        claimed = self.cloud.call("wl_agent_claim_recovery", p_agent_id=self.agent_id,
-                                  p_agent_key=self.agent_key, p_limit=limit) or []
+        if self.recorder_id:
+            claimed = self.cloud.call(
+                "wl_agent_claim_recorder_recovery",
+                p_agent_id=self.agent_id,
+                p_agent_key=self.agent_key,
+                p_recorder_id=self.recorder_id,
+                p_limit=limit,
+            ) or []
+        else:
+            claimed = self.cloud.call(
+                "wl_agent_claim_recovery",
+                p_agent_id=self.agent_id,
+                p_agent_key=self.agent_key,
+                p_limit=limit,
+            ) or []
         return [self._recover_interval(iv) for iv in claimed]
 
 
