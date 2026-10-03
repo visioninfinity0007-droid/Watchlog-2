@@ -27,7 +27,10 @@ import analytics
 import analytics_setup
 import watchlog_agent as core
 import recorder_runtime
+import recorder_registry
 import recorder_analytics
+import multi_recorder_orchestrator
+import multi_recorder_fanout
 from action_runtime import ActionRuntime
 from archive_runtime import ArchiveRuntime
 from drivers import DriverError
@@ -697,11 +700,64 @@ def archive_worker(cfg: Config, state: dict, stop: threading.Event,
 
 def enhanced_cmd_run(cfg: Config, state: dict, cloud: core.Cloud, once: bool,
                      device=None, channels=None) -> None:
-    """Core event loop plus analytics worker, sharing one detector instance.
+    """Core event loop plus analytics worker.
 
-    Accepts ``channels`` (the recorder channels enumerated at startup) because the core
-    dispatch in ``watchlog_agent.main`` passes it: this replaces ``core.cmd_run``, so its
-    signature MUST match. ``channels`` seeds the Phase-A camera-health monitor below."""
+    A validated local registry with >1 configured recorder activates true worker
+    fan-out only after cloud contract v3 preflight binds every recorder identity.
+    Failure never falls back to the primary recorder.
+    """
+    try:
+        configured_recorders = [
+            row for row in recorder_registry.recorders()
+            if row.get("is_configured")
+        ]
+    except Exception as error:
+        if recorder_registry.registry_path().exists():
+            raise SystemExit(
+                "FATAL: multi-recorder registry exists but cannot be verified; "
+                "monitoring stopped rather than using ambiguous recorder identity."
+            ) from error
+        configured_recorders = []
+
+    if len(configured_recorders) > 1:
+        detector = core.vision.build(cfg, core.log)
+        try:
+            prepared = multi_recorder_orchestrator.prepare_recorders(
+                cfg, state, cloud, core.open_driver
+            )
+        except Exception as error:
+            raise SystemExit(
+                "FATAL: multi-recorder preflight did not complete; monitoring "
+                "stopped rather than running a partial recorder set. "
+                f"({type(error).__name__}: {str(error)[:160]})"
+            ) from error
+
+        if len(prepared) != len(configured_recorders):
+            raise SystemExit(
+                "FATAL: multi-recorder preflight returned an incomplete recorder set."
+            )
+        if any(not getattr(item.context, "cloud_recorder_id", None) for item in prepared):
+            raise SystemExit(
+                "FATAL: one or more configured recorders have no cloud identity."
+            )
+
+        for item in prepared:
+            if item.error:
+                core.log(
+                    f"multi-recorder: {item.context.display_name} preflight probe "
+                    f"unavailable ({item.error}); its live/health workers will retry "
+                    "independently"
+                )
+
+        return multi_recorder_fanout.run(
+            cfg, state, cloud, once=once,
+            prepared_recorders=prepared,
+            detector=detector,
+            analytics_worker=analytics_worker,
+            archive_worker=archive_worker,
+        )
+
+    # Historical singleton path remains unchanged below.
     import camera_health
     original_build = core.vision.build
     detector = original_build(cfg, core.log)
