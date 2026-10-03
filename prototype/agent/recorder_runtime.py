@@ -68,6 +68,11 @@ def _bound_config(base_cfg, row: dict):
     bound.recorder_local_id = row["local_id"]
     bound.recorder_cloud_id = row.get("cloud_recorder_id")
     bound.recorder_display_name = row.get("display_name") or "Recorder"
+    # Recovery liveness is recorder-specific. A shared last_live.json would let
+    # Recorder A overwrite Recorder B's outage clock and fabricate recovery.
+    bound.last_live_path = (
+        base_cfg.state_path.parent / "recorders" / row["local_id"] / "last_live.json"
+    )
     return bound
 
 
