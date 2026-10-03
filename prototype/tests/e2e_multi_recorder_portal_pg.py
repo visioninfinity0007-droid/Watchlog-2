@@ -202,6 +202,34 @@ def run() -> int:
                 agent_a, key_a, rec_b, json.dumps(offline_report),
             )
 
+            # Same Channel 1 on both recorders must remain distinguishable in
+            # the owner context used by Cameras & Evidence.
+            event_ts = "2026-10-03T10:00:00Z"
+            ingested = anon_call(
+                "select wl_ingest_events(%s,%s,%s::jsonb)",
+                agent_a, key_a,
+                json.dumps([
+                    {
+                        "recorder_id": str(rec_a),
+                        "channel": "1",
+                        "event_type": "portal_probe_a",
+                        "device_ts": event_ts,
+                        "agent_ts": event_ts,
+                        "payload": {},
+                    },
+                    {
+                        "recorder_id": str(rec_b),
+                        "channel": "1",
+                        "event_type": "portal_probe_b",
+                        "device_ts": event_ts,
+                        "agent_ts": event_ts,
+                        "payload": {},
+                    },
+                ]),
+            )[0]
+            step(ingested["inserted"] == 2,
+                 "same Channel 1 owner-context probe events both ingest")
+
             payload = as_auth(
                 ua, "select wl_my_site_recorders(%s)", sa
             )[0]
@@ -228,6 +256,29 @@ def run() -> int:
             ]
             step(not any(word in raw for word in forbidden),
                  "customer read model omits vendor/model/driver/local/internal fields")
+
+            context = as_auth(ua, "select wl_ai_context(%s)", sa)[0]
+            camera_rows = {str(row["id"]): row for row in context["cameras"]}
+            step(
+                str(camera_rows[str(cam_a)]["recorder_id"]) == str(rec_a)
+                and str(camera_rows[str(cam_b)]["recorder_id"]) == str(rec_b),
+                "owner context camera rows carry deterministic recorder identity",
+            )
+            recent = [
+                row for row in context["recent_events"]
+                if row["event_type"] in ("portal_probe_a", "portal_probe_b")
+            ]
+            recent_by_type = {row["event_type"]: row for row in recent}
+            step(
+                len(recent) == 2
+                and str(recent_by_type["portal_probe_a"]["camera_id"]) == str(cam_a)
+                and str(recent_by_type["portal_probe_a"]["recorder_id"]) == str(rec_a)
+                and str(recent_by_type["portal_probe_b"]["camera_id"]) == str(cam_b)
+                and str(recent_by_type["portal_probe_b"]["recorder_id"]) == str(rec_b),
+                "recent owner events remain distinct despite overlapping Channel 1",
+            )
+            step(context["facts_version"] == "watchlog-ai-context-v6",
+                 "owner context version advertises recorder provenance")
 
             ub, tb, sb = bootstrap(
                 "portal-rec-b@watchlog.test", "Portal Recorder B", "Office B"
