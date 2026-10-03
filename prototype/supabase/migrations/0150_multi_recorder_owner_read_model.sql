@@ -119,3 +119,130 @@ revoke all on function public.wl_my_site_recorders(uuid)
   from public,anon,authenticated,service_role;
 grant execute on function public.wl_my_site_recorders(uuid)
   to authenticated;
+
+
+-- Extend the existing governed owner/AI context with recorder provenance.
+-- This is additive: all existing fields remain unchanged. UUIDs are used by the
+-- portal for deterministic camera/event grouping and are not rendered as copy.
+create or replace function public.wl_ai_context(p_site_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $function$
+declare
+  v_tenant uuid := wl_assert_my_site(p_site_id);
+  v_site public.sites;
+  v_diag jsonb;
+  v_ctx jsonb;
+  v_onboarding jsonb;
+  v_recent jsonb;
+  v_camera_rows jsonb;
+begin
+  select * into v_site
+    from public.sites
+   where id=p_site_id
+     and tenant_id=v_tenant;
+
+  v_diag := public.wl_my_site_diagnosis(p_site_id);
+  v_ctx := public.wl_my_site_context(p_site_id);
+  v_onboarding := public.wl_onboarding_status(p_site_id);
+
+  select coalesce(
+    jsonb_agg(to_jsonb(r) order by r.device_ts desc),
+    '[]'::jsonb
+  )
+  into v_recent
+  from (
+    select
+      e.id as event_id,
+      e.camera_id,
+      e.recorder_id,
+      e.event_type,
+      e.device_ts,
+      e.received_at,
+      case
+        when c.name ~* '^(Legacy )?MediaProfile_Channel[0-9]+_(MainStream|SubStream)'
+          then 'Camera '||coalesce(c.physical_channel,c.channel)
+        else c.name
+      end as camera,
+      coalesce(c.physical_channel,c.channel) as channel,
+      coalesce(e.payload->>'source','live') as source,
+      case lower(trim(coalesce(e.payload->>'recovered','false')))
+        when 'true' then true
+        when 't' then true
+        when '1' then true
+        when 'yes' then true
+        else false
+      end as recovered
+    from public.events e
+    left join public.cameras c on c.id=e.camera_id
+    where e.site_id=p_site_id
+      and e.tenant_id=v_tenant
+    order by e.device_ts desc
+    limit 20
+  ) r;
+
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'id',c.id,
+        'recorder_id',c.recorder_id,
+        'channel',coalesce(c.physical_channel,c.channel),
+        'name',case
+          when c.name ~* '^(Legacy )?MediaProfile_Channel[0-9]+_(MainStream|SubStream)'
+            then 'Camera '||coalesce(c.physical_channel,c.channel)
+          else c.name
+        end,
+        'purpose',c.purpose,
+        'monitor',c.is_configured,
+        'analytics_enabled',coalesce(c.analytics_enabled,false),
+        'health_state',coalesce(h.health_state::text,'unknown'),
+        'recording_state',coalesce(h.recording_state::text,'unknown')
+      )
+      order by
+        c.recorder_id,
+        case
+          when coalesce(c.physical_channel,c.channel) ~ '^[0-9]+$'
+            then coalesce(c.physical_channel,c.channel)::int
+          else 2147483647
+        end,
+        coalesce(c.physical_channel,c.channel)
+    ),
+    '[]'::jsonb
+  )
+  into v_camera_rows
+  from public.cameras c
+  left join public.camera_health h on h.camera_id=c.id
+  where c.site_id=p_site_id
+    and c.tenant_id=v_tenant
+    and coalesce(c.is_canonical,true);
+
+  return jsonb_build_object(
+    'facts_version','watchlog-ai-context-v6',
+    'generated_at',now(),
+    'site',jsonb_build_object(
+      'id',v_site.id,
+      'name',v_site.name,
+      'timezone',v_site.timezone
+    ),
+    'business_context',v_ctx,
+    'onboarding',v_onboarding,
+    'recorder',v_diag->'recorder',
+    'connectivity',v_diag->'connectivity',
+    'capabilities',v_diag->'capabilities',
+    'capability_known',v_diag->'capability_known',
+    'cameras',v_camera_rows,
+    'faults',v_diag->'faults',
+    'coverage',v_diag->'coverage',
+    'permissions',v_diag->'tiers',
+    'recent_events',v_recent,
+    'safety',jsonb_build_object(
+      'recorder_credentials_leave_site',false,
+      'recorder_writes_require_approval',true,
+      'unknown_capability_must_not_be_assumed',true
+    )
+  );
+end
+$function$;
