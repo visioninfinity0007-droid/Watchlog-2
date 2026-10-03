@@ -350,9 +350,23 @@ def run() -> int:
             site_cap = cur.execute(
                 "select capabilities from sites where id=%s", (sa,)
             ).fetchone()[0]
+            camera_names = {
+                str(r[0]): r[1]
+                for r in cur.execute(
+                    "select recorder_id,name from cameras where id in (%s,%s)",
+                    (map_a["1"], map_b["1"]),
+                ).fetchall()
+            }
+            cap_a_ch = cap_rows[str(rec_a_id)]["channels"][0]
+            cap_b_ch = cap_rows[str(rec_b_id)]["channels"][0]
             step(cap_a["ok"] is True and cap_b["ok"] is True
-                 and cap_rows[str(rec_a_id)] != cap_rows[str(rec_b_id)],
+                 and cap_a_ch["snapshot"] is True
+                 and cap_b_ch["snapshot"] is False,
                  "explicit capability sync stores independent recorder snapshots")
+            step(cap_a_ch["name"] == camera_names[str(rec_a_id)]
+                 and cap_b_ch["name"] == camera_names[str(rec_b_id)]
+                 and cap_a_ch["name"] != cap_b_ch["name"],
+                 "capability camera overlay resolves Channel 1 under the correct recorder")
             step(site_cap == cap,
                  "explicit recorder capability sync does not overwrite site compatibility snapshot")
 
@@ -466,6 +480,7 @@ def run() -> int:
                 "public.wl_legacy_recorder_for_agent(uuid)",
                 "public.wl_sync_recorder_cameras_core(uuid,uuid,uuid,jsonb)",
                 "public.wl_recorder_event_dedupe_key(uuid,uuid,text,text,timestamptz,text)",
+                "public.wl_overlay_recorder_camera_truth(uuid,jsonb)",
             ):
                 got = execute_grantees(sig)
                 step(got == set(), f"{sig} EXECUTE ACL is owner only", str(sorted(got)))
