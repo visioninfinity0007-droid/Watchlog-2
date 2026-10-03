@@ -123,9 +123,11 @@ def card_layout() -> tuple[QFrame, QVBoxLayout]:
 class SetupWindow(QMainWindow):
     STEPS = ["Welcome", "Site Code", "Recorder", "Login", "Cameras", "Connecting", "Ready"]
 
-    def __init__(self, config_path: Path, *, installer_child: bool = False):
+    def __init__(self, config_path: Path, *, installer_child: bool = False,
+                 manage_recorders: bool = False):
         super().__init__()
         self.config_path = config_path
+        self.manage_recorders = bool(manage_recorders)
         # NSIS waits synchronously for this process. A successful setup therefore
         # MUST terminate itself; showing Ready forever leaves the parent installer
         # apparently stuck even though WatchLog is already connected.
@@ -133,9 +135,10 @@ class SetupWindow(QMainWindow):
         self.public = backend.read_public_defaults(config_path)
         self.pool = QThreadPool.globalInstance()
         self.exit_code = 1
-        self.site_connected = False   # set once the agent is registered + running
-        self.recorder_address = self.public.get("nvr_url", "")
-        self.recorder_user = self.public.get("nvr_username", "admin")
+        self.site_connected = bool(self.manage_recorders)  # existing site is already installed
+        self.recorder_address = "" if self.manage_recorders else self.public.get("nvr_url", "")
+        self.recorder_user = ("admin" if self.manage_recorders
+                              else self.public.get("nvr_username", "admin"))
         self.recorder_password = ""
         self.recorder_result = None
         self.recorder_hint = None
@@ -168,7 +171,9 @@ class SetupWindow(QMainWindow):
         sl = QVBoxLayout(side)
         sl.setContentsMargins(26, 28, 20, 24)
         sl.addWidget(label("W  WatchLog", "brand"))
-        sl.addWidget(label("SITE CONNECTION SETUP", "eyebrow"))
+        sl.addWidget(label(
+            "MANAGE RECORDERS" if self.manage_recorders else "SITE CONNECTION SETUP",
+            "eyebrow"))
         sl.addSpacing(24)
         self.step_labels = []
         for i, name in enumerate(self.STEPS):
@@ -190,7 +195,11 @@ class SetupWindow(QMainWindow):
         bl.addWidget(self.stack, 1)
         bl.addWidget(self.status)
         outer.addWidget(body, 1)
-        self.go(0)
+        if self.manage_recorders:
+            self.go(2)
+            QTimer.singleShot(0, self.search_recorders)
+        else:
+            self.go(0)
 
     def _asset(self, name: str) -> Path:
         if getattr(sys, "frozen", False):
@@ -405,6 +414,11 @@ class SetupWindow(QMainWindow):
         open_status.setObjectName("secondary")
         open_status.clicked.connect(self.open_site_status)
         row.addWidget(open_status)
+        self.add_recorder_btn = QPushButton("Add another recorder")
+        self.add_recorder_btn.setObjectName("secondary")
+        self.add_recorder_btn.clicked.connect(self.begin_add_another_recorder)
+        self.add_recorder_btn.setVisible(self.manage_recorders and not self.installer_child)
+        row.addWidget(self.add_recorder_btn)
         finish = QPushButton("Finish")
         finish.clicked.connect(self.finish)
         row.addWidget(finish)
@@ -608,14 +622,10 @@ class SetupWindow(QMainWindow):
         recorder_word = "recorder" if len(rows) == 1 else "recorders"
         found = f"Found {len(rows)} possible {recorder_word}."
         if len(rows) > 1:
-            # WatchLog monitors exactly ONE recorder per installation: the agent holds a
-            # single nvr_url, and cameras are unique per (site_id, channel), so pointing a
-            # second recorder at the same site SILENTLY overwrites the first one's camera
-            # rows and stops monitoring it. A technician who picks one here and leaves on a
-            # green screen would believe a 2-recorder site was fully covered. Say it.
-            found += (" WatchLog monitors ONE recorder per installation - pick the one this"
-                      " PC should monitor. A second recorder needs its own WatchLog site and"
-                      " its own PC.")
+            found += (
+                " Select the recorder you want to connect now. "
+                "You can add the other recorders to this same WatchLog site afterward."
+            )
         self.status.setText(found)
 
     def recorder_selected(self):
@@ -742,24 +752,93 @@ class SetupWindow(QMainWindow):
         self.connect_error.setText("")
         self.progress_bar.setRange(0, 0)
         public = dict(self.public)
-        args = (self.config_path, public, self.code_edit.text().strip(), self.recorder_address,
+        if self.manage_recorders:
+            args = (
+                self.config_path, public, self.recorder_address,
                 self.recorder_user, self.recorder_password,
-                "custom", self.profiles())
-        self.run_worker(
-            backend.finalize_install, args, self.finalize_ok, "Connecting to WatchLog…",
-            hint=self.recorder_hint,
-            verified_recorder=self.recorder_result,
-            timeout_ms=50000,
-            timeout_message=(
-                "WatchLog could not finish the site connection within 50 seconds. "
-                "Installation has been stopped cleanly; the previous working agent is kept "
-                "when this is an upgrade."
-            ),
-        )
+            )
+            self.run_worker(
+                backend.add_existing_site_recorder,
+                args,
+                self.finalize_ok,
+                "Adding this recorder to WatchLog…",
+                hint=self.recorder_hint,
+                verified_recorder=self.recorder_result,
+                timeout_ms=90000,
+                timeout_message=(
+                    "WatchLog could not verify the recorder cutover within 90 seconds. "
+                    "Open Site Status before retrying so the same recorder is not added twice."
+                ),
+            )
+        else:
+            args = (
+                self.config_path, public, self.code_edit.text().strip(),
+                self.recorder_address, self.recorder_user, self.recorder_password,
+                "custom", self.profiles(),
+            )
+            self.run_worker(
+                backend.finalize_install,
+                args,
+                self.finalize_ok,
+                "Connecting to WatchLog…",
+                hint=self.recorder_hint,
+                verified_recorder=self.recorder_result,
+                timeout_ms=50000,
+                timeout_message=(
+                    "WatchLog could not finish the site connection within 50 seconds. "
+                    "Installation has been stopped cleanly; the previous working agent is kept "
+                    "when this is an upgrade."
+                ),
+            )
         # On the connecting page use the page-local progress label too.
         self.status.setText("")
 
     def finalize_ok(self, result):
+        if self.manage_recorders:
+            self.final_result = result or {}
+            self.agent_start = self.final_result.get("agent_start") or {}
+            self.progress_bar.setRange(0, 1)
+            self.progress_bar.setValue(1)
+            if not self.final_result.get("ok"):
+                self.progress_label.setText("WatchLog could not add this recorder.")
+                self.connect_error.setText(
+                    "The recorder was not added. Retry or export a support bundle."
+                )
+                self.retry_btn.show()
+                self.incomplete_status_btn.show()
+                self.incomplete_bundle_btn.show()
+                self.incomplete_exit_btn.show()
+                return
+            if not self.final_result.get("connected"):
+                self.progress_label.setText("Recorder saved; connection not yet verified.")
+                self.connect_error.setText(
+                    "WatchLog kept the recorder configuration but could not yet confirm "
+                    "the restarted background connection. Open Site Status before retrying."
+                )
+                self.incomplete_status_btn.show()
+                self.incomplete_bundle_btn.show()
+                self.incomplete_exit_btn.show()
+                return
+
+            count = int(self.final_result.get("recorder_count") or 0)
+            cameras = int(self.final_result.get("camera_count") or 0)
+            self.success_summary.setText(
+                f"✓ Recorder added to this WatchLog site\n"
+                f"✓ {cameras} camera channel(s) verified on this recorder\n"
+                f"✓ {count} recorder(s) configured on this PC\n"
+                f"✓ Recorder credential protected on this PC\n\n"
+                f"{self.final_result.get('vendor') or ''} "
+                f"{self.final_result.get('model') or ''}".strip()
+            )
+            self.progress_label.setText("Connected.")
+            self.go(6)
+            self.status.setText(
+                "Recorder added. Add another recorder or finish."
+            )
+            if hasattr(self, "add_recorder_btn"):
+                self.add_recorder_btn.show()
+            return
+
         # finalize_install reuses the Step 04 recorder proof, encrypts the credential,
         # enrolled/authenticated the site, synced cameras, sent a heartbeat and started the
         # background agent. Those are the REQUIRED installation proofs.
@@ -813,6 +892,28 @@ class SetupWindow(QMainWindow):
             # still uses the Finish button.
             self.status.setText("Installation complete. Finishing automatically…")
             QTimer.singleShot(1800, self.finish)
+
+    def begin_add_another_recorder(self):
+        """Reuse the proven discovery/login flow without re-enrolling the site."""
+        if self.installer_child:
+            return
+        self.manage_recorders = True
+        self.recorder_address = ""
+        self.recorder_password = ""
+        self.recorder_result = None
+        self.recorder_hint = None
+        self._discovered = {}
+        self.recorder_list.clear()
+        self.manual_ip.clear()
+        self.password_edit.clear()
+        self.login_error.clear()
+        self.connect_error.clear()
+        self.retry_btn.hide()
+        self.incomplete_status_btn.hide()
+        self.incomplete_bundle_btn.hide()
+        self.incomplete_exit_btn.hide()
+        self.go(2)
+        self.search_recorders()
 
     def _background_line(self) -> str:
         """State only what register-service actually proved.
@@ -1163,6 +1264,8 @@ def main() -> int:
     parser.add_argument("--version", action="store_true")
     parser.add_argument("--ui-selftest", action="store_true")
     parser.add_argument("--installer-child", action="store_true")
+    parser.add_argument("--manage-recorders", action="store_true",
+                        help="add another recorder to the already-enrolled site")
     args, _unknown = parser.parse_known_args()
     if args.ui_selftest:
         return _run_ui_selftest(installer_child=args.installer_child)
@@ -1186,7 +1289,11 @@ def main() -> int:
     app = QApplication(sys.argv[:1])
     app.setApplicationName("WatchLog Setup")
     app.setStyle("Fusion")
-    window = SetupWindow(config_path, installer_child=args.installer_child)
+    window = SetupWindow(
+        config_path,
+        installer_child=args.installer_child,
+        manage_recorders=args.manage_recorders,
+    )
     window.show()
     app.exec()
     code = window.exit_code
