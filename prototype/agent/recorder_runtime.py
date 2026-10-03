@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import credential_store
 import recorder_registry
@@ -68,6 +69,14 @@ def _bound_config(base_cfg, row: dict):
     bound.recorder_local_id = row["local_id"]
     bound.recorder_cloud_id = row.get("cloud_recorder_id")
     bound.recorder_display_name = row.get("display_name") or "Recorder"
+
+    # Recorder-scoped durable state. Sharing one health DB or last-live marker
+    # would let Recorder B overwrite Recorder A's transition/outage truth.
+    state_parent = Path(getattr(base_cfg, "state_path")).parent
+    recorder_state = state_parent / "recorders" / row["local_id"]
+    bound.recorder_state_dir = recorder_state
+    bound.health_store_path = recorder_state / "health.sqlite"
+    bound.last_live_path = recorder_state / "last_live.json"
     return bound
 
 
