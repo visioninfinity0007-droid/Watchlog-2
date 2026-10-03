@@ -54,7 +54,9 @@ class _Env:
 
 
 def _base():
+    state_path = Path(os.environ.get("PROGRAMDATA", ".")) / "WatchLog" / "agent_state.json"
     return SimpleNamespace(
+        state_path=state_path,
         nvr_url="legacy-url",
         nvr_driver="legacy-driver",
         nvr_username="legacy-user",
@@ -199,3 +201,17 @@ def test_exactly_one_primary_required_for_contexts():
             assert False, "no-primary registry must fail"
         except ValueError:
             pass
+
+
+def test_contexts_isolate_health_and_recovery_state_paths():
+    with _Env():
+        a, b = _seed_two()
+        ca, cb = rt.load_contexts(_base())
+        assert ca.config.health_store_path != cb.config.health_store_path
+        assert ca.config.last_live_path != cb.config.last_live_path
+        assert str(a) in str(ca.config.health_store_path)
+        assert str(b) in str(cb.config.health_store_path)
+        assert str(a) in str(ca.config.last_live_path)
+        assert str(b) in str(cb.config.last_live_path)
+        assert ca.config.health_store_path.name == "health.sqlite"
+        assert cb.config.last_live_path.name == "last_live.json"
