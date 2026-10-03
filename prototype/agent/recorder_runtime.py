@@ -148,3 +148,35 @@ def stage_and_load_legacy(base_cfg, config_path) -> list[RecorderContext]:
     """
     recorder_registry.migrate_legacy_singleton(config_path)
     return load_contexts(base_cfg)
+
+
+def config_for_cloud_recorder(base_cfg, recorder_id: str | None):
+    """Resolve a cloud job to exactly one local recorder Config.
+
+    A missing recorder_id is accepted only while local identity is absent or
+    unambiguously singleton. Multi-recorder jobs never fall back to "primary".
+    """
+    wanted = str(recorder_id or "").strip() or None
+    base_cloud = str(getattr(base_cfg, "recorder_cloud_id", "") or "").strip() or None
+
+    if wanted and base_cloud == wanted:
+        return base_cfg
+
+    contexts = load_contexts(base_cfg)
+
+    if wanted:
+        matches = [
+            ctx for ctx in contexts
+            if str(ctx.cloud_recorder_id or "") == wanted
+        ]
+        if len(matches) != 1:
+            raise ValueError(
+                "cloud recorder target is not mapped to exactly one local recorder"
+            )
+        return matches[0].config
+
+    if len(contexts) > 1:
+        raise ValueError("recorder_id required for multi-recorder job")
+    if len(contexts) == 1:
+        return contexts[0].config
+    return base_cfg
