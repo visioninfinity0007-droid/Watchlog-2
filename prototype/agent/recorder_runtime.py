@@ -68,6 +68,13 @@ def _bound_config(base_cfg, row: dict):
     bound.recorder_local_id = row["local_id"]
     bound.recorder_cloud_id = row.get("cloud_recorder_id")
     bound.recorder_display_name = row.get("display_name") or "Recorder"
+    # Outage detection is recorder-local. Never let Recorder A advance Recorder B's
+    # last-live clock. Keep the legacy singleton path unchanged when no context is used.
+    if hasattr(base_cfg, "last_live_path"):
+        base_last = base_cfg.last_live_path
+        bound.last_live_path = base_last.with_name(
+            f"{base_last.stem}.{row['local_id']}{base_last.suffix}"
+        )
     return bound
 
 
