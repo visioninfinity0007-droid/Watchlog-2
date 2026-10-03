@@ -166,6 +166,10 @@ def run() -> int:
             rec_a, rec_b = recs["rec-a"], recs["rec-b"]
             cam_a = sync_camera(agent, key, rec_a, "A Camera 1")
             cam_b = sync_camera(agent, key, rec_b, "B Camera 1")
+            cur.execute(
+                "update cameras set analytics_enabled=true where id in (%s,%s)",
+                (cam_a, cam_b),
+            )
             cur.execute("update sites set site_control_enabled=true where id=%s", (site,))
 
             # ------------------------------------------------------------------
