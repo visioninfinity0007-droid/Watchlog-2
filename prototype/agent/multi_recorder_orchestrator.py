@@ -18,7 +18,7 @@ import recorder_registry
 import recorder_runtime
 
 
-MULTI_RECORDER_CONTRACT_VERSION = 2
+MULTI_RECORDER_CONTRACT_VERSION = 3
 MULTI_RECORDER_REQUIRED_FEATURES = frozenset({
     "recorders",
     "recorder_cameras",
@@ -28,6 +28,7 @@ MULTI_RECORDER_REQUIRED_FEATURES = frozenset({
     "recorder_reconciliation",
     "recorder_capabilities",
     "recorder_job_routing",
+    "recorder_analytics",
 })
 
 
