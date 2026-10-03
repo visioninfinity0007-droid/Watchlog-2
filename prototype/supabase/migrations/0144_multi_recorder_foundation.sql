@@ -806,6 +806,54 @@ revoke all on function public.wl_sync_capabilities(uuid,text,jsonb)
 grant execute on function public.wl_sync_capabilities(uuid,text,jsonb)
   to public, anon, authenticated, service_role;
 
+-- Recorder-scoped camera truth overlay. The legacy helper joins by
+-- site+channel and is therefore intentionally not used once channel identity is
+-- recorder-local.
+create or replace function public.wl_overlay_recorder_camera_truth(
+  p_recorder_id uuid,
+  p_capabilities jsonb
+) returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $function$
+  select case
+    when p_capabilities is null then null
+    when jsonb_typeof(p_capabilities) <> 'object' then p_capabilities
+    when jsonb_typeof(p_capabilities->'channels') <> 'array' then p_capabilities
+    else jsonb_set(
+      p_capabilities,
+      '{channels}',
+      coalesce((
+        select jsonb_agg(
+          case
+            when c.id is null then
+              q.item || jsonb_build_object(
+                'configuration_state','unknown',
+                'configured',null)
+            else
+              q.item || jsonb_build_object(
+                'name',c.name,
+                'configured',c.is_configured,
+                'configuration_state',
+                  case when c.is_configured then 'configured'
+                       else 'no_camera_configured' end)
+          end
+          order by q.ord)
+        from jsonb_array_elements(p_capabilities->'channels')
+             with ordinality as q(item,ord)
+        left join public.cameras c
+          on c.recorder_id=p_recorder_id
+         and c.channel=q.item->>'channel'
+      ),'[]'::jsonb),
+      true)
+  end
+$function$;
+
+revoke all on function public.wl_overlay_recorder_camera_truth(uuid,jsonb)
+  from public,anon,authenticated,service_role;
+
 -- New explicit capability path for multi-recorder Agents.
 -- Capability truth is stored on the exact recorder and never promoted to the
 -- site merely because another recorder supports it.
@@ -843,10 +891,9 @@ begin
       using errcode='42501';
   end if;
 
-  -- Camera truth overlay is still safe here because it reads this site's
-  -- configured camera truth; the capability document itself remains attached
-  -- only to p_recorder_id.
-  v_effective := public.wl_overlay_camera_truth(v_agent.site_id,p_capabilities);
+  v_effective := public.wl_overlay_recorder_camera_truth(
+    p_recorder_id,p_capabilities
+  );
 
   update public.recorders
      set capabilities=v_effective,
