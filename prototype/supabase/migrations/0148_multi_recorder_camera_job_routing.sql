@@ -1085,6 +1085,18 @@ grant execute on function public.wl_agent_claim_archive_scans(
   uuid,text,integer
 ) to anon,authenticated,service_role;
 
+-- The analytics camera payload now contains recorder_id. Force one governed
+-- config refresh so already-installed Agents do not keep a pre-0148 cached
+-- channel-only camera map indefinitely.
+update public.sites s
+   set analytics_config_version=coalesce(s.analytics_config_version,0)+1
+ where exists (
+   select 1 from public.recorders r
+    where r.site_id=s.id
+      and r.tenant_id=s.tenant_id
+      and r.is_configured
+ );
+
 -- ---------------------------------------------------------------------
 -- Contract v2: worker fan-out must not activate unless deterministic
 -- recorder job routing is present too.
