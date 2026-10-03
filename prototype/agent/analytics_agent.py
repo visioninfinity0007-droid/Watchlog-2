@@ -381,8 +381,9 @@ def analytics_worker(cfg: Config, state: dict, detector,
                                  f"{len(engine.sample_plan())} camera(s) active")
                     snapshot_requests = payload.get("snapshot_requests") or []
                     if snapshot_requests:
-                        if driver is None:
-                            driver = _open_analytics_driver(cfg)
+                        # Each request resolves its own recorder. Do not pre-open
+                        # the primary recorder: a dead primary must not block a
+                        # snapshot job for a healthy secondary recorder.
                         _service_snapshot_requests(
                             cloud, state, cfg, driver, snapshot_requests)
                 except (RuntimeError, requests.RequestException, DriverError) as error:
