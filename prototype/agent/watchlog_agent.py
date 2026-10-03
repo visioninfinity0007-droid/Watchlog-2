@@ -2193,6 +2193,23 @@ def recovery_worker(cfg: Config, state: dict, cloud: Cloud, stop: threading.Even
     cams = [str(ch) for ch in (_channel_id(c) for c in (channels or []))
             if ch is not None] or None
     holder = holder if holder is not None else {}
+    recorder_id = getattr(cfg, "recorder_cloud_id", None)
+
+    def _open_recovery_interval(started_at, ended_at):
+        args = dict(
+            p_agent_id=state["agent_id"],
+            p_agent_key=state["agent_key"],
+            p_started_at=started_at,
+            p_ended_at=ended_at,
+            p_cameras=cams or [],
+        )
+        if recorder_id:
+            return cloud.call(
+                "wl_open_recorder_recovery_interval",
+                p_recorder_id=recorder_id,
+                **args,
+            )
+        return cloud.call("wl_open_recovery_interval", **args)
 
     # Build the on-site detector ONCE (same packaged AI as the live path) so deep recovery can run
     # WatchLog analysis over recovered footage. A missing runtime/model just means recorder-native
@@ -2219,10 +2236,7 @@ def recovery_worker(cfg: Config, state: dict, cloud: Cloud, stop: threading.Even
         try:
             overflow_gap = spool.pending_recovery_gap()
             if overflow_gap and recorder_is_live():
-                cloud.call("wl_open_recovery_interval",
-                           p_agent_id=state["agent_id"], p_agent_key=state["agent_key"],
-                           p_started_at=overflow_gap[0], p_ended_at=overflow_gap[1],
-                           p_cameras=cams or [])
+                _open_recovery_interval(overflow_gap[0], overflow_gap[1])
                 if spool.clear_recovery_gap(*overflow_gap):
                     log(f"recovery: spool overflow {overflow_gap[0]}..{overflow_gap[1]}; "
                         "opened recorder-archive reconciliation")
@@ -2238,9 +2252,7 @@ def recovery_worker(cfg: Config, state: dict, cloud: Cloud, stop: threading.Even
                 now = now_utc()
                 outage = rec.detect_outage(last_live, now, cfg.recovery_threshold_seconds)
                 if outage:
-                    cloud.call("wl_open_recovery_interval", p_agent_id=state["agent_id"],
-                               p_agent_key=state["agent_key"], p_started_at=iso(outage[0]),
-                               p_ended_at=iso(outage[1]), p_cameras=cams or [])
+                    _open_recovery_interval(iso(outage[0]), iso(outage[1]))
                     rec.persist_last_live(cfg.last_live_path, now)
                     log(f"recovery: detected recorder gap {iso(outage[0])}..{iso(outage[1])}; "
                         "opened resumable archive recovery")
@@ -2253,6 +2265,7 @@ def recovery_worker(cfg: Config, state: dict, cloud: Cloud, stop: threading.Even
                 runner = rec.RecoveryRunner(
                     cloud, state["agent_id"], state["agent_key"], driver,
                     lambda ev: spool.add(ev),
+                    recorder_id=recorder_id,
                     chunk_seconds=cfg.recovery_chunk_seconds,
                     throttle_seconds=cfg.recovery_throttle_seconds,
                     live_pending=lambda: spool.count() > cfg.recovery_live_backlog,
