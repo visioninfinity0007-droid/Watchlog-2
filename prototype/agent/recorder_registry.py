@@ -133,6 +133,83 @@ def primary_recorder() -> dict | None:
     return None
 
 
+def apply_cloud_mapping(mapping: dict) -> dict:
+    """Persist wl_sync_recorders local_id -> cloud recorder UUID mapping.
+
+    Mapping is fail-closed:
+    - every key must already exist locally;
+    - every value must be a UUID;
+    - one cloud recorder cannot bind to two local recorders;
+    - an already-bound local recorder cannot silently change cloud identity.
+    """
+    if not isinstance(mapping, dict):
+        raise ValueError("recorder cloud mapping must be an object")
+
+    current = load_registry()
+    rows = list(current["recorders"])
+    by_local = {row["local_id"]: row for row in rows}
+
+    unknown = set(str(k) for k in mapping) - set(by_local)
+    if unknown:
+        raise ValueError("cloud mapping contains unknown local recorder")
+
+    normalized: dict[str, str] = {}
+    for local_id, cloud_id in mapping.items():
+        local_id = str(local_id)
+        cloud_id = str(cloud_id or "").strip()
+        try:
+            parsed = str(uuid.UUID(cloud_id))
+        except ValueError as exc:
+            raise ValueError("cloud recorder id must be a UUID") from exc
+        normalized[local_id] = parsed
+
+    if len(set(normalized.values())) != len(normalized):
+        raise ValueError("duplicate cloud recorder id in mapping")
+
+    for local_id, cloud_id in normalized.items():
+        existing = by_local[local_id].get("cloud_recorder_id")
+        if existing and str(existing) != cloud_id:
+            raise ValueError("cloud recorder identity drift")
+        by_local[local_id]["cloud_recorder_id"] = cloud_id
+
+    all_cloud = [
+        str(row["cloud_recorder_id"])
+        for row in rows if row.get("cloud_recorder_id")
+    ]
+    if len(all_cloud) != len(set(all_cloud)):
+        raise ValueError("duplicate cloud recorder id in registry")
+
+    return save_registry({"schema": REGISTRY_SCHEMA, "recorders": rows})
+
+
+def update_observed_identity(local_id: str, *, vendor=None, model=None,
+                             firmware=None, driver=None,
+                             identity_fingerprint=None) -> dict:
+    """Update non-secret observed recorder facts for one local recorder."""
+    current = load_registry()
+    found = False
+    rows = []
+    for row in current["recorders"]:
+        row = dict(row)
+        if row["local_id"] == str(local_id):
+            found = True
+            if vendor:
+                row["vendor"] = str(vendor).strip()
+            if model:
+                row["model"] = str(model).strip()
+            if firmware:
+                row["firmware"] = str(firmware).strip()
+            if driver:
+                row["driver"] = str(driver).strip().lower()
+            if identity_fingerprint:
+                row["identity_fingerprint"] = str(identity_fingerprint).strip()
+        rows.append(row)
+    if not found:
+        raise ValueError("unknown local recorder")
+    save_registry({"schema": REGISTRY_SCHEMA, "recorders": rows})
+    return recorder(str(local_id))
+
+
 def _read_legacy_public(config_path: Path) -> dict:
     section: dict[str, str] = {}
     if config_path.exists():
