@@ -7,8 +7,8 @@ Proves:
 - continuity ownership never moves with preferred primary;
 - old recorder keeps the legacy event dedupe namespace after promotion;
 - promoted recorder remains recorder-namespaced;
-- continuity owner may be disabled after promotion without losing lineage;
-- re-enable preserves the same recorder/camera/event identities;
+- continuity owner cannot be disabled in contract v4 / WatchLog 5.1;
+- ordinary secondary recorder disable/re-enable remains supported;
 - Agent contract is v4 and advertises recorder_continuity.
 """
 from __future__ import annotations
