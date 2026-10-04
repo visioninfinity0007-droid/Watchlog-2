@@ -626,6 +626,202 @@ def test_recorder(address: str, username: str, password: str,
     raise ValueError(_CUSTOMER_ERROR.get(last_class, _CUSTOMER_ERROR["connect"]))
 
 
+
+def _public_recorder_row(row: dict, *, credential_state: str = "unknown") -> dict:
+    """Customer/support-safe local recorder metadata. Never returns credentials."""
+    return {
+        "local_id": row["local_id"],
+        "cloud_recorder_id": row.get("cloud_recorder_id"),
+        "display_name": row["display_name"],
+        "url": row.get("url") or "",
+        "driver": row.get("driver") or "auto",
+        "vendor": row.get("vendor"),
+        "model": row.get("model"),
+        "firmware": row.get("firmware"),
+        "is_primary": bool(row.get("is_primary")),
+        "continuity_owner": bool(row.get("continuity_owner")),
+        "is_configured": bool(row.get("is_configured")),
+        "cloud_linked": bool(row.get("cloud_recorder_id")),
+        "credential_state": credential_state,
+    }
+
+
+def list_managed_recorders(config_path: Path) -> list[dict]:
+    """List the local recorder registry without exposing credentials."""
+    recorder_registry.migrate_legacy_singleton(config_path)
+    out = []
+    for row in recorder_registry.recorders():
+        state = "available"
+        try:
+            credential_store.load_recorder_credential(row["local_id"])
+        except SecretError:
+            state = "needs_attention"
+        out.append(_public_recorder_row(row, credential_state=state))
+    return out
+
+
+def _activate_managed_registry_change(
+    config_path: Path,
+    before_registry: dict,
+    *,
+    progress: Callable[[str], None] | None = None,
+) -> dict:
+    """Restart the installed Agent after a lifecycle change.
+
+    If the background task could not be started at all, restore the exact prior
+    registry and restart the previous configuration. Once a new process starts,
+    confirmation is advisory: it may already have synchronized the cloud registry,
+    so rolling back merely because the local log is late would create divergence.
+    """
+    progress = progress or (lambda _message: None)
+    progress("Restarting WatchLog with the updated recorder settings…")
+    log_path = programdata_dir() / "agent.log"
+    offset = _log_size(log_path)
+    started = ensure_background_agent(timeout=BACKGROUND_START_TIMEOUT_SECONDS)
+    if not started.get("started"):
+        recorder_registry.save_registry(before_registry)
+        restore = ensure_background_agent(timeout=BACKGROUND_START_TIMEOUT_SECONDS)
+        raise ValueError(
+            "WatchLog could not activate the recorder change. "
+            "The previous recorder settings were restored."
+            if restore.get("started") else
+            "WatchLog could not activate the recorder change or restart the "
+            "previous background connection. Export a support bundle."
+        )
+
+    confirmed = confirm_background_agent(
+        timeout=45.0, since_offset=offset, log_path=log_path
+    )
+    return {"agent_start": started, "background": confirmed}
+
+
+def rename_managed_recorder(
+    config_path: Path,
+    local_id: str,
+    display_name: str,
+    *,
+    progress: Callable[[str], None] | None = None,
+) -> dict:
+    before = recorder_registry.load_registry()
+    row = recorder_registry.rename_recorder(local_id, display_name)
+    activation = _activate_managed_registry_change(
+        config_path, before, progress=progress
+    )
+    out = _public_recorder_row(row, credential_state="available")
+    out["activation"] = activation
+    return out
+
+
+def make_managed_recorder_primary(
+    config_path: Path,
+    local_id: str,
+    *,
+    progress: Callable[[str], None] | None = None,
+) -> dict:
+    """Move preferred-primary designation only.
+
+    Legacy continuity ownership never moves. The registry layer also requires
+    all configured recorder identities to be cloud-bound before this operation.
+    """
+    before = recorder_registry.load_registry()
+    row = recorder_registry.make_primary(local_id)
+    activation = _activate_managed_registry_change(
+        config_path, before, progress=progress
+    )
+    out = _public_recorder_row(row, credential_state="available")
+    out["activation"] = activation
+    return out
+
+
+def disable_managed_recorder(
+    config_path: Path,
+    local_id: str,
+    *,
+    progress: Callable[[str], None] | None = None,
+) -> dict:
+    before = recorder_registry.load_registry()
+    row = recorder_registry.disable_recorder(local_id)
+    activation = _activate_managed_registry_change(
+        config_path, before, progress=progress
+    )
+    out = _public_recorder_row(row, credential_state="available")
+    out["activation"] = activation
+    return out
+
+
+def enable_managed_recorder(
+    config_path: Path,
+    local_id: str,
+    *,
+    progress: Callable[[str], None] | None = None,
+) -> dict:
+    before = recorder_registry.load_registry()
+    # Never fall back to another recorder or the legacy singleton credential.
+    credential_store.load_recorder_credential(local_id)
+    row = recorder_registry.enable_recorder(local_id)
+    activation = _activate_managed_registry_change(
+        config_path, before, progress=progress
+    )
+    out = _public_recorder_row(row, credential_state="available")
+    out["activation"] = activation
+    return out
+
+
+def repair_managed_recorder_credential(
+    local_id: str,
+    username: str,
+    password: str,
+    *,
+    progress: Callable[[str], None] | None = None,
+    hint: dict | None = None,
+    verified_recorder: dict | None = None,
+) -> dict:
+    """Verify against this exact recorder before replacing its DPAPI credential."""
+    row = recorder_registry.recorder(local_id)
+    if row is None:
+        raise ValueError("Recorder not found.")
+    if not username.strip() or not password:
+        raise ValueError("Enter the recorder username and password.")
+
+    progress = progress or (lambda _message: None)
+    if verified_recorder:
+        proven = dict(verified_recorder)
+        required = ("url", "vendor", "model", "driver", "channels")
+        if any(key not in proven for key in required):
+            raise ValueError("WatchLog lost the recorder verification. Test it again.")
+        if discover.host_of(str(proven.get("url") or "")) != discover.host_of(
+            row.get("url") or ""
+        ):
+            raise ValueError("Recorder selection changed. Test this recorder again.")
+    else:
+        proven = test_recorder(
+            row.get("url") or "",
+            username,
+            password,
+            progress=progress,
+            hint=hint,
+        )
+
+    # Only after successful hardware authentication may the protected secret move.
+    credential_store.save_recorder_credential(local_id, username.strip(), password)
+    credential_store.load_recorder_credential(local_id)
+    updated = recorder_registry.update_observed_identity(
+        local_id,
+        vendor=proven.get("vendor"),
+        model=proven.get("model"),
+        firmware=proven.get("firmware"),
+        driver=proven.get("driver") or row.get("driver") or "auto",
+        identity_fingerprint=(
+            f"serial:{proven.get('serial')}" if proven.get("serial")
+            else row.get("identity_fingerprint")
+        ),
+    )
+    out = _public_recorder_row(updated, credential_state="available")
+    out["channels"] = list(proven.get("channels") or [])
+    out["verified_against_hardware"] = bool(proven.get("verified_against_hardware"))
+    return out
+
+
 def verify_recorder_archive(url: str, driver_name: str, username: str, password: str,
                             channels, *, now=None, window_seconds: int = dahua_archive.ARCHIVE_PROOF_WINDOW,
                             _build=None, _install=None) -> dict:
@@ -1087,7 +1283,7 @@ def provision_recorder_push(cloud, state: dict, recorder: dict, public: dict,
             "detail": f"recorder push setup did not report back (exit {code})"}
 
 
-MULTI_RECORDER_SETUP_CONTRACT_VERSION = 3
+MULTI_RECORDER_SETUP_CONTRACT_VERSION = 4
 MULTI_RECORDER_SETUP_FEATURES = frozenset({
     "recorders",
     "recorder_cameras",
@@ -1098,6 +1294,7 @@ MULTI_RECORDER_SETUP_FEATURES = frozenset({
     "recorder_capabilities",
     "recorder_job_routing",
     "recorder_analytics",
+    "recorder_continuity",
 })
 
 
