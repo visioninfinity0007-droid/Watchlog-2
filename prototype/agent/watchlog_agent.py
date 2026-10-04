@@ -2315,9 +2315,14 @@ def recovery_worker(cfg: Config, state: dict, cloud: Cloud, stop: threading.Even
             return item.get("channel")
         return getattr(item, "channel", None)
 
-    cams = [str(ch) for ch in (_channel_id(c) for c in (channels or []))
-            if ch is not None] or None
     holder = holder if holder is not None else {}
+
+    def _current_channels():
+        source = channels() if callable(channels) else channels
+        return [
+            str(ch) for ch in (_channel_id(c) for c in (source or []))
+            if ch is not None
+        ] or None
 
     # Build the on-site detector ONCE (same packaged AI as the live path) so deep recovery can run
     # WatchLog analysis over recovered footage. A missing runtime/model just means recorder-native
@@ -2338,6 +2343,17 @@ def recovery_worker(cfg: Config, state: dict, cloud: Cloud, stop: threading.Even
         return bool(seen and time.monotonic() - seen < 150.0)
 
     while not stop.is_set():
+        cams = _current_channels()
+        recorder_id = getattr(cfg, "recorder_cloud_id", None)
+        if recorder_id and not cams:
+            # Never guess a recorder channel. A recorder that was unreachable at
+            # startup waits until health enumeration has explicitly synced its
+            # camera inventory, then this same worker begins recovery automatically.
+            holder["recovery_waiting_for_inventory"] = True
+            stop.wait(min(max(5, cfg.recovery_seconds), 30))
+            continue
+        holder.pop("recovery_waiting_for_inventory", None)
+
         # A very long Internet outage can fill the bounded local spool. trim() records
         # exactly which local-observation interval had to be evicted; convert that durable
         # marker into the same recorder-archive recovery pipeline once the NVR is live.
