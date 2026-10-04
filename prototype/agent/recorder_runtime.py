@@ -15,6 +15,7 @@ No recorder secret is copied into recorders.json or cloud payloads.
 from __future__ import annotations
 
 import copy
+import threading
 from dataclasses import dataclass, field
 
 import credential_store
@@ -236,3 +237,120 @@ def prepare_cloud_contexts(core, base_cfg, cloud, state: dict) -> list[RecorderC
         return []
     sync_cloud_identities(cloud, state, contexts)
     return [sync_context_cameras(core, cloud, state, ctx) for ctx in contexts]
+
+
+@dataclass
+class RecorderWorkerSet:
+    context: RecorderContext
+    channels: list[dict]
+    collector: threading.Thread
+    health: threading.Thread
+    recovery: threading.Thread
+    resume_event: threading.Event
+
+
+class MultiRecorderWorkerGroup:
+    """Fan out ONLY recorder-scoped workers.
+
+    Site-level responsibilities remain outside this group and must stay singular:
+    event upload, heartbeat, analytics lease/worker, archive orchestration,
+    Site Control, remote update and process lifecycle.
+    """
+
+    def __init__(self, core, state: dict, cloud, spool,
+                 prepared: list[RecorderCloudSyncResult],
+                 stop: threading.Event | None = None,
+                 thread_factory=threading.Thread):
+        self.core = core
+        self.state = state
+        self.cloud = cloud
+        self.spool = spool
+        self.prepared = list(prepared)
+        self.stop = stop or threading.Event()
+        self.thread_factory = thread_factory
+        self.workers: list[RecorderWorkerSet] = []
+
+    def build(self) -> list[RecorderWorkerSet]:
+        if self.workers:
+            return self.workers
+
+        seen: set[str] = set()
+        for result in self.prepared:
+            ctx = result.context
+            if not ctx.cloud_recorder_id:
+                raise ValueError(f"recorder {ctx.local_id} has no cloud identity")
+            if ctx.cloud_recorder_id in seen:
+                raise ValueError("duplicate recorder context in worker group")
+            seen.add(ctx.cloud_recorder_id)
+
+            resume_evt = threading.Event()
+            suffix = ctx.local_id[:8]
+            collector = self.thread_factory(
+                target=self.core.collector,
+                args=(ctx.config, self.spool, self.stop, ctx.holder),
+                daemon=True,
+                name=f"collector-{suffix}",
+            )
+            health = self.thread_factory(
+                target=self.core.health_worker,
+                args=(ctx.config, self.state, self.cloud, ctx.holder,
+                      self.stop, resume_evt),
+                daemon=True,
+                name=f"health-{suffix}",
+            )
+            recovery = self.thread_factory(
+                target=self.core.recovery_worker,
+                args=(ctx.config, self.state, self.cloud, self.stop,
+                      self.spool, result.channels, ctx.holder),
+                daemon=True,
+                name=f"recovery-{suffix}",
+            )
+            self.workers.append(RecorderWorkerSet(
+                context=ctx,
+                channels=list(result.channels),
+                collector=collector,
+                health=health,
+                recovery=recovery,
+                resume_event=resume_evt,
+            ))
+        return self.workers
+
+    def start(self) -> list[RecorderWorkerSet]:
+        workers = self.build()
+        # Start collectors first so live evidence can flow immediately; health and
+        # recovery follow independently per recorder.
+        for item in workers:
+            item.collector.start()
+        for item in workers:
+            item.health.start()
+            item.recovery.start()
+        return workers
+
+    def signal_resume(self) -> None:
+        for item in self.build():
+            item.resume_event.set()
+
+    def stop_all(self) -> None:
+        self.stop.set()
+        self.signal_resume()
+
+    def join(self, timeout: float = 5.0) -> None:
+        for item in self.build():
+            item.collector.join(timeout=timeout)
+            item.health.join(timeout=timeout)
+            item.recovery.join(timeout=timeout)
+            store = item.context.holder.get("store")
+            if store is not None:
+                try:
+                    store.close()
+                except Exception:
+                    pass
+
+    def recorder_liveness(self, now_monotonic: float, max_age: float = 150.0) -> dict[str, bool]:
+        out: dict[str, bool] = {}
+        for item in self.build():
+            seen = float(item.context.holder.get("recorder_live_at") or 0.0)
+            out[item.context.cloud_recorder_id or item.context.local_id] = bool(
+                seen and now_monotonic - seen < max_age
+            )
+        return out
