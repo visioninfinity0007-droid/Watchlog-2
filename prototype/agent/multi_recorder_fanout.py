@@ -13,7 +13,7 @@ Recorder-scoped workers:
 - archive recovery (only after explicit recorder channel sync)
 
 This module is activated only after multi_recorder_orchestrator has bound EVERY
-configured local recorder to a cloud recorder UUID under contract v3.
+configured local recorder to a cloud recorder UUID under contract v4.
 """
 from __future__ import annotations
 
