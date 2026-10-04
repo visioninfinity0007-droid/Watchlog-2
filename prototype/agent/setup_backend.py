@@ -764,6 +764,62 @@ def replace_managed_recorder_credential(
     return _public_recorder_row(row, credential_state="available")
 
 
+def repair_managed_recorder_credential(
+    local_id: str,
+    username: str,
+    password: str,
+    *,
+    progress: Callable[[str], None] | None = None,
+    hint: dict | None = None,
+    verified_recorder: dict | None = None,
+) -> dict:
+    """Verify then replace one recorder credential.
+
+    A wrong password never overwrites the currently working protected credential.
+    """
+    row = recorder_registry.recorder(local_id)
+    if row is None:
+        raise ValueError("Recorder not found.")
+    if not username.strip() or not password:
+        raise ValueError("Enter the recorder username and password.")
+
+    progress = progress or (lambda _message: None)
+    if verified_recorder:
+        proven = dict(verified_recorder)
+        try:
+            if discover.host_of(str(proven.get("url") or "")) != discover.host_of(row.get("url") or ""):
+                raise ValueError("Recorder selection changed. Test this recorder again.")
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise ValueError("WatchLog could not reuse the recorder verification.") from exc
+    else:
+        proven = test_recorder(
+            row.get("url") or "",
+            username,
+            password,
+            progress=progress,
+            hint=hint,
+        )
+
+    # Only after successful recorder authentication replace the DPAPI blob.
+    credential_store.save_recorder_credential(local_id, username.strip(), password)
+    credential_store.load_recorder_credential(local_id)
+    updated = recorder_registry.update_recorder_identity(
+        local_id,
+        url=proven.get("url") or row.get("url") or "",
+        driver=proven.get("driver") or row.get("driver") or "auto",
+        vendor=proven.get("vendor"),
+        model=proven.get("model"),
+        firmware=proven.get("firmware"),
+        identity_fingerprint=proven.get("serial") or row.get("identity_fingerprint"),
+    )
+    result = _public_recorder_row(updated, credential_state="available")
+    result["channels"] = list(proven.get("channels") or [])
+    result["verified_against_hardware"] = bool(proven.get("verified_against_hardware"))
+    return result
+
+
 def verify_recorder_archive(url: str, driver_name: str, username: str, password: str,
                             channels, *, now=None, window_seconds: int = dahua_archive.ARCHIVE_PROOF_WINDOW,
                             _build=None, _install=None) -> dict:
