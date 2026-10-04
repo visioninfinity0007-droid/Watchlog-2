@@ -242,6 +242,33 @@ def run() -> int:
                  and by_id[str(rec_b)]["state"] == "offline",
                  "recorder availability remains independent")
 
+            unknown_auth_report = {
+                "nvr": {
+                    "reachable": True, "auth_ok": None,
+                    "reason": "unknown", "state": "unknown",
+                },
+                "channels": {"enumerated": False, "reported": []},
+            }
+            anon_call(
+                "select wl_report_recorder_health(%s,%s,%s,%s::jsonb)",
+                agent_a, key_a, rec_a, json.dumps(unknown_auth_report),
+            )
+            unknown_payload = as_auth(
+                ua, "select wl_my_site_recorders(%s)", sa
+            )[0]
+            unknown_by_id = {
+                str(row["id"]): row for row in unknown_payload["recorders"]
+            }
+            step(
+                unknown_by_id[str(rec_a)]["state"] == "unknown"
+                and unknown_by_id[str(rec_a)]["issue"] is None,
+                "reachable recorder with unverified authentication stays Not verified",
+            )
+            anon_call(
+                "select wl_report_recorder_health(%s,%s,%s,%s::jsonb)",
+                agent_a, key_a, rec_a, json.dumps(healthy_report),
+            )
+
             # A stale recorder-health row must never remain customer-visible as
             # Available/Healthy after its governed freshness window expires.
             cur.execute(
