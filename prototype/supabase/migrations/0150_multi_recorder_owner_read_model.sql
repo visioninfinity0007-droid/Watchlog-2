@@ -58,7 +58,7 @@ begin
         when lower(coalesce(rh.storage_state,'unknown')) in ('fault','degraded')
           then 'attention'
         when rh.nvr_reachable is true
-         and coalesce(rh.nvr_auth_ok,true)
+         and rh.nvr_auth_ok is true
           then 'healthy'
         else 'unknown'
       end as owner_state,
