@@ -134,3 +134,93 @@ def stage_and_load_legacy(base_cfg, config_path) -> list[RecorderContext]:
     """
     recorder_registry.migrate_legacy_singleton(config_path)
     return load_contexts(base_cfg)
+
+
+@dataclass
+class RecorderCloudSyncResult:
+    context: RecorderContext
+    device: object | None
+    channels: list[dict]
+    camera_ids: dict
+    error: str | None = None
+
+
+def sync_cloud_identities(cloud, state: dict, contexts: list[RecorderContext]) -> list[RecorderContext]:
+    """Create/adopt cloud recorder identities, then persist them locally.
+
+    All configured contexts are sent in one deterministic RPC. A partial or
+    malformed server mapping aborts the whole publish.
+    """
+    if not contexts:
+        return []
+    payload = [ctx.cloud_descriptor() for ctx in contexts]
+    mapping = cloud.call(
+        "wl_sync_recorders",
+        p_agent_id=state["agent_id"],
+        p_agent_key=state["agent_key"],
+        p_recorders=payload,
+    )
+    recorder_registry.apply_cloud_ids(mapping)
+
+    by_local = {ctx.local_id: ctx for ctx in contexts}
+    for local_id, cloud_id in mapping.items():
+        ctx = by_local[local_id]
+        ctx.cloud_recorder_id = str(cloud_id)
+        ctx.config.recorder_cloud_id = str(cloud_id)
+        ctx.holder["recorder_cloud_id"] = str(cloud_id)
+    return contexts
+
+
+def sync_context_cameras(core, cloud, state: dict, ctx: RecorderContext) -> RecorderCloudSyncResult:
+    """Enumerate + sync one recorder's cameras without affecting any sibling.
+
+    Recorder connectivity/auth failures are returned on this recorder only.
+    """
+    if not ctx.cloud_recorder_id:
+        raise ValueError("recorder cloud identity is required before camera sync")
+
+    driver = None
+    try:
+        driver, info = core.open_driver(ctx.config)
+        channels = list(driver.list_channels() or [])
+        camera_ids = cloud.call(
+            "wl_sync_recorder_cameras",
+            p_agent_id=state["agent_id"],
+            p_agent_key=state["agent_key"],
+            p_recorder_id=ctx.cloud_recorder_id,
+            p_cameras=channels,
+        ) or {}
+
+        ctx.vendor = getattr(info, "vendor", None) or ctx.vendor
+        ctx.model = getattr(info, "model", None) or ctx.model
+        ctx.firmware = getattr(info, "firmware", None) or ctx.firmware
+        driver_name = getattr(driver, "name", None) or getattr(ctx.config, "nvr_driver", None)
+        recorder_registry.update_recorder_facts(
+            ctx.local_id,
+            vendor=ctx.vendor,
+            model=ctx.model,
+            firmware=ctx.firmware,
+            driver=driver_name,
+        )
+        ctx.holder["camera_ids"] = dict(camera_ids)
+        ctx.holder["channels"] = list(channels)
+        return RecorderCloudSyncResult(ctx, info, channels, dict(camera_ids), None)
+    except Exception as exc:  # recorder-local failure; sibling recorders continue
+        return RecorderCloudSyncResult(
+            ctx, None, [], {}, f"{type(exc).__name__}: {str(exc).splitlines()[0][:200]}"
+        )
+    finally:
+        if driver is not None:
+            try:
+                driver.close()
+            except Exception:
+                pass
+
+
+def prepare_cloud_contexts(core, base_cfg, cloud, state: dict) -> list[RecorderCloudSyncResult]:
+    """Load configured recorders, sync cloud identities, then enumerate each independently."""
+    contexts = load_contexts(base_cfg)
+    if not contexts:
+        return []
+    sync_cloud_identities(cloud, state, contexts)
+    return [sync_context_cameras(core, cloud, state, ctx) for ctx in contexts]
