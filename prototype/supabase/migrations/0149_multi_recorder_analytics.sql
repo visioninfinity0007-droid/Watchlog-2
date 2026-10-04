@@ -75,6 +75,15 @@ begin
     raise exception 'events must be a JSON array' using errcode='22023';
   end if;
 
+  if exists (
+    select 1 from jsonb_array_elements(p_events) e
+     where nullif(e->>'recorder_id','') is not null
+  ) then
+    perform public.wl_assert_current_agent_authority(
+      v_agent.id,v_agent.site_id
+    );
+  end if;
+
   select count(*) into v_received
     from jsonb_array_elements(p_events);
 
