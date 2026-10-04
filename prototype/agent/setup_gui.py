@@ -1325,16 +1325,28 @@ class RecorderManagerWindow(QMainWindow):
         row = self._selected()
         enabled = row is not None and not self.progress.isVisible()
         self.rename_btn.setEnabled(enabled)
-        self.enable_btn.setEnabled(enabled)
         self.repair_btn.setEnabled(enabled)
         self.primary_btn.setEnabled(
             bool(enabled and row and not row.get("is_primary")
                  and row.get("is_configured") and row.get("cloud_linked"))
         )
         if row:
+            configured = bool(row.get("is_configured"))
+            protected_original = bool(configured and row.get("continuity_owner"))
+            self.enable_btn.setEnabled(bool(enabled and not protected_original))
             self.enable_btn.setText(
-                "Disable" if row.get("is_configured") else "Re-enable"
+                "Keep enabled" if protected_original
+                else "Disable" if configured
+                else "Re-enable"
             )
+            self.enable_btn.setToolTip(
+                "This original WatchLog recorder must stay enabled to preserve "
+                "monitoring-history continuity. Another recorder can still be made primary."
+                if protected_original else ""
+            )
+        else:
+            self.enable_btn.setEnabled(False)
+            self.enable_btn.setToolTip("")
 
     def refresh(self):
         try:
@@ -1452,6 +1464,13 @@ class RecorderManagerWindow(QMainWindow):
     def toggle_selected(self):
         row = self._selected()
         if not row:
+            return
+        if row.get("is_configured") and row.get("continuity_owner"):
+            QMessageBox.information(
+                self, "Keep Original Recorder Enabled",
+                "This original WatchLog recorder must stay enabled to preserve "
+                "monitoring history. You can make another recorder primary."
+            )
             return
         if row.get("is_configured"):
             reply = QMessageBox.question(
