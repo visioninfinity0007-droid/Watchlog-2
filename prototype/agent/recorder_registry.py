@@ -47,10 +47,17 @@ def _validate_record(rec: dict) -> dict:
     if not display_name:
         raise ValueError("recorder display_name is required")
 
+    cloud_recorder_id = None
+    if rec.get("cloud_recorder_id"):
+        cloud_recorder_id = str(rec.get("cloud_recorder_id")).strip()
+        try:
+            uuid.UUID(cloud_recorder_id)
+        except ValueError as exc:
+            raise ValueError("cloud_recorder_id must be a UUID") from exc
+
     out = {
         "local_id": local_id,
-        "cloud_recorder_id": (str(rec.get("cloud_recorder_id")).strip()
-                              if rec.get("cloud_recorder_id") else None),
+        "cloud_recorder_id": cloud_recorder_id,
         "display_name": display_name,
         "url": str(rec.get("url") or "").strip(),
         "driver": str(rec.get("driver") or "auto").strip().lower() or "auto",
@@ -257,3 +264,143 @@ def add_recorder(*, display_name: str, url: str, driver: str,
             pass
         raise
     return recorder(local_id) or row
+
+
+def _replace_record(local_id: str, updater) -> dict:
+    current = load_registry()
+    wanted = str(local_id)
+    found = False
+    rows = []
+    for row in current["recorders"]:
+        if row["local_id"] == wanted:
+            found = True
+            next_row = dict(row)
+            updater(next_row)
+            rows.append(next_row)
+        else:
+            rows.append(dict(row))
+    if not found:
+        raise ValueError("recorder not found")
+    saved = save_registry({"schema": REGISTRY_SCHEMA, "recorders": rows})
+    for row in saved["recorders"]:
+        if row["local_id"] == wanted:
+            return row
+    raise ValueError("recorder update did not persist")
+
+
+def rename_recorder(local_id: str, display_name: str) -> dict:
+    name = str(display_name or "").strip()
+    if not name:
+        raise ValueError("recorder display_name is required")
+    return _replace_record(local_id, lambda row: row.__setitem__("display_name", name))
+
+
+def set_cloud_recorder_id(local_id: str, cloud_recorder_id: str | None) -> dict:
+    """Attach/detach the deterministic cloud recorder UUID after wl_sync_recorders.
+
+    Credentials and local identity never change here.
+    """
+    value = None
+    if cloud_recorder_id:
+        value = str(cloud_recorder_id).strip()
+        try:
+            uuid.UUID(value)
+        except ValueError as exc:
+            raise ValueError("cloud_recorder_id must be a UUID") from exc
+
+    current = load_registry()
+    if value and any(
+        r["local_id"] != str(local_id)
+        and r.get("cloud_recorder_id") == value
+        for r in current["recorders"]
+    ):
+        raise ValueError("cloud recorder id already belongs to another local recorder")
+    return _replace_record(
+        local_id,
+        lambda row: row.__setitem__("cloud_recorder_id", value),
+    )
+
+
+def make_primary(local_id: str) -> dict:
+    """Move primary designation without deleting/disabling any recorder."""
+    current = load_registry()
+    wanted = str(local_id)
+    if not any(
+        r["local_id"] == wanted and r["is_configured"]
+        for r in current["recorders"]
+    ):
+        raise ValueError("configured recorder not found")
+
+    rows = []
+    for row in current["recorders"]:
+        next_row = dict(row)
+        next_row["is_primary"] = next_row["local_id"] == wanted
+        rows.append(next_row)
+    save_registry({"schema": REGISTRY_SCHEMA, "recorders": rows})
+    return recorder(wanted)
+
+
+def disable_recorder(local_id: str) -> dict:
+    """Disable future runtime use while preserving registry/history and credential.
+
+    The configured primary cannot be disabled until another configured recorder
+    has been made primary. Ordinary setup flows intentionally have no hard delete.
+    """
+    row = recorder(local_id)
+    if row is None:
+        raise ValueError("recorder not found")
+    if not row["is_configured"]:
+        return row
+    if row["is_primary"]:
+        raise ValueError("choose another primary recorder before disabling this recorder")
+    return _replace_record(
+        local_id,
+        lambda item: item.__setitem__("is_configured", False),
+    )
+
+
+def enable_recorder(local_id: str) -> dict:
+    row = recorder(local_id)
+    if row is None:
+        raise ValueError("recorder not found")
+    return _replace_record(
+        local_id,
+        lambda item: item.__setitem__("is_configured", True),
+    )
+
+
+def update_recorder_identity(
+    local_id: str,
+    *,
+    url: str | None = None,
+    driver: str | None = None,
+    vendor: str | None = None,
+    model: str | None = None,
+    firmware: str | None = None,
+    identity_fingerprint: str | None = None,
+) -> dict:
+    """Refresh non-secret observed recorder facts after a successful local proof."""
+    def apply(row: dict) -> None:
+        if url is not None:
+            row["url"] = str(url).strip()
+        if driver is not None:
+            row["driver"] = str(driver or "auto").strip().lower() or "auto"
+        if vendor is not None:
+            row["vendor"] = str(vendor).strip() or None
+        if model is not None:
+            row["model"] = str(model).strip() or None
+        if firmware is not None:
+            row["firmware"] = str(firmware).strip() or None
+        if identity_fingerprint is not None:
+            row["identity_fingerprint"] = str(identity_fingerprint).strip() or None
+
+    current = load_registry()
+    wanted_url = str(url).strip() if url is not None else None
+    if wanted_url and any(
+        r["local_id"] != str(local_id)
+        and r.get("url")
+        and r["url"] == wanted_url
+        for r in current["recorders"]
+    ):
+        raise ValueError("a recorder with this local address already exists")
+    return _replace_record(local_id, apply)
