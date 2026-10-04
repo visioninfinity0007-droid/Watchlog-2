@@ -535,6 +535,10 @@ begin
     raise exception 'agent not recognised' using errcode='28000';
   end if;
 
+  perform public.wl_assert_current_agent_authority(
+    v_agent.id,v_agent.site_id
+  );
+
   delete from public.incident_clip_chunks c
    using public.incident_clip_requests r
    where c.request_id=r.id
@@ -627,6 +631,10 @@ begin
   if v_agent.id is null then
     raise exception 'agent not recognised' using errcode='28000';
   end if;
+
+  perform public.wl_assert_current_agent_authority(
+    v_agent.id,v_agent.site_id
+  );
 
   update public.operations_incident_evidence
      set status='expired'
@@ -726,6 +734,10 @@ begin
   if v_agent.id is null then
     raise exception 'agent not recognised' using errcode='28000';
   end if;
+
+  perform public.wl_assert_current_agent_authority(
+    v_agent.id,v_agent.site_id
+  );
 
   select analytics_config_version,coalesce(multi_agent_enabled,false)
     into v_version,v_multi
@@ -886,6 +898,10 @@ begin
     raise exception 'agent not recognised' using errcode='28000';
   end if;
 
+  perform public.wl_assert_current_agent_authority(
+    v_agent.id,v_agent.site_id
+  );
+
   select *
     into v_cam
     from public.cameras
@@ -1013,6 +1029,10 @@ begin
   if v_agent.id is null then
     raise exception 'agent not recognised' using errcode='28000';
   end if;
+
+  perform public.wl_assert_current_agent_authority(
+    v_agent.id,v_agent.site_id
+  );
 
   with picked as (
     select s.id
