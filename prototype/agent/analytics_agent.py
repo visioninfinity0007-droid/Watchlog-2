@@ -703,7 +703,7 @@ def enhanced_cmd_run(cfg: Config, state: dict, cloud: core.Cloud, once: bool,
     """Core event loop plus analytics worker.
 
     A validated local registry with >1 configured recorder activates true worker
-    fan-out only after cloud contract v3 preflight binds every recorder identity.
+    fan-out only after cloud contract v4 preflight binds every recorder identity.
     Failure never falls back to the primary recorder.
     """
     try:
