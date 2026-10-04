@@ -248,6 +248,41 @@ def run() -> int:
                  and states[str(cam_b)] == "offline",
                  "camera current health resolves by recorder+channel", str(states))
 
+            unknown_auth_report = {
+                "nvr": {
+                    "reachable": True,
+                    "auth_ok": None,
+                    "reason": "unknown",
+                    "state": "unknown",
+                },
+                "channels": {"enumerated": False, "reported": []},
+            }
+            as_anon(
+                "select wl_report_recorder_health(%s,%s,%s,%s::jsonb)",
+                agent_a, key_a, rec_a, json.dumps(unknown_auth_report),
+            )
+            unknown_inv = cur.execute(
+                "select inventory_state from camera_inventory where camera_id=%s",
+                (cam_a,),
+            ).fetchone()[0]
+            unknown_health = cur.execute(
+                """select nvr_reachable,nvr_auth_ok,last_ok_at
+                     from recorder_health
+                    where recorder_id=%s and agent_id=%s""",
+                (rec_a, agent_a),
+            ).fetchone()
+            step(
+                unknown_inv == "unknown"
+                and unknown_health[0] is True
+                and unknown_health[1] is None,
+                "reachable recorder with unknown auth does not verify camera inventory",
+                str((unknown_inv, unknown_health)),
+            )
+            as_anon(
+                "select wl_report_recorder_health(%s,%s,%s,%s::jsonb)",
+                agent_a, key_a, rec_a, json.dumps(health_a),
+            )
+
             rows = cur.execute(
                 """select recorder_id,nvr_reachable,nvr_auth_ok
                      from recorder_health
