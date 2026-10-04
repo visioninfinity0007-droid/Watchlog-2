@@ -85,11 +85,13 @@ def test_build_worker_sets_isolates_spools_holders_and_thread_names(tmp_path):
         assert units[0].collector.name != units[1].collector.name
         assert units[0].health.name != units[1].health.name
         assert units[0].recovery is not None and units[1].recovery is not None
+        assert units[0].holder["synced_channels"][0]["camera_id"].startswith("aaaaaaaa")
+        assert units[1].holder["synced_channels"][0]["camera_id"].startswith("bbbbbbbb")
     finally:
         fanout._close(units)
 
 
-def test_failed_preflight_recorder_gets_live_health_but_no_guessed_recovery(tmp_path):
+def test_failed_preflight_recorder_gets_dormant_dynamic_recovery(tmp_path):
     bad = _prepared(
         tmp_path, "B", "22222222-2222-2222-2222-222222222222",
         channels=[], mapping=None, error="DriverError: offline",
@@ -98,12 +100,73 @@ def test_failed_preflight_recorder_gets_live_health_but_no_guessed_recovery(tmp_
         [bad], {"agent_id": "agent"}, object(), threading.Event()
     )
     try:
-        assert units[0].collector is not None
-        assert units[0].health is not None
-        assert units[0].recovery is None
-        assert units[0].channels == []
+        unit = units[0]
+        assert unit.collector is not None
+        assert unit.health is not None
+        assert unit.recovery is not None
+        assert unit.channels == []
+        assert unit.holder["synced_channels"] == []
+
+        # The recovery worker receives a provider rather than a frozen list.
+        provider = unit.recovery._args[5]
+        assert callable(provider)
+        assert provider() == []
+
+        unit.holder["synced_channels"] = [{
+            "channel": "1",
+            "camera_id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+        }]
+        assert provider()[0]["channel"] == "1"
     finally:
         fanout._close(units)
+
+
+def test_reconnect_inventory_sync_is_idempotent_and_enables_channels():
+    rid = "22222222-2222-2222-2222-222222222222"
+    holder = {}
+    calls = []
+
+    class Cloud:
+        def call(self, name, **kwargs):
+            calls.append((name, kwargs))
+            if name == "wl_sync_recorder_cameras":
+                return {
+                    "1": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1",
+                    "2": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb2",
+                }
+            if name == "wl_sync_recorder_capabilities":
+                return {"ok": True}
+            raise AssertionError(name)
+
+    class Driver:
+        def capabilities(self):
+            return {"channels": [{"channel": "1"}, {"channel": "2"}]}
+
+    assessment = {
+        "channels": {
+            "enumerated": True,
+            "reported": [
+                {"channel": "1", "enabled": True},
+                {"channel": "2", "enabled": True},
+            ],
+        }
+    }
+    cfg = SimpleNamespace(recorder_cloud_id=rid)
+    state = {"agent_id": "agent", "agent_key": "key"}
+
+    core._retry_recorder_cloud_inventory(
+        Cloud(), state, cfg, holder, assessment, Driver()
+    )
+    assert holder["camera_sync_signature"] == ("1", "2")
+    assert [x["channel"] for x in holder["synced_channels"]] == ["1", "2"]
+    assert len(holder["camera_mapping"]) == 2
+    first_count = len(calls)
+
+    # Same enumerated channel signature does not resync every health cycle.
+    core._retry_recorder_cloud_inventory(
+        Cloud(), state, cfg, holder, assessment, Driver()
+    )
+    assert len(calls) == first_count
 
 
 def test_duplicate_cloud_recorder_identity_fails_closed(tmp_path):
