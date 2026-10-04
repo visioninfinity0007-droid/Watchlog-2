@@ -296,3 +296,59 @@ revoke all on function public.wl_sync_recorders(uuid,text,jsonb)
   from public,anon,authenticated,service_role;
 grant execute on function public.wl_sync_recorders(uuid,text,jsonb)
   to anon;
+
+
+-- Contract v4: runtime fan-out must not activate until immutable continuity
+-- ownership exists on both DB and Agent.
+create or replace function public.wl_multi_recorder_agent_contract(
+  p_agent_id uuid,
+  p_agent_key text
+) returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $function$
+declare
+  v_agent public.agents;
+begin
+  v_agent := public.wl_auth_agent(p_agent_id,p_agent_key);
+  if v_agent.id is null then
+    raise exception 'agent not recognised' using errcode='28000';
+  end if;
+
+  if public.wl_current_site_agent(v_agent.site_id) is distinct from v_agent.id then
+    raise exception 'agent is not current site authority' using errcode='42501';
+  end if;
+
+  return jsonb_build_object(
+    'ok',true,
+    'version',4,
+    'configured_recorders',(
+      select count(*)
+        from public.recorders r
+       where r.tenant_id=v_agent.tenant_id
+         and r.site_id=v_agent.site_id
+         and r.is_configured
+    ),
+    'features',jsonb_build_array(
+      'recorders',
+      'recorder_cameras',
+      'recorder_events',
+      'recorder_health',
+      'recorder_recovery',
+      'recorder_reconciliation',
+      'recorder_capabilities',
+      'recorder_job_routing',
+      'recorder_analytics',
+      'recorder_continuity'
+    ),
+    'server_time',now()
+  );
+end
+$function$;
+
+revoke all on function public.wl_multi_recorder_agent_contract(uuid,text)
+  from public,anon,authenticated,service_role;
+grant execute on function public.wl_multi_recorder_agent_contract(uuid,text)
+  to anon;
