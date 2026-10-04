@@ -360,6 +360,10 @@ begin
     raise exception 'agent not recognised' using errcode='28000';
   end if;
 
+  perform public.wl_assert_current_agent_authority(
+    v_agent.id,v_agent.site_id
+  );
+
   return public.wl_report_recorder_health_core(
     v_agent.id,v_agent.tenant_id,v_agent.site_id,p_recorder_id,p_report
   );
@@ -618,6 +622,10 @@ begin
   if v_agent.id is null then
     raise exception 'agent not recognised' using errcode='28000';
   end if;
+
+  perform public.wl_assert_current_agent_authority(
+    v_agent.id,v_agent.site_id
+  );
   return public.wl_report_recorder_camera_health_core(
     v_agent.id,v_agent.tenant_id,v_agent.site_id,p_recorder_id,p_report
   );
@@ -726,6 +734,10 @@ begin
     raise exception 'agent not recognised' using errcode='28000';
   end if;
 
+  perform public.wl_assert_current_agent_authority(
+    v_agent.id,v_agent.site_id
+  );
+
   if not exists (
     select 1 from public.recorders r
      where r.id=p_recorder_id
@@ -809,6 +821,10 @@ begin
   if v_agent.id is null then
     raise exception 'agent not recognised' using errcode='28000';
   end if;
+
+  perform public.wl_assert_current_agent_authority(
+    v_agent.id,v_agent.site_id
+  );
 
   if not exists (
     select 1 from public.recorders r
@@ -903,6 +919,10 @@ begin
   if v_agent.id is null then
     raise exception 'agent not recognised' using errcode='28000';
   end if;
+
+  perform public.wl_assert_current_agent_authority(
+    v_agent.id,v_agent.site_id
+  );
 
   if p_status not in (
     'pending','in_progress','recovered','partial','unrecoverable'
