@@ -229,7 +229,11 @@ function capabilityMap(profile: any) {
   return out;
 }
 function deterministicSetupAdvice(ctx: Json) {
-  const profile = capabilityMap(ctx?.capabilities);
+  const recorders = Array.isArray(ctx?.recorders) ? ctx.recorders : [];
+  const multiRecorder = recorders.length > 1;
+  // Site-level recorder capability is legacy singleton truth. On a true
+  // multi-recorder site it must not be projected across mixed hardware.
+  const profile = multiRecorder ? {} : capabilityMap(ctx?.capabilities);
   const bc = ctx?.business_context || {};
   const siteType = bc.site_type || ctx?.site?.site_type || "other";
   const goals = SITE_TYPE_GOALS[siteType] || ["human_vehicle_classification", "after_hours"];
@@ -239,6 +243,30 @@ function deterministicSetupAdvice(ctx: Json) {
   const hoursKnown = !!(bc.open_time && bc.close_time && Array.isArray(bc.working_days) && bc.working_days.length);
 
   for (const analytic of goals) {
+    if (multiRecorder) {
+      if (SOFTWARE_ANALYTICS.has(analytic)) {
+        recommendations.push({
+          analytic,
+          decision: "watchlog_software",
+          evidence_class: "UNKNOWN",
+          rationale: "Recorder support differs by recorder. WatchLog software analytics can provide this without assuming hardware support."
+        });
+        software.push(analytic);
+      } else {
+        recommendations.push({
+          analytic,
+          decision: "recorder_needs_verification",
+          evidence_class: "UNKNOWN",
+          rationale: "Recorder support must be verified on each configured recorder before WatchLog relies on or proposes a recorder-side change."
+        });
+        unavailable.push({ analytic, verdict: "unknown", evidence_class: "UNKNOWN" });
+      }
+      questions.push(`Verify ${analytic.replaceAll("_", " ")} separately on each configured recorder.`);
+      if (analytic === "after_hours" && !hoursKnown) questions.push("Confirm this site's operating hours and working days.");
+      if (analytic === "restricted_area" && !hasPurpose(["restricted"])) questions.push("Which monitored cameras view restricted or sensitive areas?");
+      if ((analytic === "line_crossing" || analytic === "intrusion") && !hasPurpose(["entrance", "perimeter", "loading"])) questions.push("Which monitored cameras cover entrances, loading access or perimeter crossings?");
+      continue;
+    }
     const cap = profile[analytic] || { capability: analytic, verdict: "unknown", evidence_class: "UNKNOWN", write: null, safety_class: "na" };
     const verdict = cap.verdict || "unknown", evidence = cap.evidence_class || "UNKNOWN";
     if (verdict === "supported" && evidence === "FIELD_VERIFIED" && cap.write === true && cap.safety_class === "safe_write") {
@@ -260,7 +288,26 @@ function deterministicSetupAdvice(ctx: Json) {
     if (analytic === "restricted_area" && !hasPurpose(["restricted"])) questions.push("Which monitored cameras view restricted or sensitive areas?");
     if ((analytic === "line_crossing" || analytic === "intrusion") && !hasPurpose(["entrance", "perimeter", "loading"])) questions.push("Which monitored cameras cover entrances, loading access or perimeter crossings?");
   }
-  return { advisor_version: "site-config-advisor-v1-compatible", site_type: siteType, recorder: ctx?.recorder || {}, recommendations, site_control_proposals: recorderProposals, software_analytics: [...new Set(software)].sort(), unavailable, human_questions: [...new Set(questions)], note: "Recommendation only; recorder changes require authorized human approval and WatchLog safety verification." };
+  return {
+    advisor_version: "site-config-advisor-v2-multi-recorder-safe",
+    site_type: siteType,
+    recorder: multiRecorder ? {} : (ctx?.recorder || {}),
+    recorders: multiRecorder ? recorders.map((r: Json) => ({
+      id: r?.id || null,
+      name: r?.name || "Recorder",
+      state: r?.state || "unknown",
+      issue: r?.issue || null,
+      camera_count: r?.camera_count ?? null,
+    })) : [],
+    recommendations,
+    site_control_proposals: recorderProposals,
+    software_analytics: [...new Set(software)].sort(),
+    unavailable,
+    human_questions: [...new Set(questions)],
+    note: multiRecorder
+      ? "Recommendation only. Recorder capabilities must be verified per recorder before any recorder-side change is proposed."
+      : "Recommendation only; recorder changes require authorized human approval and WatchLog safety verification."
+  };
 }
 async function rpcOptional(sb: any, name: string, args: Json) {
   const { data, error } = await sb.rpc(name, args);
