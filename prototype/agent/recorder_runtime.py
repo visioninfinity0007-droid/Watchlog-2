@@ -33,6 +33,7 @@ class RecorderContext:
     firmware: str | None = None
     identity_fingerprint: str | None = None
     is_primary: bool = False
+    continuity_owner: bool = False
     holder: dict = field(default_factory=dict)
 
     def cloud_descriptor(self) -> dict:
@@ -77,7 +78,7 @@ def _bound_config(base_cfg, row: dict):
     state_parent = Path(getattr(base_cfg, "state_path")).parent
     recorder_state = state_parent / "recorders" / row["local_id"]
     bound.recorder_state_dir = recorder_state
-    if row.get("is_primary"):
+    if row.get("continuity_owner", row.get("is_primary")):
         bound.spool_path = Path(getattr(base_cfg, "spool_path"))
         bound.health_store_path = Path(
             getattr(base_cfg, "health_store_path", state_parent / "health.sqlite")
@@ -127,6 +128,9 @@ def load_contexts(base_cfg) -> list[RecorderContext]:
             firmware=row.get("firmware"),
             identity_fingerprint=row.get("identity_fingerprint"),
             is_primary=bool(row.get("is_primary")),
+            continuity_owner=bool(
+                row.get("continuity_owner", row.get("is_primary"))
+            ),
             holder={
                 "recorder_local_id": row["local_id"],
                 "recorder_cloud_id": cloud_id,
