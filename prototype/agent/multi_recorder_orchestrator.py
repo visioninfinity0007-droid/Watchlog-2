@@ -189,35 +189,29 @@ def bind_cloud_identities(cloud, state: dict,
         None,
     )
 
-    if continuity is not None:
-        if not continuity.cloud_recorder_id:
-            # Before first cloud binding the continuity owner must still be the
-            # preferred primary. Primary reassignment is blocked locally until
-            # every configured recorder has a cloud identity.
-            if not continuity.is_primary:
-                raise RuntimeError(
-                    "unbound continuity recorder must remain primary during cutover"
-                )
-            continuity_mapping = _sync_identity_payload(cloud, state, [continuity])
-            _apply_mapping(contexts, continuity_mapping)
-        continuity_id = str(continuity.cloud_recorder_id or "")
-        _stamp_legacy_spool(continuity.config, continuity_id)
-        _stamp_legacy_health(continuity.config, continuity_id, state)
-    else:
-        # The continuity owner may be deliberately disabled after a safe primary
-        # switch. Its historical singleton paths still belong to it and must
-        # never be stamped with the new preferred primary's UUID.
-        continuity_id = str(continuity_row.get("cloud_recorder_id") or "")
-        if not continuity_id:
+    if continuity is None:
+        # Contract v4: the immutable continuity recorder must stay configured
+        # throughout WatchLog 5.1. Registry validation and the DB CHECK enforce
+        # the same rule; runtime fails closed if local state was hand-edited or
+        # otherwise corrupted before we can stamp any historical singleton data.
+        raise RuntimeError(
+            "configured continuity recorder is missing from runtime contexts"
+        )
+
+    if not continuity.cloud_recorder_id:
+        # Before first cloud binding the continuity owner must still be the
+        # preferred primary. Primary reassignment is blocked locally until
+        # every configured recorder has a cloud identity.
+        if not continuity.is_primary:
             raise RuntimeError(
-                "disabled continuity recorder must already be cloud-bound"
+                "unbound continuity recorder must remain primary during cutover"
             )
-        if base_cfg is None:
-            raise RuntimeError(
-                "base config required to preserve disabled continuity history"
-            )
-        _stamp_legacy_spool(base_cfg, continuity_id)
-        _stamp_legacy_health(base_cfg, continuity_id, state)
+        continuity_mapping = _sync_identity_payload(cloud, state, [continuity])
+        _apply_mapping(contexts, continuity_mapping)
+
+    continuity_id = str(continuity.cloud_recorder_id or "")
+    _stamp_legacy_spool(continuity.config, continuity_id)
+    _stamp_legacy_health(continuity.config, continuity_id, state)
 
     mapping = _sync_identity_payload(cloud, state, contexts)
     _apply_mapping(contexts, mapping)
