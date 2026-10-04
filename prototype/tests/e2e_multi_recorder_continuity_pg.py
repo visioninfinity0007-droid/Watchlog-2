@@ -276,6 +276,19 @@ def run():
                  "failed continuity-disable payload is atomic; preferred primary remains B",
                  str(after_reject))
 
+            cur.execute("savepoint continuity_constraint")
+            direct_blocked = False
+            try:
+                cur.execute(
+                    "update recorders set is_configured=false where id=%s",
+                    (rec_a,),
+                )
+            except psycopg.Error:
+                direct_blocked = True
+            cur.execute("rollback to savepoint continuity_constraint")
+            step(direct_blocked,
+                 "database constraint blocks direct continuity-owner disable")
+
             preserved = cur.execute(
                 "select id,recorder_id from cameras where id=%s",
                 (cam_a,),
