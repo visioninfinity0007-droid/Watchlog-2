@@ -15,8 +15,6 @@ import credential_store as cs  # noqa: E402
 import recorder_registry as rr  # noqa: E402
 import setup_backend as sb  # noqa: E402
 import windows_secret as ws  # noqa: E402
-from spool import Spool  # noqa: E402
-from health_store import HealthStore  # noqa: E402
 
 
 def _install_fake_crypto():
@@ -90,7 +88,7 @@ def _activation_ok(monkeypatch):
     )
 
 
-def test_promote_then_disable_original_continuity_owner_after_queues_drained(monkeypatch):
+def test_continuity_owner_cannot_be_disabled_after_primary_promotion(monkeypatch):
     with _Env() as env:
         a, b = _seed_two()
         _activation_ok(monkeypatch)
@@ -99,135 +97,33 @@ def test_promote_then_disable_original_continuity_owner_after_queues_drained(mon
         assert promoted["is_primary"] is True
         assert promoted["continuity_owner"] is False
 
-        # No pending legacy spool/health state: disable is safe.
-        disabled = sb.disable_managed_recorder(env.ini, a)
-        assert disabled["is_configured"] is False
-        assert disabled["continuity_owner"] is True
-
-        rows = {row["local_id"]: row for row in rr.recorders()}
-        assert rows[a]["is_primary"] is False
-        assert rows[a]["continuity_owner"] is True
-        assert rows[b]["is_primary"] is True
-        assert rows[b]["continuity_owner"] is False
-        assert cs.load_recorder_credential(a)["password"] == "pw-a"
-
-
-def test_continuity_owner_disable_is_blocked_by_pending_event_spool(monkeypatch):
-    with _Env() as env:
-        a, b = _seed_two()
-        _activation_ok(monkeypatch)
-        sb.make_managed_recorder_primary(env.ini, b)
-
-        spool = Spool(env.root / "spool.sqlite", 100)
-        try:
-            spool.add({
-                "recorder_id": rr.recorder(a)["cloud_recorder_id"],
-                "channel": "1",
-                "event_type": "motion",
-                "device_ts": "2026-10-04T10:00:00Z",
-                "agent_ts": "2026-10-04T10:00:00Z",
-                "payload": {},
-            })
-        finally:
-            spool.close()
-
         before = rr.load_registry()
         try:
             sb.disable_managed_recorder(env.ini, a)
-            assert False, "pending continuity spool must block disable"
+            assert False, "continuity owner must not be disableable in 5.1"
         except ValueError as exc:
-            assert "pending watchlog monitoring history" in str(exc).lower()
+            assert "original watchlog recorder cannot be disabled" in str(exc).lower()
 
         assert rr.load_registry() == before
-        assert rr.recorder(a)["is_configured"] is True
-
-        spool = Spool(env.root / "spool.sqlite", 100)
-        try:
-            ids, _rows = spool.take(100)
-            spool.ack(ids)
-        finally:
-            spool.close()
-
-        disabled = sb.disable_managed_recorder(env.ini, a)
-        assert disabled["is_configured"] is False
+        rows = {row["local_id"]: row for row in rr.recorders()}
+        assert rows[a]["is_configured"] is True
+        assert rows[a]["continuity_owner"] is True
+        assert rows[b]["is_primary"] is True
+        assert cs.load_recorder_credential(a)["password"] == "pw-a"
 
 
-def test_continuity_owner_disable_is_blocked_by_unresolved_recovery_gap(monkeypatch):
+def test_secondary_recorder_can_be_disabled_and_reenabled(monkeypatch):
     with _Env() as env:
-        a, b = _seed_two()
+        _a, b = _seed_two()
         _activation_ok(monkeypatch)
-        sb.make_managed_recorder_primary(env.ini, b)
 
-        spool = Spool(env.root / "spool.sqlite", 100)
-        try:
-            spool.db.execute(
-                "insert into spool_recovery_gap(singleton,started_at,ended_at) "
-                "values(1,?,?)",
-                ("2026-10-04T09:00:00Z", "2026-10-04T09:05:00Z"),
-            )
-        finally:
-            spool.close()
-
-        try:
-            sb.disable_managed_recorder(env.ini, a)
-            assert False, "unresolved continuity recovery gap must block disable"
-        except ValueError as exc:
-            assert "pending watchlog monitoring history" in str(exc).lower()
-
-        assert rr.recorder(a)["is_configured"] is True
-
-        spool = Spool(env.root / "spool.sqlite", 100)
-        try:
-            assert spool.clear_recovery_gap(
-                "2026-10-04T09:00:00Z", "2026-10-04T09:05:00Z"
-            )
-        finally:
-            spool.close()
-
-        disabled = sb.disable_managed_recorder(env.ini, a)
+        disabled = sb.disable_managed_recorder(env.ini, b)
         assert disabled["is_configured"] is False
+        assert disabled["continuity_owner"] is False
 
-
-def test_continuity_owner_disable_is_blocked_by_pending_health_history(monkeypatch):
-    with _Env() as env:
-        a, b = _seed_two()
-        _activation_ok(monkeypatch)
-        sb.make_managed_recorder_primary(env.ini, b)
-
-        store = HealthStore(env.root / "health.sqlite", "agent-test")
-        try:
-            tx = store.observe(
-                "camera", "1", "offline", "nvr_unreachable", "probe",
-                "2026-10-04T10:10:00Z",
-                recorder_id=rr.recorder(a)["cloud_recorder_id"],
-            )
-            cp = store.checkpoint(
-                "2026-10-04T10:10:01Z", "offline", 1, False,
-                recorder_id=rr.recorder(a)["cloud_recorder_id"],
-            )
-            assert tx is not None and cp is not None
-        finally:
-            store.close()
-
-        try:
-            sb.disable_managed_recorder(env.ini, a)
-            assert False, "pending continuity health history must block disable"
-        except ValueError as exc:
-            assert "pending watchlog monitoring history" in str(exc).lower()
-
-        assert rr.recorder(a)["is_configured"] is True
-
-        store = HealthStore(env.root / "health.sqlite", "agent-test")
-        try:
-            pending_tx = store.pending_transitions(100)
-            pending_cp = store.pending_checkpoints(100)
-            store.mark_transitions_uploaded([row["dedupe_key"] for row in pending_tx])
-            store.mark_checkpoints_uploaded([row["seq"] for row in pending_cp])
-        finally:
-            store.close()
-
-        disabled = sb.disable_managed_recorder(env.ini, a)
-        assert disabled["is_configured"] is False
+        enabled = sb.enable_managed_recorder(env.ini, b)
+        assert enabled["is_configured"] is True
+        assert enabled["continuity_owner"] is False
 
 
 def test_primary_change_activation_failure_restores_registry(monkeypatch):
@@ -250,18 +146,17 @@ def test_primary_change_activation_failure_restores_registry(monkeypatch):
 
 def test_reenable_requires_its_own_credential(monkeypatch):
     with _Env() as env:
-        a, b = _seed_two()
+        _a, b = _seed_two()
         _activation_ok(monkeypatch)
-        sb.make_managed_recorder_primary(env.ini, b)
-        sb.disable_managed_recorder(env.ini, a)
-        cs.delete_recorder_credential(a)
+        sb.disable_managed_recorder(env.ini, b)
+        cs.delete_recorder_credential(b)
 
         try:
-            sb.enable_managed_recorder(env.ini, a)
-            assert False, "missing continuity recorder credential must fail closed"
+            sb.enable_managed_recorder(env.ini, b)
+            assert False, "missing recorder credential must fail closed"
         except ws.SecretError:
             pass
-        assert rr.recorder(a)["is_configured"] is False
+        assert rr.recorder(b)["is_configured"] is False
 
 
 def test_rename_preserves_secret_and_restarts(monkeypatch):
