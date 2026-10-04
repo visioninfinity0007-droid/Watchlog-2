@@ -52,6 +52,13 @@ create unique index if not exists recorders_one_continuity_owner_per_site_idx
   on public.recorders(site_id)
   where continuity_owner;
 
+alter table public.recorders
+  drop constraint if exists recorders_continuity_owner_configured_check;
+
+alter table public.recorders
+  add constraint recorders_continuity_owner_configured_check
+  check (not continuity_owner or is_configured);
+
 -- Preserve the old event namespace ONLY for the immutable continuity owner.
 create or replace function public.wl_recorder_event_dedupe_key(
   p_site_id uuid,
