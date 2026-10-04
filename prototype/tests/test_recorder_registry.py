@@ -209,3 +209,113 @@ def test_registry_rejects_multiple_configured_primaries():
             assert False, "multiple primary recorders must fail"
         except ValueError:
             pass
+
+
+def _seed_two_for_lifecycle():
+    a, b = str(uuid.uuid4()), str(uuid.uuid4())
+    cs.save_recorder_credential(a, "a", "pw-a")
+    cs.save_recorder_credential(b, "b", "pw-b")
+    rr.save_registry({
+        "schema": rr.REGISTRY_SCHEMA,
+        "recorders": [
+            {
+                "local_id": a, "display_name": "Primary", "url": "http://192.0.2.50",
+                "driver": "onvif", "is_primary": True, "is_configured": True,
+            },
+            {
+                "local_id": b, "display_name": "Secondary", "url": "http://192.0.2.51",
+                "driver": "onvif", "is_primary": False, "is_configured": True,
+            },
+        ],
+    })
+    return a, b
+
+
+def test_primary_cannot_be_disabled_until_another_is_promoted():
+    with _Env():
+        a, b = _seed_two_for_lifecycle()
+        try:
+            rr.disable_recorder(a)
+            assert False, "configured primary recorder must not be disabled directly"
+        except ValueError as exc:
+            assert "choose another primary" in str(exc).lower()
+
+        rr.make_primary(b)
+        disabled = rr.disable_recorder(a)
+        assert disabled["is_configured"] is False
+        assert rr.primary_recorder()["local_id"] == b
+        assert cs.load_recorder_credential(a)["password"] == "pw-a"
+
+
+def test_disable_preserves_registry_identity_and_credential():
+    with _Env():
+        a, b = _seed_two_for_lifecycle()
+        rr.disable_recorder(b)
+        row = rr.recorder(b)
+        assert row is not None
+        assert row["is_configured"] is False
+        assert cs.load_recorder_credential(b)["password"] == "pw-b"
+        assert len(rr.recorders()) == 2
+
+
+def test_rename_changes_only_non_secret_display_name():
+    with _Env():
+        a, _ = _seed_two_for_lifecycle()
+        before = cs.recorder_credential_path(a).read_bytes()
+        row = rr.rename_recorder(a, "Main Warehouse Recorder")
+        assert row["display_name"] == "Main Warehouse Recorder"
+        assert cs.recorder_credential_path(a).read_bytes() == before
+        assert row["url"] == "http://192.0.2.50"
+
+
+def test_cloud_recorder_id_is_unique_and_uuid_validated():
+    with _Env():
+        a, b = _seed_two_for_lifecycle()
+        cloud = str(uuid.uuid4())
+        rr.set_cloud_recorder_id(a, cloud)
+        assert rr.recorder(a)["cloud_recorder_id"] == cloud
+
+        try:
+            rr.set_cloud_recorder_id(b, cloud)
+            assert False, "cloud recorder identity cannot map to two local recorders"
+        except ValueError:
+            pass
+
+        try:
+            rr.set_cloud_recorder_id(b, "not-a-uuid")
+            assert False, "invalid cloud recorder UUID must fail"
+        except ValueError:
+            pass
+
+
+def test_identity_refresh_cannot_duplicate_existing_address():
+    with _Env():
+        a, b = _seed_two_for_lifecycle()
+        try:
+            rr.update_recorder_identity(a, url="http://192.0.2.51")
+            assert False, "address collision must fail closed"
+        except ValueError:
+            pass
+        updated = rr.update_recorder_identity(
+            a, url="http://192.0.2.52", driver="dahua-cgi",
+            vendor="Dahua", model="XVR-Test", firmware="1.2.3",
+        )
+        assert updated["url"] == "http://192.0.2.52"
+        assert updated["driver"] == "dahua-cgi"
+        assert updated["vendor"] == "Dahua"
+        assert updated["model"] == "XVR-Test"
+        assert updated["firmware"] == "1.2.3"
+
+
+def test_enable_restores_disabled_secondary_without_changing_primary():
+    with _Env():
+        a, b = _seed_two_for_lifecycle()
+        rr.disable_recorder(b)
+        row = rr.enable_recorder(b)
+        assert row["is_configured"] is True
+        assert rr.primary_recorder()["local_id"] == a
+
+
+def test_registry_has_no_ordinary_hard_delete_api():
+    assert not hasattr(rr, "delete_recorder")
+    assert not hasattr(rr, "remove_recorder")
