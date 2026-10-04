@@ -257,3 +257,82 @@ def add_recorder(*, display_name: str, url: str, driver: str,
             pass
         raise
     return recorder(local_id) or row
+
+
+def apply_cloud_ids(mapping: dict[str, str]) -> dict:
+    """Persist cloud recorder UUIDs atomically for every configured local recorder.
+
+    The server response must cover the complete configured registry. Partial
+    mappings are rejected so one recorder can never keep a stale/foreign cloud
+    identity while another advances.
+    """
+    if not isinstance(mapping, dict):
+        raise ValueError("recorder cloud mapping must be an object")
+
+    current = load_registry()
+    configured = [r for r in current["recorders"] if r.get("is_configured")]
+    expected = {r["local_id"] for r in configured}
+    got = set(mapping)
+    if got != expected:
+        missing = sorted(expected - got)
+        extra = sorted(got - expected)
+        raise ValueError(
+            f"recorder cloud mapping mismatch missing={missing} extra={extra}"
+        )
+
+    normalized: dict[str, str] = {}
+    for local_id, cloud_id in mapping.items():
+        try:
+            normalized[local_id] = str(uuid.UUID(str(cloud_id)))
+        except ValueError as exc:
+            raise ValueError(f"invalid cloud recorder id for {local_id}") from exc
+
+    if len(set(normalized.values())) != len(normalized):
+        raise ValueError("duplicate cloud recorder id in server mapping")
+
+    rows = []
+    for row in current["recorders"]:
+        out = dict(row)
+        if row.get("is_configured"):
+            out["cloud_recorder_id"] = normalized[row["local_id"]]
+        rows.append(out)
+
+    saved = save_registry({"schema": REGISTRY_SCHEMA, "recorders": rows})
+    # Read-after-write verification: never trust only the atomic replace.
+    verify = load_registry()
+    observed = {
+        r["local_id"]: r.get("cloud_recorder_id")
+        for r in verify["recorders"] if r.get("is_configured")
+    }
+    if observed != normalized:
+        raise ValueError("recorder cloud mapping publish verification failed")
+    return saved
+
+
+def update_recorder_facts(local_id: str, *, vendor: str | None = None,
+                          model: str | None = None, firmware: str | None = None,
+                          driver: str | None = None,
+                          identity_fingerprint: str | None = None) -> dict:
+    """Persist observed NON-SECRET recorder facts for one existing recorder."""
+    current = load_registry()
+    found = False
+    rows = []
+    for row in current["recorders"]:
+        out = dict(row)
+        if row["local_id"] == str(local_id):
+            found = True
+            if vendor:
+                out["vendor"] = str(vendor)
+            if model:
+                out["model"] = str(model)
+            if firmware:
+                out["firmware"] = str(firmware)
+            if driver:
+                out["driver"] = str(driver).strip().lower()
+            if identity_fingerprint:
+                out["identity_fingerprint"] = str(identity_fingerprint)
+        rows.append(out)
+    if not found:
+        raise ValueError(f"unknown recorder local_id {local_id}")
+    save_registry({"schema": REGISTRY_SCHEMA, "recorders": rows})
+    return recorder(local_id) or {}
