@@ -295,7 +295,9 @@ Removing/disabling a recorder must never delete historical lineage automatically
 
 Historical cameras/events/incidents/evidence/reports remain attributable to the recorder.
 
-Default behavior should disable future runtime use while preserving history.
+Default behavior for an ordinary secondary recorder is to disable future runtime use while preserving history.
+
+**5.1 release boundary:** the immutable `continuity_owner` recorder cannot be disabled by ordinary Setup/Manage Recorders flows, even after preferred-primary moves. It owns the legacy singleton spool/health namespace; retiring it safely requires a separately designed quiesce + drain workflow. Fail closed rather than risk stranding pre-cutover events or health evidence.
 
 A recorder with historical references must not be hard-deleted by ordinary customer/operator flows.
 
