@@ -17,6 +17,8 @@ def text(path):
 
 def main():
     gui = text("prototype/agent/setup_gui.py")
+    status_gui = text("prototype/agent/site_status_gui.py")
+    registry = text("prototype/agent/recorder_registry.py")
     backend = text("prototype/agent/setup_backend.py")
     discover = text("prototype/agent/discover.py")
     secret = text("prototype/agent/windows_secret.py")
@@ -54,6 +56,25 @@ def main():
             and "_discover.sweep(" in gui
             and '["192.168.10", "10.44.7"]' in gui,
         "GUI performs real finalization": "finalize_install" in gui,
+        "post-install Manage Recorders is a first-class UI mode":
+            "--manage-recorders" in gui
+            and "class RecorderManagerWindow" in gui
+            and "+ Add Recorder" in gui,
+        "Site Status exposes Manage Recorders":
+            "Manage Recorders" in status_gui
+            and "RecorderManagerWindow" in status_gui,
+        "Manage Recorders supports lifecycle without hard delete":
+            "Make Primary" in gui
+            and "Disable" in gui
+            and "Re-enable" in gui
+            and "Repair Login" in gui
+            and "delete_recorder" not in registry
+            and "remove_recorder" not in registry,
+        "first-run SetupWindow remains the default setup path":
+            "window = SetupWindow(config_path, installer_child=args.installer_child)" in gui,
+        "recorder manager backend returns customer-safe rows":
+            "def _public_recorder_row" in backend
+            and '"username"' not in backend[backend.find("def _public_recorder_row"):backend.find("def list_managed_recorders")],
         "recorder credential is DPAPI-encrypted (not plaintext)": "CryptProtectData" in secret and "write_json_secret" in store and "nvr_credential.dpapi" in store,
         "DACL hardened+verified to SYSTEM+Admins only": "SYSTEM_SID" in secret and "ADMINISTRATORS_SID" in secret and "_ALLOWED_SIDS" in secret,
         "ownership set + verified (owner holds WRITE_DAC)": "SetOwner" in secret and "owner is" in secret,
