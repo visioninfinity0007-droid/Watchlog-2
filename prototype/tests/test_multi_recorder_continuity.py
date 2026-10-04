@@ -138,27 +138,46 @@ def test_primary_promotion_never_moves_continuity_or_legacy_paths():
         assert after[b].config.last_live_path != base.last_live_path
 
 
-def test_continuity_owner_can_be_disabled_after_promotion_without_reassignment():
+def test_continuity_owner_cannot_be_disabled_after_primary_promotion():
     with _Env() as env:
         a, b, _ca, _cb = _seed_old_v1_registry(env.root)
         base = _base(env.root)
         rr.make_primary(b)
-        disabled = rr.disable_recorder(a)
+
+        before = rr.load_registry()
+        try:
+            rr.disable_recorder(a)
+            assert False, "continuity owner must stay configured in 5.1"
+        except ValueError as exc:
+            assert "original watchlog recorder cannot be disabled" in str(exc).lower()
+
+        assert rr.load_registry() == before
+        contexts = {ctx.local_id: ctx for ctx in runtime.load_contexts(base)}
+        assert set(contexts) == {a, b}
+        assert contexts[a].continuity_owner is True
+        assert contexts[a].config.spool_path == base.spool_path
+        assert contexts[b].is_primary is True
+        assert contexts[b].config.spool_path != base.spool_path
+
+
+def test_ordinary_secondary_recorder_can_still_be_disabled():
+    with _Env() as env:
+        a, b, _ca, _cb = _seed_old_v1_registry(env.root)
+        base = _base(env.root)
+
+        disabled = rr.disable_recorder(b)
         assert disabled["is_configured"] is False
-        assert disabled["continuity_owner"] is True
+        assert disabled["continuity_owner"] is False
 
         contexts = runtime.load_contexts(base)
         assert len(contexts) == 1
-        assert contexts[0].local_id == b
-        # The promoted recorder still uses its recorder-specific state directory;
-        # it never inherits the disabled continuity owner's legacy files.
-        assert contexts[0].config.spool_path != base.spool_path
+        assert contexts[0].local_id == a
+        assert contexts[0].continuity_owner is True
 
-        enabled = rr.enable_recorder(a)
-        assert enabled["continuity_owner"] is True
+        enabled = rr.enable_recorder(b)
+        assert enabled["is_configured"] is True
         again = {ctx.local_id: ctx for ctx in runtime.load_contexts(base)}
-        assert again[a].config.spool_path == base.spool_path
-        assert again[b].is_primary is True
+        assert set(again) == {a, b}
 
 
 def test_primary_change_requires_every_configured_recorder_cloud_bound():
