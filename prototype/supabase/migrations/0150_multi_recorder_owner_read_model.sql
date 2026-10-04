@@ -221,6 +221,11 @@ begin
   )
   into v_camera_rows
   from public.cameras c
+  join public.recorders cr
+    on cr.id=c.recorder_id
+   and cr.tenant_id=c.tenant_id
+   and cr.site_id=c.site_id
+   and cr.is_configured
   left join public.camera_health h on h.camera_id=c.id
   where c.site_id=p_site_id
     and c.tenant_id=v_tenant
@@ -251,7 +256,30 @@ begin
       else false
     end,
     'cameras',v_camera_rows,
-    'faults',v_diag->'faults',
+    'faults',(
+      select coalesce(
+        jsonb_agg(
+          jsonb_build_object(
+            'camera',c.name,
+            'reason',coalesce(h.reason_code::text,'unknown')
+          )
+          order by c.name
+        ),
+        '[]'::jsonb
+      )
+      from public.camera_health h
+      join public.cameras c on c.id=h.camera_id
+      join public.recorders fr
+        on fr.id=c.recorder_id
+       and fr.tenant_id=c.tenant_id
+       and fr.site_id=c.site_id
+       and fr.is_configured
+      where h.site_id=p_site_id
+        and h.tenant_id=v_tenant
+        and c.is_configured
+        and coalesce(c.is_canonical,true)
+        and h.health_state::text='offline'
+    ),
     'coverage',v_diag->'coverage',
     'permissions',v_diag->'tiers',
     'recent_events',v_recent,
