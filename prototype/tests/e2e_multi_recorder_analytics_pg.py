@@ -7,7 +7,7 @@ Rolled back after execution. Proves:
 - Same channel/time across recorders does not cross-attribute.
 - Explicit foreign recorder identity fails closed.
 - Legacy analytics payload without recorder_id works only for a singleton site.
-- Multi-recorder contract advances to v3 and advertises recorder_analytics.
+- Final multi-recorder contract is v4 and advertises analytics + continuity.
 - RPC ACLs remain the intended Agent surface.
 """
 from __future__ import annotations
@@ -327,7 +327,8 @@ def run() -> int:
                 "legacy analytics payload remains compatible on singleton site",
             )
 
-            # Contract v3 is the minimum backend safe for actual worker fan-out.
+            # The complete migration chain ends at contract v4; analytics/job
+            # routing remain required alongside immutable recorder continuity.
             contract = as_anon(
                 "select wl_multi_recorder_agent_contract(%s,%s)",
                 agent_a, key_a,
@@ -335,10 +336,11 @@ def run() -> int:
             features = set(contract.get("features") or [])
             step(
                 contract.get("ok") is True
-                and int(contract.get("version") or 0) == 3
+                and int(contract.get("version") or 0) == 4
                 and "recorder_analytics" in features
-                and "recorder_job_routing" in features,
-                "multi-recorder contract v3 advertises analytics + job routing",
+                and "recorder_job_routing" in features
+                and "recorder_continuity" in features,
+                "multi-recorder contract v4 advertises analytics + job routing + continuity",
                 json.dumps(contract, default=str),
             )
 
