@@ -429,17 +429,21 @@ def make_primary(local_id: str) -> dict:
 
 
 def disable_recorder(local_id: str) -> dict:
-    """Disable future runtime use while preserving cloud/local history.
+    """Disable an ordinary recorder while preserving cloud/local history.
 
-    The preferred primary must be moved first. The immutable continuity owner
-    may be disabled after that; its legacy spool/health files and credential are
-    preserved and never reassigned to another recorder.
+    5.1 never disables the immutable continuity owner. Retiring that recorder
+    requires a separately designed quiesce + drain workflow so legacy
+    spool/health evidence cannot be stranded.
     """
     row = recorder(local_id)
     if row is None:
         raise ValueError("recorder not found")
     if not row.get("is_configured"):
         return row
+    if row.get("continuity_owner"):
+        raise ValueError(
+            "the original WatchLog recorder cannot be disabled in this release"
+        )
     if row.get("is_primary"):
         raise ValueError(
             "choose another primary recorder before disabling this recorder"
