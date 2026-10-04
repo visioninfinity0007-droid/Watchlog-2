@@ -161,7 +161,9 @@ function compactCapabilities(caps: any) {
 function compactContext(ctx: Json) {
   return {
     facts_version: ctx?.facts_version, generated_at: ctx?.generated_at, site: ctx?.site,
-    business_context: compactBusinessContext(ctx?.business_context), onboarding: ctx?.onboarding, recorder: ctx?.recorder,
+    business_context: compactBusinessContext(ctx?.business_context), onboarding: ctx?.onboarding,
+    recorder: ctx?.recorder,
+    recorders: (Array.isArray(ctx?.recorders) ? ctx.recorders : []).slice(0, 16),
     connectivity: ctx?.connectivity, capabilities: compactCapabilities(ctx?.capabilities), capability_known: ctx?.capability_known,
     cameras: ctx?.cameras, faults: ctx?.faults, coverage: ctx?.coverage, permissions: ctx?.permissions,
     recent_events: (ctx?.recent_events || []).slice(0, 12), safety: ctx?.safety,
@@ -715,7 +717,8 @@ function dailyFallback(tools: Json) {
   };
 }
 function fallback(prompt: string, ctx: Json, tools: Json) {
-  const p = prompt.toLowerCase(), cameras = ctx?.cameras || [], faults = ctx?.faults || [], recorder = ctx?.recorder || {}, coverage = ctx?.coverage || {};
+  const p = prompt.toLowerCase(), cameras = ctx?.cameras || [], faults = ctx?.faults || [], recorder = ctx?.recorder || {}, recorders = Array.isArray(ctx?.recorders) ? ctx.recorders : [], coverage = ctx?.coverage || {};
+  const multiRecorder = recorders.length > 1;
   const serviceMonitoring = businessDayMonitoringFallback(prompt, ctx, tools);
   if (serviceMonitoring) return serviceMonitoring;
   if (tools?.evidence) {
@@ -735,7 +738,7 @@ function fallback(prompt: string, ctx: Json, tools: Json) {
   }
   if (/setup|configure|connect|install|what can|capabilit/.test(p)) {
     const steps = ctx?.onboarding?.steps || [], next = steps.find((s: Json) => !s?.done), advice = tools?.setup_advisor || deterministicSetupAdvice(ctx);
-    return { answer: next ? `The next setup step is ${String(next.label || next.key).toLowerCase()}.` : "The main setup is complete. I can help you fine-tune the cameras, monitoring and reports for this site.", cards: [{ type: "setup", title: "WatchLog setup", data: { steps, recorder: [recorder.vendor, recorder.model].filter(Boolean).join(" ") || "Not identified", cameras_discovered: cameras.length, cameras_monitored: cameras.filter((c: Json) => c.monitor).length, recommendation_summary: advice?.recommendations, software_analytics: advice?.software_analytics, human_questions: advice?.human_questions } }], suggestions: next ? ["Continue setup", "Check my cameras", "What can my recorder support?"] : ["What happened today?", "Check site health"], proposed_actions: [{ kind: "navigate", label: "Open guided setup", data: { href: "/setup/" } }], mode: "guided_fallback" };
+    return { answer: next ? `The next setup step is ${String(next.label || next.key).toLowerCase()}.` : "The main setup is complete. I can help you fine-tune the cameras, monitoring and reports for this site.", cards: [{ type: "setup", title: "WatchLog setup", data: { steps, recorder: multiRecorder ? undefined : ([recorder.vendor, recorder.model].filter(Boolean).join(" ") || "Not identified"), recorders: multiRecorder ? recorders : undefined, cameras_discovered: cameras.length, cameras_monitored: cameras.filter((c: Json) => c.monitor).length, recommendation_summary: advice?.recommendations, software_analytics: advice?.software_analytics, human_questions: advice?.human_questions } }], suggestions: next ? ["Continue setup", "Check my cameras", multiRecorder ? "What can each recorder support?" : "What can my recorder support?"] : ["What happened today?", "Check site health"], proposed_actions: [{ kind: "navigate", label: "Open guided setup", data: { href: "/setup/" } }], mode: "guided_fallback" };
   }
   const restaurantPeriod = restaurantPeriodFallback(prompt, ctx, tools);
   if (restaurantPeriod) return restaurantPeriod;
@@ -757,7 +760,20 @@ function fallback(prompt: string, ctx: Json, tools: Json) {
     const offline = cameras.filter((c: Json) => c.monitor && c.health_state === "offline");
     return { answer: offline.length ? `${offline.length} monitored camera${offline.length === 1 ? " is" : "s are"} currently offline.` : `No monitored camera is currently marked offline in the latest WatchLog context.`, cards: [{ type: "health", title: "Camera health", data: { cameras, faults } }], suggestions: ["Which cameras are not recording?", "Check my recorder", "Show monitoring coverage"], proposed_actions: [{ kind: "navigate", label: "Open site health", data: { href: "/site-health/" } }], mode: "guided_fallback" };
   }
-  if (/recorder|nvr|dvr|support/.test(p)) return { answer: recorder?.model ? `This site is using ${[recorder.vendor, recorder.model].filter(Boolean).join(" ")}. I’ll only describe recorder features that are confirmed for this site.` : "The recorder model has not been confirmed for this site yet.", cards: [{ type: "recorder", title: "Recorder", data: { recorder, capabilities: ctx?.capabilities || [], capability_known: ctx?.capability_known, recommendation: tools?.setup_advisor } }], suggestions: ["What analytics can this recorder support?", "Check recorder health"], proposed_actions: [], mode: "guided_fallback" };
+  if (/recorder|nvr|dvr|support/.test(p)) {
+    if (multiRecorder) {
+      const needingAttention = recorders.filter((r: Json) => ["offline", "attention"].includes(String(r?.state || "").toLowerCase()));
+      const names = recorders.slice(0, 4).map((r: Json) => String(r?.name || "Recorder"));
+      return {
+        answer: `This site has ${recorders.length} configured recorders${names.length ? `: ${names.join(", ")}` : ""}. Recorder capabilities are verified per recorder, so I won’t apply one recorder’s capability to the others.${needingAttention.length ? ` ${needingAttention.length} recorder${needingAttention.length === 1 ? " needs" : "s need"} attention.` : ""}`,
+        cards: [{ type: "recorder", title: "Recorders", data: { recorders, recommendation: tools?.setup_advisor } }],
+        suggestions: ["Which recorder needs attention?", "What can each recorder support?", "Check monitoring coverage"],
+        proposed_actions: [{ kind: "navigate", label: "Open site health", data: { href: "/site-health/" } }],
+        mode: "guided_fallback",
+      };
+    }
+    return { answer: recorder?.model ? `This site is using ${[recorder.vendor, recorder.model].filter(Boolean).join(" ")}. I’ll only describe recorder features that are confirmed for this site.` : "The recorder model has not been confirmed for this site yet.", cards: [{ type: "recorder", title: "Recorder", data: { recorder, capabilities: ctx?.capabilities || [], capability_known: ctx?.capability_known, recommendation: tools?.setup_advisor } }], suggestions: ["What analytics can this recorder support?", "Check recorder health"], proposed_actions: [], mode: "guided_fallback" };
+  }
   if (/coverage|downtime|missed|recovered|unverified/.test(p)) return { answer: "I’ll separate the time WatchLog could verify from the time it could not. A period we could not verify is never reported as ‘no activity’.", cards: [{ type: "coverage", title: "Monitoring coverage", data: coverage }], suggestions: ["Explain any unverified time", "Was anything recovered from the recorder?"], proposed_actions: [], mode: "guided_fallback" };
   return { answer: `I have the latest available information for ${ctx?.site?.name || "this site"}. Ask me about yesterday’s activity, incidents, cameras, monitoring, or reports.`, cards: [{ type: "health", title: "Current site", data: { site: ctx?.site, connectivity: ctx?.connectivity, faults, coverage } }], suggestions: ["Check my cameras", "Continue setup", "What can my recorder support?"], proposed_actions: [], mode: "guided_fallback" };
 }
