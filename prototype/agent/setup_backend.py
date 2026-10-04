@@ -10,6 +10,7 @@ import configparser
 import json
 import os
 import platform
+import sqlite3
 import sys
 import time
 from pathlib import Path
@@ -733,6 +734,116 @@ def make_managed_recorder_primary(
     return out
 
 
+def _continuity_runtime_paths(config_path: Path) -> tuple[Path, Path]:
+    """Resolve the legacy singleton spool/health paths without loading secrets.
+
+    This mirrors the path portion of watchlog_agent.Config. Setup runs on the
+    installed Windows PC, so the default root is ProgramData/WatchLog.
+    """
+    ini = configparser.ConfigParser()
+    section: dict[str, str] = {}
+    if config_path.exists():
+        ini.read(config_path, encoding="utf-8-sig")
+        if ini.has_section("watchlog"):
+            section = dict(ini.items("watchlog"))
+
+    def get(key: str, default: str = "") -> str:
+        return str(os.environ.get("WATCHLOG_" + key.upper())
+                   or section.get(key)
+                   or default)
+
+    state_dir = Path(get("state_dir", str(programdata_dir())))
+    state_path = Path(get("state_file", str(state_dir / "agent_state.json")))
+    spool_path = Path(get("spool_file", str(state_path.parent / "spool.sqlite")))
+    health_path = Path(
+        get("health_store_file", str(state_path.parent / "health.sqlite"))
+    )
+    return spool_path, health_path
+
+
+def _continuity_pending_local_state(config_path: Path) -> dict:
+    """Return unsent legacy continuity work, failing closed on unreadable stores."""
+    spool_path, health_path = _continuity_runtime_paths(config_path)
+    out = {
+        "spool_events": 0,
+        "recovery_gap": False,
+        "health_transitions": 0,
+        "health_checkpoints": 0,
+    }
+
+    if spool_path.exists():
+        try:
+            db = sqlite3.connect(spool_path)
+            try:
+                out["spool_events"] = int(
+                    db.execute("select count(*) from spool").fetchone()[0]
+                )
+                has_gap_table = db.execute(
+                    "select 1 from sqlite_master "
+                    "where type='table' and name='spool_recovery_gap'"
+                ).fetchone()
+                if has_gap_table:
+                    out["recovery_gap"] = bool(
+                        db.execute(
+                            "select 1 from spool_recovery_gap limit 1"
+                        ).fetchone()
+                    )
+            finally:
+                db.close()
+        except sqlite3.Error as exc:
+            raise ValueError(
+                "WatchLog cannot verify whether the original recorder still has "
+                "pending local event evidence. Keep it enabled and export a support bundle."
+            ) from exc
+
+    if health_path.exists():
+        try:
+            db = sqlite3.connect(health_path)
+            try:
+                for table, key in (
+                    ("transitions", "health_transitions"),
+                    ("checkpoints", "health_checkpoints"),
+                ):
+                    exists = db.execute(
+                        "select 1 from sqlite_master where type='table' and name=?",
+                        (table,),
+                    ).fetchone()
+                    if exists:
+                        out[key] = int(
+                            db.execute(
+                                f"select count(*) from {table} where status='pending'"
+                            ).fetchone()[0]
+                        )
+            finally:
+                db.close()
+        except sqlite3.Error as exc:
+            raise ValueError(
+                "WatchLog cannot verify whether the original recorder still has "
+                "pending monitoring history. Keep it enabled and export a support bundle."
+            ) from exc
+
+    return out
+
+
+def _assert_continuity_disable_safe(config_path: Path, local_id: str) -> None:
+    row = recorder_registry.recorder(local_id)
+    if row is None or not row.get("continuity_owner"):
+        return
+
+    pending = _continuity_pending_local_state(config_path)
+    if (
+        pending["spool_events"]
+        or pending["recovery_gap"]
+        or pending["health_transitions"]
+        or pending["health_checkpoints"]
+    ):
+        raise ValueError(
+            "This recorder still owns pending WatchLog monitoring history. "
+            "Keep it enabled until queued events, recovery gaps and health records "
+            "finish syncing, then try again."
+        )
+
+
 def disable_managed_recorder(
     config_path: Path,
     local_id: str,
@@ -740,6 +851,7 @@ def disable_managed_recorder(
     progress: Callable[[str], None] | None = None,
 ) -> dict:
     before = recorder_registry.load_registry()
+    _assert_continuity_disable_safe(config_path, local_id)
     row = recorder_registry.disable_recorder(local_id)
     activation = _activate_managed_registry_change(
         config_path, before, progress=progress
