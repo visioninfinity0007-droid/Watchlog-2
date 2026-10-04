@@ -164,8 +164,9 @@ begin
    where tenant_id=v_agent.tenant_id
      and site_id=v_agent.site_id;
 
-  -- The existing migration-created/adopted continuity row is immutable. It may
-  -- later be disabled, but it remains the owner of old namespace/history.
+  -- The existing migration-created/adopted continuity row is immutable.
+  -- 5.1 also keeps it configured: safe retirement needs a future quiesce+drain
+  -- workflow so legacy spool/health evidence cannot be stranded.
   select * into v_continuity
     from public.recorders
    where tenant_id=v_agent.tenant_id
@@ -196,8 +197,27 @@ begin
        and site_id=v_agent.site_id
        and local_key=v_local_key;
 
+    if v_recorder.id is not null
+       and v_continuity.id is not null
+       and v_recorder.id=v_continuity.id
+       and not v_configured
+    then
+      raise exception 'continuity recorder cannot be disabled in contract v4'
+        using errcode='42501';
+    end if;
+
     -- First upgraded sync adopts the migration-created legacy-default row.
     -- Adoption is keyed by immutable continuity ownership, not current primary.
+    if v_recorder.id is null
+       and v_continuity.id is not null
+       and v_continuity.local_key='legacy-default'
+       and v_existing=1
+       and not v_configured
+    then
+      raise exception 'continuity recorder cannot be disabled in contract v4'
+        using errcode='42501';
+    end if;
+
     if v_recorder.id is null
        and v_continuity.id is not null
        and v_continuity.local_key='legacy-default'
