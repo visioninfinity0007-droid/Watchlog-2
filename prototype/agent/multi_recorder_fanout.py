@@ -111,6 +111,15 @@ def build_worker_sets(prepared_recorders, state: dict, cloud,
         mon_channels = [str(c["channel"]) for c in channels if c.get("channel")]
         holder = item.context.holder
         holder["recorder_cloud_id"] = recorder_id
+        holder["camera_mapping"] = (
+            {str(k): str(v) for k, v in item.camera_mapping.items()}
+            if isinstance(item.camera_mapping, dict) else {}
+        )
+        holder["synced_channels"] = list(channels) if holder["camera_mapping"] else []
+        holder["camera_sync_signature"] = (
+            tuple(sorted(str(c["channel"]) for c in channels if c.get("channel")))
+            if holder["camera_mapping"] else None
+        )
         holder["monitor"] = (
             camera_health.CameraHealthMonitor(
                 mon_channels,
@@ -135,17 +144,19 @@ def build_worker_sets(prepared_recorders, state: dict, cloud,
             name=f"health-{recorder_id[:8]}",
         )
 
-        # Recovery requires explicit recorder channels. A recorder that was
-        # unreachable during preflight still gets live+health retry workers, but
-        # recovery must not guess a channel until a later explicit sync exists.
-        recovery = None
-        if channels and item.camera_mapping:
-            recovery = threading.Thread(
-                target=core.recovery_worker,
-                args=(cfg, state, cloud, stop, spool, channels, holder),
-                daemon=True,
-                name=f"recovery-{recorder_id[:8]}",
-            )
+        # Always create the recovery worker, but feed it the CURRENT explicitly
+        # synced channel set. If preflight saw zero cameras, recovery waits
+        # fail-closed until health_cycle later syncs inventory after reconnect.
+        recovery = threading.Thread(
+            target=core.recovery_worker,
+            args=(
+                cfg, state, cloud, stop, spool,
+                (lambda h=holder: h.get("synced_channels") or []),
+                holder,
+            ),
+            daemon=True,
+            name=f"recovery-{recorder_id[:8]}",
+        )
         out.append(RecorderWorkers(
             prepared=item,
             cfg=cfg,
@@ -261,12 +272,11 @@ def run(base_cfg, state: dict, cloud, *, once: bool, prepared_recorders,
 
         for unit in units:
             unit.health.start()
-            if unit.recovery is not None:
-                unit.recovery.start()
-            elif unit.prepared.error:
+            unit.recovery.start()
+            if not unit.holder.get("synced_channels") and unit.prepared.error:
                 core.log(
-                    f"multi-recorder: {unit.context.display_name if hasattr(unit, 'context') else unit.cfg.recorder_display_name} "
-                    "recovery deferred until camera inventory is explicitly synced"
+                    f"multi-recorder: {unit.cfg.recorder_display_name} "
+                    "recovery waiting for explicit camera inventory sync"
                 )
 
         archive.start()
@@ -358,7 +368,7 @@ def run(base_cfg, state: dict, cloud, *, once: bool, prepared_recorders,
             unit.collector.join(timeout=5)
             if unit.health.is_alive():
                 unit.health.join(timeout=5)
-            if unit.recovery is not None and unit.recovery.is_alive():
+            if unit.recovery.is_alive():
                 unit.recovery.join(timeout=5)
         if analytic.is_alive():
             analytic.join(timeout=5)
