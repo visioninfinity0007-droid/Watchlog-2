@@ -306,3 +306,26 @@ def test_observed_identity_update_is_local_and_non_secret():
         raw = rr.registry_path().read_text(encoding="utf-8")
         assert "secret-user" not in raw
         assert "secret-password" not in raw
+
+
+
+def test_registry_rejects_disabled_continuity_owner():
+    with _Env():
+        local_id = str(uuid.uuid4())
+        cs.save_recorder_credential(local_id, "admin", "pw")
+        try:
+            rr.save_registry({
+                "schema": rr.REGISTRY_SCHEMA,
+                "recorders": [{
+                    "local_id": local_id,
+                    "display_name": "Original Recorder",
+                    "url": "http://192.0.2.80",
+                    "driver": "onvif",
+                    "is_primary": False,
+                    "continuity_owner": True,
+                    "is_configured": False,
+                }],
+            })
+            assert False, "disabled continuity owner must be rejected"
+        except ValueError as exc:
+            assert "continuity owner must remain configured" in str(exc).lower()
