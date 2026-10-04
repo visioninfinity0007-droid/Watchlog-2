@@ -39,10 +39,10 @@ if os.name == "nt":
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QCloseEvent, QIcon
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
-    QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QProgressBar,
-    QPushButton, QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout,
-    QWidget, QHeaderView,
+    QApplication, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel,
+    QInputDialog, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
+    QMessageBox, QProgressBar, QPushButton, QStackedWidget, QTableWidget,
+    QTableWidgetItem, QVBoxLayout, QWidget, QHeaderView,
 )
 
 import setup_backend as backend
@@ -1074,6 +1074,437 @@ def _emit_line(line: str) -> None:
         pass
 
 
+class AddRecorderDialog(QDialog):
+    """Post-install add-recorder flow using the production activation/rollback path."""
+    def __init__(self, config_path: Path, parent=None):
+        super().__init__(parent)
+        self.config_path = config_path
+        self.public = backend.read_public_defaults(config_path)
+        self.pool = QThreadPool.globalInstance()
+        self.result = None
+        self._hint = None
+        self.setWindowTitle("Add CCTV Recorder")
+        self.setMinimumSize(620, 560)
+        self.setStyleSheet(STYLE)
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(28, 24, 28, 24)
+        root.setSpacing(12)
+        root.addWidget(label("ADD RECORDER", "eyebrow"))
+        root.addWidget(label("Connect another CCTV recorder", "title"))
+        root.addWidget(label(
+            "WatchLog checks this local network only. Recorder credentials stay protected on this PC.",
+            "muted"))
+
+        frame, lay = card_layout()
+        row = QHBoxLayout()
+        self.search_btn = QPushButton("Search Network")
+        self.search_btn.setObjectName("secondary")
+        self.search_btn.clicked.connect(self.search)
+        row.addWidget(self.search_btn)
+        row.addStretch(1)
+        lay.addLayout(row)
+
+        self.found = QListWidget()
+        self.found.setMaximumHeight(130)
+        self.found.itemClicked.connect(self._picked)
+        lay.addWidget(self.found)
+
+        lay.addWidget(label("LOCAL ADDRESS", "eyebrow"))
+        self.address_edit = QLineEdit()
+        self.address_edit.setPlaceholderText("192.168.1.108")
+        lay.addWidget(self.address_edit)
+
+        lay.addWidget(label("USERNAME", "eyebrow"))
+        self.user_edit = QLineEdit("admin")
+        lay.addWidget(self.user_edit)
+
+        lay.addWidget(label("PASSWORD", "eyebrow"))
+        self.password_edit = QLineEdit()
+        self.password_edit.setEchoMode(QLineEdit.Password)
+        lay.addWidget(self.password_edit)
+
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 0)
+        self.progress.hide()
+        lay.addWidget(self.progress)
+        self.status = label("", "muted")
+        lay.addWidget(self.status)
+        root.addWidget(frame)
+
+        actions = QHBoxLayout()
+        actions.addStretch(1)
+        cancel = QPushButton("Cancel")
+        cancel.setObjectName("ghost")
+        cancel.clicked.connect(self.reject)
+        actions.addWidget(cancel)
+        self.add_btn = QPushButton("Test & Add Recorder")
+        self.add_btn.clicked.connect(self.add)
+        actions.addWidget(self.add_btn)
+        root.addLayout(actions)
+
+    def _busy(self, value: bool, message: str = ""):
+        for widget in (
+            self.search_btn, self.add_btn, self.address_edit,
+            self.user_edit, self.password_edit
+        ):
+            widget.setEnabled(not value)
+        self.progress.setVisible(value)
+        if message:
+            self.status.setText(message)
+
+    def search(self):
+        self._busy(True, "Searching the local network…")
+        worker = Worker(backend.discover_recorders)
+        worker.signals.progress.connect(self.status.setText)
+        worker.signals.finished.connect(self._search_done)
+        worker.signals.failed.connect(self._search_failed)
+        self.pool.start(worker)
+
+    def _search_done(self, rows):
+        self._busy(False, "Select a recorder, or enter its local address manually.")
+        self.found.clear()
+        for row in rows or []:
+            item = QListWidgetItem(
+                f"{row.get('ip','')}  —  {row.get('label') or 'Recorder'}"
+            )
+            item.setData(Qt.UserRole, row)
+            self.found.addItem(item)
+
+    def _search_failed(self, _message):
+        self._busy(
+            False,
+            "Automatic search could not complete. Enter the recorder address manually.",
+        )
+
+    def _picked(self, item):
+        row = item.data(Qt.UserRole) or {}
+        self._hint = dict(row)
+        self.address_edit.setText(str(row.get("ip") or ""))
+
+    def add(self):
+        address = self.address_edit.text().strip()
+        username = self.user_edit.text().strip()
+        password = self.password_edit.text()
+        if not address:
+            self.status.setText("Enter or select the recorder's local address.")
+            return
+        if not username or not password:
+            self.status.setText("Enter the recorder username and password.")
+            return
+
+        self._busy(True, "Testing and activating this recorder…")
+        worker = Worker(
+            backend.add_existing_site_recorder,
+            self.config_path,
+            self.public,
+            address,
+            username,
+            password,
+            hint=self._hint,
+        )
+        worker.signals.progress.connect(self.status.setText)
+        worker.signals.finished.connect(self._added)
+        worker.signals.failed.connect(self._failed)
+        self.pool.start(worker)
+
+    def _added(self, result):
+        self.result = result
+        self.password_edit.clear()
+        self._busy(False)
+        self.accept()
+
+    def _failed(self, message):
+        self.password_edit.clear()
+        self._busy(False, message or "WatchLog could not add this recorder.")
+
+
+class RecorderManagerWindow(QMainWindow):
+    """Post-install recorder lifecycle manager. There is deliberately no hard delete."""
+    def __init__(self, config_path: Path, parent=None):
+        super().__init__(parent)
+        self.config_path = config_path
+        self.pool = QThreadPool.globalInstance()
+        self._worker = None
+        self.setWindowTitle("WatchLog — Manage Recorders")
+        self.setMinimumSize(900, 600)
+        self.setStyleSheet(STYLE)
+
+        root = QWidget()
+        self.setCentralWidget(root)
+        outer = QVBoxLayout(root)
+        outer.setContentsMargins(30, 26, 30, 24)
+        outer.setSpacing(14)
+
+        header = QHBoxLayout()
+        title_col = QVBoxLayout()
+        title_col.addWidget(label("SITE CCTV", "eyebrow"))
+        title_col.addWidget(label("Manage recorders", "title"))
+        title_col.addWidget(label(
+            "Add or maintain the CCTV recorders connected to this site. "
+            "Credentials stay on this PC.",
+            "muted"))
+        header.addLayout(title_col)
+        header.addStretch(1)
+        self.add_btn = QPushButton("+ Add Recorder")
+        self.add_btn.clicked.connect(self.add_recorder)
+        header.addWidget(self.add_btn)
+        outer.addLayout(header)
+
+        self.table = QTableWidget(0, 6)
+        self.table.setHorizontalHeaderLabels([
+            "Recorder", "Device", "Local address", "State", "Primary", "WatchLog link"
+        ])
+        for col in (0, 1, 2):
+            self.table.horizontalHeader().setSectionResizeMode(col, QHeaderView.Stretch)
+        for col in (3, 4, 5):
+            self.table.horizontalHeader().setSectionResizeMode(
+                col, QHeaderView.ResizeToContents
+            )
+        self.table.setSelectionBehavior(QTableWidget.SelectRows)
+        self.table.setSelectionMode(QTableWidget.SingleSelection)
+        self.table.itemSelectionChanged.connect(self._selection_changed)
+        outer.addWidget(self.table, 1)
+
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 0)
+        self.progress.hide()
+        outer.addWidget(self.progress)
+        self.status = label("", "muted")
+        outer.addWidget(self.status)
+
+        actions = QHBoxLayout()
+        self.rename_btn = QPushButton("Rename")
+        self.rename_btn.setObjectName("secondary")
+        self.rename_btn.clicked.connect(self.rename_selected)
+        actions.addWidget(self.rename_btn)
+
+        self.primary_btn = QPushButton("Make Primary")
+        self.primary_btn.setObjectName("secondary")
+        self.primary_btn.clicked.connect(self.make_primary_selected)
+        actions.addWidget(self.primary_btn)
+
+        self.enable_btn = QPushButton("Disable")
+        self.enable_btn.setObjectName("secondary")
+        self.enable_btn.clicked.connect(self.toggle_selected)
+        actions.addWidget(self.enable_btn)
+
+        self.repair_btn = QPushButton("Repair Login")
+        self.repair_btn.setObjectName("secondary")
+        self.repair_btn.clicked.connect(self.repair_selected)
+        actions.addWidget(self.repair_btn)
+
+        actions.addStretch(1)
+        close = QPushButton("Close")
+        close.clicked.connect(self.close)
+        actions.addWidget(close)
+        outer.addLayout(actions)
+        self.refresh()
+
+    def _selected(self):
+        row = self.table.currentRow()
+        if row < 0:
+            return None
+        item = self.table.item(row, 0)
+        return item.data(Qt.UserRole) if item else None
+
+    def _set_busy(self, busy: bool, message: str = ""):
+        for button in (
+            self.add_btn, self.rename_btn, self.primary_btn,
+            self.enable_btn, self.repair_btn
+        ):
+            button.setEnabled(not busy)
+        self.table.setEnabled(not busy)
+        self.progress.setVisible(busy)
+        if message:
+            self.status.setText(message)
+        if not busy:
+            self._selection_changed()
+
+    def _selection_changed(self):
+        row = self._selected()
+        enabled = row is not None and not self.progress.isVisible()
+        self.rename_btn.setEnabled(enabled)
+        self.enable_btn.setEnabled(enabled)
+        self.repair_btn.setEnabled(enabled)
+        self.primary_btn.setEnabled(
+            bool(enabled and row and not row.get("is_primary")
+                 and row.get("is_configured") and row.get("cloud_linked"))
+        )
+        if row:
+            self.enable_btn.setText(
+                "Disable" if row.get("is_configured") else "Re-enable"
+            )
+
+    def refresh(self):
+        try:
+            rows = backend.list_managed_recorders(self.config_path)
+        except Exception as exc:
+            self.status.setText(
+                str(exc) or "WatchLog could not read the local recorder list."
+            )
+            rows = []
+        self.table.setRowCount(len(rows))
+        for index, row in enumerate(rows):
+            device = " ".join(
+                x for x in (row.get("vendor"), row.get("model")) if x
+            ) or "Recorder"
+            values = [
+                row.get("display_name") or "Recorder",
+                device,
+                row.get("url") or "—",
+                (
+                    "Available"
+                    if row.get("is_configured")
+                       and row.get("credential_state") == "available"
+                    else "Needs attention"
+                    if row.get("credential_state") != "available"
+                    else "Disabled"
+                ),
+                "Yes" if row.get("is_primary") else "No",
+                "Linked" if row.get("cloud_linked") else "Pending sync",
+            ]
+            for col, value in enumerate(values):
+                item = QTableWidgetItem(str(value))
+                item.setFlags(item.flags() & ~Qt.ItemIsEditable)
+                if col == 0:
+                    item.setData(Qt.UserRole, row)
+                self.table.setItem(index, col, item)
+        self.status.setText(
+            f"{len(rows)} recorder{'s' if len(rows) != 1 else ''} configured locally."
+            if rows else "No recorder is configured locally."
+        )
+        if rows:
+            self.table.selectRow(0)
+        else:
+            self._selection_changed()
+
+    def _run_change(self, fn, *args, message: str, success: str):
+        self._set_busy(True, message)
+        worker = Worker(fn, *args)
+        worker.signals.progress.connect(self.status.setText)
+        worker.signals.finished.connect(
+            lambda _result: self._change_done(success)
+        )
+        worker.signals.failed.connect(self._change_failed)
+        self._worker = worker
+        self.pool.start(worker)
+
+    def _change_done(self, message: str):
+        self._worker = None
+        self._set_busy(False)
+        self.refresh()
+        self.status.setText(message)
+
+    def _change_failed(self, message: str):
+        self._worker = None
+        self._set_busy(False, message or "WatchLog could not apply that recorder change.")
+
+    def add_recorder(self):
+        dialog = AddRecorderDialog(self.config_path, self)
+        if dialog.exec() == QDialog.Accepted:
+            self.refresh()
+            result = dialog.result or {}
+            if result.get("connected"):
+                self.status.setText("Recorder added and WatchLog is reporting with the updated recorder set.")
+            else:
+                self.status.setText(
+                    "Recorder added. WatchLog is starting with the updated recorder set; "
+                    "check Site Status if it does not appear shortly."
+                )
+
+    def rename_selected(self):
+        row = self._selected()
+        if not row:
+            return
+        name, ok = QInputDialog.getText(
+            self, "Rename Recorder", "Recorder name:",
+            text=row.get("display_name") or "Recorder"
+        )
+        if not ok or not name.strip():
+            return
+        self._run_change(
+            backend.rename_managed_recorder,
+            self.config_path, row["local_id"], name.strip(),
+            message="Updating the recorder name…",
+            success="Recorder name updated.",
+        )
+
+    def make_primary_selected(self):
+        row = self._selected()
+        if not row or row.get("is_primary"):
+            return
+        reply = QMessageBox.question(
+            self, "Make Primary Recorder",
+            f"Use {row.get('display_name') or 'this recorder'} as this site's primary recorder? "
+            "Existing evidence history stays attached to its original recorder.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+        )
+        if reply != QMessageBox.Yes:
+            return
+        self._run_change(
+            backend.make_managed_recorder_primary,
+            self.config_path, row["local_id"],
+            message="Changing the primary recorder…",
+            success="Primary recorder updated. Historical evidence ownership was preserved.",
+        )
+
+    def toggle_selected(self):
+        row = self._selected()
+        if not row:
+            return
+        if row.get("is_configured"):
+            reply = QMessageBox.question(
+                self, "Disable Recorder",
+                "Disable this recorder for future WatchLog monitoring? "
+                "Historical evidence and configuration are preserved.",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+            )
+            if reply != QMessageBox.Yes:
+                return
+            self._run_change(
+                backend.disable_managed_recorder,
+                self.config_path, row["local_id"],
+                message="Disabling this recorder…",
+                success="Recorder disabled. Historical evidence was preserved.",
+            )
+        else:
+            self._run_change(
+                backend.enable_managed_recorder,
+                self.config_path, row["local_id"],
+                message="Re-enabling this recorder…",
+                success="Recorder re-enabled.",
+            )
+
+    def repair_selected(self):
+        row = self._selected()
+        if not row:
+            return
+        username, ok = QInputDialog.getText(
+            self, "Recorder Login", "Username:", text="admin"
+        )
+        if not ok or not username.strip():
+            return
+        password, ok = QInputDialog.getText(
+            self, "Recorder Login", "Password:", QLineEdit.Password
+        )
+        if not ok or not password:
+            return
+
+        self._set_busy(True, "Testing this recorder login…")
+        worker = Worker(
+            backend.repair_managed_recorder_credential,
+            row["local_id"], username, password
+        )
+        worker.signals.progress.connect(self.status.setText)
+        worker.signals.finished.connect(
+            lambda _result: self._change_done("Recorder login verified and updated.")
+        )
+        worker.signals.failed.connect(self._change_failed)
+        self._worker = worker
+        self.pool.start(worker)
+
+
 def _run_ui_selftest(*, installer_child: bool = False) -> int:
     """Exercise the exact packaged Qt recorder-selection and installer lifecycle."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -1265,7 +1696,7 @@ def main() -> int:
     parser.add_argument("--ui-selftest", action="store_true")
     parser.add_argument("--installer-child", action="store_true")
     parser.add_argument("--manage-recorders", action="store_true",
-                        help="add another recorder to the already-enrolled site")
+                        help="open post-install CCTV recorder management")
     args, _unknown = parser.parse_known_args()
     if args.ui_selftest:
         return _run_ui_selftest(installer_child=args.installer_child)
@@ -1279,6 +1710,15 @@ def main() -> int:
         import site_status_gui
         return site_status_gui.main(config_path)
 
+    if args.manage_recorders:
+        app = QApplication(sys.argv[:1])
+        app.setApplicationName("WatchLog — Manage Recorders")
+        app.setStyle("Fusion")
+        window = RecorderManagerWindow(config_path)
+        window.show()
+        app.exec()
+        return 0
+
     if args.migrate_only:
         try:
             backend.migrate_legacy_credentials(config_path)
@@ -1289,11 +1729,7 @@ def main() -> int:
     app = QApplication(sys.argv[:1])
     app.setApplicationName("WatchLog Setup")
     app.setStyle("Fusion")
-    window = SetupWindow(
-        config_path,
-        installer_child=args.installer_child,
-        manage_recorders=args.manage_recorders,
-    )
+    window = SetupWindow(config_path, installer_child=args.installer_child)
     window.show()
     app.exec()
     code = window.exit_code
