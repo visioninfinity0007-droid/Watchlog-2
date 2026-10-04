@@ -211,6 +211,44 @@ def run() -> int:
                 "healthy recorder reports close only their current UNKNOWN intervals",
             )
 
+            unknown_auth = {
+                "nvr": {
+                    "reachable": True,
+                    "auth_ok": None,
+                    "reason": "unknown",
+                    "state": "unknown",
+                },
+                "channels": {"enumerated": False, "reported": []},
+            }
+            as_anon(
+                "select wl_report_recorder_health(%s,%s,%s,%s::jsonb)",
+                agent_a, key_a, rec_a, json.dumps(unknown_auth),
+            )
+            unknown_open = cur.execute(
+                """select recorder_id,cause
+                     from recorder_coverage_intervals
+                    where site_id=%s and ended_at is null""",
+                (sa,),
+            ).fetchall()
+            step(
+                len(unknown_open) == 1
+                and str(unknown_open[0][0]) == str(rec_a)
+                and unknown_open[0][1] == "unknown",
+                "reachable recorder with unknown auth remains recorder-scoped UNVERIFIED",
+                str(unknown_open),
+            )
+            as_anon(
+                "select wl_report_recorder_health(%s,%s,%s,%s::jsonb)",
+                agent_a, key_a, rec_a, json.dumps(healthy_report(["1", "2"])),
+            )
+            step(
+                cur.execute(
+                    "select count(*) from recorder_coverage_intervals where site_id=%s and ended_at is null",
+                    (sa,),
+                ).fetchone()[0] == 0,
+                "verified authentication closes the unknown-auth coverage interval",
+            )
+
             # Deterministic 3-hour window:
             # Recorder A has 2 cameras and one 60m gap.
             # 15m of that gap is RECOVERED.
