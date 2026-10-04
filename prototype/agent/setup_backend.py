@@ -22,6 +22,7 @@ import watchlog_agent as core
 import wsdiscovery
 from drivers import DriverError, build
 import credential_store
+import recorder_registry
 from windows_secret import SecretError
 
 from wl_version import VERSION as SETUP_AGENT_VERSION  # single source of truth
@@ -623,6 +624,144 @@ def test_recorder(address: str, username: str, password: str,
         if hikvision_api_unavailable:
             raise ValueError(_CUSTOMER_ERROR["hikvision_integration_unavailable"])
     raise ValueError(_CUSTOMER_ERROR.get(last_class, _CUSTOMER_ERROR["connect"]))
+
+
+def _public_recorder_row(row: dict, *, credential_state: str = "unknown") -> dict:
+    """Customer/support-safe local recorder metadata. Never returns credentials."""
+    return {
+        "local_id": row["local_id"],
+        "cloud_recorder_id": row.get("cloud_recorder_id"),
+        "display_name": row["display_name"],
+        "url": row.get("url") or "",
+        "driver": row.get("driver") or "auto",
+        "vendor": row.get("vendor"),
+        "model": row.get("model"),
+        "firmware": row.get("firmware"),
+        "is_primary": bool(row.get("is_primary")),
+        "is_configured": bool(row.get("is_configured")),
+        "cloud_linked": bool(row.get("cloud_recorder_id")),
+        "credential_state": credential_state,
+    }
+
+
+def list_managed_recorders(config_path: Path) -> list[dict]:
+    """Return the local recorder registry for post-install management.
+
+    Existing single-recorder installs are staged copy-only into the registry.
+    No legacy credential/config is retired by this call.
+    """
+    recorder_registry.migrate_legacy_singleton(config_path)
+    out = []
+    for row in recorder_registry.recorders():
+        state = "available"
+        try:
+            credential_store.load_recorder_credential(row["local_id"])
+        except SecretError:
+            state = "needs_attention"
+        out.append(_public_recorder_row(row, credential_state=state))
+    return out
+
+
+def add_managed_recorder(
+    config_path: Path,
+    address: str,
+    username: str,
+    password: str,
+    *,
+    display_name: str = "",
+    progress: Callable[[str], None] | None = None,
+    hint: dict | None = None,
+    verified_recorder: dict | None = None,
+) -> dict:
+    """Prove and add another recorder locally without reinstalling WatchLog.
+
+    This is local-only until the recorder-aware Agent runtime syncs the registry
+    to wl_sync_recorders. The returned object contains no username/password.
+    """
+    progress = progress or (lambda _message: None)
+    recorder_registry.migrate_legacy_singleton(config_path)
+
+    if verified_recorder:
+        proven = dict(verified_recorder)
+        required = ("url", "vendor", "model", "driver", "channels")
+        if any(key not in proven for key in required):
+            raise ValueError("WatchLog lost the recorder verification. Test the recorder again.")
+        try:
+            if discover.host_of(str(proven["url"])) != discover.host_of(address):
+                raise ValueError("Recorder selection changed after login. Test the recorder again.")
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise ValueError("WatchLog could not reuse the recorder verification.") from exc
+    else:
+        proven = test_recorder(
+            address, username, password, progress=progress, hint=hint
+        )
+
+    name = str(display_name or "").strip()
+    if not name:
+        vendor = str(proven.get("vendor") or "Recorder").strip()
+        model = str(proven.get("model") or "").strip()
+        name = f"{vendor} {model}".strip() or "Recorder"
+
+    rows_before = recorder_registry.recorders()
+    row = recorder_registry.add_recorder(
+        display_name=name,
+        url=proven["url"],
+        driver=proven.get("driver") or "auto",
+        username=username.strip(),
+        password=password,
+        is_primary=not bool(rows_before),
+        vendor=proven.get("vendor"),
+        model=proven.get("model"),
+        firmware=proven.get("firmware"),
+        identity_fingerprint=proven.get("serial") or None,
+    )
+    result = _public_recorder_row(row, credential_state="available")
+    result["channels"] = list(proven.get("channels") or [])
+    result["verified_against_hardware"] = bool(
+        proven.get("verified_against_hardware")
+    )
+    return result
+
+
+def rename_managed_recorder(local_id: str, display_name: str) -> dict:
+    row = recorder_registry.rename_recorder(local_id, display_name)
+    return _public_recorder_row(row, credential_state="available")
+
+
+def make_managed_recorder_primary(local_id: str) -> dict:
+    row = recorder_registry.make_primary(local_id)
+    return _public_recorder_row(row, credential_state="available")
+
+
+def disable_managed_recorder(local_id: str) -> dict:
+    row = recorder_registry.disable_recorder(local_id)
+    return _public_recorder_row(row, credential_state="available")
+
+
+def enable_managed_recorder(local_id: str) -> dict:
+    # Enabling requires its own protected credential to still decrypt. Do not
+    # silently fall back to any other recorder or the legacy singleton.
+    credential_store.load_recorder_credential(local_id)
+    row = recorder_registry.enable_recorder(local_id)
+    return _public_recorder_row(row, credential_state="available")
+
+
+def replace_managed_recorder_credential(
+    local_id: str, username: str, password: str
+) -> dict:
+    """Repair one recorder credential without affecting any sibling recorder."""
+    row = recorder_registry.recorder(local_id)
+    if row is None:
+        raise ValueError("Recorder not found.")
+    if not username.strip() or not password:
+        raise ValueError("Enter the recorder username and password.")
+    credential_store.save_recorder_credential(
+        local_id, username.strip(), password
+    )
+    credential_store.load_recorder_credential(local_id)
+    return _public_recorder_row(row, credential_state="available")
 
 
 def verify_recorder_archive(url: str, driver_name: str, username: str, password: str,
