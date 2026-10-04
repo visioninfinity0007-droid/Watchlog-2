@@ -448,6 +448,8 @@ jobs:
         run: python prototype/tests/e2e_multi_recorder_coverage_pg.py
       - name: Multi-recorder lifecycle — movable primary, immutable continuity (0152)
         run: python prototype/tests/e2e_multi_recorder_continuity_pg.py
+      - name: Multi-recorder reporting coverage — owner/daily truth bridge (0153)
+        run: python prototype/tests/e2e_multi_recorder_reporting_coverage_pg.py
       - name: Multi-recorder authority — stale Agent cannot mutate recorder state
         run: python prototype/tests/e2e_multi_recorder_authority_pg.py
 
