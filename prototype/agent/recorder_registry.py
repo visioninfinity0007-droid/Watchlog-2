@@ -336,6 +336,106 @@ def add_recorder(*, display_name: str, url: str, driver: str,
     return recorder(local_id) or row
 
 
+
+def _replace_record(local_id: str, updater) -> dict:
+    current = load_registry()
+    wanted = str(local_id or "").strip()
+    found = False
+    rows = []
+    for original in current["recorders"]:
+        row = dict(original)
+        if row["local_id"] == wanted:
+            found = True
+            updater(row)
+        rows.append(row)
+    if not found:
+        raise ValueError("recorder not found")
+    save_registry({"schema": REGISTRY_SCHEMA, "recorders": rows})
+    result = recorder(wanted)
+    if result is None:
+        raise ValueError("recorder update did not persist")
+    return result
+
+
+def rename_recorder(local_id: str, display_name: str) -> dict:
+    name = str(display_name or "").strip()
+    if not name:
+        raise ValueError("recorder display_name is required")
+    return _replace_record(
+        local_id,
+        lambda row: row.__setitem__("display_name", name),
+    )
+
+
+def disable_recorder(local_id: str) -> dict:
+    """Disable future runtime use while preserving cloud/local history.
+
+    5.1.0 deliberately does not support primary reassignment: the primary owns
+    legacy spool/health paths and historical dedupe continuity. Therefore only
+    a non-primary, cloud-bound recorder may be disabled through the ordinary
+    post-install workflow.
+    """
+    row = recorder(local_id)
+    if row is None:
+        raise ValueError("recorder not found")
+    if not row.get("is_configured"):
+        return row
+    if row.get("is_primary"):
+        raise ValueError(
+            "the primary recorder cannot be disabled in this WatchLog version"
+        )
+    if not row.get("cloud_recorder_id"):
+        raise ValueError(
+            "an unbound recorder must be rolled back instead of disabled"
+        )
+    return _replace_record(
+        local_id,
+        lambda item: item.__setitem__("is_configured", False),
+    )
+
+
+def enable_recorder(local_id: str) -> dict:
+    """Re-enable a preserved recorder identity.
+
+    Its own DPAPI credential must still decrypt; there is never a fallback to
+    the primary/sibling credential.
+    """
+    row = recorder(local_id)
+    if row is None:
+        raise ValueError("recorder not found")
+    if row.get("is_configured"):
+        return row
+    credential_store.load_recorder_credential(str(local_id))
+    return _replace_record(
+        local_id,
+        lambda item: item.__setitem__("is_configured", True),
+    )
+
+
+def registry_cloud_descriptors() -> list[dict]:
+    """Return the full non-secret registry state, including disabled recorders.
+
+    This is the only descriptor surface suitable for lifecycle synchronization.
+    Runtime RecorderContexts intentionally omit disabled recorders, so using
+    context.cloud_descriptor() alone would leave a disabled cloud recorder
+    incorrectly configured forever.
+    """
+    out = []
+    for row in recorders():
+        out.append({
+            "local_key": row["local_id"],
+            "display_name": row["display_name"],
+            "vendor": row.get("vendor"),
+            "model": row.get("model"),
+            "driver": row.get("driver") or "auto",
+            "firmware": row.get("firmware"),
+            "identity_fingerprint": row.get("identity_fingerprint"),
+            "is_primary": bool(row.get("is_primary")),
+            "is_configured": bool(row.get("is_configured")),
+        })
+    return out
+
+
 def remove_unbound_recorder(local_id: str) -> dict:
     """Rollback a recorder that has never acquired cloud identity.
 
