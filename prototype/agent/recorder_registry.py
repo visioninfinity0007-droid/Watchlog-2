@@ -98,6 +98,10 @@ def validate_registry(payload: dict) -> dict:
         raise ValueError(
             "a non-empty recorder registry needs exactly one continuity owner"
         )
+    if continuity and not continuity[0]["is_configured"]:
+        raise ValueError(
+            "the continuity owner must remain configured in WatchLog 5.1"
+        )
 
     return {"schema": REGISTRY_SCHEMA, "recorders": normalized}
 
