@@ -22,6 +22,7 @@ declare
   v_tenant uuid;
   v_current_agent uuid;
   v_recorders jsonb;
+  v_fresh_cut timestamptz := now() - interval '15 minutes';
 begin
   v_tenant := public.wl_assert_my_site(p_site_id);
   v_current_agent := public.wl_current_site_agent(p_site_id);
@@ -51,6 +52,7 @@ begin
       rh.updated_at as checked_at,
       case
         when rh.recorder_id is null then 'unknown'
+        when rh.updated_at is null or rh.updated_at < v_fresh_cut then 'unknown'
         when rh.nvr_reachable is false then 'offline'
         when rh.nvr_auth_ok is false then 'attention'
         when lower(coalesce(rh.storage_state,'unknown')) in ('fault','degraded')
@@ -62,6 +64,7 @@ begin
       end as owner_state,
       case
         when rh.recorder_id is null then null
+        when rh.updated_at is null or rh.updated_at < v_fresh_cut then null
         when rh.nvr_reachable is false then 'connection'
         when rh.nvr_auth_ok is false then 'sign_in'
         when lower(coalesce(rh.storage_state,'unknown')) in ('fault','degraded')
