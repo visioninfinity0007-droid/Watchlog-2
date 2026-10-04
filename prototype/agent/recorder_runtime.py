@@ -68,13 +68,25 @@ def _bound_config(base_cfg, row: dict):
     bound.recorder_local_id = row["local_id"]
     bound.recorder_cloud_id = row.get("cloud_recorder_id")
     bound.recorder_display_name = row.get("display_name") or "Recorder"
-    # Outage detection is recorder-local. Never let Recorder A advance Recorder B's
-    # last-live clock. Keep the legacy singleton path unchanged when no context is used.
+    # Preserve the existing singleton durable paths for the primary recorder so an
+    # upgrade does not abandon pending health evidence or the last-live outage clock.
+    # Secondary recorders get isolated files to avoid cross-recorder SQLite/clock collisions.
     if hasattr(base_cfg, "last_live_path"):
         base_last = base_cfg.last_live_path
-        bound.last_live_path = base_last.with_name(
-            f"{base_last.stem}.{row['local_id']}{base_last.suffix}"
-        )
+        if row.get("is_primary"):
+            bound.last_live_path = base_last
+        else:
+            bound.last_live_path = base_last.with_name(
+                f"{base_last.stem}.{row['local_id']}{base_last.suffix}"
+            )
+    if hasattr(base_cfg, "health_store_path"):
+        base_health = base_cfg.health_store_path
+        if row.get("is_primary"):
+            bound.health_store_path = base_health
+        else:
+            bound.health_store_path = base_health.with_name(
+                f"{base_health.stem}.{row['local_id']}{base_health.suffix}"
+            )
     return bound
 
 
