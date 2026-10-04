@@ -211,3 +211,49 @@ def test_add_rejects_proof_for_different_selected_host():
         except ValueError:
             pass
         assert len(rr.recorders()) == 1
+
+
+def test_verified_credential_repair_updates_only_that_recorder():
+    with _Env() as env:
+        _legacy(env)
+        primary = sb.list_managed_recorders(env.ini)[0]
+        second = sb.add_managed_recorder(
+            env.ini, "192.0.2.20", "u2", "p2",
+            display_name="Recorder 2", verified_recorder=_proven(),
+        )
+
+        repaired = sb.repair_managed_recorder_credential(
+            second["local_id"],
+            "u2-new",
+            "p2-new",
+            verified_recorder=_proven(
+                url="http://192.0.2.20", vendor="Dahua", model="TEST-B2"
+            ),
+        )
+        assert repaired["model"] == "TEST-B2"
+        assert cs.load_recorder_credential(second["local_id"])["password"] == "p2-new"
+        assert cs.load_recorder_credential(primary["local_id"])["password"] == "legacy-pw"
+
+
+def test_failed_credential_verification_cannot_overwrite_existing_secret(monkeypatch):
+    with _Env() as env:
+        _legacy(env)
+        sb.list_managed_recorders(env.ini)
+        second = sb.add_managed_recorder(
+            env.ini, "192.0.2.20", "u2", "known-good",
+            display_name="Recorder 2", verified_recorder=_proven(),
+        )
+
+        def fail(*_args, **_kwargs):
+            raise ValueError("The recorder rejected that username or password.")
+
+        monkeypatch.setattr(sb, "test_recorder", fail)
+        try:
+            sb.repair_managed_recorder_credential(
+                second["local_id"], "u2", "wrong-password"
+            )
+            assert False, "failed proof must not replace the protected credential"
+        except ValueError:
+            pass
+
+        assert cs.load_recorder_credential(second["local_id"])["password"] == "known-good"
