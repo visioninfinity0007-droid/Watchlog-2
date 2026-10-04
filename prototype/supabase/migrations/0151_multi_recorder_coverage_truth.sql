@@ -201,7 +201,7 @@ declare
 begin
   v_verified := (
     new.nvr_reachable is true
-    and coalesce(new.nvr_auth_ok,true)
+    and new.nvr_auth_ok is true
   );
   v_cause := case
     when new.nvr_reachable is false then coalesce(new.reason_code,'nvr_unreachable')
@@ -257,7 +257,7 @@ begin
   loop
     perform public.wl_set_recorder_coverage_state(
       x.recorder_id,x.tenant_id,x.site_id,
-      (x.nvr_reachable is true and coalesce(x.nvr_auth_ok,true)),
+      (x.nvr_reachable is true and x.nvr_auth_ok is true),
       case
         when x.nvr_reachable is false then coalesce(x.reason_code,'nvr_unreachable')
         when x.nvr_auth_ok is false then coalesce(x.reason_code,'nvr_auth_failed')
