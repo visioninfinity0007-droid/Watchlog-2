@@ -277,8 +277,19 @@ def run() -> int:
                 and str(recent_by_type["portal_probe_b"]["recorder_id"]) == str(rec_b),
                 "recent owner events remain distinct despite overlapping Channel 1",
             )
-            step(context["facts_version"] == "watchlog-ai-context-v6",
-                 "owner context version advertises recorder provenance")
+            step(context["facts_version"] == "watchlog-ai-context-v7",
+                 "owner context version advertises recorder-safe capability semantics")
+            step(
+                len(context["recorders"]) == 2
+                and {str(x["id"]) for x in context["recorders"]} == {str(rec_a), str(rec_b)},
+                "AI context carries the customer-safe recorder list",
+            )
+            step(
+                context["recorder"] is None
+                and context["capabilities"] == {}
+                and context["capability_known"] is False,
+                "multi-recorder AI context fails closed on legacy aggregate recorder/capability truth",
+            )
 
             ub, tb, sb = bootstrap(
                 "portal-rec-b@watchlog.test", "Portal Recorder B", "Office B"
