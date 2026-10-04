@@ -186,7 +186,7 @@ begin
   ) values (
     p_recorder_id,p_agent_id,p_tenant_id,p_site_id,
     v_reachable,v_auth_ok,v_reason,
-    case when v_reachable and coalesce(v_auth_ok,true) then v_now else null end,
+    case when v_reachable is true and v_auth_ok is true then v_now else null end,
     v_now,v_now
   )
   on conflict (recorder_id,agent_id) do update
@@ -194,7 +194,7 @@ begin
          nvr_auth_ok=excluded.nvr_auth_ok,
          reason_code=excluded.reason_code,
          last_ok_at=case
-           when excluded.nvr_reachable and coalesce(excluded.nvr_auth_ok,true)
+           when excluded.nvr_reachable is true and excluded.nvr_auth_ok is true
            then v_now else rh.last_ok_at end,
          last_change_at=case
            when rh.nvr_reachable is distinct from excluded.nvr_reachable
@@ -225,7 +225,7 @@ begin
     where coalesce(c->>'channel','')<>''
   ),
   det as (
-    select (coalesce(v_reachable,false) and coalesce(v_auth_ok,true) and v_enumerated) as ok
+    select (v_reachable is true and v_auth_ok is true and v_enumerated) as ok
   ),
   derived as (
     select cm.id as camera_id, cm.channel,
@@ -437,7 +437,7 @@ begin
   ) values (
     v_agent.id,v_agent.tenant_id,v_agent.site_id,v_reachable,v_auth_ok,
     v_reason,
-    case when v_reachable and coalesce(v_auth_ok,true) then v_now else null end,
+    case when v_reachable is true and v_auth_ok is true then v_now else null end,
     v_now,v_now
   )
   on conflict (agent_id) do update
@@ -445,7 +445,7 @@ begin
          nvr_auth_ok=excluded.nvr_auth_ok,
          reason_code=excluded.reason_code,
          last_ok_at=case
-           when excluded.nvr_reachable and coalesce(excluded.nvr_auth_ok,true)
+           when excluded.nvr_reachable is true and excluded.nvr_auth_ok is true
            then v_now else nh.last_ok_at end,
          last_change_at=case
            when nh.nvr_reachable is distinct from excluded.nvr_reachable
