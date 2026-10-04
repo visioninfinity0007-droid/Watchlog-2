@@ -144,6 +144,18 @@ begin
     raise exception 'agent not recognised' using errcode='28000';
   end if;
 
+  if exists (
+    select 1 from jsonb_array_elements(coalesce(p_transitions,'[]'::jsonb)) t
+     where nullif(t->>'recorder_id','') is not null
+  ) or exists (
+    select 1 from jsonb_array_elements(coalesce(p_checkpoints,'[]'::jsonb)) x
+     where nullif(x->>'recorder_id','') is not null
+  ) then
+    perform public.wl_assert_current_agent_authority(
+      v_agent.id,v_agent.site_id
+    );
+  end if;
+
   -- Any legacy row needs a deterministic singleton recorder. On a true
   -- multi-recorder site wl_legacy_recorder_for_agent raises "ambiguous".
   if exists (
@@ -485,6 +497,15 @@ begin
   v_agent := public.wl_auth_agent(p_agent_id,p_agent_key);
   if v_agent.id is null then
     raise exception 'agent not recognised' using errcode='28000';
+  end if;
+
+  if exists (
+    select 1 from jsonb_array_elements(coalesce(p_transitions,'[]'::jsonb)) t
+     where nullif(t->>'recorder_id','') is not null
+  ) then
+    perform public.wl_assert_current_agent_authority(
+      v_agent.id,v_agent.site_id
+    );
   end if;
 
   if exists (
