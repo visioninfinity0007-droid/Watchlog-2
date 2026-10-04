@@ -60,6 +60,11 @@ def _validate_record(rec: dict) -> dict:
         "identity_fingerprint": (str(rec.get("identity_fingerprint")).strip()
                                  if rec.get("identity_fingerprint") else None),
         "is_primary": bool(rec.get("is_primary", False)),
+        # Backward-compatible local backfill: before primary reassignment existed,
+        # the original primary was necessarily the legacy continuity owner.
+        "continuity_owner": bool(
+            rec.get("continuity_owner", rec.get("is_primary", False))
+        ),
         "is_configured": bool(rec.get("is_configured", True)),
     }
     return out
@@ -87,6 +92,12 @@ def validate_registry(payload: dict) -> dict:
         raise ValueError("at most one configured recorder may be primary")
     if normalized and not configured_primaries:
         raise ValueError("a non-empty recorder registry needs one configured primary")
+
+    continuity = [row for row in normalized if row["continuity_owner"]]
+    if normalized and len(continuity) != 1:
+        raise ValueError(
+            "a non-empty recorder registry needs exactly one continuity owner"
+        )
 
     return {"schema": REGISTRY_SCHEMA, "recorders": normalized}
 
@@ -129,6 +140,13 @@ def recorder(local_id: str) -> dict | None:
 def primary_recorder() -> dict | None:
     for row in recorders():
         if row["is_primary"] and row["is_configured"]:
+            return row
+    return None
+
+
+def continuity_recorder() -> dict | None:
+    for row in recorders():
+        if row.get("continuity_owner"):
             return row
     return None
 
@@ -273,6 +291,7 @@ def migrate_legacy_singleton(config_path: Path) -> dict | None:
         "firmware": None,
         "identity_fingerprint": None,
         "is_primary": True,
+        "continuity_owner": True,
         "is_configured": True,
     }
     save_registry({"schema": REGISTRY_SCHEMA, "recorders": [row]})
@@ -319,6 +338,7 @@ def add_recorder(*, display_name: str, url: str, driver: str,
         "firmware": firmware,
         "identity_fingerprint": identity_fingerprint,
         "is_primary": is_primary,
+        "continuity_owner": False,
         "is_configured": True,
     }
 
@@ -367,13 +387,53 @@ def rename_recorder(local_id: str, display_name: str) -> dict:
     )
 
 
+def make_primary(local_id: str) -> dict:
+    """Change operator-preferred primary without moving legacy continuity.
+
+    Primary reassignment is allowed only after every configured recorder has a
+    stable cloud identity. This prevents a pre-cutover primary switch from
+    confusing adoption/stamping of the original singleton recorder.
+    """
+    current = load_registry()
+    wanted = str(local_id or "").strip()
+    target = next(
+        (row for row in current["recorders"] if row["local_id"] == wanted),
+        None,
+    )
+    if target is None or not target.get("is_configured"):
+        raise ValueError("configured recorder not found")
+    if not target.get("cloud_recorder_id"):
+        raise ValueError(
+            "this recorder must be linked to WatchLog before it can become primary"
+        )
+    unbound = [
+        row for row in current["recorders"]
+        if row.get("is_configured") and not row.get("cloud_recorder_id")
+    ]
+    if unbound:
+        raise ValueError(
+            "all configured recorders must be linked before changing primary"
+        )
+
+    rows = []
+    for original in current["recorders"]:
+        row = dict(original)
+        row["is_primary"] = row["local_id"] == wanted
+        # continuity_owner is intentionally untouched.
+        rows.append(row)
+    save_registry({"schema": REGISTRY_SCHEMA, "recorders": rows})
+    result = recorder(wanted)
+    if result is None:
+        raise ValueError("primary recorder update did not persist")
+    return result
+
+
 def disable_recorder(local_id: str) -> dict:
     """Disable future runtime use while preserving cloud/local history.
 
-    5.1.0 deliberately does not support primary reassignment: the primary owns
-    legacy spool/health paths and historical dedupe continuity. Therefore only
-    a non-primary, cloud-bound recorder may be disabled through the ordinary
-    post-install workflow.
+    The preferred primary must be moved first. The immutable continuity owner
+    may be disabled after that; its legacy spool/health files and credential are
+    preserved and never reassigned to another recorder.
     """
     row = recorder(local_id)
     if row is None:
@@ -382,7 +442,7 @@ def disable_recorder(local_id: str) -> dict:
         return row
     if row.get("is_primary"):
         raise ValueError(
-            "the primary recorder cannot be disabled in this WatchLog version"
+            "choose another primary recorder before disabling this recorder"
         )
     if not row.get("cloud_recorder_id"):
         raise ValueError(
