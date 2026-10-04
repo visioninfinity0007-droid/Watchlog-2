@@ -319,6 +319,41 @@ def run() -> int:
                 "multi-recorder AI context fails closed on legacy aggregate recorder/capability truth",
             )
 
+            # Disable the secondary through the governed Agent sync path. Historical
+            # recorder/camera/event rows remain, but live owner context must stop
+            # presenting that recorder's cameras/faults as current monitoring truth.
+            anon_call(
+                "select wl_sync_recorders(%s,%s,%s::jsonb)",
+                agent_a, key_a,
+                json.dumps([
+                    {
+                        "local_key": "rec-b",
+                        "display_name": "Main building recorder",
+                        "is_primary": False,
+                        "is_configured": False,
+                    }
+                ]),
+            )
+            after_disable = as_auth(
+                ua, "select wl_my_site_recorders(%s)", sa
+            )[0]
+            step(
+                len(after_disable["recorders"]) == 1
+                and str(after_disable["recorders"][0]["id"]) == str(rec_a),
+                "disabled secondary leaves owner recorder list but preserves history",
+            )
+            context_disabled = as_auth(ua, "select wl_ai_context(%s)", sa)[0]
+            active_camera_ids = {str(row["id"]) for row in context_disabled["cameras"]}
+            step(
+                str(cam_a) in active_camera_ids and str(cam_b) not in active_camera_ids,
+                "disabled recorder cameras are not presented as current monitored cameras",
+            )
+            disabled_faults = context_disabled.get("faults") or []
+            step(
+                not any(str(row.get("camera") or "") == "Main gate" for row in disabled_faults),
+                "disabled recorder camera faults are excluded from live owner context",
+            )
+
             ub, tb, sb = bootstrap(
                 "portal-rec-b@watchlog.test", "Portal Recorder B", "Office B"
             )
