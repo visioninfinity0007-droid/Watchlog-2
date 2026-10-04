@@ -77,6 +77,17 @@ def run():
                     cur.execute("reset role")
                     cur.execute("release savepoint anon_sp")
 
+            def as_anon_raises(sql, *params):
+                cur.execute("savepoint anon_err")
+                cur.execute("set local role anon")
+                raised, message = False, ""
+                try:
+                    cur.execute(sql, params or None).fetchone()
+                except psycopg.Error as exc:
+                    raised, message = True, str(exc).splitlines()[0]
+                cur.execute("rollback to savepoint anon_err")
+                return raised, message
+
             uid = cur.execute(
                 "insert into auth.users(id,email) values(gen_random_uuid(),%s) returning id",
                 ("continuity@watchlog.test",),
@@ -229,8 +240,10 @@ def run():
                  and by_rec[str(rec_b)][0] == str(cam_b),
                  "events remain distinct after preferred-primary promotion")
 
-            # Disable the continuity owner only after B is preferred primary.
-            as_anon(
+            # Contract v4 / 5.1: continuity owner cannot be disabled. The failed
+            # desired-state mutation must roll back atomically, including the temporary
+            # preferred-primary clearing inside wl_sync_recorders.
+            raised, msg = as_anon_raises(
                 "select wl_sync_recorders(%s,%s,%s::jsonb)",
                 agent_id, key, json.dumps([
                     {
@@ -247,46 +260,83 @@ def run():
                     },
                 ]),
             )
-            disabled = cur.execute(
-                "select is_primary,is_configured,continuity_owner from recorders where id=%s",
-                (rec_a,),
-            ).fetchone()
+            step(raised and "continuity recorder cannot be disabled" in msg.lower(),
+                 "contract v4 rejects disabling the immutable continuity recorder", msg)
+
+            after_reject = {
+                str(r[0]): (r[1], r[2], r[3])
+                for r in cur.execute(
+                    "select id,is_primary,is_configured,continuity_owner "
+                    "from recorders where site_id=%s",
+                    (site_id,),
+                ).fetchall()
+            }
+            step(after_reject[str(rec_a)] == (False, True, True)
+                 and after_reject[str(rec_b)] == (True, True, False),
+                 "failed continuity-disable payload is atomic; preferred primary remains B",
+                 str(after_reject))
+
             preserved = cur.execute(
                 "select id,recorder_id from cameras where id=%s",
                 (cam_a,),
             ).fetchone()
-            step(disabled == (False, False, True),
-                 "continuity owner may be disabled without losing continuity flag")
             step(str(preserved[0]) == str(cam_a)
                  and str(preserved[1]) == str(rec_a),
-                 "disabling continuity owner preserves historical camera lineage")
+                 "rejected lifecycle change preserves historical camera lineage")
 
-            # Re-enable A; preferred primary stays B and continuity still A.
+            # Ordinary secondary lifecycle remains supported. Move preferred primary
+            # back to A, disable B, then re-enable B without changing continuity owner.
             as_anon(
                 "select wl_sync_recorders(%s,%s,%s::jsonb)",
                 agent_id, key, json.dumps([
                     {
                         "local_key": "rec-a",
                         "display_name": "Recorder A",
-                        "is_primary": False,
+                        "is_primary": True,
                         "is_configured": True,
                     },
                     {
                         "local_key": "rec-b",
                         "display_name": "Recorder B",
+                        "is_primary": False,
+                        "is_configured": False,
+                    },
+                ]),
+            )
+            disabled_b = cur.execute(
+                "select is_primary,is_configured,continuity_owner "
+                "from recorders where id=%s",
+                (rec_b,),
+            ).fetchone()
+            step(disabled_b == (False, False, False),
+                 "ordinary secondary recorder can be disabled")
+
+            as_anon(
+                "select wl_sync_recorders(%s,%s,%s::jsonb)",
+                agent_id, key, json.dumps([
+                    {
+                        "local_key": "rec-a",
+                        "display_name": "Recorder A",
                         "is_primary": True,
+                        "is_configured": True,
+                    },
+                    {
+                        "local_key": "rec-b",
+                        "display_name": "Recorder B",
+                        "is_primary": False,
                         "is_configured": True,
                     },
                 ]),
             )
-            again = cur.execute(
-                "select is_primary,is_configured,continuity_owner from recorders where id=%s",
-                (rec_a,),
+            enabled_b = cur.execute(
+                "select is_primary,is_configured,continuity_owner "
+                "from recorders where id=%s",
+                (rec_b,),
             ).fetchone()
-            step(again == (False, True, True),
-                 "re-enable preserves preferred-primary and continuity identities")
+            step(enabled_b == (False, True, False),
+                 "ordinary secondary recorder can be re-enabled")
 
-            contract = as_anon(
+                        contract = as_anon(
                 "select wl_multi_recorder_agent_contract(%s,%s)",
                 agent_id, key,
             )[0]
