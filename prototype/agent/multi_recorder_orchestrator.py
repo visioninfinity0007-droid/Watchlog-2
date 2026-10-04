@@ -97,6 +97,35 @@ def _sync_identity_payload(cloud, state: dict, contexts) -> dict:
     return mapping
 
 
+def _sync_registry_state(cloud, state: dict) -> dict:
+    """Synchronize the complete non-secret registry, including disabled rows.
+
+    Worker contexts intentionally contain only configured recorders. Lifecycle
+    state cannot use that filtered set or a disabled cloud recorder would remain
+    configured forever. The server mapping must exactly cover every local row so
+    local/cloud identity drift fails closed.
+    """
+    payload = recorder_registry.registry_cloud_descriptors()
+    if not payload:
+        return {}
+    mapping = cloud.call(
+        "wl_sync_recorders",
+        p_agent_id=state["agent_id"],
+        p_agent_key=state["agent_key"],
+        p_recorders=payload,
+    )
+    if not isinstance(mapping, dict):
+        raise RuntimeError("recorder registry sync returned no identity mapping")
+    expected = {str(row["local_key"]) for row in payload}
+    returned = {str(k) for k in mapping}
+    if returned != expected:
+        raise RuntimeError(
+            "recorder registry sync mapping did not exactly match local registry"
+        )
+    recorder_registry.apply_cloud_mapping(mapping)
+    return mapping
+
+
 def _stamp_primary_legacy_spool(primary: recorder_runtime.RecorderContext) -> int:
     """Make queued singleton events unambiguous before any secondary cloud recorder exists."""
     if not primary.cloud_recorder_id:
@@ -166,6 +195,11 @@ def bind_cloud_identities(cloud, state: dict,
 
     mapping = _sync_identity_payload(cloud, state, contexts)
     _apply_mapping(contexts, mapping)
+
+    # Propagate lifecycle state for every historical/local recorder row after
+    # active identities are safely bound. This is what makes disabling a
+    # secondary recorder deterministic without deleting its cloud identity.
+    _sync_registry_state(cloud, state)
 
     # A one-recorder registry may also contain legacy queued events. Stamping it
     # is harmless and means a later add-recorder cutover has no old ambiguity.
