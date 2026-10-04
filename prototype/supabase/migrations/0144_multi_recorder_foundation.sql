@@ -213,6 +213,31 @@ for each row
 when (new.recorder_id is null)
 execute function public.wl_camera_assign_default_recorder();
 
+-- Owner-only authority assertion for NEW recorder-aware Agent paths.
+-- Legacy singleton RPCs retain their historical compatibility behavior, while
+-- any explicit recorder path must be driven by the deterministic current site
+-- Agent. This prevents a stale enrolled Agent from reviving itself by writing
+-- health/events and advancing last_seen_at.
+create or replace function public.wl_assert_current_agent_authority(
+  p_agent_id uuid,
+  p_site_id uuid
+) returns void
+language plpgsql
+stable
+set search_path = public
+as $function$
+begin
+  if public.wl_current_site_agent(p_site_id) is distinct from p_agent_id then
+    raise exception 'agent is not current site authority'
+      using errcode='42501';
+  end if;
+end
+$function$;
+
+revoke all on function public.wl_assert_current_agent_authority(uuid,uuid)
+  from public,anon,authenticated,service_role;
+
+
 -- Owner-only helper used after a wrapper has authenticated an Agent.
 -- It lazily creates the legacy default recorder for a new single-recorder site.
 -- Once a site has more than one recorder row, the legacy path fails closed.
@@ -829,6 +854,18 @@ begin
 
   if p_events is null or jsonb_typeof(p_events) <> 'array' then
     raise exception 'events must be a JSON array' using errcode='22023';
+  end if;
+
+  -- Explicit recorder identity is the new multi-recorder path and is allowed
+  -- only from the current site Agent. Legacy rows without recorder_id keep the
+  -- pre-5.1 compatibility path below.
+  if exists (
+    select 1 from jsonb_array_elements(p_events) e
+     where nullif(e->>'recorder_id','') is not null
+  ) then
+    perform public.wl_assert_current_agent_authority(
+      v_agent.id,v_agent.site_id
+    );
   end if;
 
   select count(*) into v_received
