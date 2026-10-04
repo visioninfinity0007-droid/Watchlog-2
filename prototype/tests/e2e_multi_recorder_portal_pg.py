@@ -241,6 +241,34 @@ def run() -> int:
             step(by_id[str(rec_a)]["state"] == "healthy"
                  and by_id[str(rec_b)]["state"] == "offline",
                  "recorder availability remains independent")
+
+            # A stale recorder-health row must never remain customer-visible as
+            # Available/Healthy after its governed freshness window expires.
+            cur.execute(
+                """update recorder_health
+                      set updated_at=now()-interval '16 minutes'
+                    where recorder_id=%s and agent_id=%s""",
+                (rec_a, agent_a),
+            )
+            stale_payload = as_auth(
+                ua, "select wl_my_site_recorders(%s)", sa
+            )[0]
+            stale_by_id = {str(row["id"]): row for row in stale_payload["recorders"]}
+            step(
+                stale_by_id[str(rec_a)]["state"] == "unknown"
+                and stale_by_id[str(rec_a)]["issue"] is None,
+                "stale recorder health becomes Not verified, never stale healthy",
+            )
+            # Restore a fresh governed observation for the remaining assertions.
+            anon_call(
+                "select wl_report_recorder_health(%s,%s,%s,%s::jsonb)",
+                agent_a, key_a, rec_a, json.dumps(healthy_report),
+            )
+            payload = as_auth(
+                ua, "select wl_my_site_recorders(%s)", sa
+            )[0]
+            rows = payload["recorders"]
+            by_id = {str(row["id"]): row for row in rows}
             step([str(x) for x in by_id[str(rec_a)]["camera_ids"]] == [str(cam_a)]
                  and [str(x) for x in by_id[str(rec_b)]["camera_ids"]] == [str(cam_b)],
                  "overlapping Channel 1 cameras group under the correct recorder")
