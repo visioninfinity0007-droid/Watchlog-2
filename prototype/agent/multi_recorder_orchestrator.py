@@ -18,7 +18,7 @@ import recorder_registry
 import recorder_runtime
 
 
-MULTI_RECORDER_CONTRACT_VERSION = 3
+MULTI_RECORDER_CONTRACT_VERSION = 4
 MULTI_RECORDER_REQUIRED_FEATURES = frozenset({
     "recorders",
     "recorder_cameras",
@@ -29,6 +29,7 @@ MULTI_RECORDER_REQUIRED_FEATURES = frozenset({
     "recorder_capabilities",
     "recorder_job_routing",
     "recorder_analytics",
+    "recorder_continuity",
 })
 
 
@@ -126,57 +127,48 @@ def _sync_registry_state(cloud, state: dict) -> dict:
     return mapping
 
 
-def _stamp_primary_legacy_spool(primary: recorder_runtime.RecorderContext) -> int:
-    """Make queued singleton events unambiguous before any secondary cloud recorder exists."""
-    if not primary.cloud_recorder_id:
-        raise RuntimeError("primary recorder cloud identity is not bound")
+def _stamp_legacy_spool(cfg, recorder_id: str) -> int:
+    """Attribute queued singleton events to the immutable continuity recorder."""
+    if not recorder_id:
+        raise RuntimeError("continuity recorder cloud identity is not bound")
     from spool import Spool
-    spool = Spool(primary.config.spool_path, primary.config.spool_max_rows)
+    spool = Spool(cfg.spool_path, cfg.spool_max_rows)
     try:
-        return spool.stamp_missing_recorder_id(primary.cloud_recorder_id)
+        return spool.stamp_missing_recorder_id(str(recorder_id))
     finally:
         spool.close()
 
 
-def _stamp_primary_legacy_health(primary: recorder_runtime.RecorderContext,
-                                 state: dict) -> dict:
-    """Attribute the existing singleton health ledger before secondary creation.
-
-    The primary context deliberately keeps the legacy health.sqlite path. Missing
-    health history is fine; conflicting provenance is not and raises fail-closed.
-    """
-    if not primary.cloud_recorder_id:
-        raise RuntimeError("primary recorder cloud identity is not bound")
+def _stamp_legacy_health(cfg, recorder_id: str, state: dict) -> dict:
+    """Attribute singleton health history to the immutable continuity recorder."""
+    if not recorder_id:
+        raise RuntimeError("continuity recorder cloud identity is not bound")
     from pathlib import Path
-    path = Path(primary.config.health_store_path)
+    path = Path(cfg.health_store_path)
     if not path.exists():
         return {
             "transitions": 0,
             "checkpoints": 0,
             "last_state": 0,
-            "recorder_id": str(primary.cloud_recorder_id),
+            "recorder_id": str(recorder_id),
         }
 
     import health_store
     store = health_store.HealthStore(path, agent_id=state["agent_id"])
     try:
-        return store.stamp_missing_recorder_id(primary.cloud_recorder_id)
+        return store.stamp_missing_recorder_id(str(recorder_id))
     finally:
         store.close()
 
 
 def bind_cloud_identities(cloud, state: dict,
-                          contexts: list[recorder_runtime.RecorderContext]) -> dict:
+                          contexts: list[recorder_runtime.RecorderContext],
+                          base_cfg=None) -> dict:
     """Bind every configured recorder before workers start.
 
-    Multi-recorder cutover is two-phase:
-      1. bind/adopt the primary recorder only;
-      2. stamp queued legacy primary events AND durable health evidence with
-         that cloud recorder UUID;
-      3. only then sync the complete recorder set, which may create secondaries.
-
-    If either cutover stamp fails, no secondary cloud recorder is created and
-    the old single-recorder runtime remains recoverable.
+    The immutable continuity recorder is bound/stamped before any secondary can
+    exist. Preferred-primary designation may later move, but continuity never
+    follows it.
     """
     if not contexts:
         return {}
@@ -184,29 +176,55 @@ def bind_cloud_identities(cloud, state: dict,
     primaries = [ctx for ctx in contexts if ctx.is_primary]
     if len(primaries) != 1:
         raise RuntimeError("multi-recorder cutover requires exactly one primary")
-    primary = primaries[0]
 
-    if len(contexts) > 1:
-        if not primary.cloud_recorder_id:
-            primary_mapping = _sync_identity_payload(cloud, state, [primary])
-            _apply_mapping(contexts, primary_mapping)
-        _stamp_primary_legacy_spool(primary)
-        _stamp_primary_legacy_health(primary, state)
+    registry_rows = recorder_registry.recorders()
+    continuity_rows = [
+        row for row in registry_rows if row.get("continuity_owner")
+    ]
+    if len(continuity_rows) != 1:
+        raise RuntimeError("multi-recorder registry requires exactly one continuity owner")
+    continuity_row = continuity_rows[0]
+    continuity = next(
+        (ctx for ctx in contexts if ctx.local_id == continuity_row["local_id"]),
+        None,
+    )
+
+    if continuity is not None:
+        if not continuity.cloud_recorder_id:
+            # Before first cloud binding the continuity owner must still be the
+            # preferred primary. Primary reassignment is blocked locally until
+            # every configured recorder has a cloud identity.
+            if not continuity.is_primary:
+                raise RuntimeError(
+                    "unbound continuity recorder must remain primary during cutover"
+                )
+            continuity_mapping = _sync_identity_payload(cloud, state, [continuity])
+            _apply_mapping(contexts, continuity_mapping)
+        continuity_id = str(continuity.cloud_recorder_id or "")
+        _stamp_legacy_spool(continuity.config, continuity_id)
+        _stamp_legacy_health(continuity.config, continuity_id, state)
+    else:
+        # The continuity owner may be deliberately disabled after a safe primary
+        # switch. Its historical singleton paths still belong to it and must
+        # never be stamped with the new preferred primary's UUID.
+        continuity_id = str(continuity_row.get("cloud_recorder_id") or "")
+        if not continuity_id:
+            raise RuntimeError(
+                "disabled continuity recorder must already be cloud-bound"
+            )
+        if base_cfg is None:
+            raise RuntimeError(
+                "base config required to preserve disabled continuity history"
+            )
+        _stamp_legacy_spool(base_cfg, continuity_id)
+        _stamp_legacy_health(base_cfg, continuity_id, state)
 
     mapping = _sync_identity_payload(cloud, state, contexts)
     _apply_mapping(contexts, mapping)
 
-    # Propagate lifecycle state for every historical/local recorder row after
-    # active identities are safely bound. This is what makes disabling a
-    # secondary recorder deterministic without deleting its cloud identity.
+    # Propagate the complete lifecycle state, including disabled historical rows
+    # and the current preferred-primary designation.
     _sync_registry_state(cloud, state)
-
-    # A one-recorder registry may also contain legacy queued events. Stamping it
-    # is harmless and means a later add-recorder cutover has no old ambiguity.
-    if len(contexts) == 1:
-        _stamp_primary_legacy_spool(primary)
-        _stamp_primary_legacy_health(primary, state)
-
     return mapping
 
 
@@ -299,7 +317,7 @@ def prepare_recorders(base_cfg, state: dict, cloud, open_driver_fn) -> list[Prep
         return []
 
     require_cloud_contract(cloud, state)
-    bind_cloud_identities(cloud, state, contexts)
+    bind_cloud_identities(cloud, state, contexts, base_cfg=base_cfg)
     return [
         probe_and_sync_recorder(cloud, state, ctx, open_driver_fn)
         for ctx in contexts
