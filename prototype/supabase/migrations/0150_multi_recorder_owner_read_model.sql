@@ -139,6 +139,8 @@ declare
   v_onboarding jsonb;
   v_recent jsonb;
   v_camera_rows jsonb;
+  v_recorders jsonb;
+  v_recorder_count int := 0;
 begin
   select * into v_site
     from public.sites
@@ -148,6 +150,8 @@ begin
   v_diag := public.wl_my_site_diagnosis(p_site_id);
   v_ctx := public.wl_my_site_context(p_site_id);
   v_onboarding := public.wl_onboarding_status(p_site_id);
+  v_recorders := public.wl_my_site_recorders(p_site_id);
+  v_recorder_count := coalesce(jsonb_array_length(v_recorders->'recorders'),0);
 
   select coalesce(
     jsonb_agg(to_jsonb(r) order by r.device_ts desc),
@@ -220,7 +224,7 @@ begin
     and coalesce(c.is_canonical,true);
 
   return jsonb_build_object(
-    'facts_version','watchlog-ai-context-v6',
+    'facts_version','watchlog-ai-context-v7',
     'generated_at',now(),
     'site',jsonb_build_object(
       'id',v_site.id,
@@ -229,10 +233,20 @@ begin
     ),
     'business_context',v_ctx,
     'onboarding',v_onboarding,
-    'recorder',v_diag->'recorder',
+    -- Legacy recorder/capability diagnosis is only valid while recorder
+    -- identity is singleton. On a true multi-recorder site fail closed rather
+    -- than projecting one recorder's capability truth onto the whole site.
+    'recorder',case when v_recorder_count<=1 then v_diag->'recorder' else null end,
+    'recorders',coalesce(v_recorders->'recorders','[]'::jsonb),
     'connectivity',v_diag->'connectivity',
-    'capabilities',v_diag->'capabilities',
-    'capability_known',v_diag->'capability_known',
+    'capabilities',case
+      when v_recorder_count<=1 then v_diag->'capabilities'
+      else '{}'::jsonb
+    end,
+    'capability_known',case
+      when v_recorder_count<=1 then coalesce((v_diag->>'capability_known')::boolean,false)
+      else false
+    end,
     'cameras',v_camera_rows,
     'faults',v_diag->'faults',
     'coverage',v_diag->'coverage',
