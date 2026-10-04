@@ -94,18 +94,9 @@ class FakeCloud:
         if name == "wl_multi_recorder_agent_contract":
             return {
                 "ok": True,
-                "version": 2,
+                "version": mro.MULTI_RECORDER_CONTRACT_VERSION,
                 "configured_recorders": 1,
-                "features": [
-                    "recorders",
-                    "recorder_cameras",
-                    "recorder_events",
-                    "recorder_health",
-                    "recorder_recovery",
-                    "recorder_reconciliation",
-                    "recorder_capabilities",
-                    "recorder_job_routing",
-                ],
+                "features": sorted(mro.MULTI_RECORDER_REQUIRED_FEATURES),
             }
         if name == "wl_sync_recorders":
             return {
@@ -243,6 +234,46 @@ def test_incomplete_cloud_contract_aborts_before_any_identity_mutation():
         assert [name for name, _ in cloud.calls] == [
             "wl_multi_recorder_agent_contract"
         ]
+
+
+def test_missing_configured_continuity_context_fails_before_cloud_mutation(monkeypatch):
+    """Runtime must agree with contract-v4 local/DB continuity invariant.
+
+    A corrupted/hand-edited local state that leaves the immutable continuity
+    recorder outside configured runtime contexts must stop before any legacy
+    spool/health stamping or secondary identity sync.
+    """
+    with Env() as env:
+        a, b, base = seed_two(env.root)
+        rows = rr.load_registry()
+        # Persist the inferred continuity owner first, then emulate a corrupted
+        # runtime loader that omitted it despite the registry saying configured.
+        rr.save_registry(rows)
+        contexts = runtime_contexts = __import__("recorder_runtime").load_contexts(base)
+        continuity = next(ctx for ctx in contexts if ctx.continuity_owner)
+        others = [ctx for ctx in contexts if ctx.local_id != continuity.local_id]
+        assert len(others) == 1
+
+        mapping = {
+            a: "11111111-1111-1111-1111-111111111111",
+            b: "22222222-2222-2222-2222-222222222222",
+        }
+        cloud = FakeCloud(mapping)
+
+        try:
+            mro.bind_cloud_identities(
+                cloud,
+                {"agent_id": "agent", "agent_key": "key"},
+                others,
+                base_cfg=base,
+            )
+            assert False, "missing continuity context must fail closed"
+        except RuntimeError as exc:
+            assert "continuity recorder is missing" in str(exc).lower()
+
+        assert cloud.calls == []
+        assert rr.recorder(a)["cloud_recorder_id"] is None
+        assert rr.recorder(b)["cloud_recorder_id"] is None
 
 
 def test_incomplete_cloud_mapping_fails_before_any_probe():
