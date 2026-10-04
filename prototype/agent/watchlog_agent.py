@@ -1067,6 +1067,86 @@ def reconcile_health(holder: dict, state: dict, cloud: Cloud) -> None:
         store.mark_transitions_uploaded(uploaded)
 
 
+def _retry_recorder_cloud_inventory(cloud: Cloud, state: dict, cfg: Config,
+                                    holder: dict, assessment: dict, driver) -> None:
+    """Bind camera inventory/capabilities after a recorder recovers post-preflight.
+
+    Preflight may legitimately see an unreachable recorder. Multi-recorder runtime
+    must not require an Agent restart when it later comes back. This helper retries
+    only after authenticated channel enumeration succeeds and caches the channel
+    signature so steady-state health cycles do not churn the DB.
+
+    Failure is recorder-local and best-effort; callers still report recorder health.
+    """
+    recorder_id = str(getattr(cfg, "recorder_cloud_id", "") or "").strip()
+    channels_block = assessment.get("channels") or {}
+    if not recorder_id or driver is None or not channels_block.get("enumerated"):
+        return
+
+    reported = [
+        row for row in (channels_block.get("reported") or [])
+        if isinstance(row, dict) and row.get("channel") is not None
+    ]
+    channels = sorted({str(row["channel"]) for row in reported})
+    if not channels:
+        return
+
+    signature = tuple(channels)
+    mapping = holder.get("camera_mapping")
+    if holder.get("camera_sync_signature") == signature and isinstance(mapping, dict) and mapping:
+        return
+
+    payload = [
+        {
+            "channel": ch,
+            "name": next(
+                (
+                    str(row.get("name"))
+                    for row in reported
+                    if str(row.get("channel")) == ch and row.get("name")
+                ),
+                f"Camera {ch}",
+            ),
+        }
+        for ch in channels
+    ]
+    mapping = cloud.call(
+        "wl_sync_recorder_cameras",
+        p_agent_id=state["agent_id"],
+        p_agent_key=state["agent_key"],
+        p_recorder_id=recorder_id,
+        p_cameras=payload,
+    )
+    if not isinstance(mapping, dict):
+        raise RuntimeError("recorder camera retry returned no mapping")
+    if not set(channels).issubset({str(k) for k in mapping}):
+        raise RuntimeError("recorder camera retry mapping is incomplete")
+
+    holder["camera_mapping"] = {str(k): str(v) for k, v in mapping.items()}
+    holder["camera_sync_signature"] = signature
+    holder["synced_channels"] = [
+        {
+            "channel": ch,
+            "camera_id": str(mapping[ch]),
+        }
+        for ch in channels
+        if ch in mapping
+    ]
+
+    try:
+        capabilities = driver.capabilities()
+    except Exception:
+        capabilities = None
+    if isinstance(capabilities, dict):
+        cloud.call(
+            "wl_sync_recorder_capabilities",
+            p_agent_id=state["agent_id"],
+            p_agent_key=state["agent_key"],
+            p_recorder_id=recorder_id,
+            p_capabilities=capabilities,
+        )
+
+
 def health_cycle(cloud: Cloud, state: dict, cfg: Config, holder: dict) -> None:
     """One combined recorder assessment feeding BOTH reports:
       * NVR connectivity/auth + channel inventory (increment 3), and
@@ -1113,6 +1193,21 @@ def health_cycle(cloud: Cloud, state: dict, cfg: Config, holder: dict) -> None:
         # --- camera hybrid health (increment 4), reusing THIS assessment + driver ---
         chans = [str(c["channel"]) for c in assessment.get("channels", {}).get("reported", [])
                  if c.get("channel")]
+
+        # A recorder may have been unreachable during startup preflight. Once
+        # authenticated enumeration succeeds, bind its cameras/capabilities here
+        # so live events, health and recovery no longer require an Agent restart.
+        if recorder_id:
+            try:
+                _retry_recorder_cloud_inventory(
+                    cloud, state, cfg, holder, assessment, driver
+                )
+            except Exception as e:                      # noqa: BLE001
+                log(
+                    "recorder inventory sync deferred: "
+                    f"{type(e).__name__}: {nvr_health.redact(str(e))}"
+                )
+
         mon = holder.get("monitor")
         if mon is None and chans:
             mon = camera_health.CameraHealthMonitor(
