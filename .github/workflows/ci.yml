@@ -26,7 +26,7 @@ jobs:
       - name: Compile all Python
         run: python -m compileall -q prototype tools
       - name: Agent identity + camera enrollment tests
-        run: python -m pytest prototype/tests/test_camera_enrollment.py prototype/tests/test_credential_store.py prototype/tests/test_recorder_registry.py prototype/tests/test_recorder_runtime.py prototype/tests/test_multi_recorder_event_identity.py prototype/tests/test_multi_recorder_health_store.py prototype/tests/test_multi_recorder_runtime_adapters.py prototype/tests/test_multi_recorder_cloud_binding.py prototype/tests/test_multi_recorder_camera_job_runtime.py prototype/tests/test_multi_recorder_analytics_runtime.py prototype/tests/test_multi_recorder_fanout.py -q
+        run: python -m pytest prototype/tests/test_camera_enrollment.py prototype/tests/test_credential_store.py prototype/tests/test_recorder_registry.py prototype/tests/test_recorder_runtime.py prototype/tests/test_multi_recorder_event_identity.py prototype/tests/test_multi_recorder_health_store.py prototype/tests/test_multi_recorder_runtime_adapters.py prototype/tests/test_multi_recorder_cloud_binding.py prototype/tests/test_multi_recorder_camera_job_runtime.py prototype/tests/test_multi_recorder_analytics_runtime.py prototype/tests/test_multi_recorder_fanout.py prototype/tests/test_multi_recorder_continuity.py -q
       - name: Phase A model + store tests (health/coverage/inventory/nvr/camera/reconcile/store/faults)
         run: python -m pytest prototype/tests/test_health_model.py prototype/tests/test_coverage_model.py prototype/tests/test_inventory_model.py prototype/tests/test_nvr_health.py prototype/tests/test_camera_health.py prototype/tests/test_reconcile_model.py prototype/tests/test_health_store.py prototype/tests/test_recording_model.py prototype/tests/test_recording_health.py prototype/tests/test_reconcile_split.py prototype/tests/test_fault_model.py prototype/tests/test_apply_migrations.py -q
       - name: WordPress PHP syntax
@@ -440,12 +440,14 @@ jobs:
         run: python prototype/tests/e2e_multi_recorder_capabilities_pg.py
       - name: Multi-recorder camera jobs — deterministic recorder routing (0148)
         run: python prototype/tests/e2e_multi_recorder_camera_job_routing_pg.py
-      - name: Multi-recorder analytics — recorder attribution and contract v3 (0149)
+      - name: Multi-recorder analytics — recorder attribution and final contract (0149+)
         run: python prototype/tests/e2e_multi_recorder_analytics_pg.py
       - name: Multi-recorder owner read model — customer-safe recorder grouping (0150)
         run: python prototype/tests/e2e_multi_recorder_portal_pg.py
       - name: Multi-recorder coverage truth — partial recorder outage and camera impact (0151)
         run: python prototype/tests/e2e_multi_recorder_coverage_pg.py
+      - name: Multi-recorder lifecycle — movable primary, immutable continuity (0152)
+        run: python prototype/tests/e2e_multi_recorder_continuity_pg.py
 
   # PRODUCTION-ORDER simulation: production is already at 0001-0039 + 0042-0048 WITHOUT 0040/0041, so the
   # real upgrade applies 0040/0041 out of numeric order on top of 0048. The `integration` job above applies
