@@ -48,7 +48,7 @@ def test_restaurant_business_intelligence_is_site_type_wide():
         assert text in UNIFIED
 
 
-def test_restaurant_harness_requires_business_session_metrics_and_no_demographics():
+def test_restaurant_harness_requires_business_session_metrics_and_field_gated_presentation_estimate():
     for metric in (
         "average_party_size",
         "party_size_mix",
@@ -64,11 +64,16 @@ def test_restaurant_harness_requires_business_session_metrics_and_no_demographic
         "estimated dining covers",
         "party-size mix",
         "qualifying sample size",
-        "Do not infer gender, age, ethnicity",
+        "modeled full-service-day cover estimate",
+        "visual gender-presentation estimates",
+        "male-presenting",
+        "female-presenting",
+        "unclear",
     ):
         assert phrase in REPORT_SKILL
     assert "physical table/zone identities" in SETUP_SKILL
-    assert "Do not configure appearance-derived gender" in SETUP_SKILL
+    assert "Modeled full-service-day covers are optional and off by default" in SETUP_SKILL
+    assert "Aggregate visual gender-presentation reporting is optional and off by default" in SETUP_SKILL
 
 
 def test_both_vision_workers_emit_structured_restaurant_table_contract():
@@ -458,6 +463,28 @@ def test_both_vision_workers_emit_service_actor_and_security_contract():
             assert text in worker
         assert "actor_local_key" in worker
         assert "continuity_hint" in worker
+
+
+def test_chaiwala_explicitly_enables_two_requested_reporting_options():
+    for phrase in (
+        "reporting_options:",
+        "modeled_full_day_covers:",
+        "visual_gender_presentation_estimate:",
+        "operator_requested: true",
+        "male-presenting",
+        "female-presenting",
+        "unclear",
+        "Unverified time remains Unknown and is never zero",
+    ):
+        assert phrase in CHAI_HARNESS
+    for phrase in (
+        "Optional Chai Wala visual gender-presentation estimate",
+        "Direct reconstructed covers",
+        "Modeled full-service-day covers",
+        "visual gender-presentation estimate",
+        "never present the modeled figure as directly observed",
+    ):
+        assert phrase in CHAI_METHOD
 
 def test_chaiwala_service_team_and_security_intelligence_contract():
     for phrase in (
