@@ -417,7 +417,7 @@ def test_chaiwala_service_team_and_security_intelligence_contract():
         "confirmed weapon",
         "confirmed fire",
         "service_actor_01",
-        "do not bridge sparse gaps",
+        "never bridge sparse gaps",
     ):
         assert phrase in CHAI_METHOD
 
