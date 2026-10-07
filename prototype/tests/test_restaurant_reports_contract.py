@@ -19,7 +19,7 @@ RESTAURANT_HARNESS=(ROOT/"ai-harness/site-types/restaurant.yaml").read_text(enco
 CHAI_HARNESS=(ROOT/"ai-harness/tenants/chaiwala-chota-bukhari/context.yaml").read_text(encoding="utf-8")
 AGENT=(ROOT/"prototype/agent/analytics_agent.py").read_text(encoding="utf-8")
 BUSINESS=(ROOT/"prototype/supabase/migrations/0158_restaurant_business_session_metrics.sql").read_text(encoding="utf-8")
-SERVICE_SECURITY=(ROOT/"prototype/supabase/migrations/0159_restaurant_service_security_observations.sql").read_text(encoding="utf-8")
+SERVICE_SECURITY=(ROOT/"prototype/supabase/migrations/0161_restaurant_service_security_observations.sql").read_text(encoding="utf-8")
 CLOUD_WORKER=(ROOT/"prototype/supabase/functions/watchlog-vision-worker/index.ts").read_text(encoding="utf-8")
 PRIVATE_WORKER=(ROOT/"prototype/vision_worker/worker.py").read_text(encoding="utf-8")
 REPORT_SKILL=(ROOT/"ai-harness/skills/restaurant-daily-business-report.md").read_text(encoding="utf-8")
@@ -396,7 +396,7 @@ def test_runtime_migrations_preserve_vision_truth_and_egress_boundaries():
 
 
 
-def test_0159_restaurant_service_security_contract_is_private_and_review_gated():
+def test_0161_restaurant_service_security_contract_is_private_and_review_gated():
     for text in (
         "restaurant_service_actor_observations",
         "restaurant_security_observations",
