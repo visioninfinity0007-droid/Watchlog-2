@@ -29,6 +29,8 @@ camera_roles:
       - table_utilization_pct
       - estimated_table_sessions
       - estimated_covers
+      - modeled_full_day_covers
+      - visual_gender_presentation_estimate
       - average_party_size
       - party_size_mix
       - largest_visible_party
@@ -48,7 +50,8 @@ camera_roles:
       - order_accuracy
       - food_quality
       - customer_identity
-      - customer_demographics
+      - demographic_identity_claims
+      - age_ethnicity_relationship_inference
   service_handoff:
     purpose: waiter/pickup/service handoff pressure
     allowed_outputs:
@@ -169,12 +172,37 @@ metrics:
       peak visible party size counted once per defensible de-duplicated physical table/party session
       within the represented service period
     caveat: >
-      do not present as a full-service-day total when material trading periods are unverified;
-      overlapping dining views and joined tables must be reconciled before aggregation
+      this is the direct reconstructed cover count/range for represented evidence; overlapping dining
+      views and joined tables must be reconciled before aggregation and unverified time is never zero
     never_call:
       - unique_customer_count
       - POS_covers
       - exact_daily_footfall
+  modeled_full_day_covers:
+    evidence_class: field_gated_estimate
+    definition: >
+      optional tenant-enabled low/central/high or bounded full-service-day cover estimate built from
+      direct reconstructed covers plus an explicitly documented model for materially unverified trading time
+    caveat: >
+      always show direct reconstructed covers separately, state represented coverage and methodology,
+      preserve unverified time as Unknown, and withhold the modeled figure when assumptions dominate
+    never_call:
+      - observed_daily_covers
+      - unique_customer_count
+      - POS_covers
+      - exact_daily_footfall
+  visual_gender_presentation_estimate:
+    evidence_class: field_gated_estimate
+    definition: >
+      optional tenant-enabled aggregate estimate of de-duplicated diners as male-presenting,
+      female-presenting or unclear from visible presentation only
+    caveat: >
+      this is not gender identity; keep ambiguous/weak-visibility cases unclear, report uncertainty,
+      and do not use it for identification, access decisions, staff recognition or other sensitive profiling
+    never_call:
+      - gender_identity
+      - biological_sex
+      - customer_identity
   average_party_size:
     evidence_class: estimated
     definition: estimated covers divided by defensible estimated table sessions after overlap/joined-table reconciliation
@@ -184,7 +212,7 @@ metrics:
     definition: >
       share of defensible dining parties grouped into neutral visible party-size buckets:
       1 person, 2 people, 3-4 people, and 5+ people
-    caveat: never infer relationship, gender, age or demographics from party composition
+    caveat: never infer relationship, age, ethnicity or other demographics from party composition; any tenant-enabled visual gender-presentation estimate is a separate aggregate metric
   largest_visible_party:
     evidence_class: estimated
     definition: largest defensible visible party size across de-duplicated table sessions, including joined-table parties
@@ -452,7 +480,7 @@ recommended_questions:
 
 prohibited_interpretations:
   - visible diners or estimated covers as footfall or unique customers
-  - appearance-derived gender, age, ethnicity, relationship status or other customer demographics
+  - claimed gender identity, biological sex, age, ethnicity, religion, relationship status, sexual orientation or other sensitive customer traits; a tenant-enabled aggregate visual gender-presentation estimate is allowed only under its field-gated metric contract
   - estimated covers as POS covers, orders or sales
   - time to first visible service interaction as proven order-taking time, staff SLA or waiter performance
   - visible table-service actions as staff identity, attendance, headcount or productivity
@@ -460,7 +488,7 @@ prohibited_interpretations:
   - kitchen or handoff load as orders per hour or staff productivity
   - counter activity as transactions, sales or revenue
   - food quality, order accuracy or health claims
-  - identity or demographics of customers or staff
+  - identity of customers or staff, or demographic certainty beyond an explicitly enabled aggregate visual gender-presentation estimate
 
 unknown_behaviour:
   rule: >
@@ -472,8 +500,10 @@ unknown_behaviour:
 coverage_requirements:
   quiet_or_inactive_claims: verified LIVE or RECOVERED coverage for the whole window on the named camera
   site_wide_dining_totals: a complete composite across configured dining-floor cameras with overlapping physical parties/tables reconciled
-  full_day_estimated_covers: no material unverified trading period; otherwise label the result as estimated covers in the represented period
+  direct_full_day_reconstructed_covers: no material unverified trading period; otherwise label the direct result as estimated covers in the represented period
+  modeled_full_day_covers: tenant opt-in only; requires reconciled represented covers, explicit methodology, coverage disclosure, bounded uncertainty and no zero-filling of unverified time
+  visual_gender_presentation_estimate: tenant opt-in only; de-duplicated diner/session-level estimate using male-presenting, female-presenting and unclear with uncertainty and no identity claim
   session_metrics: reliable calibrated physical-table identity plus defensible session continuity
   timing_metrics: actual observation interval stated; coarse ranges above 120 s and qualifying session count always shown
-  party_mix: defensible de-duplicated sessions only; use neutral party-size buckets and no demographic inference
+  party_mix: defensible de-duplicated sessions only; use neutral party-size buckets and keep any enabled visual gender-presentation estimate separate
   comparisons: both periods need comparable verified coverage; otherwise flag the comparison as partial
