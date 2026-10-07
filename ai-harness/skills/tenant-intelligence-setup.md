@@ -21,7 +21,8 @@ Do not ask the user to repeat facts available from Git or the database.
    - For restaurant/cafe sites, also define the dining table/session model: calibrated physical table/zone identities, movable/joined-table rules, any camera overlap, and the deterministic de-duplication rule used before site-wide sessions/covers are aggregated.
    - Restaurant reporting must target estimated covers for the represented period, estimated table sessions, neutral party-size mix, new-session timing, turnover/utilization, served-session rate, dwell and service responsiveness where evidence supports them.
    - If calibrated table/session evidence or overlap reconciliation is unavailable, mark those metrics field-gated/Unknown rather than deriving them from raw per-camera people counts.
-   - Do not configure appearance-derived gender, age, ethnicity, relationship-status or other demographic reporting.
+   - Modeled full-service-day covers are optional and off by default. Enable only when the operator/tenant explicitly requests them. Keep directly reconstructed covers separate, disclose represented coverage and methodology, publish a bounded low/central/high estimate, and never fill unverified time with zero.
+   - Aggregate visual gender-presentation reporting is optional and off by default. Enable only when the operator/tenant explicitly requests it. Use de-duplicated male-presenting, female-presenting and unclear estimates, label them as visual presentation rather than gender identity, preserve ambiguity, and never infer age, ethnicity, religion, relationship status, sexual orientation or other sensitive traits.
 7. Define Today, Yesterday, Last 7 days and Last 30 days. Yesterday always means the latest completed configured working/service day.
 8. Align site_business_context with the same semantic contract and report-layout profile.
 9. Align customer AI. It should read like a natural management brief, separate observed/estimated/unsupported facts, and surface repeated evidence-backed recommendations. For restaurant daily reports, follow `ai-harness/skills/restaurant-daily-business-report.md` for client-facing hierarchy and UX.
@@ -50,7 +51,7 @@ Never publish an accuracy percentage from model confidence alone. Accuracy requi
 - report-window semantics;
 - aligned runtime context;
 - customer-facing report profile;
-- for restaurant sites, a governed table/session business-intelligence contract covering represented-period covers, sessions, party-size mix, session timing/turnover and service responsiveness with evidence gates and sample sizes;
+- for restaurant sites, a governed table/session business-intelligence contract covering represented-period covers, sessions, party-size mix, session timing/turnover and service responsiveness with evidence gates and sample sizes, plus any explicitly enabled modeled full-day cover and aggregate visual gender-presentation metrics;
 - report experience rules for hierarchy, charts, progressive disclosure and client/internal separation;
 - recommendations in reports;
 - canonical Git reconciliation record.
@@ -76,7 +77,7 @@ Do not call setup complete until:
 - recommendation responses feed the internal WatchLog follow-up queue rather than disappearing into chat;
 - completed reviewed reports do not expose processing/waiting UI or internal implementation details;
 - restaurant reports include supported covers/session/party/service metrics, or explicitly state why each unavailable metric is Unknown;
-- restaurant session-derived averages/medians/rates show qualifying sample sizes and never infer customer demographics from appearance;
+- restaurant session-derived averages/medians/rates show qualifying sample sizes; modeled full-day covers and visual gender-presentation estimates appear only when explicitly enabled and retain their required uncertainty/labeling boundaries;
 - the report hierarchy is scannable and avoids duplicated card dumps;
 - authorization and coverage-truth checks pass;
 - mirror/canonical reconciliation is documented.
