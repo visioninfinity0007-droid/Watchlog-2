@@ -120,6 +120,63 @@ Preferred owner-facing business questions:
 - Did service responsiveness weaken as demand increased?
 - Did closing activity begin while meaningful demand remained?
 
+## Service-team intelligence
+
+Restaurant reports should separate customer responsiveness from staff identity.
+
+When the tenant context and evidence support it, report:
+- concurrent visible service actors by period;
+- visible occupied-table interactions;
+- visible serving actions;
+- visible clearing/reset actions;
+- visible service-handoff pickups;
+- distinct tables/table sessions receiving visible service;
+- active visible service periods;
+- estimated distinct visible service actors only when anonymous actor continuity is defensible.
+
+Use day-scoped anonymous service-actor labels only for continuity inside the evidence analysis. Do not expose them as employee identities.
+
+Evidence gates:
+- clothing, uniform colour, location or appearance alone does not establish waiter identity or employment status;
+- do not bridge sparse observation gaps solely from similar clothing or a face guess;
+- if anonymous actor continuity is weak, keep distinct-service-actor count Unknown/Unavailable and report team-level activity instead;
+- do not call visible service actions staff attendance, waiter headcount, hours worked, productivity, efficiency or total work completed;
+- named employee recognition requires the separate governed consent, camera-quality, enrolment and validation gates for staff recognition.
+
+Owner-facing wording should use **visible service activity**, **service-team activity** or **service workload**. If enough evidence exists, relate that activity to customer demand and first-service timing, but do not turn it into an employee ranking.
+
+## Security and safety intelligence
+
+Every restaurant daily report must include an exception-based security/safety pass across the represented camera coverage.
+
+Review for:
+- physical aggression/fights;
+- firearm or other weapon-like objects;
+- unexpected smoke or uncontrolled flame;
+- person down/fall/visible distress;
+- forced or unusual access;
+- unusual till-area or after-hours activity;
+- camera tamper or material obstruction;
+- crowd escalation linked to unusual physical interaction;
+- loss-prevention/object-removal candidates where object continuity is known;
+- service/access-route obstruction;
+- obvious kitchen safety exceptions.
+
+Truth gates:
+- an observation is not automatically an incident;
+- never infer intent, wrongdoing, a confirmed weapon, confirmed fire or a medical diagnosis from an ambiguous image;
+- serious or unclear candidates require the governed incident/evidence review path;
+- ordinary kitchen flame, knives/tools and routine food-preparation activity are contextual operations, not automatic fire/weapon incidents;
+- a period can be described as clear only for represented coverage; unverified time remains Unknown.
+
+The executive Overview should show only the resulting posture:
+- **Critical** when a supported serious incident needs action;
+- **Attention** when a reviewed exception needs management follow-up;
+- **Clear for the represented period** when no material candidate was observed;
+- **Unknown** where coverage cannot support a conclusion.
+
+Detailed security evidence belongs in the Security view, not in the business KPI strip.
+
 ## Chai Wala reference rules
 
 - Service day: 16:00 to 04:00 next day, Asia/Karachi.
@@ -151,6 +208,8 @@ Do not call a daily restaurant report finished until:
 - manual review status is persisted when manual review was used;
 - supported restaurant session/cover/party/service metrics are included, or each unsupported metric is explicitly marked Unknown/Unavailable with its evidence reason;
 - every session-derived average/median/rate shows its qualifying sample size;
+- service-team activity is reported at team/anonymous-actor level only within the tenant's evidence gates, with no invented identity, attendance or productivity claim;
+- the represented evidence has received the required security/safety candidate pass and serious/ambiguous candidates are not presented as confirmed without the governed review;
 - no appearance-derived gender, age or demographic breakdown is present.
 
 
@@ -183,16 +242,18 @@ Business and Security views are drill-downs, not duplicated versions of Overview
 - table utilization and turnover where defensible;
 - service responsiveness with qualifying sample sizes;
 - service/handoff flow;
+- service-team activity and responsiveness where the tenant evidence supports it;
 - kitchen/counter behavior;
 - opening/closing discipline;
 - customer-facing presentation.
 
 **Security** should be exception-based:
 - critical/attention/clear posture;
+- aggression/fight, weapon-like-object, fire/smoke and person-down candidates when present;
 - restricted/office access;
 - rear/service access;
 - after-hours or unusual movement;
-- safety/access obstructions;
+- till-area exceptions, camera tamper and safety/access obstructions;
 - visibility improvements only where they materially affect security assurance.
 
 Do not show routine camera-by-camera observations unless they contribute to one of these questions.
