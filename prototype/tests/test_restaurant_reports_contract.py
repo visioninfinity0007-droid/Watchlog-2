@@ -23,6 +23,7 @@ CLOUD_WORKER=(ROOT/"prototype/supabase/functions/watchlog-vision-worker/index.ts
 PRIVATE_WORKER=(ROOT/"prototype/vision_worker/worker.py").read_text(encoding="utf-8")
 REPORT_SKILL=(ROOT/"ai-harness/skills/restaurant-daily-business-report.md").read_text(encoding="utf-8")
 SETUP_SKILL=(ROOT/"ai-harness/skills/tenant-intelligence-setup.md").read_text(encoding="utf-8")
+CHAI_METHOD=(ROOT/"ai-harness/tenants/chaiwala-chota-bukhari/reporting/methods/visual-snapshot-analysis.md").read_text(encoding="utf-8")
 
 
 
@@ -391,6 +392,47 @@ def test_runtime_migrations_preserve_vision_truth_and_egress_boundaries():
     assert "v_profile.analytics_role <> 'service_handoff'" in ALIGN
     assert "v_profile.analytics_role <> 'cash_counter'" in ALIGN
 
+
+
+def test_chaiwala_service_team_and_security_intelligence_contract():
+    for phrase in (
+        "all_evidence_rule:",
+        "multi_recorder_rule:",
+        "security_safety:",
+        "physical aggression or fight",
+        "firearm or other weapon-like object",
+        "unexpected smoke or uncontrolled flame",
+        "anonymous_actor_tracking:",
+        "one_service_day_only",
+        "activity_not_productivity:",
+        "named_staff_recognition:",
+        "first_300_available_images_in_service_day",
+    ):
+        assert phrase in CHAI_HARNESS
+
+    for phrase in (
+        "Security and safety pass on every image",
+        "Service-team activity and anonymous actor tracking",
+        "visible service activity",
+        "confirmed weapon",
+        "confirmed fire",
+        "service_actor_01",
+        "do not bridge sparse gaps",
+    ):
+        assert phrase in CHAI_METHOD
+
+    for phrase in (
+        "Service-team intelligence",
+        "Security and safety intelligence",
+        "visible service activity",
+        "physical aggression/fights",
+        "weapon-like objects",
+        "governed incident/evidence review path",
+    ):
+        assert phrase in REPORT_SKILL
+
+    assert "employee ranking" in REPORT_SKILL
+    assert "named employee recognition requires" in REPORT_SKILL
 
 def _run_all_tests():
     """CI invokes this file with plain `python`; run every test_* function so failures are real."""
