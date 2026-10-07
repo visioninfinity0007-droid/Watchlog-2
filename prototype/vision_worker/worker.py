@@ -774,9 +774,10 @@ def service_day(job: dict) -> str:
 
 
 def process_batch() -> int:
-    jobs = rpc("wl_vision_claim_snapshots", {
+    jobs = rpc("wl_vision_claim_snapshots_v2", {
         "p_limit": BATCH_SIZE,
         "p_worker_id": WORKER_ID,
+        "p_provider_external": False,
     }, timeout=60) or []
     if not jobs:
         return 0
