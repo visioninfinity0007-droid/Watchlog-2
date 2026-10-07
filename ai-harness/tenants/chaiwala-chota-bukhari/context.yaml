@@ -70,6 +70,14 @@ customer_counting:
     Compare representative Floor 1 and Floor 2 frames against manual visible-diner
     counts before publishing an accuracy percentage.
 
+truth_boundaries:
+  - Daily review spans every available image across all configured recorders and cameras; missing evidence stays Unknown.
+  - Recorder boundaries are provenance only; site-wide business and security results require cross-camera reconciliation and overlap de-duplication.
+  - Anonymous service-actor labels are service-day-scoped continuity estimates, not employee identity, attendance or productivity.
+  - Clothing, uniform colour, location or a face guess never establishes named waiter identity; staff recognition is not live.
+  - Fight, weapon, fire, fall and access detections are review candidates; serious or ambiguous cases require governed incident evidence before confirmation.
+  - Normal kitchen flame and tools are contextual operations, not automatic fire or weapon incidents.
+
 intelligence_contract:
   purpose: >
     Review the complete represented service day as a business-and-security intelligence problem,
