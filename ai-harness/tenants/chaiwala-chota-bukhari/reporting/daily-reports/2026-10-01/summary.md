@@ -6,17 +6,18 @@
 
 ## Executive overview
 
-Trade was light in the early represented evening, built after about **9:15 PM**, and was strongest from roughly **12:00 AM–2:10 AM**.
+The represented service period built from light early trade into a sustained late-night peak. Demand was strongest from roughly **12:00 AM–2:10 AM**, reaching approximately **26–30 simultaneous visible diners** across about **8–10 active table groups** after reconciling the overlapping dining views.
 
-At the busiest represented points, the reconciled dining views showed approximately **26–30 simultaneous visible diners** across about **8–10 active table groups**.
+Visible table-service activity was recurring through the busy period, typically with **1–2 people simultaneously performing service actions** and an observed peak of about **3**. The evidence does not reliably distinguish individuals across separated observations, so a unique waiter count or per-waiter productivity figure is not published.
 
-Visible table-service activity continued through the busy period. Only **one table session** was traceable enough for service timing, so the report publishes coarse ranges rather than a day-wide average:
+One clearly traceable dining session supports the following coarse service ranges:
 
-- first visible table-service interaction: **~5–15 minutes after seating**
-- first clearly visible served items: **~15–30 minutes after seating**
+- seating → first visible table-service interaction: **~10–15 minutes**
+- seating → first clearly visible served items: **~15–25 minutes**
+- first visible service → first clearly visible served items: **~5–10 minutes**
 - qualifying sessions: **1**
 
-Close-down overlapped with remaining diners. Furniture consolidation was underway after about **2:15–2:20 AM**, the Shop Front was fully shuttered by about **2:48 AM**, and a small seated party remained visible until about **3:03 AM**.
+No serious security/safety incident was identified in represented coverage. The main operational attention items were a short cash-counter unattended sequence, an extended frontage vehicle dwell, rear-route narrowing during close-down, and customer-facing shutdown while a final small party remained seated.
 
 ## Four figures to remember
 
@@ -25,7 +26,7 @@ Close-down overlapped with remaining diners. Furniture consolidation was underwa
 | Peak visible diners | **~26–30** |
 | Main demand window | **~12:00 AM–2:10 AM** |
 | Peak active table groups | **~8–10** |
-| Traceable service sequence | **~5–15 min to first visible service / ~15–30 min to served items (n=1)** |
+| First visible service | **~10–15 min, n=1** |
 
 ## Demand & tables
 
@@ -36,64 +37,104 @@ Close-down overlapped with remaining diners. Furniture consolidation was underwa
 | 9:15–11:15 PM | Rising | More simultaneous table groups became active |
 | 11:20 PM–12:00 AM | High | Strong late trade |
 | **12:00–2:10 AM** | **High** | **Strongest sustained dining period** |
-| 2:15–2:35 AM | Falling | Demand taper while close-down accelerated |
+| 2:15–2:35 AM | Falling | Demand tapered while close-down accelerated |
 | 2:36–3:03 AM | Low | Late dining continued during shutdown |
 | 3:08–3:23 AM | Closing | Dining largely ended; final cleanup |
 | ~3:23–4:00 AM | Unknown | Final configured period not represented |
 
-The Floor 1 and Floor 2 views overlap; the peak figures above are reconciled and are **not added camera totals**.
+The Floor 1 and Floor 2 views overlap. Peak occupancy above was reconciled rather than added across cameras.
 
-## Service responsiveness
+### Daily covers, sessions and table utilization
 
-Clear table-service actions were repeatedly visible through the busy period, so service presence was evident. The available sequence does **not** support a defensible waiter/staff headcount, shift attendance figure, or productivity measure.
+**Unavailable for this service day.**
 
-For the one qualifying table sequence:
+The two dining views use camera-specific table positions that have not yet been mapped to de-duplicated physical tables. Publishing a site-wide cover total, table-session total, party-size mix, turnover or utilization percentage would therefore risk double-counting. The represented opening/final gaps also prevent a full-service-day cover extrapolation.
 
-| Measure | Observed range | Qualifying sessions |
-| --- | ---: | ---: |
-| Seating → first visible table-service interaction | **~5–15 min** | **1** |
-| Seating → first clearly visible served items | **~15–30 min** | **1** |
-| Exact order placed → food delivered | **Unknown** | — |
-| Day-wide service average / median | **Unknown** | — |
+The largest clearly visible party in a traceable dining sequence was approximately **6 people**.
 
-The exact order-placement moment is not reliably observable, so the report does not convert these ranges into order wait, kitchen ticket time, or an average for the day.
+## Service team & responsiveness
 
-## Kitchen / handoff / counter
+Visible service activity was recurring through the busy period.
 
-### Shop Front / handoff
-The handoff point remained intermittently active through late trade. The shutter was being lowered around **2:43 AM** and was fully closed by about **2:48 AM**.
+| Measure | Result |
+| --- | --- |
+| Concurrent visible service actors | Typically **1–2**, observed peak **~3** |
+| Estimated distinct waiters | **Unavailable** |
+| Individual productivity ranking | **Unavailable** |
+| Seating → first visible service | **~10–15 min, n=1** |
+| Seating → first visible served items | **~15–25 min, n=1** |
+| First visible service → served items | **~5–10 min, n=1** |
 
-### Kitchen
-Back-of-house activity continued through the late-demand period, then shifted progressively toward cleanup and storage after about **2:30 AM**. No obvious smoke/flame emergency or visible accident was identified in the represented period.
+The same individual cannot be distinguished reliably across separated observations, so clothing or appearance is not used to manufacture a unique waiter count. Visible activity also does not represent every legitimate staff task, so it is not converted into an employee productivity score.
 
-### Cash counter
-The counter was visibly occupied through much of the represented trade. Two consecutive observations around **7:09 PM** and **7:14 PM** showed it unattended; the available sequence does not establish continuous absence between those observations.
+Two clearly traceable long dining sessions showed **minimum observed dwell of roughly 105–115+ minutes and about 110+ minutes**. These are examples only, not the branch-wide average dwell.
 
-No sales, revenue or transaction totals are inferred.
+## Shop Front / frontage
+
+The service handoff remained active through late trade.
+
+One vehicle remained visibly at the immediate frontage from about **10:40 PM through 1:24 AM**, an observed minimum dwell of approximately **2 hours 44 minutes**. It was gone by the next observation around **1:29 AM**.
+
+During closing, the shutter was being lowered around **2:43 AM** and was fully down by about **2:48 AM**, while a small seated dining party remained visible elsewhere until about **3:03 AM**.
+
+## Kitchen
+
+Kitchen activity rose with late-night demand, with multiple preparation areas visibly active during the stronger period. It then shifted toward cleanup, furniture/storage handling and reset after about **2:30 AM**.
+
+No material unexpected smoke/uncontrolled flame, fight, weapon threat, person-down/fall event or other clear kitchen safety emergency was identified in represented coverage.
+
+## Cash counter
+
+The workstation was visibly occupied through much of the represented service period.
+
+The clearest unattended sequence was:
+
+- about **7:10 PM:** unattended;
+- about **7:15 PM:** unattended;
+- about **7:20 PM:** visibly occupied again.
+
+Continuous absence between observations is not assumed. No sales, revenue or transaction totals are inferred.
+
+## Security & control
+
+**Security posture: clear for represented coverage, with operational attention items.**
+
+No clear:
+
+- fight or physical aggression;
+- weapon threat;
+- unexpected uncontrolled fire/smoke;
+- person-down/fall event;
+- forced office/back access;
+- camera tamper
+
+was identified during represented coverage.
+
+Additional findings:
+
+- both office views remained visibly empty throughout the represented period;
+- rear/service access was mostly routine;
+- furniture/chair storage narrowed the rear service/access route most materially from about **2:25–2:50 AM**, while a passage remained visible;
+- the long frontage vehicle dwell should be reviewed against the branch's car-side/handoff access expectations.
+
+Unverified time remains Unknown.
 
 ## Closing discipline
 
 Close-down materially overlapped with remaining dining activity:
 
-- furniture consolidation began around **2:15–2:20 AM**;
-- customer-facing capacity reduced progressively afterward;
+- furniture consolidation accelerated after about **2:15–2:20 AM**;
+- dining capacity reduced progressively afterward;
 - the Shop Front was fully shuttered around **2:48 AM**;
 - a small seated party remained visible until about **3:03 AM**.
 
-This establishes an overlap between shutdown activity and remaining diners; it does not establish lost sales.
-
-## Security & control
-
-- Both office views remained visibly empty throughout the represented period.
-- Rear/service access was otherwise routine.
-- Chair stacks temporarily narrowed the rear/service passage from about **2:20 AM** until roughly **2:55 AM**, most materially around **2:30–2:50 AM**.
-- No obvious visible kitchen emergency was identified.
+This establishes overlap between shutdown and remaining visible demand; it does not establish lost sales.
 
 ## Top 3 management actions
 
-1. **Stage close-down around remaining diners.** Delay major capacity reduction and frontage shutdown until the last seated parties have left, or keep a clearly defined service zone open for them.
-2. **Protect and measure service through the midnight peak.** Keep table-service attention strongest from **12:00–2:10 AM** and use a repeatable table-timing check so future reports can compare more than one session.
-3. **Keep the rear/service route clear during shutdown.** Move chair stacks to a defined storage zone rather than staging them through the usable passage.
+1. **Stage close-down around remaining diners.** Preserve normal service for the final seated parties until they leave, or use a clearly defined staged-close zone.
+2. **Protect and measure service through the midnight peak.** Keep service attention strongest from **12:00–2:10 AM** and continue building a larger qualifying first-service/served-item timing sample.
+3. **Keep service routes clear.** Use a defined furniture-storage position during shutdown and review whether long frontage vehicle dwell interferes with handoff or car-side service.
 
 ## Visibility / truth notes
 
@@ -102,5 +143,7 @@ The configured service day is **4:00 PM–4:00 AM**. Coverage was approximately 
 - clean continuous represented evidence begins around **5:48 PM**; activity before then remains **Unknown**;
 - activity after about **3:23 AM** through **4:00 AM** remains **Unknown**;
 - bright decorative lighting reduces confidence in exact diner/table counts in part of one dining view;
-- visible diners are simultaneous visible occupancy, not unique customers, footfall, orders or POS covers;
-- table utilization %, total table sessions, day-wide dwell statistics and demand-linked service slowdown remain unavailable because the day does not contain enough defensibly traceable table-session transitions.
+- visible diners are simultaneous visible occupancy, not unique customers or footfall;
+- site-wide covers, table sessions, table utilization, turnover and party-size mix remain unavailable until the overlapping dining-table positions are mapped to the same physical tables;
+- exact order placement is not visible, so service ranges are not POS order-to-food or kitchen-ticket times;
+- staff identity, attendance and individual productivity are not inferred from appearance.
