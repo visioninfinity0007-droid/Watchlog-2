@@ -113,7 +113,7 @@ camera_roles:
   dining:
     purpose: customer seating and table-service analytics (same semantics as dining_floor)
     alias_of: dining_floor
-    forbidden_outputs: [unique_footfall_without_entry_line, sales, revenue, customer_identity, customer_demographics]
+    forbidden_outputs: [unique_footfall_without_entry_line, sales, revenue, customer_identity, demographic_identity_claims, age_ethnicity_relationship_inference]
   outdoor_seating:
     purpose: outdoor seating activity
     allowed_outputs: [visible_diners, busy_periods, after_hours_activity]
