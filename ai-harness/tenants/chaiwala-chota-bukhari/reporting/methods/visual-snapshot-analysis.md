@@ -62,7 +62,71 @@ Cash Counter: attended/unattended and visible interactions; never sales/revenue/
 Back Entrance: service/delivery/access activity; not customer footfall.
 Office views: security/presence only; not restaurant customer-volume metrics.
 
-## 6. Build a table-session ledger before derived metrics
+## 6. Security and safety pass on every image
+
+Apply a security/safety check to every image regardless of camera role. Look for visually defensible candidates only:
+- physical aggression, striking, grappling or an obvious fight;
+- a firearm or other weapon-like object being carried, displayed or pointed;
+- unexpected smoke or uncontrolled flame;
+- a person down, a fall, or visible distress;
+- forced or unusual access at office/back-service areas;
+- unusual till-area interaction or after-hours till activity;
+- camera tamper, deliberate obstruction or material view degradation;
+- abrupt crowd escalation associated with unusual physical interaction;
+- protected-object removal/loss-prevention candidates where object continuity is known;
+- vehicles, chairs or stored objects materially obstructing a service/access route;
+- obvious kitchen safety exceptions.
+
+These are candidate observations, not automatic incident verdicts. Do not infer intent, wrongdoing, a confirmed weapon, confirmed fire or a medical condition from one image. Serious or ambiguous candidates must follow the governed incident/evidence review path.
+
+Kitchen context matters: normal cooking flame, knives/tools and routine food preparation are not weapon/fire incidents. Escalate only unexpected or clearly unsafe conditions.
+
+For the daily report, summarize security as exception-based:
+- Critical/attention candidate if supported;
+- Clear for the represented reviewed period when no candidate was seen and coverage supports that statement;
+- Unknown for unverified periods.
+
+## 7. Service-team activity and anonymous actor tracking
+
+Track service work separately from customer-table state.
+
+Allowed service actions include:
+- approach to an occupied table;
+- occupied-table interaction;
+- placing visible food/drinks;
+- clearing/resetting a table;
+- carrying a tray/order through the service flow;
+- collecting prepared items at Shop Front;
+- other clearly visible waiter-led service actions.
+
+A shirt, uniform colour, location or appearance alone does not establish that someone is a waiter or employee. Describe a person as a visible service actor only when a defensible service action is visible.
+
+Where continuity is strong, maintain a service-day-scoped anonymous actor key such as `service_actor_01`. It is an internal continuity label, not identity.
+
+Rules:
+- scope anonymous actor keys to one service day only;
+- never assign a name or persist the actor across days;
+- never bridge sparse gaps only because clothing looks similar;
+- never claim a face match under the current site capability;
+- when two similar-looking people cannot be separated, keep the actor Unknown rather than forcing a count;
+- do not convert visible actions into attendance, hours worked or total work completed.
+
+When continuity is sufficient, derive:
+- concurrent visible service actors by period;
+- estimated distinct visible service actors in the represented period, shown as an estimate/range with evidence quality;
+- visible table interactions per anonymous actor;
+- visible serving actions;
+- visible clearing/reset actions;
+- visible handoff pickups;
+- distinct tables/table sessions receiving visible interaction;
+- active visible service periods;
+- customer-session first-service timing associated with a visible service interaction.
+
+Call this **visible service activity** or **service workload**, not employee productivity/performance. Many legitimate duties occur outside the camera view, so do not rank employees or create a productivity score from camera actions alone.
+
+If the evidence cannot distinguish anonymous actors reliably, publish team-level service activity and mark the distinct-actor metric Unavailable.
+
+## 8. Build a table-session ledger before derived metrics
 
 Do not derive a session from one frame.
 
@@ -95,7 +159,7 @@ From the completed ledger, derive when defensible:
 
 Label session/cover metrics as estimated or observed-derived. If the evidence cannot support a metric, keep it Unknown/Unavailable and state the exact reason.
 
-## 7. Site-wide totals and cover estimates
+## 9. Site-wide totals and cover estimates
 
 Only combine Floor 1 and Floor 2 when observations are sufficiently time-aligned.
 
@@ -110,7 +174,7 @@ A **full-day estimated covers** figure is allowed only when the trading service 
 
 Never call visible diners or estimated covers footfall or unique customers. True footfall is unsupported until a clean validated entry counting line exists.
 
-## 8. Image-quality and improvement pass
+## 10. Image-quality and improvement pass
 
 Assess repeated glare, overexposure, occlusion, obstruction, weak camera angle, blind spots, table-anchor drift and low count confidence.
 
@@ -118,7 +182,7 @@ A single bad frame is not enough for a physical recommendation.
 
 Model confidence is not measured accuracy. Publish a customer-count accuracy percentage only after representative frames are manually counted and compared with WatchLog.
 
-## 9. Client-facing report boundary
+## 11. Client-facing report boundary
 
 The client report is an owner/management product, not a technical audit.
 
@@ -139,7 +203,7 @@ If evidence is incomplete, describe the business observation window in plain lan
 
 A completed human/manual visual review may be used as the authoritative daily business brief even when automated structured extraction is unavailable. Do not place an internal "processing" state above a completed reviewed report.
 
-## 10. Reporting order
+## 12. Reporting order
 
 Use the dedicated restaurant report skill for the rendered client experience.
 
@@ -150,19 +214,23 @@ For Chai Wala the default order is:
 4. Interactive demand/service visual when the evidence supports a trend.
 5. Demand & covers: represented-period/full-day cover estimate, sessions and party-size mix when defensible.
 6. Table/service performance: turnover/utilization, first visible service, served-session and dwell metrics with sample sizes when defensible.
-7. Dining and service operations grouped by business function, not by camera.
-8. Security/control exceptions.
-9. Top three actions.
-10. Expandable secondary actions, evidence-window notes and visibility/camera improvements.
+7. Service team: visible service activity, concurrent service actors and estimated distinct anonymous service actors only when continuity is defensible.
+8. Dining and service operations grouped by business function, not by camera.
+9. Security/safety posture and exception timeline, including aggression/weapon/fire/fall/access candidates when present.
+10. Top three actions.
+11. Expandable secondary actions, evidence-window notes and visibility/camera improvements.
 
 Do not repeat the same finding in multiple major sections. Do not place technical processing or coverage state above a completed business report.
 
-## 11. Truth rules
+## 13. Truth rules
 
 Missing coverage = unknown, not zero.
 One frame = observation, not trend.
 No identity, gender, age, ethnicity, relationship status, other demographics, emotion, intent or wrongdoing inference.
 No staff attendance/headcount/productivity claim from visible service actions.
+No named staff identity or face recognition under the current Chai Wala capability.
+Estimated distinct visible service actors require defensible day-scoped anonymous continuity; otherwise Unknown/Unavailable.
+Security/safety detections are candidates until the governed incident/evidence review establishes what can be claimed.
 No sales/revenue/order count without transactional data.
 No full-day cover extrapolation across material unverified trading time.
 Every session-derived average, median, rate or distribution states the qualifying sample size.
