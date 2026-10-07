@@ -20,6 +20,7 @@ CHAI_HARNESS=(ROOT/"ai-harness/tenants/chaiwala-chota-bukhari/context.yaml").rea
 AGENT=(ROOT/"prototype/agent/analytics_agent.py").read_text(encoding="utf-8")
 BUSINESS=(ROOT/"prototype/supabase/migrations/0158_restaurant_business_session_metrics.sql").read_text(encoding="utf-8")
 SERVICE_SECURITY=(ROOT/"prototype/supabase/migrations/0161_restaurant_service_security_observations.sql").read_text(encoding="utf-8")
+QUEUE_FRESHNESS=(ROOT/"prototype/supabase/migrations/0162_vision_queue_freshness_restaurant_contract.sql").read_text(encoding="utf-8")
 CLOUD_WORKER=(ROOT/"prototype/supabase/functions/watchlog-vision-worker/index.ts").read_text(encoding="utf-8")
 PRIVATE_WORKER=(ROOT/"prototype/vision_worker/worker.py").read_text(encoding="utf-8")
 REPORT_SKILL=(ROOT/"ai-harness/skills/restaurant-daily-business-report.md").read_text(encoding="utf-8")
@@ -395,6 +396,25 @@ def test_runtime_migrations_preserve_vision_truth_and_egress_boundaries():
 
 
 
+
+
+def test_0162_vision_queue_prioritizes_fresh_work_without_dropping_backlog():
+    for text in (
+        "now()-interval '30 minutes'",
+        "r.status='pending' and r.captured_at>=now()-interval '6 hours'",
+        "r.next_attempt_at",
+        "r.captured_at",
+        "restaurant-vision-v5",
+        "service_actors",
+        "security_review",
+        "service_interaction_observed",
+        "Security/safety flags are review candidates, not automatically confirmed incidents.",
+        "Normal cooking flame and routine kitchen tools are not automatic fire or weapon candidates.",
+    ):
+        assert text in QUEUE_FRESHNESS
+    assert "r.attempts<5" in QUEUE_FRESHNESS
+    assert "external_egress_allowed=true" in QUEUE_FRESHNESS
+    assert "coalesce(c.is_canonical,true)" in QUEUE_FRESHNESS
 
 def test_0161_restaurant_service_security_contract_is_private_and_review_gated():
     for text in (
