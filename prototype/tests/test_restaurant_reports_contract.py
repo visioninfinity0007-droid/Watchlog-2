@@ -19,6 +19,7 @@ RESTAURANT_HARNESS=(ROOT/"ai-harness/site-types/restaurant.yaml").read_text(enco
 CHAI_HARNESS=(ROOT/"ai-harness/tenants/chaiwala-chota-bukhari/context.yaml").read_text(encoding="utf-8")
 AGENT=(ROOT/"prototype/agent/analytics_agent.py").read_text(encoding="utf-8")
 BUSINESS=(ROOT/"prototype/supabase/migrations/0158_restaurant_business_session_metrics.sql").read_text(encoding="utf-8")
+SERVICE_SECURITY=(ROOT/"prototype/supabase/migrations/0159_restaurant_service_security_observations.sql").read_text(encoding="utf-8")
 CLOUD_WORKER=(ROOT/"prototype/supabase/functions/watchlog-vision-worker/index.ts").read_text(encoding="utf-8")
 PRIVATE_WORKER=(ROOT/"prototype/vision_worker/worker.py").read_text(encoding="utf-8")
 REPORT_SKILL=(ROOT/"ai-harness/skills/restaurant-daily-business-report.md").read_text(encoding="utf-8")
@@ -393,6 +394,44 @@ def test_runtime_migrations_preserve_vision_truth_and_egress_boundaries():
     assert "v_profile.analytics_role <> 'cash_counter'" in ALIGN
 
 
+
+
+def test_0159_restaurant_service_security_contract_is_private_and_review_gated():
+    for text in (
+        "restaurant_service_actor_observations",
+        "restaurant_security_observations",
+        "service_interaction_observed",
+        "day_actor_key",
+        "continuity_hint",
+        "physical_aggression",
+        "weapon_like_object",
+        "unexpected_smoke_or_uncontrolled_flame",
+        "person_down_or_fall",
+        "forced_or_unusual_access",
+        "wl_restaurant_service_security_day",
+        "Candidate flags are observations for review, not automatic confirmed incidents.",
+    ):
+        assert text in SERVICE_SECURITY
+    assert "revoke all on public.restaurant_service_actor_observations from public,anon,authenticated" in SERVICE_SECURITY
+    assert "revoke all on public.restaurant_security_observations from public,anon,authenticated" in SERVICE_SECURITY
+    assert "grant execute on function public.wl_restaurant_service_security_day(uuid,date) to authenticated,service_role" in SERVICE_SECURITY
+
+
+def test_both_vision_workers_emit_service_actor_and_security_contract():
+    for worker in (CLOUD_WORKER, PRIVATE_WORKER):
+        for text in (
+            "service_actors",
+            "security_review",
+            "physical_aggression",
+            "weapon_like_object",
+            "unexpected_smoke_or_uncontrolled_flame",
+            "person_down_or_fall",
+            "forced_or_unusual_access",
+            "restaurant-vision-v5",
+        ):
+            assert text in worker
+        assert "actor_local_key" in worker
+        assert "continuity_hint" in worker
 
 def test_chaiwala_service_team_and_security_intelligence_contract():
     for phrase in (
