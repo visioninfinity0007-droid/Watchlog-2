@@ -437,6 +437,12 @@ def test_0161_restaurant_service_security_contract_is_private_and_review_gated()
     assert "grant execute on function public.wl_restaurant_service_security_day(uuid,date) to authenticated,service_role" in SERVICE_SECURITY
 
 
+def test_private_vision_worker_uses_governed_fresh_first_claim_contract():
+    assert 'rpc("wl_vision_claim_snapshots_v2"' in PRIVATE_WORKER
+    assert '"p_provider_external": False' in PRIVATE_WORKER
+    assert 'rpc("wl_vision_claim_snapshots",' not in PRIVATE_WORKER
+
+
 def test_both_vision_workers_emit_service_actor_and_security_contract():
     for worker in (CLOUD_WORKER, PRIVATE_WORKER):
         for text in (
