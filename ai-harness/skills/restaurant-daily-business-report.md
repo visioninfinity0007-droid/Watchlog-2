@@ -102,13 +102,14 @@ When calibrated table/session evidence supports it, include:
 - **service slowdown versus demand** only when enough qualifying sessions exist for a defensible comparison.
 
 Evidence gates:
-- Never estimate a full-service-day cover total across material unverified trading time. Use **estimated covers in the represented period** instead.
+- **Direct reconstructed covers** come only from de-duplicated physical table/party sessions in represented evidence. Do not fill unverified time with zero.
+- A **modeled full-service-day cover estimate** is a separate, optional metric. It is allowed only when the tenant explicitly enables it and the represented evidence is sufficient for a defensible model. Always publish direct reconstructed covers separately, show coverage, methodology, and low/central/high or bounded range, and never present the modeled figure as observed fact.
 - Never add overlapping dining-camera counts or sessions. Reconcile them to the same physical party/table first.
 - For movable/joined tables, preserve the physical table identities and one shared combined-party/session interpretation.
 - Every session-derived average, median, percentage or distribution must show the qualifying sample size.
 - If the evidence does not support a metric, show **Unknown/Unavailable** with the reason instead of silently omitting it or inventing a value.
 - A visible table-service action does not establish a person's identity, employment status, attendance or productivity.
-- Do not infer gender, age, ethnicity or other customer demographics from appearance. Segment demand by party size, time, table/zone and service behaviour instead.
+- Appearance-derived **visual gender-presentation estimates** are field-gated and tenant-opt-in. Where explicitly enabled, report only aggregate/de-duplicated male-presenting, female-presenting, and unclear estimates, clearly labelled as visual presentation estimates rather than gender identity. Never force ambiguous people into a category and never infer age, ethnicity, religion, relationship status, sexual orientation or other sensitive/customer identity traits.
 
 Preferred owner-facing business questions:
 - Roughly how many dining covers were represented today?
@@ -119,6 +120,35 @@ Preferred owner-facing business questions:
 - How quickly did clearly visible served items appear?
 - Did service responsiveness weaken as demand increased?
 - Did closing activity begin while meaningful demand remained?
+
+## Optional modeled full-day demand estimate
+
+When the tenant explicitly enables modeled full-day demand, keep two layers separate:
+
+1. **Directly reconstructed covers** — de-duplicated session-derived covers supported by represented evidence.
+2. **Modeled full-day covers** — a bounded estimate across the configured service day.
+
+A modeled figure must state:
+- represented coverage and the unverified portion;
+- the modeling basis (for example comparable observed periods, within-day arrival profile or another explicitly stated method);
+- low / central / high estimate or an equivalent bounded range;
+- the largest uncertainty drivers;
+- that unverified time remains Unknown and was not treated as zero.
+
+Do not generate a modeled full-day estimate when coverage is too sparse, the missing period includes an unrepresented demand regime, or the model would be dominated by unsupported assumptions. In that case keep the full-day estimate Unavailable.
+
+## Optional aggregate visual gender-presentation estimate
+
+This metric is **off by default** and may be used only when tenant context explicitly enables it.
+
+When enabled:
+- classify only at the de-duplicated diner/session level, not per repeated image;
+- use male-presenting, female-presenting, and unclear;
+- keep unclear whenever appearance is ambiguous or visibility is weak;
+- publish counts/ranges plus percentages and confidence/uncertainty;
+- label the metric **visual gender-presentation estimate**;
+- do not use it as gender identity, identification, profiling, access control or staff recognition;
+- do not infer age, ethnicity, religion, relationship status, sexual orientation or other sensitive traits.
 
 ## Service-team intelligence
 
@@ -210,7 +240,7 @@ Do not call a daily restaurant report finished until:
 - every session-derived average/median/rate shows its qualifying sample size;
 - service-team activity is reported at team/anonymous-actor level only within the tenant's evidence gates, with no invented identity, attendance or productivity claim;
 - the represented evidence has received the required security/safety candidate pass and serious/ambiguous candidates are not presented as confirmed without the governed review;
-- no appearance-derived gender, age or demographic breakdown is present.
+- visual gender-presentation reporting is absent unless the tenant explicitly enables it; when enabled it uses only aggregate/de-duplicated male-presenting, female-presenting and unclear estimates with an explicit visual-estimate label and no identity claim.
 
 
 ## B2B SaaS report model
