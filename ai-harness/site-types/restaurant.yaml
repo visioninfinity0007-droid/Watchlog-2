@@ -342,10 +342,10 @@ truth_boundaries:
   - a single image is an observation, not a trend
   - site-wide dining totals require a complete composite across configured dining-floor cameras
   - overlapping dining views must be reconciled to physical parties/tables before site-wide sessions or covers are aggregated
-  - full-day estimated covers require adequate representation of the trading service day; otherwise label covers as represented-period estimates
+  - direct reconstructed full-day covers require adequate representation; otherwise keep the direct figure as represented-period covers and, only for an explicitly enabled tenant, allow a separately labelled modeled full-day range with coverage, method and uncertainty
   - every session-derived average, median, rate or distribution states its qualifying sample size
   - visible table-service actions do not establish staff identity, attendance, headcount or productivity
-  - never infer gender, age, ethnicity or other customer demographics from appearance
+  - visual gender-presentation estimates are off by default; when a tenant explicitly enables them, aggregate only male-presenting, female-presenting and unclear after de-duplication, label them as visual estimates, and never claim gender identity or infer other sensitive traits
   - recommendations about staffing, service or layout require repeated observations and adequate coverage
 
 
@@ -389,6 +389,8 @@ metric_status:
   table_utilization_pct: {evidence: calibrated table anchors over valid observations, status: implemented}
   estimated_table_sessions: {evidence: calibrated table occupancy changes, status: implemented}
   estimated_covers: {evidence: de-duplicated peak visible party size per estimated table session, status: implemented}
+  modeled_full_day_covers: {evidence: represented covers plus explicit bounded model for unverified trading time, status: field_gated}
+  visual_gender_presentation_estimate: {evidence: de-duplicated diner/session-level visible presentation with unclear retained, status: field_gated}
   average_party_size: {evidence: estimated covers divided by qualifying table sessions, status: derivable}
   party_size_mix: {evidence: qualifying table sessions grouped by neutral visible party-size buckets, status: derivable}
   largest_visible_party: {evidence: maximum qualifying party size including joined-table parties, status: derivable}
