@@ -70,6 +70,139 @@ customer_counting:
     Compare representative Floor 1 and Floor 2 frames against manual visible-diner
     counts before publishing an accuracy percentage.
 
+intelligence_contract:
+  purpose: >
+    Review the complete represented service day as a business-and-security intelligence problem,
+    not as isolated camera descriptions. Camera observations are inputs; table sessions, service
+    episodes, operational episodes and security/safety candidates are the decision layer.
+  all_evidence_rule: >
+    When a daily report is requested, enumerate every available image in the database-resolved
+    service-day window across every configured camera and recorder, analyse each one under its
+    camera-role contract, preserve time/camera provenance, and never sample a subset then
+    extrapolate it as the complete day.
+  semantic_pipeline:
+    - observation
+    - activity
+    - journey_or_episode
+    - incident_candidate
+    - evidence
+    - report
+  multi_recorder_rule: >
+    A site may have multiple configured recorders. Resolve all configured recorders and cameras
+    for the site, retain recorder identity as provenance, and reconcile business/security results
+    site-wide. Never treat recorder boundaries as separate businesses or add overlapping camera
+    views without de-duplication.
+  dining_session_outputs:
+    - estimated dining covers from de-duplicated table sessions
+    - new covers and new table sessions by hour/business period
+    - concurrent visible diners and occupied tables
+    - average party size and neutral party-size mix
+    - table utilization and turnover where physical-table continuity is defensible
+    - observed time to first visible table-service interaction
+    - observed seated-to-first-served-items time
+    - observed first-service-to-first-served-items interval
+    - minimum observed dwell
+    - served-session rate
+    - service responsiveness versus demand when the qualifying sample is sufficient
+  security_safety:
+    required_each_observation: true
+    candidates:
+      - physical aggression or fight
+      - firearm or other weapon-like object
+      - unexpected smoke or uncontrolled flame
+      - person down, fall or visible distress
+      - forced or unusual access
+      - unusual till-area interaction or after-hours till activity
+      - camera tamper, deliberate obstruction or material view degradation
+      - abrupt crowd escalation linked to unusual interaction
+      - protected-object removal/loss-prevention candidate
+      - vehicle or stored-object obstruction affecting service/access routes
+      - obvious kitchen safety exception
+    truth_rule: >
+      These are candidate observations for review, not automatic conclusions about intent,
+      wrongdoing, a confirmed weapon, confirmed fire or a medical condition. Serious or ambiguous
+      candidates follow the governed incident/evidence review path before a confirmed client claim.
+    kitchen_context_rule: >
+      Ordinary cooking flame, kitchen tools and routine food-preparation behaviour are contextual
+      operations, not weapon/fire incidents. Escalate only unexpected or clearly unsafe conditions.
+  service_team:
+    purpose: >
+      Give management useful service-team visibility without pretending camera evidence is a
+      complete HR, attendance or productivity system.
+    role_rule: >
+      A person may be described as performing table-service work only when a defensible service
+      action is visible. Uniform/clothing, location or appearance can support context but cannot
+      alone establish identity, employment status or waiter role.
+    allowed_outputs:
+      - concurrent visible service actors
+      - visible occupied-table interactions
+      - visible serving actions
+      - visible clearing/reset actions
+      - visible service-handoff pickups
+      - distinct tables/session interactions receiving visible service
+      - active visible service periods
+      - customer-session first-service timing
+    anonymous_actor_tracking:
+      allowed: true
+      scope: one_service_day_only
+      persistent_identity: false
+      named_identity: false
+      rule: >
+        Use a day-scoped anonymous actor key only where same-actor continuity is strong enough from
+        continuous/near-continuous evidence. Do not bridge sparse gaps solely from shirt colour,
+        clothing, gait, location or a face guess. When continuity is weak, keep the actor unknown.
+      labels: [service_actor_01, service_actor_02, service_actor_03]
+    estimated_distinct_service_actors:
+      status: field_gated
+      rule: >
+        Publish only as an estimated distinct service-actor count/range when day-scoped anonymous
+        tracks are defensible across the represented period. Otherwise mark it Unknown/Unavailable
+        with the reason. Never relabel it as attendance or unique employees on shift.
+    activity_not_productivity:
+      rule: >
+        Report visible service activity/workload, such as table interactions, serving, clearing,
+        handoff pickups and active service periods. Do not call these employee productivity,
+        performance score, efficiency, attendance or total work completed because many legitimate
+        tasks can occur outside the camera view.
+    named_staff_recognition:
+      status: not_live
+      rule: >
+        Do not identify a waiter by face, name or clothing under the current site capability.
+        Named recognition requires the governed consent, camera-quality, enrollment and validation
+        gates in the person-recognition method.
+  daily_intelligence_routine:
+    - resolve the database service-day window
+    - resolve every configured recorder and camera for the site
+    - establish LIVE/RECOVERED/UNVERIFIED coverage
+    - enumerate every available image in time order
+    - apply the camera-role observation contract to every image
+    - perform the security/safety candidate pass on every image
+    - reconstruct table sessions, service episodes and other operational episodes
+    - reconcile overlapping views and physical tables before site totals
+    - derive metrics in deterministic code with evidence/sample counts
+    - withhold unsupported metrics as Unknown/Unavailable
+    - write the management narrative from the computed facts
+    - validate the narrative against the computed facts before publication
+  pilot_validation:
+    service_date: "2026-10-01"
+    represented_window: "17:11-20:54 Asia/Karachi"
+    evidence_scope: first_300_available_images_in_service_day
+    status: method_validation_only
+    validated:
+      - table-session reconstruction is feasible
+      - bounded first-service timing is feasible
+      - bounded served-item timing is feasible
+      - table utilization/turnover is feasible after physical-table reconciliation
+      - counter unattended episodes are visible
+      - office/access security review is feasible
+      - frontage vehicle dwell is measurable
+      - kitchen activity pressure is visually distinguishable
+      - per-image security/safety screening is feasible
+    boundary: >
+      This pilot validates the method only. Its counts/timings must not be reused as full-day
+      1 October business results; the full service-day report must be rebuilt from the complete
+      available evidence under this contract.
+
 known_review_focus:
   - id: dining_floor_front_lights
     status: owner_reported_unverified
@@ -150,14 +283,17 @@ owner_priorities:
   - office and after-hours security context
   - monitoring coverage and analytics quality
   - glare, occlusion, obstruction, camera angle and count/table confidence
+  - visible service-team activity and service responsiveness, without identity or productivity claims
+  - security/safety candidate review for aggression, weapon-like objects, fire/smoke, falls and unusual access
+  - frontage and service-route obstruction/dwell when it affects operations or security
 
 report_profile:
   id: chaiwala_restaurant_ops_v1
   tabs: [Today, Yesterday, Last 7 days, Last 30 days]
   today:
-    focus: [coverage, analytics quality, restaurant KPIs, hourly demand, floors, tables, service timing, pressure, exceptions, improvements]
+    focus: [coverage, analytics quality, restaurant KPIs, hourly demand, floors, tables, service timing, service team, pressure, security safety, exceptions, improvements]
   yesterday:
-    focus: [completed service day, analytics quality, restaurant KPIs, security evidence, improvements]
+    focus: [completed service day, analytics quality, restaurant KPIs, service team, security safety, security evidence, improvements]
   last_7_days:
     focus: [previous-period comparison, daily trend, demand by hour, floors, tables, service timing, quality issues, improvements]
   last_30_days:
