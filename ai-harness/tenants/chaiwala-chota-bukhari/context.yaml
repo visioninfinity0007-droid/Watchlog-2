@@ -70,6 +70,23 @@ customer_counting:
     Compare representative Floor 1 and Floor 2 frames against manual visible-diner
     counts before publishing an accuracy percentage.
 
+reporting_options:
+  modeled_full_day_covers:
+    enabled: true
+    operator_requested: true
+    rule: >
+      Keep directly reconstructed covers from represented de-duplicated table sessions separate from any
+      modeled full-service-day estimate. A modeled figure must disclose represented coverage, method,
+      low/central/high or bounded range and uncertainty. Unverified time remains Unknown and is never zero.
+  visual_gender_presentation_estimate:
+    enabled: true
+    operator_requested: true
+    categories: [male-presenting, female-presenting, unclear]
+    rule: >
+      This is an aggregate visual-presentation estimate for de-duplicated diners, not gender identity.
+      Keep weak/ambiguous cases unclear, report uncertainty, do not identify anyone, and do not infer age,
+      ethnicity, religion, relationship status, sexual orientation or other sensitive traits.
+
 truth_boundaries:
   - Daily review spans every available image across all configured recorders and cameras; missing evidence stays Unknown.
   - Recorder boundaries are provenance only; site-wide business and security results require cross-camera reconciliation and overlap de-duplication.
@@ -77,6 +94,8 @@ truth_boundaries:
   - Clothing, uniform colour, location or a face guess never establishes named waiter identity; staff recognition is not live.
   - Fight, weapon, fire, fall and access detections are review candidates; serious or ambiguous cases require governed incident evidence before confirmation.
   - Normal kitchen flame and tools are contextual operations, not automatic fire or weapon incidents.
+  - Chai Wala explicitly enables a separate modeled full-day dining-cover range, but direct reconstructed covers remain the evidence-first number and unverified time remains Unknown.
+  - Chai Wala explicitly enables an aggregate visual gender-presentation estimate using male-presenting, female-presenting and unclear; it is not gender identity and ambiguous diners remain unclear.
 
 intelligence_contract:
   purpose: >
@@ -102,7 +121,9 @@ intelligence_contract:
     views without de-duplication.
   dining_session_outputs:
     - estimated dining covers from de-duplicated table sessions
+    - modeled full-service-day dining-cover range kept separate from directly reconstructed covers
     - new covers and new table sessions by hour/business period
+    - aggregate visual gender-presentation estimate by day/hour/table where defensible
     - concurrent visible diners and occupied tables
     - average party size and neutral party-size mix
     - table utilization and turnover where physical-table continuity is defensible
@@ -281,7 +302,9 @@ known_review_focus:
 owner_priorities:
   - visible diner activity and peak periods
   - occupied tables and table utilization by floor and table
-  - estimated table sessions and estimated covers
+  - estimated table sessions and directly reconstructed estimated covers
+  - modeled full-service-day dining-cover range with explicit coverage/method/uncertainty
+  - aggregate visual gender-presentation estimate with male-presenting, female-presenting and unclear
   - observed seated-to-first-food-visible timing
   - served versus occupied table sessions
   - Shop Front handoff pressure
