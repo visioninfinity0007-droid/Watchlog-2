@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Full-incident evidence window (migrations 0092/0093/0097, with 0164's claim): real Postgres.
+"""Full-incident evidence window (migrations 0092/0093/0097, with 0167's claim): real Postgres.
 
 0092-0097 had no test. Rolled back after execution. Proves:
 - wl_touch_operations_incident widens the physical episode both ways (earliest start, latest
@@ -14,7 +14,7 @@
 - no request_footage action -> not_requested; no camera -> not_available; an active incident
   is not advanced;
 - wl_advance_all_operations_incident_evidence only advances sites with Operations enabled;
-- the segments the orchestrator queues are claimable by the site Agent under 0164's post-roll
+- the segments the orchestrator queues are claimable by the site Agent under 0167's post-roll
   guard, routed to the camera's recorder, and carry no event clock_source (rule clips use the
   agent clock);
 - the lifecycle/evidence functions are service_role only.
@@ -220,7 +220,7 @@ def run() -> int:
                  and len(segments(inc)) == 1,
                  "while a segment is in flight nothing else is queued", json.dumps(waiting))
 
-            # The site Agent claims the segment (0164 post-roll guard: it ended minutes ago).
+            # The site Agent claims the segment (0167 post-roll guard: it ended minutes ago).
             got = as_anon("select wl_agent_claim_clip_requests(%s,%s,2)", agent, key)[0]
             mine = [g for g in got if str(g["request_id"]) == str(segs[0][0])]
             step(

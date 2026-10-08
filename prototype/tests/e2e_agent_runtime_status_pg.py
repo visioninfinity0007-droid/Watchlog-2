@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Agent runtime status (0162): real Postgres, rolled back.
+"""Agent runtime status (0165): real Postgres, rolled back.
 
 wl_report_agent_runtime(uuid,text,jsonb) stores what each Agent worker is doing, and
 wl_site_agent_runtime(uuid) lets the site's tenant read it. Proves:

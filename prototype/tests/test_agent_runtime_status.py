@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Agent runtime status + capability reporting (5.1.2, agent/runtime_status.py, migration 0162).
+"""Agent runtime status + capability reporting (5.1.2, agent/runtime_status.py, migration 0165).
 
 - Capabilities are reported from the main loop, independent of analytics: with analytics
   disabled (the real analytics_worker returns at once) the shipped singleton loop still calls
@@ -8,9 +8,9 @@
   poller is alive and recently succeeded, withdrawn (and re-reported at once) when it dies.
 - The runtime status payload: worker rows with recorder scope, one row per recorder (event
   stream up/down/unknown, login unavailable, queue), agent-level fields; bounded; redacted
-  (no address, credential or display name); a server without 0162 turns reporting off.
+  (no address, credential or display name); a server without 0165 turns reporting off.
 - The multi-recorder fan-out reports each recorder's workers and stream separately.
-- The SQL worker/state lists in 0162 match the Agent's.
+- The SQL worker/state lists in 0165 match the Agent's.
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 AGENT = Path(__file__).resolve().parents[1] / "agent"
-MIGRATION = Path(__file__).resolve().parents[1] / "supabase" / "migrations" / "0162_agent_runtime_status.sql"
+MIGRATION = Path(__file__).resolve().parents[1] / "supabase" / "migrations" / "0165_agent_runtime_status.sql"
 sys.path.insert(0, str(AGENT))
 
 import analytics_agent  # noqa: E402

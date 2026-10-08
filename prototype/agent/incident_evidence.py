@@ -314,7 +314,7 @@ def _upload(cloud, state, request_id: str, data: bytes, driver_name: str) -> Non
         p_total_bytes=len(data),
     )
     if isinstance(done, dict) and done.get("ok") is False:
-        # Migration 0164: WatchLog recomputed the checksum over the stored bytes, found a
+        # Migration 0167: WatchLog recomputed the checksum over the stored bytes, found a
         # different one and has already failed the request (its bytes are removed).
         raise ClipNotVerified(
             f"WatchLog could not verify the uploaded footage ({done.get('reason') or 'rejected'})")

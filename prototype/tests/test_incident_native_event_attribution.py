@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Native-event evidence attribution (5.1.2 workstream E): camera, recorder and time.
 
-A clip from the wrong camera or the wrong time is worse than a clean failure. Migration 0164
+A clip from the wrong camera or the wrong time is worse than a clean failure. Migration 0167
 creates a native-event clip request T-15 s .. T+30 s bound to the event's camera and
 recorder; these tests pin what the Agent does with such a claimed row:
 
@@ -46,7 +46,7 @@ from drivers.hikvision import HikvisionDriver  # noqa: E402
 
 PC_NOW = datetime(2026, 10, 4, 10, 0, tzinfo=timezone.utc)
 EVENT = datetime(2026, 10, 4, 8, 0, tzinfo=timezone.utc)          # true UTC instant (T)
-PRE, POST = timedelta(seconds=15), timedelta(seconds=30)          # the 0164 window
+PRE, POST = timedelta(seconds=15), timedelta(seconds=30)          # the 0167 window
 FILES = continuous_files(local("2026-10-04 12:00:00"), local("2026-10-04 14:00:00"))
 STATE = {"agent_id": "agent-1", "agent_key": "key-1"}
 CFG = SimpleNamespace(supabase_url="https://cloud.invalid", publishable_key="pk",
@@ -55,7 +55,7 @@ MP4 = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64
 
 
 def native_row(device_ts, channel="1", **extra):
-    """The row 0164's claim hands out for a native-event clip."""
+    """The row 0167's claim hands out for a native-event clip."""
     return {"request_id": "11111111-2222-3333-4444-555555555555", "event_id": 42,
             "camera_id": "cam-1", "recorder_id": extra.pop("recorder_id", "rec-1"),
             "channel": channel,
@@ -133,7 +133,7 @@ def test_dahua_live_event_window_is_t_minus_15_to_t_plus_30_on_the_recorder(monk
 
 def test_dahua_recorder_stamped_event_counts_the_drift_once(monkeypatch):
     # ONVIF-live Dahua: the event's device_ts is the recorder's own UtcTime (90 s fast) and
-    # the claim says so (payload clock_source 'recorder', 0164). Zone only, no second drift.
+    # the claim says so (payload clock_source 'recorder', 0167). Zone only, no second drift.
     rec = FakeRecorder(PC_NOW, drift=timedelta(seconds=90), files=FILES)
     mapped = core._MappedArchiveDriver(FakeDahua(rec), {"1": "1"})
     dahua_clip(monkeypatch, rec, mapped, EVENT + timedelta(seconds=90),
@@ -142,7 +142,7 @@ def test_dahua_recorder_stamped_event_counts_the_drift_once(monkeypatch):
 
 
 def test_dahua_event_without_a_clock_source_value_uses_the_agent_clock(monkeypatch):
-    # 0164 passes clock_source as JSON null when the event has none (a recovered event or one
+    # 0167 passes clock_source as JSON null when the event has none (a recovered event or one
     # from an Agent before 5.0.28): the agent clock, drift included.
     rec = FakeRecorder(PC_NOW, drift=timedelta(seconds=90), files=FILES)
     mapped = core._MappedArchiveDriver(FakeDahua(rec), {"1": "1"})

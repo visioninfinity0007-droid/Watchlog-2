@@ -6,7 +6,7 @@
     WATCHLOG_OWNER_JWT=<an owner's or admin's access token> \\
     python tools/run_remote_acceptance.py --site <site uuid> [--recorder <recorder uuid>]
 
-It calls wl_site_run_acceptance (owner/admin of the site's account; migration 0163), which
+It calls wl_site_run_acceptance (owner/admin of the site's account; migration 0166), which
 queues the read-only ``run_full_acceptance_test`` Site Control command for the site's
 current Agent, then polls wl_site_acceptance_result until the Agent has completed it (or
 ``--timeout`` passes) and prints one line per check, e.g.

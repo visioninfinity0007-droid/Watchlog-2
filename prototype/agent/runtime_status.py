@@ -7,9 +7,9 @@ a worker thread, so neither depends on analytics being enabled or alive:
   ``CAPABILITY_REPORT_SECONDS`` and as soon as the list changes. ``site_control_runtime``
   and ``remote_update_v1`` are advertised only while their pollers are alive in the worker
   registry and recently succeeded (``analytics_agent.runtime_capabilities``).
-* ``RuntimeStatusReporter`` calls ``wl_report_agent_runtime`` (migration 0162) every
+* ``RuntimeStatusReporter`` calls ``wl_report_agent_runtime`` (migration 0165) every
   ``STATUS_REPORT_SECONDS`` and immediately when a worker's state or health, or a
-  recorder's event stream or login availability, changes. A server without 0162
+  recorder's event stream or login availability, changes. A server without 0165
   (PGRST202 / 42883 / HTTP 404) turns reporting off for the rest of the run.
 
 The payload (``build_payload``) is the cloud's evidence that each worker is alive and

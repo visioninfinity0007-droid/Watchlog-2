@@ -68,7 +68,7 @@ PRELUDE = ROOT / "supabase" / "ci_prelude.sql"
 BASELINE_LAST = 145          # production baseline: 0001..0145
 HOTFIX_FIRST = (156,)        # standalone hotfixes applied to production before the chain
 # A hotfix function a later migration deliberately extends, with the exact text change it
-# makes: anything else in that body still counts as a redefinition. 0162 (5.1.2 Agent
+# makes: anything else in that body still counts as a redefinition. 0165 (5.1.2 Agent
 # runtime status) appends one element to the 0156 wl_known_capabilities() list.
 LATER_EXTENSIONS = {
     "wl_known_capabilities()": ("    'config_snapshot_requests'\n",

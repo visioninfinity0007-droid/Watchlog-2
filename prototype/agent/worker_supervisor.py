@@ -6,7 +6,7 @@ health or Site Control worker had died. This module closes that gap.
 
 Every long-running worker is registered with:
 
-* a canonical ``worker`` name (``KNOWN_WORKERS``, the same list migration 0162 accepts);
+* a canonical ``worker`` name (``KNOWN_WORKERS``, the same list migration 0165 accepts);
 * its recorder scope: the local recorder id (``recorder_local_id``) and the recorder's cloud
   id (``recorder_id``), or None for a site-level worker;
 * its criticality, and the longest quiet time it may have between ticks (``stall_after``);
@@ -49,7 +49,7 @@ from typing import Callable
 
 STATES = ("starting", "running", "stalled", "restarting", "failed", "completed", "disabled")
 
-# Canonical worker names. Migration 0162 (wl_report_agent_runtime) accepts exactly these.
+# Canonical worker names. Migration 0165 (wl_report_agent_runtime) accepts exactly these.
 KNOWN_WORKERS = (
     "collector", "health", "recovery", "periodic_stills", "credential_watch",
     "analytics", "archive", "site_control", "recorder_check",

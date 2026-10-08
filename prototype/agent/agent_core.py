@@ -58,7 +58,7 @@ SNAPSHOT_MIN_INTERVAL = 60
 UPLOAD_MAX_BYTES = 4_000_000
 
 # Wall times of this process's last cloud-accepted event upload and heartbeat, reported to
-# the cloud as runtime status (5.1.2, migration 0162). None until one succeeds in this run.
+# the cloud as runtime status (5.1.2, migration 0165). None until one succeeds in this run.
 CLOUD_PROOF: dict = {"upload_ok_at": None, "heartbeat_ok_at": None}
 
 

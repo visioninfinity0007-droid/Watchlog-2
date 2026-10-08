@@ -106,8 +106,8 @@ SNAPSHOT_SOURCE_LIVE = "live_after_event"
 def mark_snapshot_capture(ev, shot_at) -> None:
     """Record when and how the event's still was taken, in the event payload.
 
-    Migration 0164 stores payload.snapshot_captured_at as the still's captured_at (with
-    capture_source 'live_after_event') instead of the event time; a server without 0164 keeps
+    Migration 0167 stores payload.snapshot_captured_at as the still's captured_at (with
+    capture_source 'live_after_event') instead of the event time; a server without 0167 keeps
     it as plain payload. Additive: wl_ingest_events copies the payload unchanged."""
     if isinstance(ev.payload, dict):
         ev.payload["snapshot_captured_at"] = core.iso(shot_at)

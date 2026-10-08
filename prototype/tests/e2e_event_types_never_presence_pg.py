@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Fault, restore and raw recorder signals are never people activity (0165): real Postgres.
+"""Fault, restore and raw recorder signals are never people activity (0168): real Postgres.
 
 5.1.2 Agents report video_restore, tamper_end, camera_disconnect, camera_reconnect,
-alarm_input_end, recorder_restart and unmapped raw vendor codes. Before 0165 every event
+alarm_input_end, recorder_restart and unmapped raw vendor codes. Before 0168 every event
 outside four fault types became an activity and every activity outside video_loss/tamper a
 'presence' episode, so a 03:00 recorder restart read as after-hours presence. Proves:
 - person / motion still become presence episodes (unchanged);

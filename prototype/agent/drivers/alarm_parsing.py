@@ -285,7 +285,7 @@ def parse_hikvision_alert(raw: bytes) -> Alarm | None:
     else:
         etype = HIK_EVENT_TYPE_MAP.get(etype_raw.lower()) or etype_raw.lower()
     # A type WatchLog has no meaning for is stored raw and flagged, so the server never counts
-    # it as people activity (0165).
+    # it as people activity (0168).
     unmapped = state != "inactive" and etype_raw.lower() not in HIK_EVENT_TYPE_MAP
 
     # A recorder-level alert, or a camera alert without a channel id, has channel
@@ -418,7 +418,7 @@ def parse_dahua_block(text: str) -> Alarm | None:
             scope = {"channel_unknown": True, "native_index": index}
 
     if action != "stop" and not mapped:
-        scope["unmapped"] = True          # stored raw; never people activity (0165)
+        scope["unmapped"] = True          # stored raw; never people activity (0168)
     scope_key = channel if channel is not None else f"recorder:{index}"
     burst_key, phase, pair_key = _pairing(scope_key, etype)
     return Alarm(

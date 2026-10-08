@@ -44,7 +44,7 @@ SITE_CURRENT_RPC = "wl_report_recording_storage_current"
 DISKS_RPC = "wl_report_recorder_storage_disks"
 # Set once the database answers that the recorder-aware RPC does not exist.
 _RECORDER_RPC_ABSENT = False
-# Set once the database answers that the disk-inventory RPC (0161) does not exist.
+# Set once the database answers that the disk-inventory RPC (0164) does not exist.
 _DISKS_RPC_ABSENT = False
 
 ARCHIVE_LOOKBACK_MINUTES = 12
@@ -247,7 +247,7 @@ def disk_report(report: dict) -> dict | None:
 
 
 def report_disks(core, cloud, state, cfg, report) -> None:
-    """Publish one recorder's disk inventory and capacity (0161). Recorder-scoped only: a
+    """Publish one recorder's disk inventory and capacity (0164). Recorder-scoped only: a
     recorder-less runtime cannot attribute disks. A database without the RPC (5.0.x / 5.1.1
     servers) is skipped silently and not asked again."""
     global _DISKS_RPC_ABSENT

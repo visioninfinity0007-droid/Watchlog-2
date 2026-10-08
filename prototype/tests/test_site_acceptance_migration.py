@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Migration 0163 (remote acceptance) static contract, no database.
+"""Migration 0166 (remote acceptance) static contract, no database.
 
 * wl_site_command_enqueue is the 0150 definition restated: the ONLY difference is the read
   catalog gaining the Agent's remote-maintenance actions; the deny-list regex, the read-tier
@@ -24,7 +24,7 @@ sys.path.insert(0, str(ROOT / "agent"))
 import site_control  # noqa: E402
 
 M0150 = MIGRATIONS / "0150_multi_recorder_camera_job_routing.sql"
-M0163 = MIGRATIONS / "0163_remote_acceptance_test.sql"
+M0163 = MIGRATIONS / "0166_remote_acceptance_test.sql"
 
 
 def _text(path: Path) -> str:

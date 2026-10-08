@@ -5,10 +5,10 @@
   (wl_agent_release_inflight_evidence, migration 0150) before any worker claims, instead of
   leaving what a previous run held to the server lease. A server without the RPC, or one that
   refuses (a stale Agent identity), never blocks the runtime.
-- A completed clip whose checksum WatchLog recomputed and rejected (0164 returns ok=false and
+- A completed clip whose checksum WatchLog recomputed and rejected (0167 returns ok=false and
   has already failed the request) is not reported as uploaded and is not failed a second time.
 - An event still records its real capture time (payload.snapshot_captured_at, the moment the
-  still was requested) next to the unchanged event time; 0164 stores it as captured_at.
+  still was requested) next to the unchanged event time; 0167 stores it as captured_at.
 """
 from __future__ import annotations
 

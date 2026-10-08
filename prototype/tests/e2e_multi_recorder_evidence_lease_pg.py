@@ -150,7 +150,7 @@ def run() -> int:
                 )[0][channel]
 
             def event(tenant_id, site_id, agent_id, camera_id, tag):
-                # Two minutes ago: since 0164 a clip is claimable only once its post-roll
+                # Two minutes ago: since 0167 a clip is claimable only once its post-roll
                 # has been recorded (end_at <= now() - 10 s).
                 return cur.execute(
                     """insert into events(

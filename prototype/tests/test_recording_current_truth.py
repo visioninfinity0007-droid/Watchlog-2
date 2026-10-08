@@ -14,7 +14,7 @@ forever. Now:
       continuous schedule + camera online  -> not_recording (no_recent_recording)
       anything less certain                -> unknown (no_recent_archive)
 
-and the per-disk inventory goes to the recorder-scoped disk RPC (0161), skipped silently on an
+and the per-disk inventory goes to the recorder-scoped disk RPC (0164), skipped silently on an
 older database.
 """
 from __future__ import annotations

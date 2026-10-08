@@ -192,9 +192,9 @@ Matrix: `docs/acceptance/production_acceptance_matrix.json`.
 
 - **Database prerequisite:** contract v4 (`mr/db-contracts` migrations `0146`-`0155`, plus 0156
   and 0157, applied in production) and the 5.1.2 migrations: 0159 (camera sync after an ONVIF
-  era) and 0160 (viewer RPCs tenant-scoped), both applied in production on 2026-10-07; 0161
-  (recording/storage truth), 0162 (Agent runtime status), 0163 (remote acceptance test), 0164
-  (native-event evidence, off per site by default), 0165 (fault/restore/raw signals are never
+  era) and 0160 (viewer RPCs tenant-scoped), both applied in production on 2026-10-07; 0164
+  (recording/storage truth), 0165 (Agent runtime status), 0166 (remote acceptance test), 0167
+  (native-event evidence, off per site by default), 0168 (fault/restore/raw signals are never
   presence), repo only until approved. Canonical `main` owns 0158 (restaurant metrics).
 - **Mandatory scope:** Dahua archive/clip channels 1-based (field-proven); tenant isolation;
   Setup stops a running Agent before the recorder login (HASCO); recorder and per-camera

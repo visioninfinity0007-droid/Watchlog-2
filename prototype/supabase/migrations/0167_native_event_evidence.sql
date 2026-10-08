@@ -1,4 +1,4 @@
--- 0164 - Native-event evidence package: timing (-15 s / event / +30 s), attribution, leases.
+-- 0167 - Native-event evidence package: timing (-15 s / event / +30 s), attribution, leases.
 --
 -- Principle: a clip from the wrong camera or the wrong time is worse than a clean failure.
 -- Every evidence artifact carries verifiable camera, recorder and time provenance.
@@ -395,7 +395,7 @@ begin
     from unroutable u
    where r.id=u.id;
 
-  -- 0164: a request stamped with a recorder is only ever exported from that recorder.
+  -- 0167: a request stamped with a recorder is only ever exported from that recorder.
   -- If its camera now belongs to another recorder the request fails cleanly instead of
   -- returning footage of another recorder's input.
   with moved as (
@@ -422,7 +422,7 @@ begin
 
   -- started_at is the processing lease the 0142 finalizer
   -- (wl_finalize_stale_incident_clips) measures; every claim sets it.
-  -- 0164: only once the post-roll exists on the recorder (end_at at least 10 s ago).
+  -- 0167: only once the post-roll exists on the recorder (end_at at least 10 s ago).
   with picked as (
     select r.id
       from public.incident_clip_requests r
@@ -537,7 +537,7 @@ end
 $$;
 
 comment on function public.wl_finalize_stale_incident_clips(integer) is
-  'WatchLog 0164: fail abandoned processing clip requests after a 420 s lease (driver worst case 330 s + upload margin) and delete partial bytes';
+  'WatchLog 0167: fail abandoned processing clip requests after a 420 s lease (driver worst case 330 s + upload margin) and delete partial bytes';
 
 revoke all on function public.wl_finalize_stale_incident_clips(integer)
   from public, anon, authenticated;
@@ -593,7 +593,7 @@ begin
     from public.incident_clip_chunks where request_id=p_request_id;
   if v_chunks < 1 or v_stored <> p_total_bytes then raise exception 'clip upload is incomplete'; end if;
 
-  -- 0164: the server verifies the bytes it will serve. A mismatch is a failed clip, not
+  -- 0167: the server verifies the bytes it will serve. A mismatch is a failed clip, not
   -- an error: the request leaves 'processing' and its bytes are removed.
   select encode(sha256(string_agg(data,''::bytea order by sequence_no)),'hex')
     into v_server_sha

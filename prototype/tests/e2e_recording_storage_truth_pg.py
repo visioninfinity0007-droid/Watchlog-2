@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Recording and storage truth (0161): real Postgres, rolled back.
+"""Recording and storage truth (0164): real Postgres, rolled back.
 
 Field facts (Al-Khalid DH-XVR1B08-I, Agent 5.1.1): recorder_health.recording_state was never
 written after 0147's one-time copy, no disk inventory or capacity reached the cloud, and

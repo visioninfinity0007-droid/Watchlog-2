@@ -58,7 +58,7 @@ jobs:
           python -m pytest prototype/tests/test_recovery.py prototype/tests/test_recovery_wiring.py prototype/tests/test_recovery_ai.py prototype/tests/test_*archive*.py prototype/tests/test_build_metadata.py -q
       - name: Multi-recorder Agent with the 5.0.28 live-site fixes (worker survival, last_live, stream liveness, recovery claims, redaction, singleton worker survival, recovery RPC contract, per-recorder periodic stills and ONVIF stream reporting)
         run: python -m pytest prototype/tests/test_fanout_stream_last_live.py prototype/tests/test_health_worker_survival.py prototype/tests/test_recorder_recovery_rules.py prototype/tests/test_incident_routed_recorder_redaction.py prototype/tests/test_fanout_recovery_worker_survival.py prototype/tests/test_fanout_quiet_stream_liveness.py prototype/tests/test_worker_exception_survival.py prototype/tests/test_recovery_rpc_contract.py prototype/tests/test_recovery_recorder_release.py prototype/tests/test_fanout_periodic_stills.py prototype/tests/test_fanout_onvif_stream_liveness.py -q
-      - name: Agent 5.1.2 worker supervision and runtime status (restart with backoff, stall detection, failed after the hourly budget, one-shots completed, recorder-scoped isolation, capabilities independent of analytics, redacted bounded runtime payload, 0162 SQL contract)
+      - name: Agent 5.1.2 worker supervision and runtime status (restart with backoff, stall detection, failed after the hourly budget, one-shots completed, recorder-scoped isolation, capabilities independent of analytics, redacted bounded runtime payload, 0165 SQL contract)
         run: python -m pytest prototype/tests/test_worker_supervisor.py prototype/tests/test_agent_runtime_status.py -q
       - name: Multi-recorder registry trust, same-site reinstall, secondary disable, single-recorder job routing, claimed-command completion
         run: python -m pytest prototype/tests/test_registry_trust.py prototype/tests/test_recorder_registry_reinstall.py prototype/tests/test_disable_secondary_runtime.py prototype/tests/test_single_recorder_job_routing.py prototype/tests/test_claimed_command_completion.py -q
@@ -79,7 +79,7 @@ jobs:
         run: python tools/lint_migrations.py
       - name: Stale incident clip recovery contract (0142, applied in production)
         run: python -m pytest prototype/tests/test_incident_clip_stale_recovery.py -q
-      - name: Native-event evidence (0164 contract on the latest definitions, Dahua/Hikvision channel + T-15..T+30 window attribution, multi-recorder export routing, startup in-flight release, checksum refusal, still capture time)
+      - name: Native-event evidence (0167 contract on the latest definitions, Dahua/Hikvision channel + T-15..T+30 window attribution, multi-recorder export routing, startup in-flight release, checksum refusal, still capture time)
         run: python -m pytest prototype/tests/test_native_event_evidence_contract.py prototype/tests/test_incident_native_event_attribution.py prototype/tests/test_incident_evidence_provenance_runtime.py -q
       - name: Production-only migrations contract (0144/0145, recovered from the production ledger)
         run: python -m pytest prototype/tests/test_production_only_migrations.py -q
@@ -201,7 +201,7 @@ jobs:
         run: python prototype/tests/test_site_control_portal_contract.py
       - name: Site Control catalog parity — database accepts only actions the Agent runs (MNVR-069)
         run: python -m pytest prototype/tests/test_site_control_catalog_parity.py -q
-      - name: Remote acceptance test + remote maintenance (5.1.2 D) — per-check PASS/FAIL/UNKNOWN/UNSUPPORTED on Hikvision- and Dahua-like fakes, multi-recorder sections, time budget, bounded result, redacted diagnostics, reconnect/restart, operator tool, 0163 static contract
+      - name: Remote acceptance test + remote maintenance (5.1.2 D) — per-check PASS/FAIL/UNKNOWN/UNSUPPORTED on Hikvision- and Dahua-like fakes, multi-recorder sections, time budget, bounded result, redacted diagnostics, reconnect/restart, operator tool, 0166 static contract
         run: python -m pytest prototype/tests/test_full_acceptance.py prototype/tests/test_site_maintenance.py prototype/tests/test_run_remote_acceptance.py prototype/tests/test_site_acceptance_migration.py -q
       - name: Branded Windows installer product contract
         run: python prototype/tests/test_windows_installer_product.py
@@ -614,7 +614,7 @@ jobs:
         run: python prototype/tests/e2e_multi_recorder_camera_job_routing_pg.py
       - name: Site Control write roles — viewers cannot propose or approve recorder writes (0150, MNVR-050)
         run: python prototype/tests/e2e_site_control_role_authz_pg.py
-      - name: Remote acceptance test — owner/admin run, tenant isolation, acceptance_runs from completion, deny-list unchanged (0163)
+      - name: Remote acceptance test — owner/admin run, tenant isolation, acceptance_runs from completion, deny-list unchanged (0166)
         run: python prototype/tests/e2e_site_acceptance_pg.py
       - name: Site Control write eligibility — recorder-scoped field evidence and managed authorization (0149/0150, MNVR-049)
         run: python prototype/tests/e2e_multi_recorder_write_eligibility_pg.py
@@ -622,17 +622,17 @@ jobs:
         run: python prototype/tests/e2e_camera_sync_legacy_profiles_pg.py
       - name: Viewer RPCs are tenant-scoped — no cross-tenant snapshot or event read (0160)
         run: python prototype/tests/e2e_viewer_rpcs_tenant_scope_pg.py
-      - name: Fault, restore and raw recorder signals are never people activity (0165)
+      - name: Fault, restore and raw recorder signals are never people activity (0168)
         run: python prototype/tests/e2e_event_types_never_presence_pg.py
-      - name: Recording and storage truth - disk inventory RPC auth, recorder recording rollup, old Agent signatures (0161)
+      - name: Recording and storage truth - disk inventory RPC auth, recorder recording rollup, old Agent signatures (0164)
         run: python prototype/tests/e2e_recording_storage_truth_pg.py
-      - name: Agent runtime status — key-authenticated report, rejected rows, replace semantics, bounds, tenant-scoped read, freshness (0162)
+      - name: Agent runtime status — key-authenticated report, rejected rows, replace semantics, bounds, tenant-scoped read, freshness (0165)
         run: python prototype/tests/e2e_agent_runtime_status_pg.py
       - name: In-flight evidence after an Agent restart — 0142 lease, startup release, server-side still lease (0150, MNVR-033)
         run: python prototype/tests/e2e_multi_recorder_evidence_lease_pg.py
-      - name: Native-event evidence package — site switch, T-15..T+30 request, rate limit/merge, post-roll claim guard, 420 s lease, server sha256, still provenance, tenant isolation (0164)
+      - name: Native-event evidence package — site switch, T-15..T+30 request, rate limit/merge, post-roll claim guard, 420 s lease, server sha256, still provenance, tenant isolation (0167)
         run: python prototype/tests/e2e_native_event_evidence_pg.py
-      - name: Full-incident evidence window — start-15 s .. last activity+30 s in <= 55 s segments (0092/0093/0097 with the 0164 claim)
+      - name: Full-incident evidence window — start-15 s .. last activity+30 s in <= 55 s segments (0092/0093/0097 with the 0167 claim)
         run: python prototype/tests/e2e_incident_evidence_orchestrator_pg.py
       - name: Multi-recorder analytics — recorder attribution and final contract (0151+)
         run: python prototype/tests/e2e_multi_recorder_analytics_pg.py

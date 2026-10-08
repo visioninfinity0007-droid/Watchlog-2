@@ -1,4 +1,4 @@
--- 0165 - Fault, restore and raw recorder signals are never people activity (repo only until approved).
+-- 0168 - Fault, restore and raw recorder signals are never people activity (repo only until approved).
 --
 -- 5.1.2 Agents report new native event types: video_restore, tamper_end, camera_disconnect,
 -- camera_reconnect, alarm_input_end, recorder_restart, plus vendor codes WatchLog has no

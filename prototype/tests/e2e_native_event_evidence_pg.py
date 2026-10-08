@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Native-event evidence package (migration 0164): real Postgres.
+"""Native-event evidence package (migration 0167): real Postgres.
 
 Rolled back after execution. Proves:
 - a qualifying native event (person, vehicle, line_crossing, intrusion, tamper, alarm_input by

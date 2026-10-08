@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Remote full acceptance test (0163): real Postgres execution.
+"""Remote full acceptance test (0166): real Postgres execution.
 
 Rolled back after execution. Proves, in the database itself:
 - wl_site_run_acceptance needs owner/admin of the site's own account: a viewer, another

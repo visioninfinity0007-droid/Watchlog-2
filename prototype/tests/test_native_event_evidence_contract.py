@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Static contract for migration 0164 (native-event evidence, timing, attribution, leases).
+"""Static contract for migration 0167 (native-event evidence, timing, attribution, leases).
 
 A later migration that redefines a function silently reverts earlier fixes to it. These checks
-read the LATEST definition of each 0164 function across every migration, so a later file that
+read the LATEST definition of each 0167 function across every migration, so a later file that
 drops the post-roll guard, the 420 s lease or the server checksum fails here before any
 database runs. Behaviour is proven on Postgres by e2e_native_event_evidence_pg.py.
 """
@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATIONS = ROOT / "supabase" / "migrations"
-SQL_0164 = (MIGRATIONS / "0164_native_event_evidence.sql").read_text(encoding="utf-8").lower()
+SQL_0164 = (MIGRATIONS / "0167_native_event_evidence.sql").read_text(encoding="utf-8").lower()
 
 
 def latest_definition(function: str) -> tuple[str, str]:
@@ -37,7 +37,7 @@ def latest_definition(function: str) -> tuple[str, str]:
 
 def test_claim_waits_for_the_recorded_post_roll_and_keeps_attribution():
     name, body = latest_definition("wl_agent_claim_clip_requests")
-    assert name >= "0164", name
+    assert name >= "0167", name
     compact = " ".join(body.split())
     assert "r.end_at <= now() - interval '10 seconds'" in compact
     assert "(r.recorder_id is null or r.recorder_id=c.recorder_id)" in compact
@@ -52,7 +52,7 @@ def test_claim_waits_for_the_recorded_post_roll_and_keeps_attribution():
 
 def test_stale_clip_lease_is_above_the_driver_worst_case():
     name, body = latest_definition("wl_finalize_stale_incident_clips")
-    assert name >= "0164", name
+    assert name >= "0167", name
     assert "p_stale_seconds integer default 420" in body
     assert "least(greatest(coalesce(p_stale_seconds, 420), 420), 3600)" in body
     # Hikvision worst case: 120 s lock wait + 90 s export + 2 x 60 s remux = 330 s.
@@ -69,7 +69,7 @@ def test_stale_clip_lease_is_above_the_driver_worst_case():
 
 def test_completion_recomputes_the_checksum_over_the_stored_chunks():
     name, body = latest_definition("wl_agent_complete_clip")
-    assert name >= "0164", name
+    assert name >= "0167", name
     compact = " ".join(body.split())
     assert "sha256(string_agg(data,''::bytea order by sequence_no))" in compact
     assert "v_server_sha is distinct from p_sha256" in compact
@@ -84,7 +84,7 @@ def test_native_event_clips_are_off_by_default_and_trigger_based():
             "default false") in " ".join(SQL_0164.split())
     assert "after insert on public.events" in SQL_0164
     assert "when (new.camera_id is not null)" in SQL_0164
-    # wl_ingest_events is not redefined by 0164.
+    # wl_ingest_events is not redefined by 0167.
     assert "function public.wl_ingest_events" not in SQL_0164
     _name, body = latest_definition("wl_native_event_clip_request")
     compact = " ".join(body.split())

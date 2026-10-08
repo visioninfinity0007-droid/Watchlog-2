@@ -1,4 +1,4 @@
--- 0161 - Recording and storage truth for Dahua and Hikvision (Agent 5.1.2).
+-- 0164 - Recording and storage truth for Dahua and Hikvision (Agent 5.1.2).
 --
 -- STACKED AFTER 0160. REPO ONLY until separately approved.
 --
@@ -553,7 +553,7 @@ begin
         'checked_at', q.checked_at,
         'camera_count', q.camera_count,
         'camera_ids', q.camera_ids,
-        -- 0161: positive-evidence-only recorder truth. 'unknown' is never
+        -- 0164: positive-evidence-only recorder truth. 'unknown' is never
         -- shown as a healthy value; 'verified' needs storage ok AND every
         -- camera's recording positively confirmed.
         'recording_state', q.recording_now,
