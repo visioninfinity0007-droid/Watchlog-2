@@ -6,6 +6,7 @@ import {requireTenant} from "../shell";
 import {rememberSite,selectedSiteId,withSite} from "../site-context";
 import {selectSiteProfile,deriveSiteDay,eligible,askQuestions,acceptPeriod,periodMeasure} from "../owner/site-profiles";
 import {SiteOperations,SiteRailFacts,operationalLead} from "../owner/site-modules";
+import RestaurantIntelligence from "./restaurant-intelligence";
 import {coverageTruth,OwnerPage,AskBar,SiteSelect,Lead,Section,Row,Status,Ledger,RailSection,Stat,Figure,Summary,Bars,HBars,Compare,Empty,Loading,Notice,AskLinks,Timeline,ratioPct,num,fmt,tone} from "../owner/ui";
 
 function sev(v){return String(v||"info").toLowerCase()}
@@ -301,6 +302,16 @@ export default function CustomerHome(){
     {value:cams.length?healthy+"/"+cams.length:"—",label:"Cameras healthy",muted:!cams.length},
     restaurantComposer&&completedMetrics.length?{value:String(completedMetrics[0].value??"—"),label:completedMetrics[0].label||"Latest business figure"}:day&&(day.opening||day.firstActivity)?{value:(day.opening&&day.opening.at)||day.firstActivity,label:day.opening&&day.opening.verified?"Activity began today":"First observed activity"}:analyticsReady?{value:fmt(activity),label:"Activity · 24 hours"}:null,
   ]}/>;
+
+  // Scoped Chai Wala pilot; other sites retain the current owner workspace.
+  // Tenant access and evidence reads remain authorized in database RPCs.
+  if (restaurantComposer && String(siteId)==="1a1fab32-10b3-4082-b61c-180ec04c758c") {
+    return <RestaurantIntelligence site={site} siteId={siteId} email={email}
+      sites={sites} onSelect={choose} ctx={ctx} daily={daily}
+      latestReport={latestReport} latestReportDate={latestReportDate}
+      reportWindow={reportWindow} currentCoverage={currentCoverage}
+      connected={connected} healthy={healthy} cams={cams} partial={partial}/>;
+  }
 
   return <OwnerPage active="Home" email={email} siteId={siteId}
     kicker={["Home",site?.timezone?"Site time "+site.timezone.replace(/^.*\//,"").replace(/_/g," "):null]}
