@@ -75,6 +75,11 @@ LATER_EXTENSIONS = {
                                 "    'config_snapshot_requests',\n"
                                 "    'agent_runtime_status_v1'\n"),
 }
+# A hotfix function a later migration deliberately replaces as a whole (not a redefinition by
+# accident): main's 0162 (vision queue freshness) restates the 0156 vision claim.
+LATER_SUPERSEDED = {
+    "wl_vision_claim_snapshots_v2(integer,text,boolean)": "0162_vision_queue_freshness_restaurant_contract",
+}
 MNVR_015 = "[gated: MNVR-015] "
 
 ENV = {}
@@ -421,6 +426,10 @@ def run(production_order: bool = False) -> int:
         if production_order:
             for name, bodies in hotfix_bodies.items():
                 later = function_bodies(rehearsal_db, MIGRATIONS / name)
+                # Only exempt a superseded function when its superseding migration is in the chain.
+                superseded = {k for k, mig in LATER_SUPERSEDED.items() if mig in {p.stem for p in chain}}
+                bodies = {k: v for k, v in bodies.items() if k not in superseded}
+                later = {k: v for k, v in later.items() if k not in superseded}
                 # A listed extension must be exactly that change on the hotfix body.
                 expected = {k: (v.replace(*LATER_EXTENSIONS[k]) if k in LATER_EXTENSIONS
                                 and later.get(k) != v else v) for k, v in bodies.items()}
