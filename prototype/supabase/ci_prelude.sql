@@ -115,6 +115,23 @@ begin
   delete from cron.job where jobname=p_jobname;
   return found;
 end $$;
+-- pg_cron's alter_job (parameter names as in pg_cron, used with named arguments by 0163).
+create or replace function cron.alter_job(
+  job_id bigint,
+  schedule text default null,
+  command text default null,
+  database text default null,
+  username text default null,
+  active boolean default null
+) returns void
+language plpgsql
+as $$
+begin
+  update cron.job j
+     set schedule=coalesce(alter_job.schedule,j.schedule),
+         command=coalesce(alter_job.command,j.command)
+   where j.jobid=job_id;
+end $$;
 
 create schema if not exists net;
 create or replace function net.http_post(
