@@ -2,8 +2,10 @@
 
 import {useMemo,useState} from "react";
 import {withSite} from "../site-context";
+import CompactRestaurantOverview from "./compact-restaurant-overview";
 import {Lead,Section,Row,Metrics,Status,Ledger,RailSection,Stat,Summary,Bars,HBars,Findings,Empty} from "../owner/ui";
 
+function oneSentence(v,max=96){const t=String(v||"").replace(/\s+/g," ").trim();if(t.length<=max)return t;return t.slice(0,max-1).replace(/\s+\S*$/,"").trim()+"…";}
 function num(v){return v==null||Number.isNaN(Number(v))?null:Number(v)}
 function val(v,suffix=""){return v==null?"—":String(v)+suffix}
 function pct(v){const n=num(v);return n==null?"—":Math.round(n*100)+"%"}
@@ -40,8 +42,7 @@ function ReportHealth({view,model}){
   return <RailSection label="Report confidence">
     <p style={{fontSize:14,fontWeight:600,color:"var(--ow-ink)"}}>{period?(current+" of "+total+" days represented"):(model.coverage&&model.coverage.status||"Coverage available")}</p>
     {period&&total?<div style={{marginTop:8}}><Ledger ratio={current/total} label={false}/></div>:null}
-    <p className="ow-rail-note">{model.sufficiency&&model.sufficiency.message||model.coverage&&model.coverage.summary||"Figures are limited to the periods that can be supported reliably."}</p>
-    {model.coverage&&model.coverage.note&&<p className="ow-rail-note">{model.coverage.note}</p>}
+    <details className="ow-details" style={{marginTop:8}}><summary>How reliable?</summary><p className="ow-rail-note">{model.sufficiency&&model.sufficiency.message||model.coverage&&model.coverage.summary||"Figures describe the represented period only."}</p>{model.coverage&&model.coverage.note&&<p className="ow-rail-note">{model.coverage.note}</p>}</details>
   </RailSection>;
 }
 
@@ -164,7 +165,7 @@ function SavedReports({windowData,siteId,limit=8,rail}){
   const rows=all.slice(0,limit),extra=all.slice(limit);
   if(!rows.length)return null;
   if(rail)return <RailSection label="Completed service days">{rows.slice(0,5).map(function(x,i){const d=String(x.service_date||"");return <a className="ow-rail-link" key={(x.report_id||d||i)+"-"+i} href={withSite("/reports/?view=yesterday&date="+encodeURIComponent(d),siteId)}><span>{shortDate(d)} <small>{weekdayLabel(d)}</small></span><i>Open</i></a>})}</RailSection>;
-  const renderRow=function(x,i,prefix){const d=String(x.service_date||"");const highlights=x.highlights||[];return <Row compact key={(prefix||"row")+"-"+(x.report_id||d||i)+"-"+i} tone="verified" title={shortDate(d)+" · "+weekdayLabel(d)} body={x.summary||highlights[0]||"Completed daily report"} action={<a href={withSite("/reports/?view=yesterday&date="+encodeURIComponent(d),siteId)}>Open</a>}/>};
+  const renderRow=function(x,i,prefix){const d=String(x.service_date||"");const highlights=x.highlights||[];const short=oneSentence(x.summary||highlights[0]||"Completed service day",96);return <Row compact key={(prefix||"row")+"-"+(x.report_id||d||i)+"-"+i} tone="verified" title={shortDate(d)+" · "+weekdayLabel(d)} body={short} action={<a href={withSite("/reports/?view=yesterday&date="+encodeURIComponent(d),siteId)}>Open</a>}/>};
   return <Section title="Completed service days" count={all.length}>
     <div className="ow-rows">{rows.map(function(x,i){return renderRow(x,i,"primary")})}</div>
     {extra.length>0&&<details className="ow-details savedReportsMore"><summary>Show {extra.length} more completed report{extra.length===1?"":"s"}</summary><div className="ow-rows">{extra.map(function(x,i){return renderRow(x,i,"extra")})}</div></details>}
@@ -193,7 +194,12 @@ function normalizeDaily({view,day,businessDay,securityDay,snapshot,requestedRepo
       highlights:p.highlights||[],
       metrics:(p.metrics||[]).slice(0,4),
       timeline:p.demand_timeline||[],
-      bars:(p.demand_timeline||[]).filter(function(x){return x&&x.time}).map(function(x){return {label:x.time,value:Number(x.level||0),title:x.time+": "+(x.label||"relative demand")}}),
+      bars:(p.demand_timeline||[]).filter(function(x){return x&&x.time}).map(function(x){
+        const n=Number(x.level);
+        const confirmed=x.observed===true||x.covered===true||x.verified===true;
+        const missing=x.gap===true||x.unverified===true||x.observed===false||x.covered===false||x.verified===false||!Number.isFinite(n)||(n<=0&&!confirmed);
+        return {label:x.time,value:missing?0:n,gap:missing,title:x.time+": "+(missing?"not verified":(x.label||"relative demand"))};
+      }),
       barsRelative:true,
       security:p.incidents||[],
       operations:p.operations||[],
@@ -331,7 +337,7 @@ export default function UnifiedRestaurantReport({view,day,businessDay,securityDa
       <div className="ow-stat"><span>Period</span><b>{periodText}</b></div>
     </RailSection>
     <ReportHealth view={view} model={model}/>
-    {model.kind!=="period"&&day&&day.data_quality&&<RailSection label="Business figures"><Stat label="Analytics coverage" note="share of the service window able to support diner and table figures" value={day.data_quality.business_analytics_coverage_ratio==null?null:pct(day.data_quality.business_analytics_coverage_ratio)}/></RailSection>}
+    {model.kind!=="saved"&&model.kind!=="period"&&day?.data_quality?.business_analytics_coverage_ratio>0&&<RailSection label="Business figures"><Stat label="Dining analytics coverage" value={pct(day.data_quality.business_analytics_coverage_ratio)}/></RailSection>}
     {model.kind==="period"&&<SavedReports windowData={windowData} siteId={siteId} rail/>}
     <RailSection label="Ask WatchLog about this report">
       <div className="ow-ask">{asks.map(function(a){return <a key={a[0]} href={withSite("/ai/?prompt="+encodeURIComponent(a[1]),siteId)}>{a[0]}</a>})}</div>
@@ -345,16 +351,13 @@ export default function UnifiedRestaurantReport({view,day,businessDay,securityDa
       </div>
       <Summary items={[{value:periodText,label:view==="daily"?"Current service day":model.kind==="period"?"Management period":"Completed service day"},{value:limited?"Limited":"Supported",label:"Report confidence",muted:limited}]}/>
 
-      <div data-part="reportHeroV4"><Lead tone={leadTone} title={leadTitle} body={lead}/></div>
+      {/* The compact Overview owns the executive story; the detail tabs begin with their own sections. */}
 
       {mode==="overview"&&<>
-        {model.metrics&&model.metrics.length>0&&<Metrics items={model.metrics.map(function(m,i){return {value:m.value==="—"?null:m.value,label:m.label,note:(m.delta?m.delta+" vs prior · ":"")+(m.note||""),primary:i===0,unknown:"Not available"}})}/>}
-        <div style={{marginTop:20}}>{showBuild?<PeriodBuildState model={model} windowData={windowData} siteId={siteId}/>:<Section first title={view==="week"?"Service-day trend":view==="monthly"?"Weekly demand":"Demand pattern"}><DemandBars model={model} title={chartTitle}/></Section>}</div>
-        {model.highlights&&model.highlights.length>0&&<Section title="What management should know"><Findings items={model.highlights.slice(0,3).map(function(x){return {title:x}})}/></Section>}
-        <SecurityPanel items={security} coveredDays={model.kind==="period"?model.observed:null}/>
-        {actionBlock}
+        <CompactRestaurantOverview model={model} view={view} onSecurity={()=>setMode("security")}
+          onBusiness={()=>setMode("business")}
+          onBuild={showBuild?<PeriodBuildState model={model} windowData={windowData} siteId={siteId}/>:null}/>
         {view==="yesterday"&&!snapshot&&<SavedReports windowData={windowData} siteId={siteId} limit={1}/>}
-        {model.visibility&&model.visibility.length>0&&<ConfidenceDetails coverage={null} visibility={model.visibility} sufficiency={null}/>}
       </>}
 
       {mode==="business"&&<>
