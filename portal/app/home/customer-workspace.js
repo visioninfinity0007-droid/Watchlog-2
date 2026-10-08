@@ -6,7 +6,7 @@ import {requireTenant} from "../shell";
 import {rememberSite,selectedSiteId,withSite} from "../site-context";
 import {selectSiteProfile,deriveSiteDay,eligible,askQuestions,acceptPeriod,periodMeasure} from "../owner/site-profiles";
 import {SiteOperations,SiteRailFacts,operationalLead} from "../owner/site-modules";
-import RestaurantIntelligence from "./restaurant-intelligence";
+import RestaurantIntelligence from "./restaurant-intelligence-v4";
 import {coverageTruth,OwnerPage,AskBar,SiteSelect,Lead,Section,Row,Status,Ledger,RailSection,Stat,Figure,Summary,Bars,HBars,Compare,Empty,Loading,Notice,AskLinks,Timeline,ratioPct,num,fmt,tone} from "../owner/ui";
 
 function sev(v){return String(v||"info").toLowerCase()}
