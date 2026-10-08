@@ -102,13 +102,14 @@ When calibrated table/session evidence supports it, include:
 - **service slowdown versus demand** only when enough qualifying sessions exist for a defensible comparison.
 
 Evidence gates:
-- Never estimate a full-service-day cover total across material unverified trading time. Use **estimated covers in the represented period** instead.
+- **Direct reconstructed covers** come only from de-duplicated physical table/party sessions in represented evidence. Do not fill unverified time with zero.
+- A **modeled full-service-day cover estimate** is a separate, optional metric. It is allowed only when the tenant explicitly enables it and the represented evidence is sufficient for a defensible model. Always publish direct reconstructed covers separately, show coverage, methodology, and low/central/high or bounded range, and never present the modeled figure as observed fact.
 - Never add overlapping dining-camera counts or sessions. Reconcile them to the same physical party/table first.
 - For movable/joined tables, preserve the physical table identities and one shared combined-party/session interpretation.
 - Every session-derived average, median, percentage or distribution must show the qualifying sample size.
 - If the evidence does not support a metric, show **Unknown/Unavailable** with the reason instead of silently omitting it or inventing a value.
 - A visible table-service action does not establish a person's identity, employment status, attendance or productivity.
-- Do not infer gender, age, ethnicity or other customer demographics from appearance. Segment demand by party size, time, table/zone and service behaviour instead.
+- Appearance-derived **visual gender-presentation estimates** are field-gated and tenant-opt-in. Where explicitly enabled, report only aggregate/de-duplicated male-presenting, female-presenting, and unclear estimates, clearly labelled as visual presentation estimates rather than gender identity. Never force ambiguous people into a category and never infer age, ethnicity, religion, relationship status, sexual orientation or other sensitive/customer identity traits.
 
 Preferred owner-facing business questions:
 - Roughly how many dining covers were represented today?
@@ -119,6 +120,92 @@ Preferred owner-facing business questions:
 - How quickly did clearly visible served items appear?
 - Did service responsiveness weaken as demand increased?
 - Did closing activity begin while meaningful demand remained?
+
+## Optional modeled full-day demand estimate
+
+When the tenant explicitly enables modeled full-day demand, keep two layers separate:
+
+1. **Directly reconstructed covers** — de-duplicated session-derived covers supported by represented evidence.
+2. **Modeled full-day covers** — a bounded estimate across the configured service day.
+
+A modeled figure must state:
+- represented coverage and the unverified portion;
+- the modeling basis (for example comparable observed periods, within-day arrival profile or another explicitly stated method);
+- low / central / high estimate or an equivalent bounded range;
+- the largest uncertainty drivers;
+- that unverified time remains Unknown and was not treated as zero.
+
+Do not generate a modeled full-day estimate when coverage is too sparse, the missing period includes an unrepresented demand regime, or the model would be dominated by unsupported assumptions. In that case keep the full-day estimate Unavailable.
+
+## Optional aggregate visual gender-presentation estimate
+
+This metric is **off by default** and may be used only when tenant context explicitly enables it.
+
+When enabled:
+- classify only at the de-duplicated diner/session level, not per repeated image;
+- use male-presenting, female-presenting, and unclear;
+- keep unclear whenever appearance is ambiguous or visibility is weak;
+- publish counts/ranges plus percentages and confidence/uncertainty;
+- label the metric **visual gender-presentation estimate**;
+- do not use it as gender identity, identification, profiling, access control or staff recognition;
+- do not infer age, ethnicity, religion, relationship status, sexual orientation or other sensitive traits.
+
+## Service-team intelligence
+
+Restaurant reports should separate customer responsiveness from staff identity.
+
+When the tenant context and evidence support it, report:
+- concurrent visible service actors by period;
+- visible occupied-table interactions;
+- visible serving actions;
+- visible clearing/reset actions;
+- visible service-handoff pickups;
+- distinct tables/table sessions receiving visible service;
+- active visible service periods;
+- estimated distinct visible service actors only when anonymous actor continuity is defensible.
+
+Use day-scoped anonymous service-actor labels only for continuity inside the evidence analysis. Do not expose them as employee identities.
+
+Evidence gates:
+- clothing, uniform colour, location or appearance alone does not establish waiter identity or employment status;
+- do not bridge sparse observation gaps solely from similar clothing or a face guess;
+- if anonymous actor continuity is weak, keep distinct-service-actor count Unknown/Unavailable and report team-level activity instead;
+- do not call visible service actions staff attendance, waiter headcount, hours worked, productivity, efficiency or total work completed;
+- named employee recognition requires the separate governed consent, camera-quality, enrolment and validation gates for staff recognition.
+
+Owner-facing wording should use **visible service activity**, **service-team activity** or **service workload**. If enough evidence exists, relate that activity to customer demand and first-service timing, but do not turn it into an employee ranking.
+
+## Security and safety intelligence
+
+Every restaurant daily report must include an exception-based security/safety pass across the represented camera coverage.
+
+Review for:
+- physical aggression/fights;
+- firearm or other weapon-like objects;
+- unexpected smoke or uncontrolled flame;
+- person down/fall/visible distress;
+- forced or unusual access;
+- unusual till-area or after-hours activity;
+- camera tamper or material obstruction;
+- crowd escalation linked to unusual physical interaction;
+- loss-prevention/object-removal candidates where object continuity is known;
+- service/access-route obstruction;
+- obvious kitchen safety exceptions.
+
+Truth gates:
+- an observation is not automatically an incident;
+- never infer intent, wrongdoing, a confirmed weapon, confirmed fire or a medical diagnosis from an ambiguous image;
+- serious or unclear candidates require the governed incident/evidence review path;
+- ordinary kitchen flame, knives/tools and routine food-preparation activity are contextual operations, not automatic fire/weapon incidents;
+- a period can be described as clear only for represented coverage; unverified time remains Unknown.
+
+The executive Overview should show only the resulting posture:
+- **Critical** when a supported serious incident needs action;
+- **Attention** when a reviewed exception needs management follow-up;
+- **Clear for the represented period** when no material candidate was observed;
+- **Unknown** where coverage cannot support a conclusion.
+
+Detailed security evidence belongs in the Security view, not in the business KPI strip.
 
 ## Chai Wala reference rules
 
@@ -151,7 +238,9 @@ Do not call a daily restaurant report finished until:
 - manual review status is persisted when manual review was used;
 - supported restaurant session/cover/party/service metrics are included, or each unsupported metric is explicitly marked Unknown/Unavailable with its evidence reason;
 - every session-derived average/median/rate shows its qualifying sample size;
-- no appearance-derived gender, age or demographic breakdown is present.
+- service-team activity is reported at team/anonymous-actor level only within the tenant's evidence gates, with no invented identity, attendance or productivity claim;
+- the represented evidence has received the required security/safety candidate pass and serious/ambiguous candidates are not presented as confirmed without the governed review;
+- visual gender-presentation reporting is absent unless the tenant explicitly enables it; when enabled it uses only aggregate/de-duplicated male-presenting, female-presenting and unclear estimates with an explicit visual-estimate label and no identity claim.
 
 
 ## B2B SaaS report model
@@ -183,16 +272,18 @@ Business and Security views are drill-downs, not duplicated versions of Overview
 - table utilization and turnover where defensible;
 - service responsiveness with qualifying sample sizes;
 - service/handoff flow;
+- service-team activity and responsiveness where the tenant evidence supports it;
 - kitchen/counter behavior;
 - opening/closing discipline;
 - customer-facing presentation.
 
 **Security** should be exception-based:
 - critical/attention/clear posture;
+- aggression/fight, weapon-like-object, fire/smoke and person-down candidates when present;
 - restricted/office access;
 - rear/service access;
 - after-hours or unusual movement;
-- safety/access obstructions;
+- till-area exceptions, camera tamper and safety/access obstructions;
 - visibility improvements only where they materially affect security assurance.
 
 Do not show routine camera-by-camera observations unless they contribute to one of these questions.

@@ -41,7 +41,7 @@ WORKER_ID = os.getenv("WORKER_ID", socket.gethostname())[:120]
 BATCH_SIZE = max(1, min(16, int(os.getenv("VISION_BATCH_SIZE", "4"))))
 POLL_SECONDS = max(1, int(os.getenv("VISION_POLL_SECONDS", "5")))
 AUTO_PULL = os.getenv("VISION_AUTO_PULL", "true").lower() in ("1", "true", "yes", "on")
-ANALYSIS_VERSION = "snapshot-vision-v3-restaurant"
+ANALYSIS_VERSION = "snapshot-vision-v5-restaurant-service-security"
 SUMMARY_VERSION = "visual-day-v2-context"
 PORT = int(os.getenv("PORT", "8640"))
 MEDIA_ENDPOINT = os.getenv("MEDIA_ENDPOINT", "http://minio:9000").rstrip("/")
@@ -174,6 +174,38 @@ SNAPSHOT_SCHEMA = {
                 "handoff_load": {"type": "number", "minimum": 0, "maximum": 1},
                 "counter_active": {"type": "boolean"},
                 "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+                "service_actors": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "actor_local_key": {"type": "string"},
+                            "action_types": {"type": "array", "items": {"type": "string"}},
+                            "table_keys": {"type": "array", "items": {"type": "string"}},
+                            "continuity_hint": {"type": "string"},
+                            "continuity_confidence": {"type": "number", "minimum": 0, "maximum": 1},
+                            "confidence": {"type": "number", "minimum": 0, "maximum": 1}
+                        }
+                    }
+                },
+                "security_review": {
+                    "type": "object",
+                    "properties": {
+                        "physical_aggression": {"type": "boolean"},
+                        "weapon_like_object": {"type": "boolean"},
+                        "unexpected_smoke_or_uncontrolled_flame": {"type": "boolean"},
+                        "person_down_or_fall": {"type": "boolean"},
+                        "forced_or_unusual_access": {"type": "boolean"},
+                        "till_area_exception": {"type": "boolean"},
+                        "camera_tamper_or_obstruction": {"type": "boolean"},
+                        "crowd_escalation": {"type": "boolean"},
+                        "object_removal_candidate": {"type": "boolean"},
+                        "route_obstruction": {"type": "boolean"},
+                        "kitchen_safety_exception": {"type": "boolean"},
+                        "candidates": {"type": "array", "items": {"type": "object"}},
+                        "confidence": {"type": "number", "minimum": 0, "maximum": 1}
+                    }
+                },
                 "tables": {
                     "type": "array",
                     "items": {
@@ -467,8 +499,44 @@ def _normalize_restaurant(result: dict, ctx: dict) -> None:
     if service_seen is None and camera_role == "dining_floor":
         service_seen = any(row.get("service_interaction_observed") is True for row in tables)
 
+    allowed_actions = {"approach", "occupied_table_interaction", "serve", "clear_reset", "handoff_pickup", "carry_service_item", "other_service"}
+    service_actors = []
+    for idx, actor in enumerate(raw.get("service_actors") or []):
+        if not isinstance(actor, dict):
+            continue
+        actions = [str(x).strip() for x in (actor.get("action_types") or []) if str(x).strip() in allowed_actions][:6]
+        if not actions:
+            continue
+        service_actors.append({
+            "actor_local_key": _clean_text(actor.get("actor_local_key"), 80) or f"actor_{idx + 1}",
+            "action_types": actions,
+            "table_keys": [_clean_text(x, 80) for x in (actor.get("table_keys") or [])[:12] if _clean_text(x, 80)],
+            "continuity_hint": _clean_text(actor.get("continuity_hint"), 240),
+            "continuity_confidence": _as_01(actor.get("continuity_confidence")),
+            "confidence": _as_01(actor.get("confidence")),
+        })
+
+    security = raw.get("security_review") if isinstance(raw.get("security_review"), dict) else {}
+    security_candidates = []
+    for item in (security.get("candidates") or [])[:12]:
+        if not isinstance(item, dict):
+            continue
+        ctype = _clean_text(item.get("type"), 80)
+        description = _clean_text(item.get("description"), 320)
+        if not ctype or not description:
+            continue
+        severity = str(item.get("severity") or "attention").lower()
+        if severity not in ("attention", "critical"):
+            severity = "attention"
+        security_candidates.append({
+            "type": ctype,
+            "description": description,
+            "severity": severity,
+            "confidence": _as_01(item.get("confidence")),
+        })
+
     result["restaurant"] = {
-        "schema_version": "restaurant-vision-v3",
+        "schema_version": "restaurant-vision-v5",
         "visible_customers": _as_int(raw.get("visible_customers")) if camera_role == "dining_floor" else None,
         "staff_count": _as_int(raw.get("staff_count")),
         "occupied_tables": _as_int(raw.get("occupied_tables")) if camera_role == "dining_floor" else None,
@@ -478,6 +546,22 @@ def _normalize_restaurant(result: dict, ctx: dict) -> None:
         "handoff_load": _as_01(raw.get("handoff_load")) if camera_role == "service_handoff" else None,
         "counter_active": _as_bool(raw.get("counter_active")) if camera_role == "cash_counter" else None,
         "confidence": _as_01(raw.get("confidence")),
+        "service_actors": service_actors,
+        "security_review": {
+            "physical_aggression": _as_bool(security.get("physical_aggression")),
+            "weapon_like_object": _as_bool(security.get("weapon_like_object")),
+            "unexpected_smoke_or_uncontrolled_flame": _as_bool(security.get("unexpected_smoke_or_uncontrolled_flame")),
+            "person_down_or_fall": _as_bool(security.get("person_down_or_fall")),
+            "forced_or_unusual_access": _as_bool(security.get("forced_or_unusual_access")),
+            "till_area_exception": _as_bool(security.get("till_area_exception")),
+            "camera_tamper_or_obstruction": _as_bool(security.get("camera_tamper_or_obstruction")),
+            "crowd_escalation": _as_bool(security.get("crowd_escalation")),
+            "object_removal_candidate": _as_bool(security.get("object_removal_candidate")),
+            "route_obstruction": _as_bool(security.get("route_obstruction")),
+            "kitchen_safety_exception": _as_bool(security.get("kitchen_safety_exception")),
+            "candidates": security_candidates,
+            "confidence": _as_01(security.get("confidence")),
+        },
         "analytics_quality": {
             "visibility_quality": _as_01(quality.get("visibility_quality")),
             "people_count_confidence": _as_01(quality.get("people_count_confidence")) if camera_role == "dining_floor" else None,
@@ -526,6 +610,8 @@ RESTAURANT ANALYTICS CONTRACT
 - staff_count, when populated, means the number of people visibly performing role-appropriate service actions at this moment, not unique staff or shift headcount.
 - Never infer gender, age, ethnicity, relationship status or any other customer demographic from appearance.
 - For kitchen/service_handoff/cash_counter roles, only populate the role-supported restaurant fields.
+- service_actors: include only people visibly performing service work in THIS image. actor_local_key is unique inside this image only; never claim same identity across images. Allowed action_types: approach, occupied_table_interaction, serve, clear_reset, handoff_pickup, carry_service_item, other_service. continuity_hint may use a short non-biometric clothing/action cue but never a name or face description.
+- security_review: explicitly check physical aggression, weapon-like object, unexpected smoke/uncontrolled flame, person down/fall, forced/unusual access, till-area exception, camera tamper/obstruction, crowd escalation, object-removal candidate, route obstruction, and kitchen safety exception. Normal cooking flame and routine kitchen tools are not fire/weapon candidates. Candidate observations are not confirmed incidents.
 - Include analytics_quality scores only for visible image/geometry quality; do not invent equipment faults.
 """.strip()
 
@@ -688,9 +774,10 @@ def service_day(job: dict) -> str:
 
 
 def process_batch() -> int:
-    jobs = rpc("wl_vision_claim_snapshots", {
+    jobs = rpc("wl_vision_claim_snapshots_v2", {
         "p_limit": BATCH_SIZE,
         "p_worker_id": WORKER_ID,
+        "p_provider_external": False,
     }, timeout=60) or []
     if not jobs:
         return 0

@@ -19,10 +19,13 @@ RESTAURANT_HARNESS=(ROOT/"ai-harness/site-types/restaurant.yaml").read_text(enco
 CHAI_HARNESS=(ROOT/"ai-harness/tenants/chaiwala-chota-bukhari/context.yaml").read_text(encoding="utf-8")
 AGENT=(ROOT/"prototype/agent/analytics_agent.py").read_text(encoding="utf-8")
 BUSINESS=(ROOT/"prototype/supabase/migrations/0158_restaurant_business_session_metrics.sql").read_text(encoding="utf-8")
+SERVICE_SECURITY=(ROOT/"prototype/supabase/migrations/0161_restaurant_service_security_observations.sql").read_text(encoding="utf-8")
+QUEUE_FRESHNESS=(ROOT/"prototype/supabase/migrations/0162_vision_queue_freshness_restaurant_contract.sql").read_text(encoding="utf-8")
 CLOUD_WORKER=(ROOT/"prototype/supabase/functions/watchlog-vision-worker/index.ts").read_text(encoding="utf-8")
 PRIVATE_WORKER=(ROOT/"prototype/vision_worker/worker.py").read_text(encoding="utf-8")
 REPORT_SKILL=(ROOT/"ai-harness/skills/restaurant-daily-business-report.md").read_text(encoding="utf-8")
 SETUP_SKILL=(ROOT/"ai-harness/skills/tenant-intelligence-setup.md").read_text(encoding="utf-8")
+CHAI_METHOD=(ROOT/"ai-harness/tenants/chaiwala-chota-bukhari/reporting/methods/visual-snapshot-analysis.md").read_text(encoding="utf-8")
 
 
 
@@ -45,7 +48,7 @@ def test_restaurant_business_intelligence_is_site_type_wide():
         assert text in UNIFIED
 
 
-def test_restaurant_harness_requires_business_session_metrics_and_no_demographics():
+def test_restaurant_harness_requires_business_session_metrics_and_field_gated_presentation_estimate():
     for metric in (
         "average_party_size",
         "party_size_mix",
@@ -61,11 +64,16 @@ def test_restaurant_harness_requires_business_session_metrics_and_no_demographic
         "estimated dining covers",
         "party-size mix",
         "qualifying sample size",
-        "Do not infer gender, age, ethnicity",
+        "modeled full-service-day cover estimate",
+        "visual gender-presentation estimates",
+        "male-presenting",
+        "female-presenting",
+        "unclear",
     ):
         assert phrase in REPORT_SKILL
     assert "physical table/zone identities" in SETUP_SKILL
-    assert "Do not configure appearance-derived gender" in SETUP_SKILL
+    assert "Modeled full-service-day covers are optional and off by default" in SETUP_SKILL
+    assert "Aggregate visual gender-presentation reporting is optional and off by default" in SETUP_SKILL
 
 
 def test_both_vision_workers_emit_structured_restaurant_table_contract():
@@ -393,6 +401,132 @@ def test_runtime_migrations_preserve_vision_truth_and_egress_boundaries():
     assert "v_profile.analytics_role <> 'service_handoff'" in ALIGN
     assert "v_profile.analytics_role <> 'cash_counter'" in ALIGN
 
+
+
+
+
+def test_0162_vision_queue_prioritizes_fresh_work_without_dropping_backlog():
+    for text in (
+        "now()-interval '30 minutes'",
+        "r.status='pending' and r.captured_at>=now()-interval '6 hours'",
+        "r.next_attempt_at",
+        "r.captured_at",
+        "restaurant-vision-v5",
+        "service_actors",
+        "security_review",
+        "service_interaction_observed",
+        "Security/safety flags are review candidates, not automatically confirmed incidents.",
+        "Normal cooking flame and routine kitchen tools are not automatic fire or weapon candidates.",
+    ):
+        assert text in QUEUE_FRESHNESS
+    assert "r.attempts<5" in QUEUE_FRESHNESS
+    assert "external_egress_allowed=true" in QUEUE_FRESHNESS
+    assert "coalesce(c.is_canonical,true)" in QUEUE_FRESHNESS
+
+def test_0161_restaurant_service_security_contract_is_private_and_review_gated():
+    for text in (
+        "restaurant_service_actor_observations",
+        "restaurant_security_observations",
+        "service_interaction_observed",
+        "day_actor_key",
+        "continuity_hint",
+        "physical_aggression",
+        "weapon_like_object",
+        "unexpected_smoke_or_uncontrolled_flame",
+        "person_down_or_fall",
+        "forced_or_unusual_access",
+        "wl_restaurant_service_security_day",
+        "Candidate flags are observations for review, not automatic confirmed incidents.",
+    ):
+        assert text in SERVICE_SECURITY
+    assert "revoke all on public.restaurant_service_actor_observations from public,anon,authenticated" in SERVICE_SECURITY
+    assert "revoke all on public.restaurant_security_observations from public,anon,authenticated" in SERVICE_SECURITY
+    assert "grant execute on function public.wl_restaurant_service_security_day(uuid,date) to authenticated,service_role" in SERVICE_SECURITY
+
+
+def test_private_vision_worker_uses_governed_fresh_first_claim_contract():
+    assert 'rpc("wl_vision_claim_snapshots_v2"' in PRIVATE_WORKER
+    assert '"p_provider_external": False' in PRIVATE_WORKER
+    assert 'rpc("wl_vision_claim_snapshots",' not in PRIVATE_WORKER
+
+
+def test_both_vision_workers_emit_service_actor_and_security_contract():
+    for worker in (CLOUD_WORKER, PRIVATE_WORKER):
+        for text in (
+            "service_actors",
+            "security_review",
+            "physical_aggression",
+            "weapon_like_object",
+            "unexpected_smoke_or_uncontrolled_flame",
+            "person_down_or_fall",
+            "forced_or_unusual_access",
+            "restaurant-vision-v5",
+        ):
+            assert text in worker
+        assert "actor_local_key" in worker
+        assert "continuity_hint" in worker
+
+
+def test_chaiwala_explicitly_enables_two_requested_reporting_options():
+    for phrase in (
+        "reporting_options:",
+        "modeled_full_day_covers:",
+        "visual_gender_presentation_estimate:",
+        "operator_requested: true",
+        "male-presenting",
+        "female-presenting",
+        "unclear",
+        "Unverified time remains Unknown and is never zero",
+    ):
+        assert phrase in CHAI_HARNESS
+    for phrase in (
+        "Optional Chai Wala visual gender-presentation estimate",
+        "Direct reconstructed covers",
+        "Modeled full-service-day covers",
+        "visual gender-presentation estimate",
+        "never present the modeled figure as directly observed",
+    ):
+        assert phrase in CHAI_METHOD
+
+def test_chaiwala_service_team_and_security_intelligence_contract():
+    for phrase in (
+        "all_evidence_rule:",
+        "multi_recorder_rule:",
+        "security_safety:",
+        "physical aggression or fight",
+        "firearm or other weapon-like object",
+        "unexpected smoke or uncontrolled flame",
+        "anonymous_actor_tracking:",
+        "one_service_day_only",
+        "activity_not_productivity:",
+        "named_staff_recognition:",
+        "first_300_available_images_in_service_day",
+    ):
+        assert phrase in CHAI_HARNESS
+
+    for phrase in (
+        "Security and safety pass on every image",
+        "Service-team activity and anonymous actor tracking",
+        "visible service activity",
+        "confirmed weapon",
+        "confirmed fire",
+        "service_actor_01",
+        "never bridge sparse gaps",
+    ):
+        assert phrase in CHAI_METHOD
+
+    for phrase in (
+        "Service-team intelligence",
+        "Security and safety intelligence",
+        "visible service activity",
+        "physical aggression/fights",
+        "weapon-like objects",
+        "governed incident/evidence review path",
+    ):
+        assert phrase in REPORT_SKILL
+
+    assert "employee ranking" in REPORT_SKILL
+    assert "named employee recognition requires" in REPORT_SKILL
 
 def _run_all_tests():
     """CI invokes this file with plain `python`; run every test_* function so failures are real."""

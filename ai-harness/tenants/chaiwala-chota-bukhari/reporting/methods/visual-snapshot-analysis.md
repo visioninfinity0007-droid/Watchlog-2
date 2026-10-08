@@ -48,9 +48,10 @@ For Floor 1 / Floor 2 extract only visually defensible:
 - clearing/reset state;
 - adjacent tables visibly combined into one party;
 - people/table visibility confidence;
+- optional Chai Wala visual gender-presentation cue per de-duplicated diner/session: male-presenting, female-presenting or unclear, with uncertainty;
 - glare, overexposure, occlusion, obstruction and camera-angle quality.
 
-Do not turn visible table-service actions into a staff identity, employment-status, attendance, headcount or productivity claim. Do not infer gender, age, relationship status or other customer demographics from appearance.
+Do not turn visible table-service actions into a staff identity, employment-status, attendance, headcount or productivity claim. For the explicitly enabled Chai Wala visual gender-presentation metric, never claim gender identity, never force ambiguous/weak-visibility diners into male/female, and never infer age, ethnicity, religion, relationship status, sexual orientation or other sensitive traits.
 
 Tables are movable. Preserve calibrated table identity inside its expected zone. Joined adjacent tables keep underlying keys and share one combined_group. If movement makes identity uncertain, lower confidence and recommend recalibration rather than guessing.
 
@@ -62,7 +63,71 @@ Cash Counter: attended/unattended and visible interactions; never sales/revenue/
 Back Entrance: service/delivery/access activity; not customer footfall.
 Office views: security/presence only; not restaurant customer-volume metrics.
 
-## 6. Build a table-session ledger before derived metrics
+## 6. Security and safety pass on every image
+
+Apply a security/safety check to every image regardless of camera role. Look for visually defensible candidates only:
+- physical aggression, striking, grappling or an obvious fight;
+- a firearm or other weapon-like object being carried, displayed or pointed;
+- unexpected smoke or uncontrolled flame;
+- a person down, a fall, or visible distress;
+- forced or unusual access at office/back-service areas;
+- unusual till-area interaction or after-hours till activity;
+- camera tamper, deliberate obstruction or material view degradation;
+- abrupt crowd escalation associated with unusual physical interaction;
+- protected-object removal/loss-prevention candidates where object continuity is known;
+- vehicles, chairs or stored objects materially obstructing a service/access route;
+- obvious kitchen safety exceptions.
+
+These are candidate observations, not automatic incident verdicts. Do not infer intent, wrongdoing, a confirmed weapon, confirmed fire or a medical condition from one image. Serious or ambiguous candidates must follow the governed incident/evidence review path.
+
+Kitchen context matters: normal cooking flame, knives/tools and routine food preparation are not weapon/fire incidents. Escalate only unexpected or clearly unsafe conditions.
+
+For the daily report, summarize security as exception-based:
+- Critical/attention candidate if supported;
+- Clear for the represented reviewed period when no candidate was seen and coverage supports that statement;
+- Unknown for unverified periods.
+
+## 7. Service-team activity and anonymous actor tracking
+
+Track service work separately from customer-table state.
+
+Allowed service actions include:
+- approach to an occupied table;
+- occupied-table interaction;
+- placing visible food/drinks;
+- clearing/resetting a table;
+- carrying a tray/order through the service flow;
+- collecting prepared items at Shop Front;
+- other clearly visible waiter-led service actions.
+
+A shirt, uniform colour, location or appearance alone does not establish that someone is a waiter or employee. Describe a person as a visible service actor only when a defensible service action is visible.
+
+Where continuity is strong, maintain a service-day-scoped anonymous actor key such as `service_actor_01`. It is an internal continuity label, not identity.
+
+Rules:
+- scope anonymous actor keys to one service day only;
+- never assign a name or persist the actor across days;
+- never bridge sparse gaps only because clothing looks similar;
+- never claim a face match under the current site capability;
+- when two similar-looking people cannot be separated, keep the actor Unknown rather than forcing a count;
+- do not convert visible actions into attendance, hours worked or total work completed.
+
+When continuity is sufficient, derive:
+- concurrent visible service actors by period;
+- estimated distinct visible service actors in the represented period, shown as an estimate/range with evidence quality;
+- visible table interactions per anonymous actor;
+- visible serving actions;
+- visible clearing/reset actions;
+- visible handoff pickups;
+- distinct tables/table sessions receiving visible interaction;
+- active visible service periods;
+- customer-session first-service timing associated with a visible service interaction.
+
+Call this **visible service activity** or **service workload**, not employee productivity/performance. Many legitimate duties occur outside the camera view, so do not rank employees or create a productivity score from camera actions alone.
+
+If the evidence cannot distinguish anonymous actors reliably, publish team-level service activity and mark the distinct-actor metric Unavailable.
+
+## 8. Build a table-session ledger before derived metrics
 
 Do not derive a session from one frame.
 
@@ -95,7 +160,21 @@ From the completed ledger, derive when defensible:
 
 Label session/cover metrics as estimated or observed-derived. If the evidence cannot support a metric, keep it Unknown/Unavailable and state the exact reason.
 
-## 7. Site-wide totals and cover estimates
+## 9. Optional Chai Wala visual gender-presentation estimate
+
+Chai Wala explicitly enables an aggregate visual gender-presentation estimate for restaurant demand analysis.
+
+Do this at the de-duplicated diner/session layer, not per image:
+- classify a defensible diner only as **male-presenting**, **female-presenting** or **unclear**;
+- use **unclear** whenever visibility, occlusion, distance or appearance makes the classification weak;
+- carry the diner once through repeated images in the same table session rather than recounting presentation on every image;
+- reconcile overlapping Floor 1 / Floor 2 views before aggregation;
+- publish counts/ranges, percentages and uncertainty by day/hour/table only when enough evidence exists;
+- label the result **visual gender-presentation estimate**.
+
+This is not gender identity, biological sex, identification or a persistent profile. Do not infer age, ethnicity, religion, relationship status, sexual orientation or other sensitive traits.
+
+## 10. Site-wide totals and cover estimates
 
 Only combine Floor 1 and Floor 2 when observations are sufficiently time-aligned.
 
@@ -106,11 +185,16 @@ Before combining, check whether the two cameras overlap physically. When they sh
 
 If physical overlap cannot be resolved confidently, report a range or report the camera zones separately and keep site-wide covers/session totals Unknown.
 
-A **full-day estimated covers** figure is allowed only when the trading service day is adequately represented. If material trading periods are unverified, label the result **estimated covers in the represented period** and do not extrapolate across the gap.
+Keep two cover layers separate:
+
+1. **Direct reconstructed covers** — de-duplicated table-session covers supported by represented evidence.
+2. **Modeled full-service-day covers** — an optional Chai Wala estimate across the configured service day.
+
+If material trading periods are unverified, the direct figure remains **estimated covers in the represented period**. A modeled full-day estimate may still be attempted only when the represented evidence supports a defensible model. State represented coverage, methodology, low/central/high or bounded range, and the largest uncertainty drivers. Never fill unverified time with zero and never present the modeled figure as directly observed. If assumptions dominate, keep the modeled figure Unavailable.
 
 Never call visible diners or estimated covers footfall or unique customers. True footfall is unsupported until a clean validated entry counting line exists.
 
-## 8. Image-quality and improvement pass
+## 11. Image-quality and improvement pass
 
 Assess repeated glare, overexposure, occlusion, obstruction, weak camera angle, blind spots, table-anchor drift and low count confidence.
 
@@ -118,7 +202,7 @@ A single bad frame is not enough for a physical recommendation.
 
 Model confidence is not measured accuracy. Publish a customer-count accuracy percentage only after representative frames are manually counted and compared with WatchLog.
 
-## 9. Client-facing report boundary
+## 12. Client-facing report boundary
 
 The client report is an owner/management product, not a technical audit.
 
@@ -139,7 +223,7 @@ If evidence is incomplete, describe the business observation window in plain lan
 
 A completed human/manual visual review may be used as the authoritative daily business brief even when automated structured extraction is unavailable. Do not place an internal "processing" state above a completed reviewed report.
 
-## 10. Reporting order
+## 13. Reporting order
 
 Use the dedicated restaurant report skill for the rendered client experience.
 
@@ -148,22 +232,27 @@ For Chai Wala the default order is:
 2. What mattered: 2–3 business pointers.
 3. Maximum four business KPIs.
 4. Interactive demand/service visual when the evidence supports a trend.
-5. Demand & covers: represented-period/full-day cover estimate, sessions and party-size mix when defensible.
-6. Table/service performance: turnover/utilization, first visible service, served-session and dwell metrics with sample sizes when defensible.
-7. Dining and service operations grouped by business function, not by camera.
-8. Security/control exceptions.
-9. Top three actions.
-10. Expandable secondary actions, evidence-window notes and visibility/camera improvements.
+5. Demand & covers: direct represented-period covers plus a separately labelled modeled full-day cover range when defensible, sessions and party-size mix.
+6. Customer profile estimate: aggregate visual gender-presentation mix (male-presenting / female-presenting / unclear) because this tenant explicitly enables it, with uncertainty and no identity claim.
+7. Table/service performance: turnover/utilization, first visible service, served-session and dwell metrics with sample sizes when defensible.
+8. Service team: visible service activity, concurrent service actors and estimated distinct anonymous service actors only when continuity is defensible.
+9. Dining and service operations grouped by business function, not by camera.
+10. Security/safety posture and exception timeline, including aggression/weapon/fire/fall/access candidates when present.
+11. Top three actions.
+12. Expandable secondary actions, evidence-window notes and visibility/camera improvements.
 
 Do not repeat the same finding in multiple major sections. Do not place technical processing or coverage state above a completed business report.
 
-## 11. Truth rules
+## 14. Truth rules
 
 Missing coverage = unknown, not zero.
 One frame = observation, not trend.
-No identity, gender, age, ethnicity, relationship status, other demographics, emotion, intent or wrongdoing inference.
+No identity, age, ethnicity, religion, relationship status, sexual orientation, emotion, intent or wrongdoing inference. Chai Wala's explicitly enabled aggregate visual gender-presentation estimate is limited to male-presenting, female-presenting and unclear and is never a gender-identity claim.
 No staff attendance/headcount/productivity claim from visible service actions.
+No named staff identity or face recognition under the current Chai Wala capability.
+Estimated distinct visible service actors require defensible day-scoped anonymous continuity; otherwise Unknown/Unavailable.
+Security/safety detections are candidates until the governed incident/evidence review establishes what can be claimed.
 No sales/revenue/order count without transactional data.
-No full-day cover extrapolation across material unverified trading time.
+Direct reconstructed covers never extrapolate across unverified trading time. A separately labelled modeled full-day cover range is allowed only under the Chai Wala opt-in rule with coverage, methodology and bounded uncertainty.
 Every session-derived average, median, rate or distribution states the qualifying sample size.
 Keep observed, estimated and unsupported claims separate.
