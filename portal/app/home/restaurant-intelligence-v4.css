@@ -145,3 +145,22 @@
 @media(max-width:680px){.ow .v4-root{gap:17px}.ow .v4-topline{align-items:flex-start}.ow .v4-live{flex-wrap:wrap;justify-content:flex-end}.ow .v4-live b{flex-basis:100%;text-align:right}.ow .v4-hero{display:grid;padding:20px}.ow .v4-hero h2{font-size:23px}.ow .v4-hero .v4-primary{justify-self:start}.ow .v4-bar{align-items:flex-start}.ow .v4-period{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}.ow .v4-period button{font-size:12px!important;padding:9px 6px!important}.ow .v4-range{flex-wrap:wrap}.ow .v4-range small{border-left:0;padding-left:0}.ow .v4-filterbar{gap:9px}.ow .v4-filterbar label,.ow .v4-filterbar label:nth-child(3),.ow .v4-filterbar label:nth-child(4){flex:1 1 135px;min-width:0}.ow .v4-filterbar select{padding-right:22px!important}.ow .v4-tabs button{font-size:12px!important;padding:12px!important}.ow .v4-metrics,.ow .v4-metrics.two{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.ow .v4-metric{min-height:122px;padding:13px}.ow .v4-metric strong{font-size:24px}.ow .v4-metric small{font-size:10.8px}.ow .v4-panel{padding:15px}.ow .v4-bars{min-height:170px}.ow .v4-bar-button{flex-basis:68px;min-height:158px}.ow .v4-bar-plot{height:111px}.ow .v4-service-three,.ow .v4-security-stats{grid-template-columns:1fr}.ow .v4-service-three>div{min-height:100px}.ow .v4-heading{align-items:flex-start;flex-wrap:wrap}.ow .v4-reports-strip button{max-width:none;flex-basis:calc(50% - 6px)}.ow .v4-report-row{align-items:flex-start;flex-direction:column}}
 @media(max-width:410px){.ow .v4-root{gap:15px}.ow .v4-topline>span{font-size:9.7px}.ow .v4-metrics,.ow .v4-metrics.two{grid-template-columns:1fr}.ow .v4-metric{min-height:96px}.ow .v4-reports-strip button{flex-basis:100%}.ow .v4-theme summary{gap:7px}.ow .v4-theme-copy b{font-size:12.5px}.ow .v4-badge{font-size:10px}.ow .v4-filterbar label{flex-basis:100%}.ow .v4-footer{display:grid}}
 @media(prefers-reduced-motion:reduce){.ow .v4-root *{animation:none!important;transition:none!important}}
+/* Remediation: complete period dates, legible interaction, no inert global filter bar. */
+.ow .v4-report-calendar{min-height:0}
+.ow .v4-report-days{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:7px}
+.ow .v4-report-days > *{border:1px solid #d9d3dd;border-radius:7px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:56px;padding:6px 3px;background:#fcfafc;color:#3d3647;text-align:center;font:inherit}
+.ow .v4-report-days > * span{font-size:11px;font-weight:650}
+.ow .v4-report-days > * small,.ow .v4-report-days > * strong{font-size:10px;font-weight:700}
+.ow .v4-report-days > *.available{background:#ede5fb;color:#3a197c;border-color:#b8a2e4;cursor:pointer}
+.ow .v4-report-days > *.available:hover,.ow .v4-report-days > *.available:focus-visible{background:#d8c5fc!important;color:#25104a!important;border-color:#8453d8;outline:3px solid #6e42c7;outline-offset:2px}
+.ow .v4-report-days > *.missing{background:repeating-linear-gradient(130deg,#f5f3f7 0 5px,#fff 5px 11px);color:#595461;border-style:dashed}
+.ow .v4-report-calendar-foot{border-top:1px solid #e4dfe7;margin-top:12px;padding-top:10px;color:#5d5266;font-size:12px;line-height:1.5}
+.ow .v4-filter-disclosure{font-size:12px;color:#615a68;padding:5px 2px;align-self:center}
+.ow .v4-bar-button.missing{opacity:1!important;cursor:pointer!important}
+.ow .v4-bar-button.missing:hover,.ow .v4-bar-button.missing:focus-visible{color:#382153!important;background:#f1eafb!important}
+.ow .v4-bar-button:focus-visible{outline:3px solid #6e42c7!important;outline-offset:2px!important}
+.ow .v4-bar-button .v4-bar-label{min-height:28px}
+.ow .v4-root button,.ow .v4-root select,.ow .v4-root a{min-height:44px}
+@media(max-width:1250px){.ow .v4-report-days{grid-template-columns:repeat(7,minmax(0,1fr))}}
+@media(max-width:680px){.ow .v4-report-days{grid-template-columns:repeat(4,minmax(0,1fr))}.ow .v4-report-days > *{min-height:53px}.ow .v4-report-calendar-foot{font-size:11px}}
+@media(max-width:390px){.ow .v4-report-days{grid-template-columns:repeat(3,minmax(0,1fr))}}
