@@ -67,6 +67,11 @@ APPLY = ROOT / "supabase" / "apply_migrations.py"
 PRELUDE = ROOT / "supabase" / "ci_prelude.sql"
 BASELINE_LAST = 145          # production baseline: 0001..0145
 HOTFIX_FIRST = (156,)        # standalone hotfixes applied to production before the chain
+# A hotfix function a later migration deliberately replaces as a whole (not a redefinition by
+# accident): main's 0162 (vision queue freshness) restates the 0156 vision claim.
+LATER_SUPERSEDED = {
+    "wl_vision_claim_snapshots_v2(integer,text,boolean)": "0162_vision_queue_freshness_restaurant_contract",
+}
 MNVR_015 = "[gated: MNVR-015] "
 
 ENV = {}
@@ -413,8 +418,13 @@ def run(production_order: bool = False) -> int:
         if production_order:
             for name, bodies in hotfix_bodies.items():
                 later = function_bodies(rehearsal_db, MIGRATIONS / name)
+                # Only exempt a superseded function when its superseding migration is in the chain.
+                superseded = {k for k, mig in LATER_SUPERSEDED.items() if mig in {p.stem for p in chain}}
+                bodies = {k: v for k, v in bodies.items() if k not in superseded}
+                later = {k: v for k, v in later.items() if k not in superseded}
                 step(bool(bodies) and later == bodies,
-                     f"functions defined by {name[:4]} are not redefined by the later chain",
+                     f"functions defined by {name[:4]} are not redefined by the later chain "
+                     "(beyond deliberately superseded ones)",
                      str(sorted(k for k in bodies if later.get(k) != bodies[k])))
 
         with psycopg.connect(**dsn(rehearsal_db)) as conn:

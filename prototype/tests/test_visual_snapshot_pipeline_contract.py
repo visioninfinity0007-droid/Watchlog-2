@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -64,13 +65,16 @@ def main():
         "wl_vision_claim_snapshots",
         "wl_vision_complete_snapshot",
         "wl_vision_save_day_summary",
-        "snapshot-vision-v2-context",
         "Camera role:",
         "queue_pressure",
         "periodic CCTV snapshots",
     ]:
         if token not in worker:
             problems.append(f"vision worker missing: {token}")
+    # The analysis version moves with every prompt/schema change (v2-context -> v5 on main,
+    # 5598451b); what must hold is that results are tagged with an explicit versioned schema.
+    if not re.search(r'ANALYSIS_VERSION\s*=\s*"snapshot-vision-v\d+[^"]*"', worker):
+        problems.append("vision worker missing: a versioned ANALYSIS_VERSION (snapshot-vision-v<N>...)")
 
     if "professional office security report" in worker:
         problems.append("vision worker must not hard-code office context")
