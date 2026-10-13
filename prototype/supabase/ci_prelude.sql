@@ -25,6 +25,8 @@ create table if not exists auth.users (
   raw_user_meta_data jsonb default '{}'::jsonb,
   created_at         timestamptz not null default now()
 );
+-- Supabase Auth keeps the last successful sign-in here (0169 platform activity summary reads it).
+alter table auth.users add column if not exists last_sign_in_at timestamptz;
 grant usage on schema auth to anon, authenticated, service_role;
 
 -- auth.uid() — reads the JWT 'sub' claim from the request GUC, exactly like Supabase. The harness
@@ -114,6 +116,23 @@ as $$
 begin
   delete from cron.job where jobname=p_jobname;
   return found;
+end $$;
+-- pg_cron's alter_job (parameter names as in pg_cron, used with named arguments by 0163).
+create or replace function cron.alter_job(
+  job_id bigint,
+  schedule text default null,
+  command text default null,
+  database text default null,
+  username text default null,
+  active boolean default null
+) returns void
+language plpgsql
+as $$
+begin
+  update cron.job j
+     set schedule=coalesce(alter_job.schedule,j.schedule),
+         command=coalesce(alter_job.command,j.command)
+   where j.jobid=job_id;
 end $$;
 
 create schema if not exists net;

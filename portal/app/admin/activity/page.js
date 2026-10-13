@@ -43,7 +43,7 @@ export default function TenantActivity() {
       const result = await supabase().rpc("wl_platform_activity_summary", { p_tenant_id: null });
       if (!mounted) return;
       if (result.error) {
-        setError("Activity is unavailable. Verify migration 0164. " + say(result.error));
+        setError("Activity is unavailable. Verify migration 0169. " + say(result.error));
       } else {
         const rows = result.data?.tenants || [];
         setTenants(rows);

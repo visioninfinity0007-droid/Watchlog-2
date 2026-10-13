@@ -1,7 +1,14 @@
 {
   "_comment": "Migration numbers intentionally absent on some branches may be listed under reserved. Exact legacy duplicate filename sets may be listed under historical_duplicates; any other gap or duplicate still fails migration lint.",
   "reserved": {
-    "0094": "Reserved on fix/final-pilot-closure-1: the 0.4.4 pilot work jumps 0093 -> 0095 (incident read model). 0094 is intentionally skipped; reserving it keeps migration lint (a release gate) green. Remove once resolved on main."
+    "0094": "Reserved on fix/final-pilot-closure-1: the 0.4.4 pilot work jumps 0093 -> 0095 (incident read model). 0094 is intentionally skipped; reserving it keeps migration lint (a release gate) green. Remove once resolved on main.",
+    "0159": "Applied in production on 2026-10-07/08 from release/5.1.2 (Agent 5.1.2-5.1.4): 0159_camera_sync_idempotent_legacy_profiles. Owned by that branch until it merges to main; never reuse this number.",
+    "0160": "Applied in production on 2026-10-07/08 from release/5.1.2 (Agent 5.1.2-5.1.4): 0160_viewer_rpcs_tenant_scoped. Owned by that branch until it merges to main; never reuse this number.",
+    "0164": "Applied in production on 2026-10-07/08 from release/5.1.2 (Agent 5.1.2-5.1.4): 0164_recording_storage_truth. Owned by that branch until it merges to main; never reuse this number.",
+    "0165": "Applied in production on 2026-10-07/08 from release/5.1.2 (Agent 5.1.2-5.1.4): 0165_agent_runtime_status. Owned by that branch until it merges to main; never reuse this number.",
+    "0166": "Applied in production on 2026-10-07/08 from release/5.1.2 (Agent 5.1.2-5.1.4): 0166_remote_acceptance_test. Owned by that branch until it merges to main; never reuse this number.",
+    "0167": "Applied in production on 2026-10-07/08 from release/5.1.2 (Agent 5.1.2-5.1.4): 0167_native_event_evidence. Owned by that branch until it merges to main; never reuse this number.",
+    "0168": "Applied in production on 2026-10-07/08 from release/5.1.2 (Agent 5.1.2-5.1.4): 0168_event_types_never_presence. Owned by that branch until it merges to main; never reuse this number."
   },
   "historical_duplicates": {
     "0115": [

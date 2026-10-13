@@ -1,4 +1,4 @@
--- 0164 - Read-only platform customer activity summary
+-- 0169 - Read-only platform customer activity summary
 -- Authenticated platform_owner/platform_admin only. No clickstream is recorded.
 -- Must be applied through the governed migration process after explicit approval.
 CREATE OR REPLACE FUNCTION public.wl_platform_activity_summary(p_tenant_id uuid DEFAULT NULL)

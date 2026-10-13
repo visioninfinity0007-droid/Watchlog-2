@@ -567,6 +567,8 @@ jobs:
         run: python prototype/tests/e2e_ai_providers_pg.py
       - name: AI routing — per-site egress policy (local-only default) + service/admin-only route audit (0106)
         run: python prototype/tests/e2e_ai_routing_pg.py
+      - name: Platform activity summary — owner/admin only, per-tenant isolation, no invented activity (0169)
+        run: python prototype/tests/e2e_platform_activity_summary_pg.py
       - name: AI evidence workspace — scoped two-stage retrieval, encrypted-at-rest, TTL retention + deletion audit (0107)
         run: python prototype/tests/e2e_ai_evidence_pg.py
       - name: Site-neutral period facts — site-period-v1, no office semantics, tenant isolation (0143)
@@ -677,3 +679,6 @@ jobs:
       - name: Type-check the WatchLog AI edge function (provider router + secure config)
         working-directory: prototype/supabase/functions/watchlog-ai
         run: deno check index.ts
+      - name: Vision worker frame prompt fits the private model (no truncated instructions, frame-only context)
+        working-directory: prototype/supabase/functions/watchlog-vision-worker
+        run: deno test frame_prompt_test.ts && deno check index.ts
