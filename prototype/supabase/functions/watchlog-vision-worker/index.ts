@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 // Harness rules for any text an owner may see (compiled from ai-harness/; never hand-edit).
 import { OWNER_TEXT_RULES } from "./harness_rules.generated.ts";
+import { framePrompt, OLLAMA_NUM_CTX, OLLAMA_NUM_PREDICT } from "./frame_prompt.ts";
 
 type Json = Record<string, any>;
 
@@ -258,24 +259,6 @@ function normalize(raw: Json, item: Json): Json {
   }
   return out;
 }
-function framePrompt(item: Json): string {
-  const bc = item.business_context || {};
-  const restaurant = bc.restaurant_analytics || null;
-  return [
-    `SITE_TYPE: ${String(item.site_type || bc.site_type || "other")}`,
-    `CAMERA: ${String(item.camera || "Camera")} (channel ${String(item.channel ?? "?")})`,
-    `CAMERA_PURPOSE: ${String(item.camera_purpose || "general")}`,
-    `CAPTURED_AT: ${String(item.captured_at || "")}`,
-    `SITE_TIMEZONE: ${String(item.timezone || "UTC")}`,
-    `SITE_GUIDANCE: ${String(bc.ai_context_note || "")}`,
-    `CAMERA_CONTEXT: ${JSON.stringify(bc.camera_context || {})}`,
-    `OWNER_PRIORITIES: ${JSON.stringify(bc.owner_insight_priorities || [])}`,
-    `RESTAURANT_INTELLIGENCE_CONTEXT: ${JSON.stringify(bc.restaurant_intelligence_context || {})}`,
-    `RESTAURANT_ANALYTICS: ${JSON.stringify(restaurant)}`,
-    "RESTAURANT_REPORTING_RULE: Build evidence for de-duplicated table sessions, represented-period covers, neutral party-size mix, service responsiveness, visible service-team activity and security/safety candidate review. Never infer customer demographics or staff identity from appearance.",
-    "Return the JSON review now.",
-  ].join("\n");
-}
 async function callProvider(provider: Json, item: Json): Promise<Json> {
   const endpoint = String(provider.endpoint || "").replace(/\/+$/, "");
   const model = String(provider.model || "");
@@ -328,7 +311,10 @@ async function callProvider(provider: Json, item: Json): Promise<Json> {
           { role: "system", content: SYSTEM },
           { role: "user", content: framePrompt(item), images: [item.image_b64] },
         ],
-        options: { temperature: 0.2 },
+        // Explicit context (the bounded prompt + image fit it, see FRAME_LIMITS) and a bounded
+        // answer (see frame_prompt.ts for the budget).
+        keep_alive: "30m",
+        options: { temperature: 0.2, num_ctx: OLLAMA_NUM_CTX, num_predict: OLLAMA_NUM_PREDICT },
       }),
       signal: AbortSignal.timeout(timeoutMs),
     });
@@ -408,6 +394,20 @@ Deno.serve(async (req: Request) => {
       p_processed: baseProcessed, p_failed: baseFailed, p_last_success_at: lastSuccess,
       p_detail: { provider_external: providerExternal },
     });
+
+    // One frame at a time on the private model. The cron fires every minute and a CPU-only frame
+    // can take longer, so overlapping invocations split the CPU, both ran past the request limit
+    // and every frame failed (Ollama runs one request at a time and queued the second). While
+    // another invocation holds a live lease, this one claims nothing.
+    if (!providerExternal) {
+      const { count: inFlight } = await sb.from("snapshot_visual_reviews")
+        .select("event_id", { count: "exact", head: true })
+        .eq("status", "processing").eq("worker_id", WORKER_ID)
+        .gt("lease_until", new Date().toISOString());
+      if ((inFlight || 0) > 0) {
+        return response({ ok: true, claimed: 0, busy: true, provider_external: providerExternal });
+      }
+    }
 
     const claimed = await rpc("wl_vision_claim_snapshots_v2", {
       p_limit: limit, p_worker_id: WORKER_ID, p_provider_external: providerExternal,
