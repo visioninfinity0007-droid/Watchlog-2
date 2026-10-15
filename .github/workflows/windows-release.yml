@@ -20,6 +20,8 @@ on:
         description: Source commit of that version (update contract; empty = Repair package required)
         required: false
         type: string
+  pull_request:
+    branches: ['release/5.1.2']  # Nonproduction candidate validation.
   push:
     branches:
       - 'fix/heartbeat-isolation-5.1.2-rc'  # Nonproduction candidate artifact only.
