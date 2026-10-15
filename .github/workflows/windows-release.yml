@@ -21,6 +21,8 @@ on:
         required: false
         type: string
   push:
+    branches:
+      - 'fix/heartbeat-isolation-5.1.2-rc'  # Nonproduction candidate artifact only.
     tags:
       - 'v*'
 
@@ -55,7 +57,7 @@ jobs:
       SIGN_PASSWORD: ${{ secrets.WATCHLOG_SIGN_PASSWORD }}
       # Tag pushes (v*) are always production: they must hard-fail without valid
       # signing (and a PublisherUrl). Manual dispatch honours the input.
-      PRODUCTION: ${{ github.event_name == 'push' || inputs.production }}
+      PRODUCTION: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || inputs.production }}
 
     steps:
       - uses: actions/checkout@v4
@@ -165,6 +167,9 @@ jobs:
 
             & $agentPy prototype/tests/test_existing_site_repair.py
             if ($LASTEXITCODE -ne 0) { throw "existing-site Repair/Upgrade contract failed" }
+
+            & $agentPy prototype/tests/test_watchlog_heartbeat.py
+            if ($LASTEXITCODE -ne 0) { throw "heartbeat transport isolation/fault-injection tests failed" }
 
             & powershell.exe -NoProfile -ExecutionPolicy Bypass -File prototype/tests/test_upgrade_shutdown.ps1
             if ($LASTEXITCODE -ne 0) { throw "running-agent upgrade shutdown/rollback regression failed" }
