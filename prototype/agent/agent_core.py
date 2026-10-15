@@ -393,6 +393,7 @@ class Cloud:
 
     def __init__(self, url: str, key: str) -> None:
         self.rpc = url + "/rest/v1/rpc"
+        self.request_timeout = HTTP_TIMEOUT  # Isolated heartbeat overrides on its own Cloud.
         self.s = requests.Session()
         self.s.headers.update({
             "apikey": key,
@@ -401,7 +402,7 @@ class Cloud:
         })
 
     def call(self, fn: str, **params):
-        r = self.s.post(f"{self.rpc}/{fn}", json=params, timeout=HTTP_TIMEOUT)
+        r = self.s.post(f"{self.rpc}/{fn}", json=params, timeout=self.request_timeout)
         if r.status_code >= 400:
             code = None
             msg = r.text
