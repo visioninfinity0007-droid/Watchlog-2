@@ -106,6 +106,24 @@ def dsn() -> str:
             f"@{g('SUPABASE_DB_HOST')}:{g('SUPABASE_DB_PORT')}/{g('SUPABASE_DB_NAME')}")
 
 
+def connect():
+    """Open the report connection as the trusted server job it is.
+
+    The report runner connects straight to Postgres, so there is no request JWT and auth.role()
+    is NULL. Site-scoped functions (wl_assert_my_site, reached via wl_generate_daily_report ->
+    wl_office_brief) then refuse with 'not authenticated'. Mark the session as service_role,
+    the same context PostgREST gives a service-key caller, so those functions run their
+    server path. Only this server-side process (which holds the DB password) can do this.
+    """
+    import psycopg
+    conn = psycopg.connect(dsn(), connect_timeout=30, sslmode="require")
+    conn.execute("select set_config('request.jwt.claims', %s, false), "
+                 "set_config('request.jwt.claim.role', 'service_role', false)",
+                 ('{"role":"service_role"}',))
+    conn.commit()
+    return conn
+
+
 # ---------------------------------------------------------------------
 # message
 # ---------------------------------------------------------------------
@@ -341,7 +359,7 @@ def run_legacy(send: bool, only_site: str | None, on: str | None) -> int:
     print()
 
     sent = skipped = failed = 0
-    with psycopg.connect(dsn(), connect_timeout=30, sslmode="require") as conn:
+    with connect() as conn:
         sites = conn.execute(
             "select id, tenant_id, name, timezone from sites"
             + (" where id = %s" if only_site else "") + " order by name",
@@ -486,7 +504,7 @@ def run_intelligence(send: bool, only_site: str | None, on: str | None) -> int:
     transport = _EvolutionTransport()
     print(f"  whatsapp {'ready' if transport.configured else 'UNAVAILABLE (enqueue only)'}\n")
     total_sent = total_enq = 0
-    with psycopg.connect(dsn(), connect_timeout=30, sslmode="require") as conn:
+    with connect() as conn:
         with conn.cursor() as cur:
             sites = cur.execute("select id, tenant_id, name, timezone from sites"
                                 + (" where id = %s" if only_site else "") + " order by name",
