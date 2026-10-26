@@ -37,6 +37,7 @@ No AI runs outside the harness. Each runtime component receives it automatically
 | Customer chat (`watchlog-ai`) | Compiled brief on every model call: core rules + customer vocabulary + site type + THIS tenant only. Every answer, card and suggestion passes the vocabulary filter. | `harness.ts`, `harness_brief.generated.ts`, governance tests |
 | Cloud vision reviewer (`watchlog-vision-worker`) | Owner-text rules compiled into its system prompt; owner summaries written in customer language | `harness_rules.generated.ts` |
 | Private vision worker (`prototype/vision_worker`) | Owner-text rules compiled into both prompts; the worker refuses to start without them | `harness_rules.generated.json` |
+| Operator ChatGPT review routines (hourly still review, daily compile) via the review connector (`prototype/review_connector`) | `get_rules` serves the compiled owner-text rules plus THIS site's tenant brief only; images only for sites whose tenant granted external image egress; publish passes the report wording guard | `review_connector/harness_rules.generated.json`, `wl_review_*` (migration 0171), migration 0141 trigger |
 | Any report or visual-summary writer (job, worker, person or AI) | The database rewrites internal wording on every save and stamps the internal audit | migration 0141 triggers + `customer_vocabulary_rules` |
 | Coding assistants on the repo | Repo-root `AGENTS.md` (plus `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursorrules`) route here first | repo root files |
 

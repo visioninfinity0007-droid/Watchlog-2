@@ -211,6 +211,7 @@ def method_claims() -> str:
 OUT_VISION = ROOT / "prototype/supabase/functions/watchlog-vision-worker/harness_rules.generated.ts"
 OUT_WORKER = ROOT / "prototype/vision_worker/harness_rules.generated.json"
 OUT_SQL = ROOT / "prototype/supabase/sql/customer_vocabulary_seed.generated.sql"
+OUT_CONNECTOR = ROOT / "prototype/review_connector/harness_rules.generated.json"
 
 
 def vocabulary() -> dict:
@@ -299,7 +300,16 @@ def build_worker() -> str:
                       ensure_ascii=False, indent=1) + "\n"
 
 
-OUTPUTS = [(OUT, build), (OUT_VISION, build_vision), (OUT_WORKER, build_worker), (OUT_SQL, seed_sql)]
+def build_connector() -> str:
+    """The ChatGPT review connector: owner-text rules plus each ACTIVE tenant's own brief (served per site only)."""
+    tenants = [tenant_brief(H / "tenants" / t) for t in active_tenants()]
+    return json.dumps({"_generated": "from ai-harness/ by prototype/scripts/compile_harness_brief.py",
+                       "owner_text_rules": vocabulary_brief(), "customer_vocabulary": vocabulary_rules(),
+                       "tenant_briefs": tenants}, ensure_ascii=False, indent=1) + "\n"
+
+
+OUTPUTS = [(OUT, build), (OUT_VISION, build_vision), (OUT_WORKER, build_worker), (OUT_SQL, seed_sql),
+           (OUT_CONNECTOR, build_connector)]
 
 if __name__ == "__main__":
     if "--check" in sys.argv:

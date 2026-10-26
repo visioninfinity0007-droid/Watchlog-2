@@ -1,0 +1,340 @@
+"""WatchLog review connector: a remote MCP server for the operator's ChatGPT routines.
+
+ChatGPT connects over streamable HTTP at /mcp and signs in with OAuth (authorization code + PKCE,
+dynamic client registration). Only WatchLog platform admins can authorise it. Every tool goes
+through the wl_review_* database functions (migration 0171) as the least-privilege role
+`watchlog_reviewer`; the database, not this server or the model, enforces image permission and
+single-site scope. Nothing here is customer-facing except the daily compile, which passes the
+report wording guard on save.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import os
+import secrets
+import sqlite3
+import time
+from collections import defaultdict, deque
+from pathlib import Path
+from typing import Any
+
+import httpx
+import psycopg
+from mcp.server.auth.provider import (AccessToken, AuthorizationCode, AuthorizationParams, RefreshToken,
+                                      construct_redirect_uri)
+from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
+from mcp.server.fastmcp import FastMCP, Image
+from mcp.server.transport_security import TransportSecuritySettings
+from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
+from mcp.types import ToolAnnotations
+from starlette.requests import Request
+from starlette.responses import HTMLResponse, RedirectResponse, Response
+
+PUBLIC_URL = os.environ["PUBLIC_URL"].rstrip("/")            # e.g. https://mcp.watchlog.example
+DATABASE_URL = os.environ["DATABASE_URL"]                     # watchlog_reviewer, sslmode=require
+AUTH_URL = os.environ["AUTH_URL"].rstrip("/")                 # WatchLog Supabase auth, .../auth/v1
+AUTH_ANON_KEY = os.environ["AUTH_ANON_KEY"]                   # public client key of that auth service
+DATA = Path(os.environ.get("DATA_DIR", "/data"))
+SCOPE = "review"
+ACCESS_TTL = 3600
+REFRESH_TTL = 90 * 86400
+RULES = json.loads((Path(__file__).with_name("harness_rules.generated.json")).read_text(encoding="utf-8"))
+
+
+# ---------------------------------------------------------------------------------------------
+# OAuth storage (SQLite on a volume: registered ChatGPT clients must stay valid across restarts)
+
+def _db() -> sqlite3.Connection:
+    DATA.mkdir(parents=True, exist_ok=True)
+    c = sqlite3.connect(DATA / "oauth.db")
+    c.executescript("""
+      create table if not exists clients (client_id text primary key, info text not null);
+      create table if not exists pending (id text primary key, data text not null, expires real not null);
+      create table if not exists codes   (code text primary key, data text not null, expires real not null);
+      create table if not exists tokens  (hash text primary key, kind text not null, data text not null, expires real not null);
+    """)
+    return c
+
+
+def _h(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+class Provider:
+    """OAuthAuthorizationServerProvider backed by SQLite; sign-in is the WatchLog login page."""
+
+    async def get_client(self, client_id: str) -> OAuthClientInformationFull | None:
+        with _db() as c:
+            row = c.execute("select info from clients where client_id = ?", (client_id,)).fetchone()
+        return OAuthClientInformationFull.model_validate_json(row[0]) if row else None
+
+    async def register_client(self, client_info: OAuthClientInformationFull) -> None:
+        with _db() as c:
+            c.execute("insert or replace into clients values (?, ?)", (client_info.client_id, client_info.model_dump_json()))
+
+    async def authorize(self, client: OAuthClientInformationFull, params: AuthorizationParams) -> str:
+        rid = secrets.token_urlsafe(24)
+        data = {"client_id": client.client_id, "params": params.model_dump(mode="json")}
+        with _db() as c:
+            c.execute("delete from pending where expires < ?", (time.time(),))
+            c.execute("insert into pending values (?, ?, ?)", (rid, json.dumps(data), time.time() + 600))
+        return f"{PUBLIC_URL}/login?req={rid}"
+
+    async def load_authorization_code(self, client: OAuthClientInformationFull, authorization_code: str):
+        with _db() as c:
+            row = c.execute("select data from codes where code = ? and expires > ?", (authorization_code, time.time())).fetchone()
+        if not row:
+            return None
+        code = AuthorizationCode.model_validate_json(row[0])
+        return code if code.client_id == client.client_id else None
+
+    def _issue(self, client_id: str, scopes: list[str], resource: str | None, subject: str | None) -> OAuthToken:
+        access, refresh = secrets.token_urlsafe(32), secrets.token_urlsafe(40)
+        now = int(time.time())
+        base = {"client_id": client_id, "scopes": scopes, "resource": resource, "subject": subject}
+        with _db() as c:
+            c.execute("insert into tokens values (?, 'access', ?, ?)",
+                      (_h(access), json.dumps({**base, "token": "", "expires_at": now + ACCESS_TTL, "pair": _h(refresh)}), now + ACCESS_TTL))
+            c.execute("insert into tokens values (?, 'refresh', ?, ?)",
+                      (_h(refresh), json.dumps({**base, "token": "", "expires_at": now + REFRESH_TTL, "pair": _h(access)}), now + REFRESH_TTL))
+            c.execute("delete from tokens where expires < ?", (now,))
+        return OAuthToken(access_token=access, expires_in=ACCESS_TTL, scope=" ".join(scopes), refresh_token=refresh)
+
+    async def exchange_authorization_code(self, client: OAuthClientInformationFull, authorization_code: AuthorizationCode) -> OAuthToken:
+        with _db() as c:
+            c.execute("delete from codes where code = ?", (authorization_code.code,))
+        return self._issue(client.client_id, authorization_code.scopes or [SCOPE], authorization_code.resource, authorization_code.subject)
+
+    def _load(self, token: str, kind: str) -> dict | None:
+        with _db() as c:
+            row = c.execute("select data from tokens where hash = ? and kind = ? and expires > ?", (_h(token), kind, time.time())).fetchone()
+        return json.loads(row[0]) if row else None
+
+    async def load_refresh_token(self, client: OAuthClientInformationFull, refresh_token: str):
+        d = self._load(refresh_token, "refresh")
+        if not d or d["client_id"] != client.client_id:
+            return None
+        return RefreshToken(token=refresh_token, client_id=d["client_id"], scopes=d["scopes"], expires_at=d["expires_at"],
+                            resource=d["resource"], subject=d["subject"])
+
+    async def exchange_refresh_token(self, client: OAuthClientInformationFull, refresh_token: RefreshToken, scopes: list[str]) -> OAuthToken:
+        await self.revoke_token(refresh_token)          # rotate: the old refresh token stops working
+        return self._issue(client.client_id, scopes or refresh_token.scopes, refresh_token.resource, refresh_token.subject)
+
+    async def load_access_token(self, token: str):
+        d = self._load(token, "access")
+        if not d:
+            return None
+        return AccessToken(token=token, client_id=d["client_id"], scopes=d["scopes"], expires_at=d["expires_at"],
+                           resource=d["resource"], subject=d["subject"])
+
+    async def revoke_token(self, token) -> None:
+        h = _h(token.token)
+        with _db() as c:
+            row = c.execute("select data from tokens where hash = ?", (h,)).fetchone()
+            c.execute("delete from tokens where hash = ?", (h,))
+            if row:
+                c.execute("delete from tokens where hash = ?", (json.loads(row[0]).get("pair", ""),))
+
+
+provider = Provider()
+HOST = PUBLIC_URL.split("://", 1)[1]
+mcp = FastMCP(
+    "WatchLog Review",
+    instructions=(
+        "WatchLog camera-review tools for the operator's scheduled routines. Hourly: list_sites, then for each site "
+        "get_hour for the last completed hour, inspect the stills with get_stills, and save_hour_review. Daily: get_day "
+        "for yesterday's business date, compile, then publish_day_report. Follow get_rules for every sentence an owner "
+        "may read. Missing coverage is unknown, never quiet. Never identify a person."
+    ),
+    auth_server_provider=provider,
+    auth=AuthSettings(
+        issuer_url=PUBLIC_URL,
+        resource_server_url=f"{PUBLIC_URL}/mcp",
+        validate_token_resource=False,
+        required_scopes=[SCOPE],
+        client_registration_options=ClientRegistrationOptions(enabled=True, valid_scopes=[SCOPE], default_scopes=[SCOPE]),
+        revocation_options=RevocationOptions(enabled=True),
+    ),
+    host="0.0.0.0",
+    port=8080,
+    stateless_http=True,
+    transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=True, allowed_hosts=[HOST, f"{HOST}:443"],
+                                                 allowed_origins=["https://chatgpt.com", "https://chat.openai.com", PUBLIC_URL]),
+)
+
+
+# ---------------------------------------------------------------------------------------------
+# Sign-in page (the only human step): WatchLog platform admins authorise ChatGPT once.
+
+_attempts: dict[str, deque] = defaultdict(deque)
+PAGE = """<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Connect ChatGPT to WatchLog</title>
+<style>body{{font-family:system-ui,sans-serif;max-width:380px;margin:12vh auto;padding:0 16px;color:#111}}
+input,button{{width:100%;padding:10px;margin:6px 0;font-size:15px;box-sizing:border-box}}button{{background:#111;color:#fff;border:0;border-radius:6px}}
+.e{{color:#b00020}}</style><h2>Connect ChatGPT to WatchLog</h2>
+<p>Sign in with your WatchLog platform admin account to let your ChatGPT routines review camera stills and publish reports.</p>
+<p class="e">{error}</p><form method="post"><input type="hidden" name="req" value="{req}">
+<input name="email" type="email" placeholder="Email" required autocomplete="username">
+<input name="password" type="password" placeholder="Password" required autocomplete="current-password">
+<button>Sign in and connect</button></form>"""
+
+
+def _page(req: str, error: str = "", status: int = 200) -> HTMLResponse:
+    esc = lambda s: s.replace("&", "&amp;").replace("<", "&lt;").replace('"', "&quot;")
+    return HTMLResponse(PAGE.format(req=esc(req), error=esc(error)), status_code=status)
+
+
+@mcp.custom_route("/login", methods=["GET", "POST"])
+async def login(request: Request) -> Response:
+    if request.method == "GET":
+        return _page(request.query_params.get("req", ""))
+    ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "?").split(",")[0].strip()
+    q = _attempts[ip]
+    while q and q[0] < time.time() - 600:
+        q.popleft()
+    form = await request.form()
+    rid, email, password = str(form.get("req", "")), str(form.get("email", "")), str(form.get("password", ""))
+    if len(q) >= 5:
+        return _page(rid, "Too many attempts. Try again in a few minutes.", 429)
+    with _db() as c:
+        row = c.execute("select data from pending where id = ? and expires > ?", (rid, time.time())).fetchone()
+    if not row:
+        return _page(rid, "This sign-in link has expired. Start the connection again from ChatGPT.", 400)
+    q.append(time.time())
+    async with httpx.AsyncClient(timeout=15) as http:
+        r = await http.post(f"{AUTH_URL}/token?grant_type=password", headers={"apikey": AUTH_ANON_KEY},
+                            json={"email": email, "password": password})
+    user_id = (r.json().get("user") or {}).get("id") if r.status_code == 200 else None
+    if not user_id:
+        return _page(rid, "Email or password is incorrect.", 401)
+    async with await psycopg.AsyncConnection.connect(DATABASE_URL) as conn:
+        ok = (await (await conn.execute("select public.wl_review_is_platform_admin(%s)", (user_id,))).fetchone())[0]
+    if not ok:
+        return _page(rid, "This account is not a WatchLog platform admin.", 403)
+    data = json.loads(row[0])
+    p = AuthorizationParams.model_validate(data["params"])
+    code = secrets.token_urlsafe(32)
+    auth_code = AuthorizationCode(code=code, scopes=p.scopes or [SCOPE], expires_at=time.time() + 300, client_id=data["client_id"],
+                                  code_challenge=p.code_challenge, redirect_uri=p.redirect_uri,
+                                  redirect_uri_provided_explicitly=p.redirect_uri_provided_explicitly, resource=p.resource,
+                                  subject=user_id)
+    with _db() as c:
+        c.execute("delete from pending where id = ?", (rid,))
+        c.execute("insert into codes values (?, ?, ?)", (code, auth_code.model_dump_json(), auth_code.expires_at))
+    q.clear()
+    return RedirectResponse(construct_redirect_uri(str(p.redirect_uri), code=code, state=p.state, iss=PUBLIC_URL), status_code=302)
+
+
+@mcp.custom_route("/health", methods=["GET"])
+async def health(_: Request) -> Response:
+    return Response('{"ok":true,"service":"watchlog-review-connector"}', media_type="application/json")
+
+
+# ---------------------------------------------------------------------------------------------
+# Tools
+
+async def _call(sql: str, *args: Any) -> Any:
+    async with await psycopg.AsyncConnection.connect(DATABASE_URL, autocommit=False) as conn:
+        row = await (await conn.execute(sql, args)).fetchone()
+        await conn.commit()
+        return row[0] if row else None
+
+
+READ = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
+WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
+
+
+def _brief(tenant: str, site: str) -> str | None:
+    for b in RULES.get("tenant_briefs", []):
+        if b.get("tenantName") == tenant and b.get("siteName") == site:
+            return b.get("brief")
+    return None
+
+
+@mcp.tool(annotations=READ)
+async def list_sites() -> list[dict]:
+    """Sites your routines may review (their tenant allowed external image review and their site PC checked in
+    within 14 days), with hours, last check-in, recent still counts and the last hour already reviewed."""
+    return await _call("select public.wl_review_sites()")
+
+
+@mcp.tool(annotations=READ)
+async def get_rules(site_id: str) -> dict:
+    """The WatchLog rules for any sentence an owner may read, plus this site's governed context (if set up)."""
+    sites = await _call("select public.wl_review_sites()")
+    s = next((x for x in sites if x["site_id"] == site_id), None)
+    if not s:
+        raise ValueError("unknown or not permitted site")
+    return {"owner_text_rules": RULES.get("owner_text_rules"), "site_context": _brief(s["tenant"], s["site"]),
+            "site": {k: s[k] for k in ("tenant", "site", "site_type", "timezone", "open_time", "close_time", "overnight", "working_days")}}
+
+
+@mcp.tool(annotations=READ)
+async def get_hour(site_id: str, hour_start_utc: str, max_stills_per_camera: int = 4) -> dict:
+    """One hour of evidence for a site. hour_start_utc is ISO 8601 (e.g. 2026-10-27T08:00:00Z). Returns monitoring
+    gaps, event counts and the stills grouped by camera, sampled to at most max_stills_per_camera per camera
+    (spread across the hour; total counts are kept). Then call get_stills with the event_ids you want to see."""
+    h = await _call("select public.wl_review_hour(%s::uuid, %s::timestamptz)", site_id, hour_start_utc)
+    by_cam: dict[str, list] = defaultdict(list)
+    for s in h.pop("stills", []):
+        by_cam[s.get("camera") or "Camera"].append(s)
+    n = max(1, min(int(max_stills_per_camera), 12))
+    cams = []
+    for cam, items in sorted(by_cam.items()):
+        pick = items if len(items) <= n else [items[round(i * (len(items) - 1) / (n - 1))] for i in range(n)] if n > 1 else [items[len(items) // 2]]
+        cams.append({"camera": cam, "camera_purpose": items[0].get("camera_purpose"), "total_stills": len(items),
+                     "sampled": [{"event_id": s["event_id"], "captured_at": s["captured_at"], "capture_source": s["capture_source"]} for s in pick]})
+    h["cameras"] = cams
+    h["total_stills"] = sum(c["total_stills"] for c in cams)
+    return h
+
+
+@mcp.tool(annotations=READ)
+async def get_stills(event_ids: list[int]) -> list:
+    """Up to 6 camera stills (images) by event_id, each preceded by its camera and capture time."""
+    out: list = []
+    for eid in event_ids[:6]:
+        s = await _call("select public.wl_review_still(%s)", int(eid))
+        out.append(f"event_id {s['event_id']} | {s.get('camera')} (ch {s.get('channel')}) | captured {s['captured_at']}")
+        out.append(Image(data=base64.b64decode(s["image_b64"]), format="jpeg"))
+    return out
+
+
+@mcp.tool(annotations=WRITE)
+async def save_hour_review(site_id: str, hour_start_utc: str, summary: str, observations: list[dict] | None = None,
+                           attention: list[dict] | None = None, quality_notes: str | None = None,
+                           stills_reviewed: list[int] | None = None) -> dict:
+    """Save (or replace) your review of one hour. summary: 1-3 factual sentences. observations: [{camera, time,
+    note}]. attention: items needing the owner's attention [{camera, time, reason, severity: low|medium|high}].
+    quality_notes: camera/image problems. stills_reviewed: event_ids you actually looked at."""
+    review = {"observations": observations or [], "attention": attention or [], "quality_notes": quality_notes or ""}
+    return await _call("select public.wl_review_save_hour(%s::uuid, %s::timestamptz, %s, %s::jsonb, %s::bigint[])",
+                       site_id, hour_start_utc, summary, json.dumps(review), stills_reviewed or [])
+
+
+@mcp.tool(annotations=READ)
+async def get_day(site_id: str, business_date: str) -> dict:
+    """Everything needed to compile one business day (YYYY-MM-DD, the site's local business date): its window,
+    the deterministic report (coverage, metrics, incidents) and every hourly review saved inside the window."""
+    return await _call("select public.wl_review_day(%s::uuid, %s::date)", site_id, business_date)
+
+
+@mcp.tool(annotations=WRITE)
+async def publish_day_report(site_id: str, business_date: str, summary: str, highlights: list[str],
+                             action_items: list[dict]) -> dict:
+    """Publish the daily compile into that day's report (shown in the portal and sent with the daily delivery).
+    summary: a short management brief. highlights: up to 10 one-line facts. action_items: up to 10
+    [{id: stable lowercase id like 'reception-unattended-pm', title, body, priority: high|medium|low}].
+    Owner-visible wording is checked again by the database on save."""
+    return await _call("select public.wl_review_publish_day(%s::uuid, %s::date, %s, %s::jsonb, %s::jsonb)",
+                       site_id, business_date, summary, json.dumps(highlights), json.dumps(action_items))
+
+
+app = mcp.streamable_http_app()
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8080, proxy_headers=True, forwarded_allow_ips="*")
