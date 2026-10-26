@@ -1,0 +1,143 @@
+version: 1
+id: premier_code_main_site
+status: SETUP_IN_PROGRESS
+kind: tenant_site_overlay
+site_type: factory
+inherits:
+  - ../../site-types/factory.yaml
+
+identity:
+  tenant: Premier Code
+  display_name: Main site
+  business_type: electronics assembly and manufacturing plant
+  timezone: Asia/Karachi
+
+# Not configured yet: no site_business_context row exists for this site (checked 2026-10-26).
+# Until the tenant confirms hours and working days, Yesterday/Last 7 days cannot be resolved to
+# business days and no working-day report or baseline may be published.
+working_day:
+  open: null
+  close: null
+  overnight: false
+  days_iso: []
+  status: unknown_awaiting_tenant
+
+camera_role_map:
+  Assembly Line A:
+    role: assembly
+    watch_for: [line activity level, busy and quiet periods]
+  Assembly Line B:
+    role: assembly
+    watch_for: [line activity level, busy and quiet periods]
+  Packing Line A:
+    role: packing
+    watch_for: [packing activity level, busy and quiet periods]
+  Packing Line B:
+    role: packing
+    watch_for: [packing activity level, busy and quiet periods]
+  Packing Materials:
+    role: raw_materials
+    watch_for: [store access, after-hours access]
+  Fixture 1:
+    role: production_zone
+    watch_for: [work-area activity, quiet periods]
+  Fixture 2:
+    role: production_zone
+    watch_for: [work-area activity, quiet periods]
+  Aging Room:
+    role: production_zone
+    watch_for: [room activity, after-hours presence]
+  Testing Lab:
+    role: production_zone
+    watch_for: [lab activity, after-hours presence]
+  IQC Room 2:
+    role: production_zone
+    watch_for: [incoming-inspection activity]
+  NG Room:
+    role: restricted
+    watch_for: [access to rejected-goods room, after-hours access]
+  SFG Room:
+    role: restricted
+    watch_for: [access to semi-finished goods, after-hours access]
+  Repair Lab:
+    role: maintenance
+    watch_for: [repair-area activity, after-hours presence]
+  Mechanical Materials:
+    role: raw_materials
+    watch_for: [store access and movement, after-hours access]
+  Expensive Material:
+    role: restricted
+    watch_for: [access to high-value material, after-hours access]
+  Battery Store:
+    role: restricted
+    watch_for: [store access, after-hours access]
+  ESD Store:
+    role: restricted
+    watch_for: [store access, after-hours access]
+  Production Security:
+    role: entrance
+    watch_for: [entry and exit activity at the production security point, after-hours movement]
+  Engineer Sitting Area:
+    role: general
+    watch_for: [area activity]
+  Drinking Area:
+    role: general
+    watch_for: [area activity]
+
+camera_identity:
+  physical_camera_count: 32
+  canonical_only: true
+  mapping_status: configured_names_not_yet_visually_verified
+  rule: >
+    Roles come from the configured camera names on the first recorder (32 configured channels; several
+    names repeat because one area has more than one camera). Confirm with a visual setup pass on
+    working-day images before role-specific conclusions, run under the site's egress policy (no policy
+    row exists, so images stay on WatchLog-controlled compute).
+  unconfigured_channels: >
+    A second recorder lists 32 more channels (warehouse, corridors, gates, canteen, lockers, masjid,
+    generator, compressor and others). They are not configured cameras and are not monitored.
+
+# Areas that must never be configured for activity analysis, even if the tenant later enables the
+# second recorder's channels.
+sensitive_areas_never_analyse: [Male Locker, Male Locker Room, Masjid]
+
+# Dated, evidence-backed review items (added 2026-10-26). Re-check against runtime data before repeating.
+known_review_focus:
+  - id: business_hours_not_configured
+    status: config_alignment_required
+    finding: No working hours, working days or report profile are configured for this site.
+    action: Get opening/closing times, working days and shift pattern from the tenant; add site_business_context.
+  - id: high_periodic_still_volume
+    status: observed
+    evidence_window: "2026-10-26"
+    finding: >
+      Periodic stills from 32 cameras arrive at roughly 100 MB per hour (580 periodic stills in about
+      45 minutes on 26 Oct), far above the other sites.
+    action: Agree a still cadence and retention that match the tenant's priorities and plan.
+    chat: false
+
+owner_priorities: []   # not yet provided by the tenant
+
+report_profile:
+  id: null              # no factory report profile exists yet; office_ops_v1/restaurant_ops_v1 do not fit
+  tabs: [Today, Yesterday, Last 7 days, Last 30 days]
+
+truth_boundaries:
+  - do not infer employee identity, attendance, shift compliance or productivity from appearance or activity
+  - activity level is not production output, line speed or units assembled/packed
+  - detections and episodes are not unique people or headcount
+  - restricted-area access is activity, never wrongdoing or theft
+  - missing monitoring is missing evidence, not no activity
+
+reporting_contract:
+  archive: ./reporting/daily-reports/
+  visual_method: ./reporting/methods/visual-snapshot-analysis.md
+  daily_summary_name: summary.md
+  daily_detailed_name: detailed-report.md
+  rule: >
+    Generate the report only after the required evidence pass is complete and working hours are
+    configured. Store it under daily-reports/<business-date>/.
+
+runtime_facts:
+  source: watchlog_database
+  do_not_duplicate_here: [tenant_uuid, site_uuid, camera_uuid, live_events, live_incidents, live_coverage, current_agent_version]

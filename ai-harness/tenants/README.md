@@ -32,6 +32,15 @@ active tenant.
 | Muhammad / Main site | Empty: no cameras or agent. Not the Al-Khalid Main site. |
 | WatchLog Demo (sample data) / Karachi Head Office | Demo sample data. |
 
+## Setup in progress: not compiled into the runtime AI
+
+These sites are real, live tenants whose harness setup has started but whose completion gate has not
+passed. Their folders exist, but they are not active tenants above, so the compiler skips them.
+
+| Folder | Tenant / site (production names) | Site type | What is missing |
+|---|---|---|---|
+| `premier-code-main-site/` | Premier Code / Main site | factory | Working hours/days, owner priorities, factory report profile, visual setup pass (see `reporting/internal-audits/2026-10-26-harness-compliance.md`) |
+
 ## Adding a tenant
 
 Follow `../skills/tenant-intelligence-setup.md`. Add the row above only when its completion gate passes,
