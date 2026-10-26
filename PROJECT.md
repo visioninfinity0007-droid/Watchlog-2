@@ -1,5 +1,10 @@
 # WatchLog — system reference
 
+> **Superseded.** The current architecture is
+> [`docs/architecture/ARCHITECTURE.md`](docs/architecture/ARCHITECTURE.md)
+> (verified 26 October 2026). This file is kept as the 31 August 2026
+> snapshot and is not maintained.
+
 Verified against the live system on **31 August 2026** — read from git,
 the database, the Coolify API and HTTP requests at the time of writing,
 not from memory.
