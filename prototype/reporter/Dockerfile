@@ -2,8 +2,11 @@
 # Deployed on Coolify from /prototype/reporter; n8n calls POST /run/<token>.
 FROM python:3.12-slim
 WORKDIR /app
-RUN pip install --no-cache-dir "psycopg[binary]>=3.1" "requests>=2.31"
-COPY daily_report.py email_template.py serve.py ./
+COPY requirements.txt ./
+RUN pip install --no-cache-dir "psycopg[binary]>=3.1" "requests>=2.31" -r requirements.txt
+# Copy every report module: daily_report imports analytics_reporting, office_reporting and the
+# intelligence_* / report_metrics modules, so a hand-picked list goes stale.
+COPY *.py ./
 ENV PORT=8630
 EXPOSE 8630
 # python-based healthcheck (slim image has no curl/wget)
