@@ -38,7 +38,7 @@ Environment (`secrets/connector.env`, never in Git):
 
 ```
 PUBLIC_URL=https://<connector host>
-DATABASE_URL=postgresql://watchlog_reviewer:<password>@<db host>:5432/postgres?sslmode=require
+DATABASE_URL=<libpq URL for role watchlog_reviewer on the WatchLog database, sslmode=require>
 AUTH_URL=https://<watchlog supabase gateway>/auth/v1
 AUTH_ANON_KEY=<public client key of that auth service>
 ```
