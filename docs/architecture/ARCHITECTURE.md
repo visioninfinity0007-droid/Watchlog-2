@@ -14,7 +14,8 @@ Related, narrower references:
 | Multi-recorder invariants | `docs/architecture/MULTI_RECORDER_CONTRACT.md` |
 | AI layer | `docs/ai/AI_ARCHITECTURE.md`, `ai-harness/WATCHLOG.md` |
 | Operational intelligence design (Sep 2026 gap analysis) | `docs/design/OPERATIONAL_INTELLIGENCE_ARCHITECTURE.md` |
-| Live operations and installer release authority | `docs/production/CURRENT_LIVE_CONTEXT_2026-09-28.md` |
+| Windows installer release authority | `docs/release/WINDOWS_INSTALLER_SOURCE_OF_TRUTH.md` |
+| Live operations handoff (28 Sep 2026) | `docs/production/CURRENT_LIVE_CONTEXT_2026-09-28.md` |
 | Deployment, migrations, key rotation | `docs/runbooks/` |
 
 ---
@@ -286,8 +287,9 @@ Governance tests fail if any output is stale. Active tenants: `ai-harness/tenant
 | `windows-security-gate.yml` | PRs to `main`, manual | installer security checks |
 
 Windows builds also run on the public `visioninfinity0007-droid/Watchlog-2` copy for free runners.
-Release authority and the field-proven installer baseline are recorded in
-`docs/production/CURRENT_LIVE_CONTEXT_2026-09-28.md`; a build is promoted only after physical
+Release authority is `docs/release/WINDOWS_INSTALLER_SOURCE_OF_TRUTH.md` (enforced by
+`test_release_version_contract.py`); the field-proven installer baseline is also recorded in
+`docs/production/CURRENT_LIVE_CONTEXT_2026-09-28.md`. A build is promoted only after physical
 Hikvision and Dahua field acceptance (`docs/runbooks/WINDOWS_RECORDER_FIELD_ACCEPTANCE.md`), not
 because packaging is green.
 
