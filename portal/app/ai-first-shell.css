@@ -14,6 +14,15 @@
   font-family:Geist,Inter,system-ui,sans-serif;
 }
 
+/* Platform-admin pages have no product rail: they render a horizontal top bar (AdminNav) above the
+   page. Without this the rail grid squeezes that bar into the 248px rail column. */
+.shell:has(> .topbar){display:flex;flex-direction:column}
+.shell:has(> .topbar)>.topbar{flex-wrap:wrap;row-gap:8px}
+.shell:has(> .topbar)>.topbar .nav{flex-wrap:wrap}
+.shell:has(> .topbar)>.topbar .brandlink b{color:#fff}
+.shell:has(> .topbar)>.topbar a.navlink{color:#c9cfdb}
+.shell:has(> .topbar)>.topbar a.navlink:hover,.shell:has(> .topbar)>.topbar a.navlink.active{color:#fff}
+
 /* ---------- shared product rail ---------- */
 .productRail{
   position:sticky;
