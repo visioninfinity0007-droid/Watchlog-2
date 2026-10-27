@@ -9,7 +9,8 @@
     "0166": "Applied to production on 2026-10-08 (public.schema_migrations) but the file lives on an open branch, not yet on main. Reserved so main's migration lint stays green; remove when that branch merges.",
     "0167": "Applied to production on 2026-10-08 (public.schema_migrations) but the file lives on an open branch, not yet on main. Reserved so main's migration lint stays green; remove when that branch merges.",
     "0168": "Applied to production on 2026-10-08 (public.schema_migrations) but the file lives on an open branch, not yet on main. Reserved so main's migration lint stays green; remove when that branch merges.",
-    "0169": "Used on an open branch (not applied to production as of 2026-10-26). Reserved so the next main migration does not collide; remove when that branch merges."
+    "0169": "Used on an open branch (not applied to production as of 2026-10-26). Reserved so the next main migration does not collide; remove when that branch merges.",
+    "0171": "Used on the open branch feat/chatgpt-review-connector (PR #146); applied to the local primary on 2026-10-27. Reserved so main's migration lint stays green; remove when that branch merges."
   },
   "historical_duplicates": {
     "0115": [
