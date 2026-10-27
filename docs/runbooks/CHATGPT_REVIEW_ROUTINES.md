@@ -1,0 +1,55 @@
+# ChatGPT review routines (hourly review + daily compile)
+
+Internal operator runbook. The routines use the WatchLog review connector
+(`prototype/review_connector`); no OpenAI API key is involved.
+
+## One-time setup in ChatGPT
+
+1. ChatGPT → Settings → Apps & Connectors → Advanced settings → turn on **Developer mode**.
+2. Create a connector:
+   - Name: `WatchLog Review`
+   - MCP server URL: `https://mcp.watchlog.161.97.175.15.sslip.io/mcp`
+   - Authentication: **OAuth**
+3. Sign in on the WatchLog page that opens, with a WatchLog **platform admin** account.
+4. In a new chat with the connector enabled, run `list_sites` once to confirm it answers.
+
+## Routine 1: hourly review (every hour, at about :10)
+
+> Use the WatchLog Review connector. Call `list_sites`. For every site returned:
+> 1. Work out the last completed hour in UTC (for example, if it is now 14:10 UTC, review 13:00–14:00).
+>    Skip the site if that hour is outside its working hours and it has no stills.
+> 2. Call `get_rules` for the site once per run and follow it for every sentence.
+> 3. Call `get_hour` for that hour (`max_stills_per_camera` 4). Note the monitoring gaps: time inside a
+>    gap is unknown, never quiet.
+> 4. Look at the sampled stills with `get_stills` (6 at a time). Describe only what is visible: activity
+>    level per area, people present (counts are detections, not unique people), anything that needs the
+>    owner's attention, and image-quality problems (glare, blocked or dark view, wrong angle).
+>    Never identify anyone or guess identity, gender, age or intent.
+> 5. Call `save_hour_review` with a 1–3 sentence factual summary, observations, attention items (with
+>    severity) and the event_ids you looked at.
+> Finish with one line per site: hour reviewed, stills seen, attention items.
+
+## Routine 2: daily compile and publish (daily, 06:30 Asia/Karachi)
+
+Runs before the 07:15 report delivery.
+
+> Use the WatchLog Review connector. Call `list_sites`. For every site:
+> 1. Yesterday's business date is the site's local date of the last completed working/service day (for an
+>    overnight restaurant, the date its service opened). Skip non-working days.
+> 2. Call `get_rules`, then `get_day` for that date.
+> 3. Compile from the hourly reviews, the report's coverage and metrics. State coverage honestly: name
+>    unmonitored periods and do not fill them in.
+> 4. Write a short management summary (what happened, what needs attention, coverage confidence),
+>    up to 6 highlights (one factual line each) and up to 5 action items. Each action item needs a stable
+>    lowercase id (reuse yesterday's id for the same issue), a title, an evidence-backed body and a
+>    priority. Recommend only from repeated evidence, confirmed configuration gaps or health failures.
+> 5. Call `publish_day_report`.
+> Finish with one line per site: date, hours reviewed out of the window, published yes/no.
+
+## Notes
+
+- Images are only available for sites whose tenant granted external image review; others are refused
+  by the database.
+- `publish_day_report` replaces the narrative of that day's report; the deterministic metrics stay.
+- If ChatGPT asks to confirm write tools in an unattended run, allow them for the routine (or the run
+  stops at `save_hour_review`).
