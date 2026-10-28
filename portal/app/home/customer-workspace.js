@@ -33,7 +33,7 @@ function faultLabel(f){
     storage_fault:"Camera system storage issue",
     storage_degraded:"Camera system storage needs attention",
     disk_full:"Camera system storage is full",
-    video_loss:"Camera offline",
+    video_loss:"No video signal (camera disconnected or input empty)",
     camera_offline:"Camera offline",
     not_recording:"Recording is not confirmed",
     recording_storage_fault:"Recording storage issue"
@@ -190,7 +190,8 @@ export default function CustomerHome(){
 
   const site=sites.find(function(x){return String(x.id)===String(siteId)})||null;
   const tz=site?.timezone;
-  const cams=((ctx&&ctx.cameras)||[]).filter(function(x){return x.monitor});
+  // Inputs with no video signal (empty input or disconnected camera) are not counted as cameras.
+  const cams=((ctx&&ctx.cameras)||[]).filter(function(x){return x.monitor&&!x.no_signal});
   const healthy=cams.filter(function(x){return String(x.health_state||"").toLowerCase()==="operational"}).length;
   const connected=Boolean(ctx&&ctx.connectivity&&ctx.connectivity.agent_online);
   const seen=Boolean(ctx&&ctx.connectivity&&ctx.connectivity.last_seen);
@@ -279,7 +280,7 @@ export default function CustomerHome(){
       <div style={{marginTop:10}}><Ledger ratio={coverage===null?null:coverage/100} classes={currentCoverage!==null?daily?.coverage?.classes:null}/></div>
       <div style={{marginTop:8}}>
         <Stat label="Site connection" value={<Status tone={connected?"ok":seen?"bad":"unknown"}>{connected?"Connected":seen?"Disconnected":"Not connected yet"}</Status>}/>
-        <Stat label="Cameras confirmed healthy" value={cams.length?healthy+" of "+cams.length:null}/>
+        <Stat label="Cameras confirmed healthy" value={cams.length&&connected?healthy+" of "+cams.length:null} note={cams.length&&!connected?"not verified while disconnected":null}/>
       </div>
     </RailSection>
     {businessProfile&&<SiteRailFacts profile={profile} day={day}/>}
@@ -299,7 +300,7 @@ export default function CustomerHome(){
   const mobileSummary=busy?null:<Summary items={[
     {value:String(attention.length),label:"Need review"},
     {value:coverage===null?"Not verified":coverage+"%",label:"Monitoring coverage",muted:coverage===null,ledger:coverage===null?null:coverage/100,classes:currentCoverage!==null?daily?.coverage?.classes:null},
-    {value:cams.length?healthy+"/"+cams.length:"—",label:"Cameras healthy",muted:!cams.length},
+    {value:cams.length&&connected?healthy+"/"+cams.length:"—",label:"Cameras healthy",muted:!cams.length||!connected},
     restaurantComposer&&completedMetrics.length?{value:String(completedMetrics[0].value??"—"),label:completedMetrics[0].label||"Latest business figure"}:day&&(day.opening||day.firstActivity)?{value:(day.opening&&day.opening.at)||day.firstActivity,label:day.opening&&day.opening.verified?"Activity began today":"First observed activity"}:analyticsReady?{value:fmt(activity),label:"Activity · 24 hours"}:null,
   ]}/>;
 
@@ -327,7 +328,7 @@ export default function CustomerHome(){
         {recent.length>0&&<Timeline from={dayAgo} to={now} ticks={ticks} items={recent.map(x=>({at:x.created_at,tone:tone(x.severity)==="unknown"?"info":tone(x.severity),label:(x.title||"Item")+" · "+when(x.created_at,tz),href:x.href||withSite("/notifications/",siteId)}))}/>}
         {attention.length?<div className="ow-rows">{attention.slice(0,3).map(function(item){
           const s=sev(item.severity);
-          return <Row key={String(item.kind)+":"+String(item.id)} tone={s==="critical"?"bad":"warn"} title={item.title} body={item.body} meta={[s==="critical"?"Urgent":"Attention",when(item.created_at,tz)]}
+          return <Row key={String(item.kind)+":"+String(item.id)} tone={s==="critical"?"bad":"warn"} title={item.title} body={item.kind==="health"?faultLabel({reason:String(item.body||"").trim().toLowerCase().replace(/\s+/g,"_")}):item.body} meta={[s==="critical"?"Urgent":"Attention",when(item.created_at,tz)]}
             action={<a href={item.href||withSite("/notifications/",siteId)}>{item.kind==="health"?"Check monitoring":item.kind==="report"?"Open report":"Review"}</a>}/>;
         })}</div>:faults.length?<div className="ow-rows">{faults.slice(0,3).map(function(f,i){return <Row key={f.id||i} tone="warn" title={f.camera||"Site monitoring"} body={faultLabel(f)} action={<a href={withSite("/site-health/",siteId)}>Check monitoring</a>}/>})}</div>
         :<Empty title="Nothing needs your attention right now.">Anything WatchLog cannot verify stays marked as not verified.</Empty>}

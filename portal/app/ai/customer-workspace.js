@@ -29,7 +29,7 @@ export default function CustomerAI(){
     if(!c.booting&&c.messages.length){endRef.current?.scrollIntoView({behavior:c.busy?"smooth":"auto",block:"end"})}
   },[c.booting,c.messages.length,c.busy]);
 
-  const ctx=c.ctx||{},cams=(ctx.cameras||[]).filter(x=>x.monitor),faults=ctx.faults||[],connected=Boolean(ctx.connectivity?.agent_online),seen=Boolean(ctx.connectivity?.last_seen),healthy=cams.filter(x=>String(x.health_state||"").toLowerCase()==="operational").length,recorder=[ctx.recorder?.vendor,ctx.recorder?.model].filter(Boolean).join(" ")||"Not identified",steps=ctx.onboarding?.steps||[];
+  const ctx=c.ctx||{},cams=(ctx.cameras||[]).filter(x=>x.monitor&&!x.no_signal),faults=ctx.faults||[],connected=Boolean(ctx.connectivity?.agent_online),seen=Boolean(ctx.connectivity?.last_seen),healthy=cams.filter(x=>String(x.health_state||"").toLowerCase()==="operational").length,recorder=[ctx.recorder?.vendor,ctx.recorder?.model].filter(Boolean).join(" ")||"Not identified",steps=ctx.onboarding?.steps||[];
   const setupOpen=steps.filter(s=>!s.done);
 
   return <div className="ow">
@@ -54,7 +54,7 @@ export default function CustomerAI(){
             <section className={styles.contextCard}><div className={styles.contextTitle}>Monitoring</div>
               <div className={styles.contextRow}><span>Site connection</span><b className={connected?styles.okText:seen?styles.warnText:styles.mutedText}>{connected?"Connected":seen?"Offline":"Not connected"}</b></div>
               <div className={styles.contextRow}><span>Last contact</span><b>{ago(ctx.connectivity?.last_seen)}</b></div>
-              <div className={styles.contextRow}><span>Cameras healthy</span><b>{cams.length?`${healthy} of ${cams.length}`:"Not configured"}</b></div>
+              <div className={styles.contextRow}><span>Cameras healthy</span><b>{!cams.length?"Not configured":connected?`${healthy} of ${cams.length}`:"Not verified"}</b></div>
             </section>
             <section className={styles.contextCard}><div className={styles.contextTitle}>Needs attention</div>{faults.length?<div className={styles.alertList}>{faults.slice(0,4).map((f,i)=><div className={styles.alertRow} key={f.id||i}><span className={styles.alertDot}/><div><b>{f.camera||"Site monitoring"}</b><small>{faultLabel(f)}</small></div></div>)}</div>:<p className={styles.contextMuted}>No current monitoring issue.</p>}<a className={styles.contextAction} href={withSite("/notifications/",c.siteId)}>Open Attention</a></section>
             <section className={styles.contextCard}><div className={styles.contextTitle}>Reports</div>
