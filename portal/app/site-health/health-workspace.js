@@ -42,6 +42,7 @@ function recordingView(state){
     case"recording":return{label:"Confirmed",tone:"ok"};
     case"not_recording":return{label:"Not recording",tone:"bad"};
     case"storage_fault":return{label:"Needs attention",tone:"warn"};
+    case"no_signal":return{label:"No video signal",tone:"unknown"};
     default:return{label:"Not verified",tone:"unknown"};
   }
 }
@@ -55,7 +56,7 @@ function faultView(f){
     storage_fault:["Camera system storage issue","Check the recorder's storage drive.",true],
     storage_degraded:["Camera system storage needs attention","Check the recorder's storage drive soon.",true],
     disk_full:["Camera system storage is full","Free up or replace the recorder's storage.",true],
-    video_loss:["Camera offline","Check the camera's power and cable.",true],
+    video_loss:["No video signal","No picture on this recorder input. If a camera should be connected here, check its power and cable. If the input is empty, turn it off in Setup so it is not counted.",true],
     camera_offline:["Camera offline","Check the camera's power and cable.",true],
     not_recording:["Recording is not confirmed","Check the recording schedule on the recorder.",true],
     recording_storage_fault:["Recording storage issue","Check the recorder's storage drive.",true]
@@ -133,6 +134,10 @@ export default function HealthWorkspace(){
   const site=sites.find(s=>String(s.id)===String(siteId));
   const tz=site?.timezone||ctx?.site?.timezone;
   const cams=(ctx?.cameras||[]).filter(c=>c.monitor);
+  // A recorder input with no video signal may be an empty input or a disconnected camera: WatchLog
+  // cannot tell which, so it is listed but never counted as a camera that is healthy or recording.
+  const noSignal=cams.filter(c=>c.no_signal);
+  const camsVideo=cams.filter(c=>!c.no_signal);
   const faults=ctx?.faults||[];
   const online=Boolean(ctx?.connectivity?.agent_online);
   const ever=Boolean(ctx?.connectivity?.last_seen);
@@ -163,20 +168,20 @@ export default function HealthWorkspace(){
 
   // Cameras behind an unavailable recorder count as not verified, never as confirmed.
   const stats=useMemo(()=>{
-    const current=cams.filter(c=>!impact.unobserved(c));
+    const current=camsVideo.filter(c=>!impact.unobserved(c));
     const operational=current.filter(c=>String(c.health_state||"").toLowerCase()==="operational").length;
     const degraded=current.filter(c=>String(c.health_state||"").toLowerCase()==="degraded").length;
     const offline=current.filter(c=>String(c.health_state||"").toLowerCase()==="offline").length;
-    const healthUnknown=cams.length-operational-degraded-offline;
+    const healthUnknown=camsVideo.length-operational-degraded-offline;
     const recording=current.filter(c=>String(c.recording_state||"").toLowerCase()==="recording").length;
     const recordingIssue=current.filter(c=>["not_recording","storage_fault"].includes(String(c.recording_state||"").toLowerCase())).length;
-    const recordingUnknown=cams.length-recording-recordingIssue;
+    const recordingUnknown=camsVideo.length-recording-recordingIssue;
     return{operational,degraded,offline,healthUnknown,recording,recordingIssue,recordingUnknown};
-  },[cams,impact]);
+  },[camsVideo,impact]);
 
   // The conclusion: is WatchLog currently able to observe this site?
   const issueCount=impact.issueCount;
-  let tone="ok",title="WatchLog is observing this site",copy="Connected · "+cams.length+" monitored camera"+(cams.length===1?"":"s")+" healthy with recording confirmed.";
+  let tone="ok",title="WatchLog is observing this site",copy="Connected · "+camsVideo.length+" monitored camera"+(camsVideo.length===1?"":"s")+" healthy with recording confirmed."+(noSignal.length?" "+noSignal.length+" recorder input"+(noSignal.length===1?" has":"s have")+" no video signal.":"");
   let cta=null;
   if(!ever&&!online){
     tone="unknown";title="WatchLog is not observing this site yet";copy="Connect WatchLog to this site before camera health and recording can be checked.";
@@ -208,7 +213,10 @@ export default function HealthWorkspace(){
   // camera states are stale, so they are shown as not verified with the last known state - never as
   // current green.
   const ledger=cams.map(c=>{
-    const h=healthView(c.health_state),r=recordingView(c.recording_state);
+    const h=c.no_signal?{label:"No video signal",tone:"warn"}:healthView(c.health_state);
+    const r=c.no_signal?{label:"Nothing to record",tone:"unknown"}:recordingView(c.recording_state);
+    const lastH=c.no_signal?{label:"No video signal",tone:"warn"}:healthView(c.last_known_health_state||c.health_state);
+    const lastR=recordingView(c.last_known_recording_state||c.recording_state);
     const fault=impact.faultFor(c),failed=impact.recorderFor(c);
     const recorder=recorderById.get(recorderByCamera.get(String(c.id)));
     const stale=!online||impact.unobserved(c);
@@ -217,9 +225,9 @@ export default function HealthWorkspace(){
       name:c.name||"Camera "+c.channel,
       area:c.purpose?human(c.purpose):"Purpose not set",
       recorder:recorder?.name||null,
-      health:stale?{label:"Not verified",tone:"unknown",note:h.tone!=="unknown"?"Last known: "+h.label.toLowerCase():null}:h,
-      recording:stale?{label:"Not verified",tone:"unknown",note:r.tone!=="unknown"?"Last known: "+r.label.toLowerCase():null}:r,
-      action:failed?recorderView(failed).action:fault?faultView(fault).action:stale?"Waiting for the site to reconnect":h.tone==="bad"||h.tone==="warn"?"Check the camera's power and cable.":r.tone==="bad"||r.tone==="warn"?"Check the recording schedule on the recorder.":h.tone==="unknown"||r.tone==="unknown"?"WatchLog is still confirming":"None",
+      health:stale?{label:"Not verified",tone:"unknown",note:lastH.tone!=="unknown"?"Last known: "+lastH.label.toLowerCase():null}:h,
+      recording:stale?{label:"Not verified",tone:"unknown",note:c.no_signal?"Last known: no video signal":lastR.tone!=="unknown"?"Last known: "+lastR.label.toLowerCase():null}:r,
+      action:failed?recorderView(failed).action:fault?faultView(fault).action:c.no_signal?"Connect or check the camera on this input, or turn the input off in Setup if it is empty.":stale?"Waiting for the site to reconnect":h.tone==="bad"||h.tone==="warn"?"Check the camera's power and cable.":r.tone==="bad"||r.tone==="warn"?"Check the recording schedule on the recorder.":h.tone==="unknown"||r.tone==="unknown"?"WatchLog is still confirming":"None",
       attention:Boolean(fault||failed)||["bad","warn"].includes(h.tone)||["bad","warn"].includes(r.tone),
       reported:Boolean(fault||failed)||impact.unattributedCameraIds.has(String(c.id))
     };
@@ -236,8 +244,9 @@ export default function HealthWorkspace(){
     </RailSection>
     <RailSection label="Site">
       <Stat label="Connection" note={ever?"Last contact "+ago(lastSeen):null} value={<Status tone={connectionTone}>{connectionWord}</Status>}/>
-      <Stat label="Cameras confirmed healthy" value={cams.length&&online?stats.operational+" of "+cams.length:null}/>
-      <Stat label="Recording confirmed" value={cams.length&&online?stats.recording+" of "+cams.length:null}/>
+      <Stat label="Cameras confirmed healthy" value={camsVideo.length&&online?stats.operational+" of "+camsVideo.length:null}/>
+      <Stat label="Recording confirmed" value={camsVideo.length&&online?stats.recording+" of "+camsVideo.length:null}/>
+      {noSignal.length>0&&<Stat label="Inputs with no video signal" note="empty input or camera disconnected" value={String(noSignal.length)}/>}
       <Stat label={multiRecorder?"Recorders available":"Recorder"} value={recorderRows.length
         ?<><Status tone={recorderIssues.some(r=>String(r.state||"").toLowerCase()==="offline")?"bad":recorderIssues.length?"warn":recorderHealthy===recorderRows.length?"ok":"unknown"}>
           {multiRecorder?recorderHealthy+" of "+recorderRows.length:recorderView(recorderRows[0]).label}
@@ -251,7 +260,7 @@ export default function HealthWorkspace(){
 
   const summary=ctx?<Summary items={[
     {value:connectionWord,label:"Connection",muted:!online},
-    {value:cams.length&&online?stats.operational+"/"+cams.length:"—",label:"Cameras healthy",muted:!cams.length||!online},
+    {value:camsVideo.length&&online?stats.operational+"/"+camsVideo.length:"—",label:"Cameras healthy",muted:!camsVideo.length||!online},
     {value:coveragePct===null?"Not verified":coveragePct+"%",label:"Coverage today",muted:coveragePct===null,ledger:coveragePct===null?null:coveragePct/100,classes:coverage?.classes},
     {value:String(ownerActions),label:"Owner actions"}
   ]}/>:null;

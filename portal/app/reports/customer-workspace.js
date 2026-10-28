@@ -56,10 +56,15 @@ function OfficeDayReport({data,periodLabel,title="Operations",dayNoun="working d
   const restrictedEpisodes=restricted.reduce((n,x)=>n+Number(x.episodes||0),0);
   const peak=neutral?neutral.peak:(office?.peak_hour?.hour==null?null:{hour:office.peak_hour.hour,count:office.peak_hour.count,unit:"detections"});
   const verifiedStart=Boolean(siteDay?.opening?.verified);
+  // Nothing monitored -> no counts at all: a 0 here would read as "verified quiet day".
+  const covR=num(data?.coverage?.coverage_ratio??office?.monitoring_coverage?.coverage_ratio);
+  const unmonitored=covR!=null&&covR<=0;
+  const afterKnown=!unmonitored&&data?.after_hours?.count!==null;
   return <Section title={title} note={periodLabel+" · "+(neutral?neutral.activityNote:"activity detections, not unique people")}>
+    {unmonitored&&<p className="ow-muted" style={{fontSize:13,margin:"0 0 10px"}}>Not monitored: the WatchLog computer at the site was offline, so no activity could be checked for this {dayNoun}.</p>}
     <Metrics items={[
-      {value:fmtN(activity),label:neutral?neutral.activityLabel:"Activity detections",note:neutral?neutral.activityNote:"camera detections, not unique people",primary:true},
-      {value:fmtN(afterHours),label:"After-hours observations",note:"outside configured hours"},
+      {value:unmonitored?null:fmtN(activity),label:neutral?neutral.activityLabel:"Activity detections",note:neutral?neutral.activityNote:"camera detections, not unique people",primary:true,unknown:"Not monitored"},
+      {value:afterKnown?fmtN(afterHours):null,label:"After-hours observations",note:data?.after_hours?.verified===false&&afterKnown?"monitored time only":"outside configured hours",unknown:unmonitored?"Not monitored":"Not verified"},
       {value:peak?String(peak.hour).padStart(2,"0")+":00":null,label:"Peak activity hour",note:peak&&peak.count!=null?fmtN(peak.count)+" "+peak.unit:undefined,unknown:"Not observed"},
       {value:bounds.opening_at||null,label:verifiedStart?"Opening activity":"First observed activity",note:verifiedStart?"earlier part of the day verified":"not proof of the operating start",unknown:"Not observed"},
       {value:bounds.closing_at||null,label:"Last observed activity",unknown:"Not observed"},
@@ -293,9 +298,11 @@ function reportLead(r){
     if(!r.snapshot&&!r.officeDay)return null;
     const summary=firstSentences(snap.narrative_summary||snap.ai_summary||snap.executive_summary||"",2);
     const op=r.isOffice&&r.siteDay?operationalLead(r.profile,r.siteDay):null;
-    return{tone:critical?"bad":n?"warn":cov==null?"unknown":"ok",
-      title:(n?plural(n,"item needs","items need")+" review":"No security exception recorded")+" · "+covText,
-      body:summary||(op?op+".":"")||(n?"":"Nothing needed management attention in the available coverage.")};
+    if(!n&&cov===0)return{tone:"unknown",title:"Not monitored · "+covText,
+      body:"The WatchLog computer at the site was offline, so nothing could be checked for this "+(r.profile?.dayNoun||"day")+". This is missing evidence, not a clear day."};
+    return{tone:critical?"bad":n?"warn":cov==null?"unknown":cov<100?"warn":"ok",
+      title:(n?plural(n,"item needs","items need")+" review":cov!=null&&cov<100?"No security exception in the monitored time":"No security exception recorded")+" · "+covText,
+      body:summary||(op?op+".":"")||(n?"":cov!=null&&cov<100?"Parts of the day were not monitored; nothing needed attention in the time WatchLog could see.":"Nothing needed management attention in the available coverage.")};
   }
   return null;
 }
@@ -400,7 +407,7 @@ export default function CustomerReports(){
         {r.view==="yesterday"&&r.snapshot?<EvidenceReport snapshot={r.snapshot} siteId={r.siteId} activity={activity}/>
           :activity}
         {r.view==="yesterday"&&!r.snapshot&&<>
-          <Empty title={"No saved management report is available for this "+r.profile.dayNoun+" yet."}/>
+          <Empty title={"The report for this "+r.profile.dayNoun+" is prepared the next morning."}>The most recent saved report is below.</Empty>
           <SavedReportHistory windowData={r.reportWindow} siteId={r.siteId} mode="latest"/>
         </>}
         <ManagementReading answer={r.answer} label={r.view==="daily"?"Today's management reading":"WatchLog's reading of the "+r.profile.dayNoun}/>

@@ -54,7 +54,7 @@ def test_system_health_renders_through_the_recorder_rules():
     assert "recorderView(failed).action" in health
     # The rail shows recording confirmation again (it was lost in the multi-recorder port).
     assert '<Stat label="Recording confirmed"' in health
-    assert 'stats.recording+" of "+cams.length' in health
+    assert 'stats.recording+" of "+camsVideo.length' in health
     # The lead uses the distinct issue count, not a sum of overlapping fault and camera-state totals.
     assert "cameraFaults.length+stats.offline" not in health
     assert "impact.issueCount" in health
@@ -70,11 +70,11 @@ def test_system_health_never_confirms_cameras_behind_an_unavailable_recorder():
     assert "const stale=!online||impact.unobserved(c);" in health
     assert 'recording:stale?{label:"Not verified"' in health
     stats = health[health.index("const stats=useMemo("):health.index("// The conclusion:")]
-    assert "const current=cams.filter(c=>!impact.unobserved(c));" in stats
+    assert "const current=camsVideo.filter(c=>!impact.unobserved(c));" in stats
     for state in ('"operational"', '"degraded"', '"offline"', '"recording"'):
         line = next(l for l in stats.splitlines() if "===" + state in l)
         assert "current.filter(" in line, line
-    assert "},[cams,impact]);" in stats
+    assert "},[camsVideo,impact]);" in stats
 
 
 def test_page_leads_follow_the_recorder_impact_rules():

@@ -95,6 +95,8 @@ function recordingView(state) {
       return { label: "Not recording", tone: "warn" };
     case "storage_fault":
       return { label: "Recording needs attention", tone: "warn" };
+    case "no_signal":
+      return { label: "No video signal", tone: "unknown" };
     default:
       return { label: "Recording not verified", tone: "unknown" };
   }
@@ -103,6 +105,7 @@ function recordingView(state) {
 // One overall state per camera: a confirmed fault outranks attention, attention outranks
 // "not verified", and only a camera that is both healthy and confirmed recording reads as ok.
 function cameraTone(c) {
+  if (c.no_signal) return "warn";
   const health = healthView(c.health_state).tone;
   const recording = recordingView(c.recording_state).tone;
   if (health === "bad") return "bad";
@@ -399,14 +402,18 @@ export default function CustomerCameraView() {
     refreshTimers.current.set(c.id, timer);
   }
 
-  const recording = cameras.filter(
+  // Inputs with no video signal (empty input or disconnected camera) are listed, never counted
+  // as cameras that are healthy or recording.
+  const noSignal = cameras.filter((c) => c.no_signal);
+  const withVideo = cameras.filter((c) => !c.no_signal);
+  const recording = withVideo.filter(
     (c) => String(c.recording_state || "").toLowerCase() === "recording",
   ).length;
-  const healthy = cameras.filter(
+  const healthy = withVideo.filter(
     (c) => String(c.health_state || "").toLowerCase() === "operational",
   ).length;
   const offline = cameras.filter((c) => cameraTone(c) === "bad");
-  const attention = cameras.filter((c) => cameraTone(c) === "warn");
+  const attention = cameras.filter((c) => cameraTone(c) === "warn" && !c.no_signal);
   const unverified = cameras.filter((c) => cameraTone(c) === "unknown");
   const needsAttention = offline.length + attention.length;
   const connected = Boolean(ctx?.connectivity?.agent_online);
@@ -504,6 +511,8 @@ export default function CustomerCameraView() {
       };
     } else if (offline.length) {
       lead = { tone: "bad", title: `${offline.length} camera${offline.length === 1 ? " is" : "s are"} offline · evidence may be missing`, body: names(offline) + storageNote, action: <a className="ow-btn" href={healthHref}>Check monitoring</a> };
+    } else if (noSignal.length && !attention.length) {
+      lead = { tone: "warn", title: `${noSignal.length} recorder input${noSignal.length === 1 ? " has" : "s have"} no video signal`, body: `${names(noSignal)}. The input may be empty or the camera disconnected; WatchLog cannot tell which. ${healthy} of ${withVideo.length} cameras with video are healthy.`, action: <a className="ow-btn" href={healthHref}>Check monitoring</a> };
     } else if (attention.length || faults.length) {
       const n = attention.length || faults.length;
       lead = { tone: "warn", title: `${n} camera${n === 1 ? " needs" : "s need"} attention`, body: (attention.length ? names(attention) : "Open System Health for the affected cameras.") + storageNote, action: <a className="ow-btn" href={healthHref}>Check monitoring</a> };
@@ -517,9 +526,9 @@ export default function CustomerCameraView() {
         action: <a className="ow-btn" href={healthHref}>Check monitoring</a>,
       };
     } else if (unverified.length) {
-      lead = { tone: "unknown", title: `${healthy} of ${cameras.length} cameras confirmed healthy`, body: `Recording confirmed on ${recording} of ${cameras.length}. Anything WatchLog cannot verify stays marked Not verified.` };
+      lead = { tone: "unknown", title: `${healthy} of ${withVideo.length} cameras confirmed healthy`, body: `Recording confirmed on ${recording} of ${withVideo.length}. Anything WatchLog cannot verify stays marked Not verified.` };
     } else {
-      lead = { tone: "ok", title: `All ${cameras.length} cameras healthy · recording confirmed`, body: coverage === null ? "Monitoring coverage for today is not verified yet." : `Monitoring ${coverage}% verified today.` };
+      lead = { tone: "ok", title: `All ${withVideo.length} cameras healthy · recording confirmed`, body: coverage === null ? "Monitoring coverage for today is not verified yet." : `Monitoring ${coverage}% verified today.` };
     }
   }
 
@@ -541,11 +550,11 @@ export default function CustomerCameraView() {
             ? `${recorderHealthy} of ${recorderRows.length}`
             : <Status tone={recorderView(recorderRows[0]).tone}>{recorderView(recorderRows[0]).label}</Status>}
         /> : null}
-        <Stat label="Monitored" value={String(cameras.length)} />
-        <Stat label="Confirmed healthy" value={cameras.length ? `${healthy} of ${cameras.length}` : null} />
+        <Stat label="Monitored" value={String(withVideo.length)} note={noSignal.length ? `+ ${noSignal.length} input${noSignal.length === 1 ? "" : "s"} with no video` : null} />
+        <Stat label="Confirmed healthy" value={withVideo.length && connected ? `${healthy} of ${withVideo.length}` : null} />
         <Stat label="Needs attention" value={String(needsAttention)} />
         <Stat label="Not verified" note="health or recording" value={String(unverified.length)} muted={!unverified.length} />
-        <Stat label="Recording confirmed" value={cameras.length ? `${recording} of ${cameras.length}` : null} />
+        <Stat label="Recording confirmed" value={withVideo.length && connected ? `${recording} of ${withVideo.length}` : null} />
       </RailSection>
       <RailSection label="Evidence">
         <a className="ow-rail-link" href={withSite("/incidents/evidence/", siteId)}><span>Camera event history</span><i>Open</i></a>
@@ -561,7 +570,7 @@ export default function CustomerCameraView() {
   const summary = ctx && cameras.length ? (
     <Summary items={[
       ...(multiRecorder ? [{ value: `${recorderHealthy}/${recorderRows.length}`, label: "Recorders available", muted: recorderHealthy !== recorderRows.length }] : []),
-      { value: `${healthy}/${cameras.length}`, label: "Cameras healthy" },
+      { value: connected ? `${healthy}/${withVideo.length}` : "—", label: "Cameras healthy", muted: !connected },
       { value: String(needsAttention), label: "Need attention" },
       { value: coverage === null ? "Not verified" : coverage + "%", label: "Coverage today", muted: coverage === null, ledger: coverage === null ? null : coverage / 100 },
     ]} />
@@ -569,8 +578,8 @@ export default function CustomerCameraView() {
 
   function renderCamera(c) {
     const shot = shots[c.id];
-    const health = healthView(c.health_state);
-    const recordingState = recordingView(c.recording_state);
+    const health = c.no_signal ? { label: "No video signal", tone: "warn" } : healthView(c.health_state);
+    const recordingState = c.no_signal ? { label: "Nothing to record", tone: "unknown" } : recordingView(c.recording_state);
     const role = roleByCamera.get(String(c.id));
     const purpose = role ? human(role) : c.purpose ? human(c.purpose) : "Purpose not set";
     const recorderId = String(c.recorder_id || recorderByCamera.get(String(c.id)) || "");
