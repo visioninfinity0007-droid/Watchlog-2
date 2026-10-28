@@ -17,6 +17,7 @@ export function PortalIcon({name,size=18,className=""}){
   else if(key==="saved video"||key==="archive")body=<><rect {...common} x="4" y="5" width="16" height="14" rx="2"/><path {...common} d="M8 3h8M9.5 10.2l5 2.8-5 2.8z"/></>;
   else if(key==="team")body=<><circle {...common} cx="9" cy="8" r="3"/><path {...common} d="M3.5 19c.7-3.2 2.5-4.8 5.5-4.8s4.8 1.6 5.5 4.8"/><path {...common} d="M15.2 6.2a2.7 2.7 0 0 1 0 5.2M16.5 14c2.2.5 3.6 2.1 4 4.4"/></>;
   else if(key==="setup & support"||key==="setup")body=<><path {...common} d="M14.8 6.1a4 4 0 0 0-5.3 5.3L4 16.9 7.1 20l5.5-5.5a4 4 0 0 0 5.3-5.3l-2.5 2.5-2.2-.9-.9-2.2 2.5-2.5Z"/></>;
+  else if(key==="commercial"||key==="billing")body=<><rect {...common} x="3" y="6" width="18" height="12" rx="2"/><path {...common} d="M3 10h18M7 14.5h3"/></>;
   else if(key==="more")body=<><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/></>;
   else if(key==="site"||key==="sites")body=<><path {...common} d="M12 21s6-5.3 6-11a6 6 0 1 0-12 0c0 5.7 6 11 6 11Z"/><circle {...common} cx="12" cy="10" r="2"/></>;
   else body=<circle {...common} cx="12" cy="12" r="8"/>;

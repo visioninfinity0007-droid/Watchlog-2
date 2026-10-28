@@ -14,14 +14,89 @@
   font-family:Geist,Inter,system-ui,sans-serif;
 }
 
-/* Platform-admin pages have no product rail: they render a horizontal top bar (AdminNav) above the
-   page. Without this the rail grid squeezes that bar into the 248px rail column. */
-.shell:has(> .topbar){display:flex;flex-direction:column}
-.shell:has(> .topbar)>.topbar{flex-wrap:wrap;row-gap:8px}
-.shell:has(> .topbar)>.topbar .nav{flex-wrap:wrap}
-.shell:has(> .topbar)>.topbar .brandlink b{color:#fff}
-.shell:has(> .topbar)>.topbar a.navlink{color:#c9cfdb}
-.shell:has(> .topbar)>.topbar a.navlink:hover,.shell:has(> .topbar)>.topbar a.navlink.active{color:#fff}
+/* ---------- platform-admin console ----------
+   Admin pages render AdminNav (.admin-rail) as the first column of `.shell`: the same ink rail and
+   warm ledger paper as the owner portal (owner.css). Component styling lives in admin.module.css. */
+.shell:has(.admin-rail){
+  display:grid;grid-template-columns:232px minmax(0,1fr)!important;
+  background:linear-gradient(to right,var(--color-ledger-nav) 0 232px,var(--color-ledger-paper) 232px)!important;
+  color:var(--color-ledger-text);font-variant-numeric:tabular-nums;
+  --color-canvas:var(--color-ledger-paper);--color-panel:var(--color-ledger-raised);
+  --color-line-dark:var(--color-ledger-line);--color-white:#17161C;--color-muted-dark:var(--color-ledger-muted);
+}
+.shell:has(.admin-rail)>.no-print{display:contents}
+.shell:has(.admin-rail)>.main{max-width:1440px;margin:0;padding:24px 32px 64px;background:transparent!important;color:var(--color-ledger-text)}
+.shell:has(.admin-rail) :where(h1,h2,h3,h4,strong,b){color:#17161C}
+.shell:has(.admin-rail) .muted{color:var(--color-ledger-muted)!important}
+.shell:has(.admin-rail)>.main a{color:var(--color-violet)}
+.shell:has(.admin-rail)>.main a:hover{color:var(--color-violet-deep)}
+.shell:has(.admin-rail) input,.shell:has(.admin-rail) select,.shell:has(.admin-rail) textarea{
+  min-height:36px;padding:7px 10px;border:1px solid var(--color-ledger-line-strong)!important;border-radius:6px;
+  background:#fff!important;color:var(--color-ledger-text)!important;font-size:13.5px!important;
+}
+.shell:has(.admin-rail) input:focus,.shell:has(.admin-rail) select:focus,.shell:has(.admin-rail) textarea:focus{border-color:var(--color-violet)!important;box-shadow:0 0 0 3px rgba(91,33,255,.1)!important}
+.shell:has(.admin-rail)>.main button:not([class*="admin_"]){
+  width:auto;min-height:36px;padding:0 14px;border:1px solid var(--color-violet);border-radius:6px;
+  background:var(--color-violet);color:#fff;font-size:13px;font-weight:600;box-shadow:none;
+}
+.shell:has(.admin-rail)>.main button:not([class*="admin_"]):hover:not(:disabled){background:var(--color-violet-deep);border-color:var(--color-violet-deep);box-shadow:none}
+.shell:has(.admin-rail)>.main button:not([class*="admin_"]):disabled{background:var(--color-ledger-line);border-color:var(--color-ledger-line-strong);color:var(--color-ledger-muted);opacity:1}
+.shell:has(.admin-rail)>.main button.ghost,.shell:has(.admin-rail)>.main button.small.ghost{background:var(--color-ledger-raised)!important;border:1px solid var(--color-ledger-line-strong)!important;color:#17161C!important}
+.shell:has(.admin-rail)>.main button.ghost:hover:not(:disabled){background:#fff!important;border-color:#17161C!important}
+.shell:has(.admin-rail)>.main button.small{min-height:30px;padding:0 10px;font-size:12.5px}
+.shell:has(.admin-rail)>.main .btn-danger{background:var(--color-ledger-raised)!important;border:1px solid #E3B7B3!important;color:var(--color-status-bad)!important}
+.shell:has(.admin-rail)>.main .btn-danger:hover:not(:disabled){background:#fff!important;border-color:var(--color-status-bad)!important}
+.shell:has(.admin-rail) .err{border-radius:6px;font-size:13px}
+.shell:has(.admin-rail) .ok-note{border-radius:6px;font-size:13px}
+
+.admin-rail{
+  position:sticky;top:0;height:100vh;z-index:60;display:flex;flex-direction:column;gap:2px;
+  padding:16px 12px 14px;overflow-y:auto;scrollbar-width:none;
+  background:var(--color-ledger-nav);color:var(--color-ledger-nav-text);font-size:13.5px;line-height:1.35;
+}
+.admin-rail::-webkit-scrollbar{display:none}
+.admin-rail-brand{display:flex;align-items:center;gap:9px;padding:4px 8px 12px;color:var(--color-ledger-nav-text)!important;text-decoration:none!important}
+.admin-rail-brand span{font-weight:700;font-size:15px;letter-spacing:-.02em}
+.admin-rail-brand em{margin-left:auto;padding:2px 6px;border:1px solid rgba(255,255,255,.14);border-radius:4px;color:var(--color-ledger-nav-muted);font-style:normal;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.admin-rail-links{display:grid;gap:1px}
+.admin-rail-label{padding:14px 8px 6px;color:var(--color-ledger-nav-muted);font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase}
+.admin-rail-link{
+  position:relative;display:grid;grid-template-columns:18px minmax(0,1fr);align-items:center;gap:10px;
+  min-height:36px;padding:0 8px;border-radius:6px;color:var(--color-ledger-nav-muted)!important;text-decoration:none!important;font-weight:500;
+  transition:background var(--motion-duration-control) var(--motion-ease),color var(--motion-duration-control) var(--motion-ease);
+}
+.admin-rail-link:hover{background:var(--color-ledger-nav-raised);color:var(--color-ledger-nav-text)!important}
+.admin-rail-link.active{background:var(--color-ledger-nav-raised);color:#fff!important}
+.admin-rail-link.active::before{content:"";position:absolute;left:-12px;top:9px;bottom:9px;width:2px;border-radius:2px;background:var(--color-violet-bright)}
+.admin-rail-link.active svg{color:var(--color-violet-bright)}
+.admin-rail-link span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.admin-rail-foot{margin-top:auto;display:grid;gap:2px;padding-top:12px;border-top:1px solid rgba(255,255,255,.08)}
+.admin-rail-foot a,.admin-rail-foot button{
+  display:flex!important;align-items:center;width:100%!important;min-height:32px!important;padding:0 8px!important;margin:0;border:0!important;border-radius:6px!important;
+  background:transparent!important;box-shadow:none!important;color:var(--color-ledger-nav-muted)!important;font-size:12.5px!important;font-weight:500!important;text-align:left;text-decoration:none!important;
+}
+.admin-rail-foot a:hover,.admin-rail-foot button:hover{background:var(--color-ledger-nav-raised)!important;color:var(--color-ledger-nav-text)!important}
+.admin-rail-user{padding:6px 8px;min-width:0}
+.admin-rail-user b,.admin-rail-user small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.admin-rail-user b{color:var(--color-ledger-nav-text)!important;font-size:12px;font-weight:500}
+.admin-rail-user small{margin-top:1px;color:var(--color-ledger-nav-muted);font-size:11px}
+.admin-rail :focus-visible{outline:2px solid var(--color-violet-bright)!important;outline-offset:1px}
+@media(max-width:900px){
+  .shell:has(.admin-rail){display:block!important;background:var(--color-ledger-paper)!important}
+  .admin-rail{height:auto;flex-direction:row;align-items:center;gap:4px;padding:8px 12px;overflow-x:auto}
+  .admin-rail-brand{flex:none;padding:0 8px 0 0}.admin-rail-brand em{display:none}
+  .admin-rail-links{display:flex;gap:2px;white-space:nowrap}
+  .admin-rail-label,.admin-rail-user,.admin-rail-foot a{display:none!important}
+  .admin-rail-link{grid-template-columns:auto;min-height:44px;padding:0 10px}.admin-rail-link svg{display:none}
+  .admin-rail-link.active::before{left:10px;right:10px;top:auto;bottom:4px;width:auto;height:2px}
+  .admin-rail-foot{margin:0 0 0 auto;padding:0 0 0 8px;border-top:0;flex:none}
+  .admin-rail-foot button{min-height:44px!important;white-space:nowrap}
+  .shell:has(.admin-rail)>.main{padding:20px 16px 56px}
+}
+@media print{
+  .admin-rail{display:none!important}
+  .shell:has(.admin-rail){display:block!important;background:#fff!important}
+}
 
 /* ---------- shared product rail ---------- */
 .productRail{

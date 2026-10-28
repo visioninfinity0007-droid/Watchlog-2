@@ -1,18 +1,19 @@
 "use client";
 
 import Mark from "../mark";
+import { PortalIcon } from "../icons";
 import { supabase } from "../../lib/supabase";
 
 const TABS = [
-  ["Overview", "/admin/"],
-  ["Customers", "/admin/tenants/"],
-  ["Operations", "/admin/operations/"],
-  ["Commercial", "/admin/billing/"],
-  ["Support", "/admin/support/"],
-  ["Feedback", "/admin/feedback/"],
-  ["Audit", "/admin/audit/"],
-  ["Admins", "/admin/admins/"],
-  ["AI & Models", "/admin/ai/"],
+  ["Overview", "/admin/", "home"],
+  ["Customers", "/admin/tenants/", "team"],
+  ["Operations", "/admin/operations/", "system health"],
+  ["Commercial", "/admin/billing/", "commercial"],
+  ["Support", "/admin/support/", "setup & support"],
+  ["Feedback", "/admin/feedback/", "ask"],
+  ["Audit", "/admin/audit/", "reports"],
+  ["Admins", "/admin/admins/", "account"],
+  ["AI & Models", "/admin/ai/", "insights"],
 ];
 const OWNER_ONLY_TABS = new Set(["Admins", "AI & Models"]);
 
@@ -46,19 +47,30 @@ export function AdminNav({ active, admin }) {
     await supabase().auth.signOut();
     location.replace("/login/");
   }
-  return <header className="topbar">
-    <a href="/admin/" className="brandlink">
-      <Mark size={26} />
-      <b>WatchLog</b>
-      <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".08em", color: "var(--color-violet-bright)" }}>OPERATIONS</span>
+  const owner = admin?.role === "platform_owner";
+  const link = ([label, href, icon]) =>
+    <a key={href} href={href} aria-current={active === label ? "page" : undefined} className={"admin-rail-link" + (active === label ? " active" : "")}>
+      <PortalIcon name={icon} size={17} /><span>{label}</span>
+    </a>;
+  // Same ink rail as the owner portal (owner.css .ow-nav); styles live in ai-first-shell.css.
+  return <aside className="admin-rail" aria-label="WatchLog operations">
+    <a href="/admin/" className="admin-rail-brand">
+      <Mark size={20} />
+      <span>WatchLog</span>
+      <em>Operations</em>
     </a>
-    <nav className="nav">
-      {TABS.filter(([label]) => !OWNER_ONLY_TABS.has(label) || admin?.role === "platform_owner").map(([label, href]) =>
-        <a key={href} href={href} className={"navlink" + (active === label ? " active" : "")}>{label}</a>)}
+    <nav className="admin-rail-links" aria-label="Platform administration">
+      <div className="admin-rail-label">Console</div>
+      {TABS.filter(([label]) => !OWNER_ONLY_TABS.has(label)).map(link)}
+      {owner && <>
+        <div className="admin-rail-label">Owner</div>
+        {TABS.filter(([label]) => OWNER_ONLY_TABS.has(label)).map(link)}
+      </>}
     </nav>
-    <span className="spacer" />
-    {admin?.has_tenant && <a href="/dashboard/" className="navlink hide-sm">My customer account</a>}
-    <span className="muted hide-sm" style={{ fontSize: "var(--font-size-xs)" }}>{admin?.email}</span>
-    <button className="ghost small" onClick={signOut}>Sign out</button>
-  </header>;
+    <div className="admin-rail-foot">
+      {admin?.has_tenant && <a href="/dashboard/">My customer account</a>}
+      {admin?.email && <div className="admin-rail-user" title={admin.email}><b>{admin.email}</b><small>{roleLabel(admin.role)}</small></div>}
+      <button type="button" onClick={signOut}>Sign out</button>
+    </div>
+  </aside>;
 }
