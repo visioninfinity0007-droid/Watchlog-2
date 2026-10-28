@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import Mark from "../mark";
 import { PortalIcon } from "../icons";
 import { supabase } from "../../lib/supabase";
@@ -48,6 +49,8 @@ export function AdminNav({ active, admin }) {
     location.replace("/login/");
   }
   const owner = admin?.role === "platform_owner";
+  // On phones the rail is a horizontal bar; keep the current page's tab in view.
+  useEffect(() => { document.querySelector(".admin-rail-link.active")?.scrollIntoView({ block: "nearest", inline: "center" }); }, [admin]);
   const link = ([label, href, icon]) =>
     <a key={href} href={href} aria-current={active === label ? "page" : undefined} className={"admin-rail-link" + (active === label ? " active" : "")}>
       <PortalIcon name={icon} size={17} /><span>{label}</span>
