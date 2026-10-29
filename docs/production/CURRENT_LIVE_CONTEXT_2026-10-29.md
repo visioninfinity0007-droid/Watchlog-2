@@ -138,6 +138,23 @@ The agent source lives in Watchlog-2, not in this repository. Builds run through
 - **Repair-Upgrade** is for PCs that already have WatchLog (keeps site, recorders, passwords).
   **Setup** is for new sites. The site team used Setup at both sites on 29 Oct.
 
+### Repository alignment (29 Oct)
+
+Until 29 Oct `main` still carried Agent 5.1.0; the 5.1.1 to 5.1.7 release line (111 commits)
+existed only on the public Watchlog-2 copy. It is now merged into `main` (PR "align: merge the
+Windows release line 5.1.1-5.1.7"), so `main` holds the source of the public installer
+(`33840a6`).
+
+- The release line's five 5.1.2 migrations were numbered 0161 to 0165 there, colliding with main's
+  0161 to 0163. Production applied them as **0164 to 0168** on 8 Oct; `main` now carries those
+  files with checksums identical to `public.schema_migrations`. Migration lint: 0001 to 0179.
+- Watchlog-2 is **public** and `main` is private: do not push `main` there. Windows builds keep
+  running from the Watchlog-2 release branch; agent changes made there must be merged back into
+  `main` in the same way.
+- GitHub Actions on `Alkalid-security/Watchlog` has not started a job since 28 Oct (account
+  payment / spending limit). Until that is fixed, CI is mirrored from `ci.yml` in disposable
+  containers on the server (`/root/wl-ci`), and the Windows jobs are covered by Watchlog-2 CI.
+
 ---
 
 ## 7. Live site map (29 Oct, 17:17 UTC)

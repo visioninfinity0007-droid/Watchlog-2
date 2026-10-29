@@ -2,7 +2,7 @@
 """0106 AI routing — per-site egress policy + route audit on real Postgres (disposable CI DB only,
 never production). Proves the security model the Phase-5 router depends on:
 
-  * a site is LOCAL-ONLY by default (no row => external_egress_allowed false);
+  * a new site starts with external egress allowed (0173, owner decision); the owner can restrict it;
   * only the site's own tenant owner/admin can relax it (a viewer is refused; another tenant is refused) —
     so no platform admin / model can flip a site to external;
   * the route audit is service-role WRITE only (an authenticated user is refused);
@@ -80,9 +80,10 @@ def main() -> int:
     viewer = add_member(tenant, f"route-viewer-{sfx}@watchlog.test", "viewer")
     owner_b, tenant_b, site_b = bootstrap(f"route-otherowner-{sfx}@watchlog.test", "Other Co", "Other Site")
 
-    # 1. default local-only (no row)
+    # 1. default: since 0173 (owner decision, 27 Oct 2026) every new site starts with image
+    #    review allowed; the owner can still restrict it to local-only (steps 2-3).
     eg = as_user(owner, "select wl_ai_site_egress(%s)", site)[0]
-    step(eg.get("external_egress_allowed") is False, "site is LOCAL-ONLY by default", str(eg))
+    step(eg.get("external_egress_allowed") is True, "a new site starts with image review allowed (0173)", str(eg))
 
     # 2. owner may relax it; read reflects it
     as_user(owner, "select wl_ai_set_site_egress(%s, true)", site)

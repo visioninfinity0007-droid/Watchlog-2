@@ -78,8 +78,9 @@ def run() -> int:
             r2 = deliv.deliver_site_day(cur, sid, tid, D, transport=deliv.MockTransport())
             step(r2["sent"]==0 and r2["attempted"]==0, "re-deliver sends nothing (frozen snapshot + sent outbox)")
 
-            # entitlement gate
-            cur.execute("update tenants set subscription_status='expired' where id=%s",(tid,))
+            # reporting gate: since 0174 only an admin suspension stops reports (trial and
+            # subscription state no longer do).
+            cur.execute("update tenants set account_status='suspended' where id=%s",(tid,))
             se = cur.execute("insert into sites (tenant_id,name,timezone) values (%s,'dl2','Asia/Karachi') returning id",(tid,)).fetchone()[0]
             cur.execute("insert into report_recipients (tenant_id,site_id,channel,destination,whatsapp_destination) values (%s,%s,'whatsapp','923009998888','923009998888')",(tid,se))
             rg = deliv.deliver_site_day(cur, se, tid, D, transport=deliv.MockTransport())

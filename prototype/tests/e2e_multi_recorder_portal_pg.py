@@ -372,7 +372,8 @@ def run() -> int:
                 and str(recent_by_type["portal_probe_b"]["recorder_id"]) == str(rec_b),
                 "recent owner events remain distinct despite overlapping Channel 1",
             )
-            step(context["facts_version"] == "watchlog-ai-context-v7",
+            # Version floor, not a literal: v7 added recorder provenance, 0176 raised it to v8.
+            step(int(str(context.get("facts_version", "")).rsplit("-v", 1)[-1] or 0) >= 7,
                  "owner context version advertises recorder-safe capability semantics")
             step(
                 len(context["recorders"]) == 2

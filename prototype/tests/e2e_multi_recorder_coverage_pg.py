@@ -694,7 +694,7 @@ def run() -> int:
                 "public.wl_set_recorder_coverage_state(uuid,uuid,uuid,boolean,text,timestamptz)",
                 "public.wl_site_coverage_legacy_classes(uuid,timestamptz,timestamptz)",
             ):
-                got = execute_grantees(sig)
+                got = execute_grantees(sig) - {"service_role"}  # 0179: server role only
                 step(got == set(), f"{sig} is owner-only", str(sorted(got)))
 
         finally:

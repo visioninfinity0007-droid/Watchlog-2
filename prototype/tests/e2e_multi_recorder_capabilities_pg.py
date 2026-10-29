@@ -442,7 +442,7 @@ def run() -> int:
 
             got = execute_grantees(
                 "public.wl_overlay_recorder_camera_truth(uuid,uuid,jsonb)"
-            )
+            ) - {"service_role"}  # 0179: server role only, never a client role
             step(
                 got == set(),
                 "recorder capability overlay helper is owner-only",

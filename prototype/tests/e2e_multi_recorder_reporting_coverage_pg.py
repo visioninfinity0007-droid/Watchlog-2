@@ -694,7 +694,7 @@ def run() -> int:
             step(
                 execute_grantees(
                     "public.wl_effective_site_coverage(uuid,timestamptz,timestamptz)"
-                ) == set(),
+                ) - {"service_role"} == set(),  # 0179: server role only
                 "effective coverage helper is owner-only",
             )
             step(
