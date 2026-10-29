@@ -305,7 +305,7 @@ def test_chaiwala_report_layout_has_day_week_and_month_sections():
         "Peak visible diners",
         "Peak occupied tables",
         "Estimated covers",
-        "Analytics coverage",
+        "service-window coverage",       # f96e1526 moved the old "Analytics coverage" stat here
         "Floor comparison",
         "Table utilization",
         "7-day operations review",

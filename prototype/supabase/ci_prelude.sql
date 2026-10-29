@@ -115,6 +115,24 @@ begin
   delete from cron.job where jobname=p_jobname;
   return found;
 end $$;
+-- pg_cron's alter_job (0163 edits the vision-worker command in place). Same parameter names
+-- as pg_cron; NULL leaves a field unchanged. database/username/active have no column here.
+create or replace function cron.alter_job(
+  job_id bigint,
+  schedule text default null,
+  command text default null,
+  database text default null,
+  username text default null,
+  active boolean default null
+) returns void
+language plpgsql
+as $$
+begin
+  update cron.job
+     set schedule=coalesce(alter_job.schedule, cron.job.schedule),
+         command=coalesce(alter_job.command, cron.job.command)
+   where jobid=job_id;
+end $$;
 
 create schema if not exists net;
 create or replace function net.http_post(
