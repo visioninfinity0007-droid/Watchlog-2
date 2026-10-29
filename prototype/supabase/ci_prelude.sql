@@ -115,6 +115,14 @@ begin
   delete from cron.job where jobname=p_jobname;
   return found;
 end $$;
+-- pg_cron also unschedules by job id (0170).
+create or replace function cron.unschedule(job_id bigint) returns boolean
+language plpgsql
+as $$
+begin
+  delete from cron.job where jobid=job_id;
+  return found;
+end $$;
 -- pg_cron's alter_job (0163 edits the vision-worker command in place). Same parameter names
 -- as pg_cron; NULL leaves a field unchanged. database/username/active have no column here.
 create or replace function cron.alter_job(
