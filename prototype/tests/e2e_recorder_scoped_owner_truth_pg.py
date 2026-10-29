@@ -236,10 +236,12 @@ def run() -> int:
                                  "is_configured": True}]),
                 )[0]["1"]
                 cur.execute(
-                    """insert into camera_health (tenant_id,site_id,camera_id,health_state,reason_code)
-                       values (%s,%s,%s,'offline',%s)
+                    # 0176: a fault is current only with a fresh observation (<30 min).
+                    """insert into camera_health (tenant_id,site_id,camera_id,health_state,reason_code,observed_at)
+                       values (%s,%s,%s,'offline',%s,now())
                        on conflict (camera_id) do update
-                         set health_state=excluded.health_state, reason_code=excluded.reason_code""",
+                         set health_state=excluded.health_state, reason_code=excluded.reason_code,
+                             observed_at=excluded.observed_at""",
                     (tc, sc, cams[name], reason),
                 )
             ctx_c = as_auth(uc, "select wl_ai_context(%s)", sc)[0]

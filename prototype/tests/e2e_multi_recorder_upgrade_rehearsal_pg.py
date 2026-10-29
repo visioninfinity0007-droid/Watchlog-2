@@ -75,6 +75,12 @@ LATER_EXTENSIONS = {
                                 "    'config_snapshot_requests',\n"
                                 "    'agent_runtime_status_v1'\n"),
 }
+# A hotfix function a later migration deliberately REPLACES (not a small extension), with the
+# migration that replaces it. Its body is not compared; every other 0156 function still is.
+LATER_REPLACEMENTS = {
+    "wl_vision_claim_snapshots_v2(integer,text,boolean)":
+        "0162_vision_queue_freshness_restaurant_contract.sql",
+}
 MNVR_015 = "[gated: MNVR-015] "
 
 ENV = {}
@@ -424,6 +430,9 @@ def run(production_order: bool = False) -> int:
                 # A listed extension must be exactly that change on the hotfix body.
                 expected = {k: (v.replace(*LATER_EXTENSIONS[k]) if k in LATER_EXTENSIONS
                                 and later.get(k) != v else v) for k, v in bodies.items()}
+                for k in LATER_REPLACEMENTS:
+                    if k in expected:
+                        expected[k] = later.get(k)
                 step(bool(bodies) and later == expected,
                      f"functions defined by {name[:4]} are not redefined by the later chain "
                      "(beyond the listed extensions)",
