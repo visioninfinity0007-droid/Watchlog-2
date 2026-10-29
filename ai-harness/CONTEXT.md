@@ -33,7 +33,8 @@ containing:
 - canonical camera roles from the production context.
 
 Current verified production examples are documented in
-`docs/production/CURRENT_LIVE_CONTEXT_2026-09-28.md`:
+`docs/production/CURRENT_LIVE_CONTEXT_2026-10-29.md` (current) and
+`docs/production/CURRENT_LIVE_CONTEXT_2026-09-28.md` (history):
 
 - Al-Khalid Security Services — office;
 - HASCO Steel Head Office — office;

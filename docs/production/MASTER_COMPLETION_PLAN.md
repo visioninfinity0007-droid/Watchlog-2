@@ -1,5 +1,7 @@
 # WatchLog — Master Completion Plan
 
+> **2026-10-29:** current live state is [CURRENT_LIVE_CONTEXT_2026-10-29.md](./CURRENT_LIVE_CONTEXT_2026-10-29.md) (database self-hosted since 26 Oct; installer 5.1.7).
+>
 > **2026-09-28 live rebaseline:** This historical master plan remains useful for architecture and backlog lineage, but current production/site/release truth is maintained in [CURRENT_LIVE_CONTEXT_2026-09-28.md](./CURRENT_LIVE_CONTEXT_2026-09-28.md) and [WINDOWS_INSTALLER_SOURCE_OF_TRUTH.md](../release/WINDOWS_INSTALLER_SOURCE_OF_TRUTH.md). Build 76 / 5.0.21 is the current Windows baseline. Do not use older installer/public-claim status in this plan as current evidence.
 
 **Re-baselined:** 2026-09-04  

@@ -4,6 +4,10 @@ Verified on **26 October 2026** from git (`main` at `225c00d1`), the Coolify API
 checks. This is the single current architecture reference. It replaces the system description in
 `PROJECT.md` (31 August 2026), which is kept only as history.
 
+**29 October 2026 update:** the database moved from the Supabase cloud project to a self-hosted
+Supabase stack on the Coolify box (26 Oct). Sections 2, 3.3, 5 and 8 are updated for that. The
+week's changes and the live site map are in `docs/production/CURRENT_LIVE_CONTEXT_2026-10-29.md`.
+
 When this file and the code disagree, the code and the live database win. Update this file in the
 same PR as any change to a service, a deployment, the security model or the data flow.
 
@@ -15,7 +19,8 @@ Related, narrower references:
 | AI layer | `docs/ai/AI_ARCHITECTURE.md`, `ai-harness/WATCHLOG.md` |
 | Operational intelligence design (Sep 2026 gap analysis) | `docs/design/OPERATIONAL_INTELLIGENCE_ARCHITECTURE.md` |
 | Windows installer release authority | `docs/release/WINDOWS_INSTALLER_SOURCE_OF_TRUTH.md` |
-| Live operations handoff (28 Sep 2026) | `docs/production/CURRENT_LIVE_CONTEXT_2026-09-28.md` |
+| Live operations handoff (current, 29 Oct 2026) | `docs/production/CURRENT_LIVE_CONTEXT_2026-10-29.md` |
+| Live operations handoff (history, 28 Sep 2026) | `docs/production/CURRENT_LIVE_CONTEXT_2026-09-28.md` |
 | Deployment, migrations, key rotation | `docs/runbooks/` |
 
 ---
@@ -41,10 +46,10 @@ Three rules shape everything below:
 ## 2. System map
 
 ```
-                         CUSTOMER SITE (LAN)                          |               CLOUD
+                         CUSTOMER SITE (LAN)                          |     WATCHLOG SERVER (161.97.175.15)
                                                                       |
-  Hikvision / Dahua / ONVIF recorders                                 |   Supabase (Postgres 15)
-        ^  ISAPI / CGI / ONVIF (local only)                           |   project oyvgubyxmjlijiczjona
+  Hikvision / Dahua / ONVIF recorders                                 |   Self-hosted Supabase (watchlog-local-*)
+        ^  ISAPI / CGI / ONVIF (local only)                           |   supa.watchlog.161.97.175.15.sslip.io
         |                                                             |   - 106 tables, RLS, no client policies
   +-----+------------------------------+        HTTPS, outbound       |   - ~380 wl_* SECURITY DEFINER RPCs
   | WatchLog Site Connector (Windows)  | ---------------------------> |   - pg_cron + pg_net schedules
@@ -57,7 +62,8 @@ Three rules shape everything below:
                                                                       |   Coolify on 161.97.175.15
                                                                       |   - watchlog-portal-git   (static Next.js)
                                                                       |   - watchlog-push-bridge
-                                                                      |   - watchlog-report-runner <- n8n 07:15 daily
+                                                                      |   - watchlog-report-runner <- pg_cron 02:15/06:15 UTC
+                                                                      |   - ChatGPT review connector (MCP)
                                                                       |   - watchlog-billing
                                                                       |   - watchlog-website-git  (WordPress)
                                                                       |   - Evolution API (WhatsApp), n8n
@@ -107,7 +113,17 @@ Python stdlib HTTP service. A recorder POSTs its native alarm to the bridge with
 (`push_sources`); the bridge parses it (`alarm_parsing.py`) and calls `wl_ingest_push` as a virtual
 agent. Still outbound only from the site. No on-site filtering ("lite" path).
 
-### 3.3 Database: Supabase project `oyvgubyxmjlijiczjona`
+### 3.3 Database: self-hosted Supabase on the Coolify box (since 26 Oct 2026)
+
+- **Primary:** `/opt/watchlog-local/stack`, containers `watchlog-local-*`, gateway
+  `https://supa.watchlog.161.97.175.15.sslip.io`. Report runner and billing reach Postgres through
+  the HAProxy `watchlog-local-dbproxy`.
+- **Former cloud project `oyvgubyxmjlijiczjona`:** down since 27 Oct, cron paused, wiped to a
+  backup copy; it lacks migrations 0171 to 0179. Do not point anything at it.
+- **Migrations through `0179`** are applied on the server; the next free number is `0180`.
+- **Public API rule (0178, 0179):** server-only `SECURITY DEFINER` functions are granted to
+  `service_role` only. Only agent/push RPCs that authenticate inside the body may be granted to
+  `anon`.
 
 - **Migrations:** `prototype/supabase/migrations/`, 162 files, `0001` to `0163`. Numbers `0115` and
   `0142` each have two files (historical; do not repeat). Reserved numbers for open branches are in
@@ -265,8 +281,10 @@ Governance tests fail if any output is stale. Active tenants: `ai-harness/tenant
 | `watchlog-billing` | `/prototype/billing`, Dockerfile | https://watchlog-billing.161.97.175.15.sslip.io | running:healthy |
 | `watchlog-website-git` | `/deploy`, Docker Compose | https://watchlogsite.161.97.175.15.sslip.io | running:healthy |
 | Evolution API, n8n | Coolify services (shared) | internal | running:healthy |
+| `watchlog-local-*` (not a Coolify app) | `/opt/watchlog-local/stack`, Docker Compose | https://supa.watchlog.161.97.175.15.sslip.io | primary database since 26 Oct |
+| ChatGPT review connector | `/opt/watchlog-local/connector`, Compose + Traefik | https://mcp.watchlog.161.97.175.15.sslip.io/mcp | live since 27 Oct |
 
-- All resources build from `main` of `Alkalid-security/Watchlog`.
+- All Coolify resources build from `main` of `Alkalid-security/Watchlog`.
 - **No auto-deploy on push:** deploys are triggered from Coolify or its API. Edge Functions and
   migrations are deployed to Supabase separately (`docs/runbooks/DEPLOYMENT.md`,
   `docs/runbooks/DATABASE_MIGRATIONS.md`).
@@ -332,4 +350,9 @@ Deliberately not committed: `_memory/`, `.env` files, keys, build output, `dist-
 - Public URLs are on `sslip.io`, not a real domain.
 - The private vision worker is not deployed on the Coolify box; the private Ollama host is unverified here.
 - The real payment gateway adapter (`switch`) is blocked on the provider's signing contract.
-- Email delivery is templated but not confirmed live.
+- Email delivery is templated but not confirmed live; the self-hosted auth service has no SMTP, so
+  sign-up and password-reset emails do not send (29 Oct).
+- Agent remote updates still point at the cloud function `watchlog-update-manifest`, whose source is
+  in no repository (29 Oct).
+- The agent-update signing key was readable through the public API until 0179 and must be rotated
+  (29 Oct).
