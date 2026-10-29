@@ -134,7 +134,9 @@ def test_tenant_setup_skill_reproduces_context_and_reporting_setup():
         "Create reporting/README.md",
         "physical table/zone identities",
         "estimated covers for the represented period",
-        "Do not configure appearance-derived gender",
+        # 8491331a: visual gender presentation became an explicit opt-in, off by default.
+        "Aggregate visual gender-presentation reporting is optional and off by default",
+        "never infer age, ethnicity, religion, relationship status",
         "Yesterday always means the latest completed configured working/service day",
         "Compare any mirror/handoff repo against canonical",
     ):
