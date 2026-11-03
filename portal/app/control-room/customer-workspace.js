@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase, say } from "../../lib/supabase";
-import { cameraStatus, cameraStatusView, cameraSummary, isCountedCamera, recordingView as cameraRecordingView } from "../../lib/camera-status";
+import { cameraAction, cameraStatus, cameraStatusView, cameraSummary, isCountedCamera, recordingView as cameraRecordingView } from "../../lib/camera-status";
 import { requireTenant } from "../shell";
 import { rememberSite, selectedSiteId, withSite } from "../site-context";
 import {
@@ -23,7 +23,6 @@ import {
   ratioPct,
 } from "../owner/ui";
 import styles from "./cameras.module.css";
-import { atMostOneRecorder, latestEventFor, latestEventIndex } from "./camera-events";
 import { currentRecorderRows, recorderImpact, recorderSummaryFrom } from "../site-health/recorder-impact";
 
 function human(v) {
@@ -32,14 +31,6 @@ function human(v) {
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function eventLabel(v) {
-  if (!v) return "Camera event";
-  return String(v)
-    .replace(/^analytic_/, "")
-    .replaceAll("_", " ")
-    .toLowerCase()
-    .replace(/^./, (c) => c.toUpperCase());
-}
 
 function ago(ts) {
   if (!ts) return "No recent preview";
@@ -385,7 +376,7 @@ export default function CustomerCameraView() {
   const offline = cameras.filter((c) => cameraTone(c) === "bad");
   const attention = cameras.filter((c) => cameraTone(c) === "warn");
   const unverified = withVideo.filter((c) => cameraTone(c) === "unknown");
-  const needsAttention = offline.length + attention.length;
+  const needsAttention = offline.length + attention.length + (ctx?.connectivity?.agent_online ? noSignal.length : 0);
   const connected = Boolean(ctx?.connectivity?.agent_online);
   const seen = Boolean(ctx?.connectivity?.last_seen);
   const coverage = ratioPct(ctx?.coverage?.coverage_ratio);
@@ -397,11 +388,6 @@ export default function CustomerCameraView() {
     }
     return map;
   }, [restaurantConfig]);
-
-  // Latest camera event per camera: camera UUID first, then recorder+channel. Channel alone only
-  // for an event without either id (context before 0152) on a site with one recorder at most.
-  const latestEventByCamera = useMemo(() => latestEventIndex(ctx?.recent_events), [ctx]);
-  const channelFallback = atMostOneRecorder(recorderRows, ctx);
 
   const cameraGroups = useMemo(() => {
     if (multiRecorder) {
@@ -526,8 +512,7 @@ export default function CustomerCameraView() {
         <Stat label="Not verified" note="health or recording" value={String(unverified.length)} muted={!unverified.length} />
         <Stat label="Recording confirmed" value={withVideo.length && connected ? `${recording} of ${withVideo.length}` : null} />
       </RailSection>
-      <RailSection label="Evidence">
-        <a className="ow-rail-link" href={withSite("/incidents/evidence/", siteId)}><span>Camera event history</span><i>Open</i></a>
+      <RailSection label="More">
         <a className="ow-rail-link" href={withSite("/archive/", siteId)}><span>Saved video</span><i>Open</i></a>
         <a className="ow-rail-link" href={withSite("/site-control/", siteId)}><span>Camera settings</span><i>Open</i></a>
       </RailSection>
@@ -552,11 +537,6 @@ export default function CustomerCameraView() {
     const recordingState = cameraRecordingView(c);
     const role = roleByCamera.get(String(c.id));
     const purpose = role ? human(role) : c.purpose ? human(c.purpose) : "Purpose not set";
-    const recorderId = String(c.recorder_id || recorderByCamera.get(String(c.id)) || "");
-    const latest = latestEventFor(latestEventByCamera, c, { recorderId, channelFallback, cameras: ctx?.cameras });
-    const evidenceHref = latest?.event_id
-      ? withSite("/incidents/evidence/?event=" + encodeURIComponent(latest.event_id), siteId)
-      : withSite("/incidents/evidence/", siteId);
     return (
       <article className={styles.cam} key={c.id} aria-label={cameraName(c)}>
         <i className={`${styles.tick} ${styles[cameraTone(c)] || ""}`} aria-hidden="true" />
@@ -581,16 +561,9 @@ export default function CustomerCameraView() {
             <Status tone={health.tone}>{health.label}</Status>
             <Status tone={recordingState.tone}>{recordingState.label}</Status>
           </div>
-          <p className={styles.evidence}>
-            {latest ? (
-              <span title={when(latest.device_ts, tz)}>
-                Latest camera event · {eventLabel(latest.event_type)} · {ago(latest.device_ts)}
-                {latest.recovered ? " · recovered from saved video" : ""}
-              </span>
-            ) : (
-              <span>No recent camera event listed</span>
-            )}
-          </p>
+          {cameraStatus(c) === "no_camera" ? (
+            <p className={styles.evidence}><span>{cameraAction(c)}</span></p>
+          ) : <>
           <div className="ow-row-meta">
             <span title={shot?.captured ? when(shot.captured, tz) : undefined}>
               {shot?.captured
@@ -598,9 +571,9 @@ export default function CustomerCameraView() {
                 : "No recent view"}
             </span>
           </div>
+          </>}
         </div>
-        <div className={styles.act}>
-          <a href={evidenceHref}>View evidence</a>
+        {cameraStatus(c) === "no_camera" ? null : <div className={styles.act}>
           <button
             type="button"
             className="ow-btn small quiet"
@@ -610,7 +583,7 @@ export default function CustomerCameraView() {
           >
             {busy === c.id ? "Refreshing…" : "Refresh view"}
           </button>
-        </div>
+        </div>}
       </article>
     );
   }
@@ -625,7 +598,6 @@ export default function CustomerCameraView() {
       actions={
         <>
           <SiteSelect sites={sites} value={siteId} onChange={chooseSite} />
-          <a className="ow-btn quiet" href={withSite("/incidents/evidence/", siteId)}>Camera evidence</a>
           <a className="ow-btn quiet" href={withSite("/archive/", siteId)}>Saved video</a>
         </>
       }

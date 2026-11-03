@@ -70,9 +70,12 @@ def main():
     # forbidden once recorders can both have Channel 1. The rules live in camera-events.js
     # (unit-checked in test_portal_recorder_surfaces.py), including the guarded channel
     # fallback for a pre-0152 context on a site with one recorder at most.
-    require(CAMERAS,"latestEventByCamera","Camera View must index recent events by camera identity")
-    require(CAMERAS,'from "./camera-events"',"Camera View must use the camera-event identity rules")
-    require(CAMERAS,"latestEventFor(","Camera View must look events up through the identity rules")
+    # 3 Nov 2026: the Cameras page shows no evidence links or camera-event lines (owner decision);
+    # each working camera keeps Refresh view.
+    for banned in ("latestEventFor(", "View evidence", "Latest camera event", "/incidents/evidence/"):
+        if banned in CAMERAS:
+            raise AssertionError(f"Camera View must not show camera evidence: {banned}")
+    require(CAMERAS,"Refresh view","Camera View keeps Refresh view")
     require(CAMERA_EVENTS,'"camera:"+String(e.camera_id)',"Camera View must prefer camera_id")
     require(CAMERA_EVENTS,'"recorder:"+String(e.recorder_id)',"Camera View recorder+channel fallback missing")
     require(CAMERA_EVENTS,"onChannel===1","the channel fallback must require one camera on that channel")

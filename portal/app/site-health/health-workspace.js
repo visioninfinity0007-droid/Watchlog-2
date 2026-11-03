@@ -245,7 +245,7 @@ export default function HealthWorkspace(){
   }).sort((a,b)=>Number(b.attention)-Number(a.attention));
   // Cameras whose own state needs checking but which have no reported fault row.
   const unreported=online?ledger.filter(c=>c.attention&&!c.reported&&!recorderIssueCameraIds.has(String(c.key))):[];
-  const ownerActions=recorderIssues.length+cameraFaults.map(faultView).filter(v=>v.owner).length+unreported.length+(!online&&ever?1:0);
+  const ownerActions=recorderIssues.length+cameraFaults.map(faultView).filter(v=>v.owner).length+unreported.length+(online?noSignal.length:0)+(!online&&ever?1:0);
 
   const rail=ctx?<>
     <RailSection label="Coverage today">
@@ -300,8 +300,8 @@ export default function HealthWorkspace(){
               <button type="button" className="ow-btn quiet small" disabled={Boolean(inputBusy)} onClick={()=>answerInput(c,"switch_off")}>Switch off</button>
               <button type="button" className="ow-btn quiet small" disabled={Boolean(inputBusy)} onClick={()=>answerInput(c,"camera_expected")}>A camera should be here</button>
             </span>:null}/>)}
-          {online&&!recorderIssues.length&&!cameraFaults.length&&!unreported.length&&(stats.healthUnknown||stats.recordingUnknown)?<Row tone="unknown" title="Some camera states are Not verified" body="No current fault is reported, but some health or recording states are still unverified. Check the cameras below before treating the picture as complete." meta={["No owner action yet"]}/>:null}
-          {online&&!recorderIssues.length&&!cameraFaults.length&&!unreported.length&&!stats.healthUnknown&&!stats.recordingUnknown&&<Row tone="ok" title="No current monitoring fault is reported" meta={["No owner action required"]}/>}
+          {online&&!recorderIssues.length&&!cameraFaults.length&&!unreported.length&&!noSignal.length&&(stats.healthUnknown||stats.recordingUnknown)?<Row tone="unknown" title="Some camera states are Not verified" body="No current fault is reported, but some health or recording states are still unverified. Check the cameras below before treating the picture as complete." meta={["No owner action yet"]}/>:null}
+          {online&&!recorderIssues.length&&!cameraFaults.length&&!unreported.length&&!noSignal.length&&!stats.healthUnknown&&!stats.recordingUnknown&&<Row tone="ok" title="No current monitoring fault is reported" meta={["No owner action required"]}/>}
         </div>}
       </Section>
 
