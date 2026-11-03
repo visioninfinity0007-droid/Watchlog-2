@@ -169,6 +169,10 @@ def run() -> int:
 
             cam = one("insert into cameras (tenant_id,site_id,channel,name,is_configured) "
                       "values (%s,%s,'1','Reception Main Entrance',true) returning id", tenant, site)[0]
+            # A working camera (0182 leaves inputs that never worked out of the room table).
+            cur.execute("""insert into camera_health (tenant_id,site_id,camera_id,health_state,reason_code,
+                                                      observed_at,last_ok_at)
+                           values (%s,%s,%s,'operational','ok',now(),now())""", (tenant, site, cam))
             cur.execute("""insert into site_review_metrics(tenant_id,site_id,key,label,instruction,camera_ids)
                            values (%s,%s,'people_entered','People entered the office',
                                    'Count each person who comes in through the main door.',%s),
