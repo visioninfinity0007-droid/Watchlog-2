@@ -213,8 +213,9 @@ def run() -> int:
             cur.execute("""insert into ai_site_egress_policy(site_id,external_egress_allowed) values (%s,true)
                            on conflict (site_id) do update set external_egress_allowed=true""", (site,))
             cur.execute("update cameras set is_configured=false where id=%s", (cams["3"],))
-            day = one("select (now() at time zone 'Asia/Karachi')::date")[0]
             hour_utc = one("select date_trunc('hour', now()) - interval '1 hour'")[0]
+            # the site day of that hour (just after midnight it is yesterday)
+            day = one("select (%s::timestamptz at time zone 'Asia/Karachi')::date", hour_utc)[0]
             one("select wl_review_save_hour(%s,%s,%s,%s::jsonb,%s::bigint[])", site, hour_utc, "Hour.",
                 json.dumps({"occupancy": [{"camera": f"Camera {ch} (ch {ch})", "people_max": 1, "people_avg": 1}
                                           for ch in chans]}), [])
