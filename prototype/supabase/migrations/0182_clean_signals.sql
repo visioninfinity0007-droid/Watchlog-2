@@ -16,6 +16,7 @@
 -- A tamper alarm that clears within 2 minutes is not a camera fault (wl_derive_activities), does
 -- not change the camera's status, and opens no fault until it has lasted 30 minutes.
 -- The room table leaves out empty inputs and cameras the owner does not monitor.
+-- Activity already derived under the old rule (last 30 days) is removed and episodes rebuilt.
 -- =====================================================================
 
 create or replace function public.wl_event_not_activity(p_type text, p_camera uuid, p_payload jsonb)
@@ -496,3 +497,34 @@ begin
            group by m->>'key') k), '[]'::jsonb));
 end
 $function$;
+
+-- Activity already derived under the old rule: WatchLog's own samples, record-delete and tamper
+-- flaps are removed, and each site's episodes are rebuilt from what is left.
+create or replace function public.wl_purge_noise_activities(p_since timestamptz)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $function$
+declare v_rows integer; v_site uuid;
+begin
+  delete from activities a
+   using events e
+   where e.id = a.source_event_id
+     and a.occurred_at >= p_since
+     and (public.wl_event_not_activity(e.event_type, e.camera_id, e.payload)
+          or (e.event_type = 'tamper' and exists (
+                select 1 from events x
+                 where x.site_id = e.site_id and x.camera_id is not distinct from e.camera_id
+                   and x.event_type = 'tamper_end'
+                   and x.device_ts >= e.device_ts and x.device_ts < e.device_ts + interval '2 minutes')));
+  get diagnostics v_rows = row_count;
+  for v_site in select distinct site_id from episodes where started_at >= p_since loop
+    perform public.wl_derive_episodes(v_site, p_since, now() + interval '1 day');
+  end loop;
+  return v_rows;
+end $function$;
+
+revoke all on function public.wl_purge_noise_activities(timestamptz) from public, anon, authenticated;
+
+select public.wl_purge_noise_activities(now() - interval '30 days');

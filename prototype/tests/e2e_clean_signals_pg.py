@@ -9,7 +9,8 @@ episodes, and night tamper flaps made every working camera "status not confirmed
 - presence episodes contain only real detections;
 - a tamper alarm younger than 30 minutes leaves the camera "working" and opens no fault; one that
   has lasted 30 minutes makes it "not_confirmed" with a warning;
-- the room table leaves out an empty recorder input and a camera the owner does not monitor.
+- the room table leaves out an empty recorder input and a camera the owner does not monitor;
+- activity derived under the old rule is purged and episodes rebuilt without it.
 """
 from __future__ import annotations
 
@@ -137,6 +138,27 @@ def run() -> int:
                 if t == "presence")
             step(presence and set(presence) <= {"person", "motion"},
                  "presence episodes contain only real detections", str(presence))
+
+            # Activity derived under the old rule is removed, and episodes rebuilt without it.
+            for t, e in [("visual_sample", noise["visual_sample"]), ("camera_fault", flap)]:
+                cur.execute("""insert into activities (tenant_id,site_id,camera_id,activity_type,object_class,
+                                                       semantic,occurred_at,source_event_id)
+                               select tenant_id,site_id,camera_id,%s,event_type,'x',device_ts,id
+                                 from events where id=%s""", (t, e))
+            cur.execute("""insert into episodes (tenant_id,site_id,camera_id,episode_type,object_class,
+                                                 started_at,ended_at,detection_count,dwell_seconds,confidence)
+                           values (%s,%s,%s,'presence','visual_sample',%s::timestamptz,%s::timestamptz,1,0,0.5)""",
+                        (tenant, site, c1, "2026-06-01 03:03+00", "2026-06-01 03:03+00"))
+            purged = one("select wl_purge_noise_activities(%s::timestamptz)", lo)[0]
+            left = {r[0] for r in cur.execute("select source_event_id from activities where site_id=%s",
+                                              (site,)).fetchall()}
+            classes = {r[0] for r in cur.execute("select object_class from episodes where site_id=%s",
+                                                 (site,)).fetchall()}
+            step(purged == 2 and noise["visual_sample"] not in left and flap not in left
+                 and real["person"] in left and lasting in left,
+                 "old samples and tamper flaps are removed, real activity kept", f"purged={purged}")
+            step("visual_sample" not in classes and "person" in classes,
+                 "episodes are rebuilt without them", str(sorted(classes)))
 
             # --- camera status and faults: tamper ---------------------------------------------------
             row, msg = as_anon("select wl_report_recorder_camera_health(%s,%s,%s,%s::jsonb)", agent, key, rec,
