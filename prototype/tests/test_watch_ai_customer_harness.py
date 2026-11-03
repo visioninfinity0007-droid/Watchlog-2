@@ -54,7 +54,9 @@ def main():
     if "data: { recorders, recommendation: tools?.setup_advisor }" in gateway:
         problems.append("multi-recorder card must not omit capability_known (renders as Checked)")
     grounded = gateway.find("groundRecorderCards(result.cards,")
-    saved = gateway.find('service.rpc("wl_ai_append_assistant_message"')
+    # The routed answer (the one with cards); a review-request acknowledgement carries none.
+    saved = gateway.find('service.rpc("wl_ai_append_assistant_message", { p_conversation_id: conversationId, '
+                         'p_user_id: user.id, p_content: result.answer')
     if grounded < 0 or saved < 0 or grounded > saved:
         problems.append("recorder cards must be grounded before the answer is saved and returned")
 

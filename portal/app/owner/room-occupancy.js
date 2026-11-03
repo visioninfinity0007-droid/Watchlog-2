@@ -60,7 +60,9 @@ export default function RoomOccupancy({ siteId, date, title, first }) {
       <Empty title="Room counts appear after the first hourly review of this day." />
     </Section>;
   }
-  const reviewed = new Set((data.hours_reviewed || []).map(Number));
+  // 0182: an hour counts as counted only when its review recorded rooms (older reviews did not),
+  // so a dash, not a zero, shows for hours reviewed before room counting began.
+  const reviewed = new Set(rooms.flatMap((r) => Object.keys(r.hours || {}).map(Number)));
   const max = Math.max(1, ...rooms.flatMap((r) => Object.values(r.hours || {}).map((v) => Number(v?.max) || 0)));
   const top = busiestRoom(data);
   const cell = { padding: "6px 4px", textAlign: "center", fontVariantNumeric: "tabular-nums", minWidth: 34, borderRadius: 4 };
@@ -89,7 +91,7 @@ export default function RoomOccupancy({ siteId, date, title, first }) {
             <td><b>{m.label}</b><br /><small className="ow-muted">{m.total} in total</small></td>
             {cols.map((h) => {
               const v = m.hours?.[String(h)];
-              return <td key={h} style={cell}>{typeof v === "number" ? v : reviewed.has(h) ? "0" : "—"}</td>;
+              return <td key={h} style={cell}>{typeof v === "number" ? v : "—"}</td>;
             })}
           </tr>)}
         </tbody>

@@ -32,3 +32,10 @@ test("the daily report shows the customer's own analytics when present", () => {
   assert.match(src, /title="Your custom analytics"/);
   assert.match(src, /<CustomMetrics items=\{p\.custom_metrics\}\/>/);
 });
+
+test("0182: an hour shows 0 only when its review counted rooms, otherwise a dash", () => {
+  const src = read("owner/room-occupancy.js");
+  assert.match(src, /const reviewed = new Set\(rooms\.flatMap\(\(r\) => Object\.keys\(r\.hours \|\| \{\}\)\.map\(Number\)\)\);/);
+  assert.match(src, /\{n === null \? \(reviewed\.has\(h\) \? "0" : "—"\) : n\}/);
+  assert.match(src, /\{typeof v === "number" \? v : "—"\}/);
+});
