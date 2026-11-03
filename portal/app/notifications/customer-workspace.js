@@ -37,7 +37,9 @@ function actionLabel(item){
   return "Open";
 }
 function rowTone(item){const x=level(item.severity);return x==="critical"?"bad":x==="warning"||x==="attention"?"warn":item.kind==="report"?"verified":"info"}
-const isAttention=x=>["critical","warning","attention"].includes(level(x.severity));
+// 0180: an empty recorder input (info health item) waits for the owner's answer, so it is reviewed too.
+const needsAnswer=x=>x&&x.kind==="health"&&level(x.severity)==="info";
+const isAttention=x=>["critical","warning","attention"].includes(level(x.severity))||needsAnswer(x);
 const rank=x=>level(x.severity)==="critical"?0:isAttention(x)?1:2;
 
 export default function CustomerNotifications(){
@@ -139,7 +141,7 @@ export default function CustomerNotifications(){
 
   function ItemRow({item}){
     return <Row tone={rowTone(item)} title={item.title} body={item.body}
-      meta={[kindLabel(item.kind)+" · "+severityLabel(item.severity),sites.length>1?item.site_name:null,when(item.created_at,tz)]}
+      meta={[kindLabel(item.kind)+" · "+(needsAnswer(item)?"Your answer needed":severityLabel(item.severity)),sites.length>1?item.site_name:null,when(item.created_at,tz)]}
       action={<><button type="button" className="ow-btn small quiet" onClick={()=>open(item)}>{actionLabel(item)}</button>{!item.read&&<button type="button" className="ow-linkbtn" onClick={()=>mark(item)}>Mark read</button>}</>}/>;
   }
 
