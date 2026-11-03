@@ -14,7 +14,8 @@ own plan, and this server only hands it governed evidence and accepts governed w
   functions (migration 0171) and nothing else. Those functions enforce:
   - images and evidence only for sites whose tenant granted external image egress;
   - one site per call; only active sites (site PC seen in the last 14 days) are listed;
-  - writes limited to an hourly review row and the report's narrative fields
+  - writes limited to an hourly review row, request answers, event-review moments (0184) and the
+    report's narrative fields
     (`ai_summary`, `highlights`, `action_items`), which pass the `wl_guard_customer_report_text`
     trigger (migration 0141).
 - **Rules:** `harness_rules.generated.json` is compiled from `ai-harness/` by
@@ -31,6 +32,11 @@ own plan, and this server only hands it governed evidence and accepts governed w
 | `save_hour_review` | write | Save/replace the hour's review |
 | `get_day` | read | Business-day window, deterministic report, all hourly reviews in it |
 | `publish_day_report` | write | Write summary, highlights and action items into that day's report |
+| `list_requests` | read | Open customer questions from the portal chat (0181) |
+| `answer_request` | write | Answer one question in the customer's chat (0181) |
+| `list_event_queue` | read | Sites with real detections not reviewed yet, last 60 minutes (0184) |
+| `get_pending_events` | read | One site's waiting detections as moments, with frames to open (0184) |
+| `save_event_review` | write | Verdict for one moment; medium/high raises an Attention item at once (0184) |
 
 ## Run
 

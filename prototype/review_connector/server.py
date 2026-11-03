@@ -377,6 +377,41 @@ async def answer_request(request_id: int, answer: str, stills_reviewed: list[int
                        int(request_id), answer, stills_reviewed or [])
 
 
+@mcp.tool(annotations=READ)
+async def list_event_queue() -> list:
+    """Sites with real detections (people, vehicles, motion, line crossings...) not reviewed yet, from the
+    last 60 minutes: [{site_id, tenant, site, timezone, pending_detections, oldest_pending}]. The event run
+    visits only these sites; an empty list means nothing to do."""
+    return await _call("select public.wl_review_event_sites()")
+
+
+@mcp.tool(annotations=READ)
+async def get_pending_events(site_id: str, minutes: int = 60, max_moments: int = 12,
+                             frames_per_moment: int = 4) -> dict:
+    """One site's detections waiting for review, as moments oldest first: one camera, detections less than
+    2 minutes apart. Each moment: {camera, camera_purpose, started_at, ended_at, event_ids, detections
+    (type -> count), frames (event_ids of recorder stills to open with get_stills), frames_available}.
+    Review each moment, then call save_event_review with its event_ids."""
+    return await _call("select public.wl_review_pending_events(%s::uuid, %s, %s, %s)", site_id,
+                       int(minutes), int(max_moments), int(frames_per_moment))
+
+
+@mcp.tool(annotations=WRITE)
+async def save_event_review(site_id: str, event_ids: list[int], verdict: str, people: int | None = None,
+                            attention: str = "none", title: str | None = None, note: str | None = None,
+                            stills_reviewed: list[int] | None = None) -> dict:
+    """Save your verdict for one moment (pass all its event_ids). verdict: real | false_alarm | unclear.
+    people: most people visible at once. attention: none | low | medium | high - medium and high reach the
+    site's people at once as an Attention item, so use them only for what an owner must act on (someone in a
+    restricted area or after hours, a crowd, a fight, goods being carried out, a door left open).
+    title (up to 120 characters) and note (up to 1000) are owner text, required for medium/high: plain
+    sentences in the owner text rules about what the camera showed - never images, stills or how the review
+    works. stills_reviewed: the frame event_ids you opened."""
+    return await _call("select public.wl_review_save_moment(%s::uuid, %s::bigint[], %s, %s, %s, %s, %s, %s::bigint[])",
+                       site_id, [int(e) for e in event_ids], verdict, people, attention, title, note,
+                       [int(s) for s in (stills_reviewed or [])])
+
+
 app = mcp.streamable_http_app()
 
 if __name__ == "__main__":
