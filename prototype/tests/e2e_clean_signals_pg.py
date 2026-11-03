@@ -10,7 +10,8 @@ episodes, and night tamper flaps made every working camera "status not confirmed
 - a tamper alarm younger than 30 minutes leaves the camera "working" and opens no fault; one that
   has lasted 30 minutes makes it "not_confirmed" with a warning;
 - the room table leaves out an empty recorder input and a camera the owner does not monitor;
-- activity derived under the old rule is purged and episodes rebuilt without it.
+- activity derived under the old rule is purged and episodes rebuilt without it;
+- 0183: a long tamper alarm on a camera that still sends detections is a flap, not a fault.
 """
 from __future__ import annotations
 
@@ -188,6 +189,25 @@ def run() -> int:
             summary = diag["camera_summary"]
             step(summary["working"] == 2 and summary["not_confirmed"] == 1 and summary["unused_inputs"] == 1,
                  "camera counts follow the same rule", json.dumps(summary))
+
+            # 0183: the same long tamper alarm on a camera that still sends detections is a flap.
+            now_ev = lambda etype, n_min: one(  # noqa: E731
+                """insert into events (tenant_id,site_id,camera_id,event_type,device_ts,agent_ts,received_at,dedupe_key)
+                   values (%s,%s,%s,%s,now()-make_interval(mins=>%s),now(),now(),%s) returning id""",
+                tenant, site, cams["2"], etype, n_min, f"live-{etype}-{n_min}")
+            now_ev("tamper", 50)   # older than the 30-minute window: does not count as live
+            diag = as_auth(owner, "select wl_my_site_diagnosis(%s)", site)[0]
+            st = {c["channel"]: c["signal_status"] for c in diag["cameras"]}
+            step(st.get("2") == "not_confirmed", "a camera silent for 30 minutes under a tamper alarm stays unconfirmed",
+                 str(st))
+            now_ev("motion", 5)
+            diag = as_auth(owner, "select wl_my_site_diagnosis(%s)", site)[0]
+            st = {c["channel"]: c["signal_status"] for c in diag["cameras"]}
+            step(st.get("2") == "working", "a long tamper alarm on a camera still sending detections is working", str(st))
+            one("select wl_reconcile_site_faults(%s)", site)
+            open_c2 = one("""select count(*) from operational_faults where camera_id=%s and fault_domain='camera'
+                              and state<>'resolved'""", cams["2"])[0]
+            step(open_c2 == 0, "and its tamper warning closes", str(open_c2))
 
             # --- room table: no empty inputs, no unmonitored cameras --------------------------------
             cur.execute("""insert into ai_site_egress_policy(site_id,external_egress_allowed) values (%s,true)

@@ -620,7 +620,7 @@ jobs:
         run: python prototype/tests/e2e_camera_signal_truth_pg.py
       - name: Camera review requests and custom review metrics (0181)
         run: python prototype/tests/e2e_review_requests_pg.py
-      - name: Clean signals — only real detections are activity, tamper flaps are noise, rooms skip empty inputs (0182)
+      - name: Clean signals — only real detections are activity, tamper flaps are noise, rooms skip empty inputs (0182, 0183)
         run: python prototype/tests/e2e_clean_signals_pg.py
       - name: Multi-recorder capabilities — recorder-scoped overlay and site truth (0149)
         run: python prototype/tests/e2e_multi_recorder_capabilities_pg.py
