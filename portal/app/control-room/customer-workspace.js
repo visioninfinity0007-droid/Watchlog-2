@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase, say } from "../../lib/supabase";
+import { cameraStatus, cameraStatusView, cameraSummary, isCountedCamera, recordingView as cameraRecordingView } from "../../lib/camera-status";
 import { requireTenant } from "../shell";
 import { rememberSite, selectedSiteId, withSite } from "../site-context";
 import {
@@ -74,44 +75,17 @@ function sameCapture(a, b) {
   return Number.isFinite(left) && Number.isFinite(right) && left === right;
 }
 
-function healthView(state) {
-  switch (String(state || "unknown").toLowerCase()) {
-    case "operational":
-      return { label: "Healthy", tone: "ok" };
-    case "degraded":
-      return { label: "Needs attention", tone: "warn" };
-    case "offline":
-      return { label: "Offline", tone: "bad" };
-    default:
-      return { label: "Not verified", tone: "unknown" };
-  }
-}
-
-function recordingView(state) {
-  switch (String(state || "unknown").toLowerCase()) {
-    case "recording":
-      return { label: "Recording confirmed", tone: "ok" };
-    case "not_recording":
-      return { label: "Not recording", tone: "warn" };
-    case "storage_fault":
-      return { label: "Recording needs attention", tone: "warn" };
-    case "no_signal":
-      return { label: "No video signal", tone: "unknown" };
-    default:
-      return { label: "Recording not verified", tone: "unknown" };
-  }
-}
-
 // One overall state per camera: a confirmed fault outranks attention, attention outranks
 // "not verified", and only a camera that is both healthy and confirmed recording reads as ok.
+// 0180: the camera's state comes from its connection status (one rule for every page).
 function cameraTone(c) {
-  if (c.no_signal) return "warn";
-  const health = healthView(c.health_state).tone;
-  const recording = recordingView(c.recording_state).tone;
-  if (health === "bad") return "bad";
-  if (health === "warn" || recording === "warn") return "warn";
-  if (health === "ok" && recording === "ok") return "ok";
-  return "unknown";
+  const status = cameraStatus(c);
+  if (status === "disconnected") return "bad";
+  if (status === "not_confirmed") return "warn";
+  if (status !== "working") return "unknown";
+  const recording = cameraRecordingView(c).tone;
+  if (recording === "bad" || recording === "warn") return "warn";
+  return recording === "ok" ? "ok" : "unknown";
 }
 const toneRank = { bad: 0, warn: 1, unknown: 2, ok: 3 };
 
@@ -402,19 +376,15 @@ export default function CustomerCameraView() {
     refreshTimers.current.set(c.id, timer);
   }
 
-  // Inputs with no video signal (empty input or disconnected camera) are listed, never counted
-  // as cameras that are healthy or recording.
-  const noSignal = cameras.filter((c) => c.no_signal);
-  const withVideo = cameras.filter((c) => !c.no_signal);
-  const recording = withVideo.filter(
-    (c) => String(c.recording_state || "").toLowerCase() === "recording",
-  ).length;
-  const healthy = withVideo.filter(
-    (c) => String(c.health_state || "").toLowerCase() === "operational",
-  ).length;
+  // 0180: recorder inputs that never had a camera are listed, never counted as cameras.
+  const camSummary = cameraSummary(ctx);
+  const noSignal = cameras.filter((c) => cameraStatus(c) === "no_camera");
+  const withVideo = cameras.filter(isCountedCamera);
+  const recording = withVideo.filter((c) => cameraRecordingView(c).tone === "ok").length;
+  const healthy = camSummary.working;
   const offline = cameras.filter((c) => cameraTone(c) === "bad");
-  const attention = cameras.filter((c) => cameraTone(c) === "warn" && !c.no_signal);
-  const unverified = cameras.filter((c) => cameraTone(c) === "unknown");
+  const attention = cameras.filter((c) => cameraTone(c) === "warn");
+  const unverified = withVideo.filter((c) => cameraTone(c) === "unknown");
   const needsAttention = offline.length + attention.length;
   const connected = Boolean(ctx?.connectivity?.agent_online);
   const seen = Boolean(ctx?.connectivity?.last_seen);
@@ -512,7 +482,7 @@ export default function CustomerCameraView() {
     } else if (offline.length) {
       lead = { tone: "bad", title: `${offline.length} camera${offline.length === 1 ? " is" : "s are"} offline · evidence may be missing`, body: names(offline) + storageNote, action: <a className="ow-btn" href={healthHref}>Check monitoring</a> };
     } else if (noSignal.length && !attention.length) {
-      lead = { tone: "warn", title: `${noSignal.length} recorder input${noSignal.length === 1 ? " has" : "s have"} no video signal`, body: `${names(noSignal)}. The input may be empty or the camera disconnected; WatchLog cannot tell which. ${healthy} of ${withVideo.length} cameras with video are healthy.`, action: <a className="ow-btn" href={healthHref}>Check monitoring</a> };
+      lead = { tone: "unknown", title: `${noSignal.length} recorder input${noSignal.length === 1 ? " has" : "s have"} no camera connected`, body: `The recorder shows no camera on ${names(noSignal)}. All ${healthy} of ${withVideo.length} cameras are working. Switch an empty input off, or tell WatchLog a camera should be there.`, action: <a className="ow-btn" href={healthHref}>Review inputs</a> };
     } else if (attention.length || faults.length) {
       const n = attention.length || faults.length;
       lead = { tone: "warn", title: `${n} camera${n === 1 ? " needs" : "s need"} attention`, body: (attention.length ? names(attention) : "Open System Health for the affected cameras.") + storageNote, action: <a className="ow-btn" href={healthHref}>Check monitoring</a> };
@@ -550,8 +520,8 @@ export default function CustomerCameraView() {
             ? `${recorderHealthy} of ${recorderRows.length}`
             : <Status tone={recorderView(recorderRows[0]).tone}>{recorderView(recorderRows[0]).label}</Status>}
         /> : null}
-        <Stat label="Monitored" value={String(withVideo.length)} note={noSignal.length ? `+ ${noSignal.length} input${noSignal.length === 1 ? "" : "s"} with no video` : null} />
-        <Stat label="Confirmed healthy" value={withVideo.length && connected ? `${healthy} of ${withVideo.length}` : null} />
+        <Stat label="Monitored" value={String(withVideo.length)} note={noSignal.length ? `+ ${noSignal.length} empty input${noSignal.length === 1 ? "" : "s"}` : null} />
+        <Stat label="Working" value={withVideo.length && connected ? `${healthy} of ${withVideo.length}` : null} />
         <Stat label="Needs attention" value={String(needsAttention)} />
         <Stat label="Not verified" note="health or recording" value={String(unverified.length)} muted={!unverified.length} />
         <Stat label="Recording confirmed" value={withVideo.length && connected ? `${recording} of ${withVideo.length}` : null} />
@@ -570,7 +540,7 @@ export default function CustomerCameraView() {
   const summary = ctx && cameras.length ? (
     <Summary items={[
       ...(multiRecorder ? [{ value: `${recorderHealthy}/${recorderRows.length}`, label: "Recorders available", muted: recorderHealthy !== recorderRows.length }] : []),
-      { value: connected ? `${healthy}/${withVideo.length}` : "—", label: "Cameras healthy", muted: !connected },
+      { value: connected ? `${healthy}/${withVideo.length}` : "—", label: "Cameras working", muted: !connected },
       { value: String(needsAttention), label: "Need attention" },
       { value: coverage === null ? "Not verified" : coverage + "%", label: "Coverage today", muted: coverage === null, ledger: coverage === null ? null : coverage / 100 },
     ]} />
@@ -578,8 +548,8 @@ export default function CustomerCameraView() {
 
   function renderCamera(c) {
     const shot = shots[c.id];
-    const health = c.no_signal ? { label: "No video signal", tone: "warn" } : healthView(c.health_state);
-    const recordingState = c.no_signal ? { label: "Nothing to record", tone: "unknown" } : recordingView(c.recording_state);
+    const health = cameraStatusView(c);
+    const recordingState = cameraRecordingView(c);
     const role = roleByCamera.get(String(c.id));
     const purpose = role ? human(role) : c.purpose ? human(c.purpose) : "Purpose not set";
     const recorderId = String(c.recorder_id || recorderByCamera.get(String(c.id)) || "");

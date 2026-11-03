@@ -120,7 +120,14 @@ agent. Still outbound only from the site. No on-site filtering ("lite" path).
   the HAProxy `watchlog-local-dbproxy`.
 - **Former cloud project `oyvgubyxmjlijiczjona`:** down since 27 Oct, cron paused, wiped to a
   backup copy; it lacks migrations 0171 to 0179. Do not point anything at it.
-- **Migrations through `0179`** are applied on the server; the next free number is `0180`.
+- **Migrations through `0180`** are applied on the server; the next free number is `0181`.
+  `apply_migrations.py` currently fails closed on the server: the recorded checksums of 0172,
+  0173, 0174 and 0177 differ from the files in `main` (applied from earlier branch versions).
+  0180 was applied alone (one transaction, checksum recorded). Resolve the four before the next
+  bulk apply; do not `--rehash` without comparing the live function bodies first.
+- **Camera connection status (0180):** `wl_camera_signal_status` is the one per-camera status
+  (working / disconnected / no_camera / not_confirmed / site_offline / not_monitored) behind every
+  owner count, Needs attention item and notification; `portal/lib/camera-status.js` reads it.
 - **Public API rule (0178, 0179):** server-only `SECURITY DEFINER` functions are granted to
   `service_role` only. Only agent/push RPCs that authenticate inside the body may be granted to
   `anon`.

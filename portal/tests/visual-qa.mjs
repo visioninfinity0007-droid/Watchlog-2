@@ -650,7 +650,7 @@ const fullyVerifiedRoutes = [
 const multiRecorderOverrides = {
   wl_ai_context: {
     ...context,
-    facts_version: "watchlog-ai-context-v8",
+    facts_version: "watchlog-ai-context-v9",
     // What wl_ai_context serves on a multi-recorder site: no site-wide recorder identity or profile.
     recorder: null,
     capabilities: {},
@@ -738,7 +738,7 @@ const profileRecorderRows = [
 const profileRecorderOverrides = {
   wl_ai_context: {
     ...context,
-    facts_version: "watchlog-ai-context-v8",
+    facts_version: "watchlog-ai-context-v9",
     recorders: profileRecorderRows,
     cameras: [
       { id: "c1", recorder_id: "rec-a", channel: "1", name: "Camera 1", monitor: true, health_state: "offline", recording_state: "unknown", purpose: "entrance" },
@@ -764,7 +764,7 @@ const storageRecorderRows = [
 const storageRecorderOverrides = {
   wl_ai_context: {
     ...context,
-    facts_version: "watchlog-ai-context-v8",
+    facts_version: "watchlog-ai-context-v9",
     recorders: storageRecorderRows,
     cameras: [
       { id: "c1", recorder_id: "rec-a", channel: "1", name: "Gate", monitor: true, health_state: "offline", recording_state: "not_recording", purpose: "entrance" },

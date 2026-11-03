@@ -164,6 +164,9 @@ def run() -> int:
                            "2": ("offline", "video_loss"),
                            "3": ("offline", "unknown"),
                            "4": ("offline", "probe_timeout")})
+            # 0180: these cameras worked before (a camera that never worked is an empty input).
+            cur.execute("update camera_health set last_ok_at=now()-interval '1 day' "
+                        "where camera_id = any(%s)", (list(cams.values()),))
             res = reconcile()
             f = faults()
             step(k("2") in f and f[k("2")]["type"] == "camera_offline"

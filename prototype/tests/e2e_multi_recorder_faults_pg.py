@@ -464,6 +464,15 @@ def run() -> int:
             sync_camera(agent_e, key_e, rec_e2, "1")
             report_health(agent_e, key_e, rec_e1, True, True, "ok")
             report_health(agent_e, key_e, rec_e2, True, True, "ok")
+            # 0180: a monitored camera with no current health check is itself a camera fault
+            # ("status not confirmed"); these cameras report in so only disk faults remain.
+            for rec_id in (rec_e1, rec_e2):
+                row, msg = as_anon(
+                    "select wl_report_recorder_camera_health(%s,%s,%s,%s::jsonb)",
+                    agent_e, key_e, rec_id,
+                    json.dumps({"cameras": [{"channel": "1", "health": "operational",
+                                             "reason": "ok"}]}))
+                assert row, msg
             ts = one("select to_char(now() at time zone 'utc',"
                      "'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"')")[0]
             batch = [

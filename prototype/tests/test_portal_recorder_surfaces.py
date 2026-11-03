@@ -71,7 +71,8 @@ def test_system_health_never_confirms_cameras_behind_an_unavailable_recorder():
     assert 'recording:stale?{label:"Not verified"' in health
     stats = health[health.index("const stats=useMemo("):health.index("// The conclusion:")]
     assert "const current=camsVideo.filter(c=>!impact.unobserved(c));" in stats
-    for state in ('"operational"', '"degraded"', '"offline"', '"recording"'):
+    # 0180: camera counts come from the shared signal status (working / picture_lost).
+    for state in ('"working"', '"degraded"', '"disconnected"', '"recording"'):
         line = next(l for l in stats.splitlines() if "===" + state in l)
         assert "current.filter(" in line, line
     assert "},[camsVideo,impact]);" in stats

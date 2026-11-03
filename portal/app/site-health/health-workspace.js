@@ -2,6 +2,7 @@
 
 import {useCallback,useEffect,useMemo,useState} from "react";
 import {supabase,say} from "../../lib/supabase";
+import {cameraAction,cameraStatus,cameraStatusView,cameraSummary,isCountedCamera,recordingView as cameraRecordingView} from "../../lib/camera-status";
 import {requireTenant} from "../shell";
 import {rememberSite,selectedSiteId,withSite} from "../site-context";
 import {coverageTruth,OwnerPage,SiteSelect,Lead,Section,Row,Status,Ledger,RailSection,Stat,Figure,Summary,Empty,Loading,Notice,AskLinks,ratioPct} from "../owner/ui";
@@ -56,7 +57,7 @@ function faultView(f){
     storage_fault:["Camera system storage issue","Check the recorder's storage drive.",true],
     storage_degraded:["Camera system storage needs attention","Check the recorder's storage drive soon.",true],
     disk_full:["Camera system storage is full","Free up or replace the recorder's storage.",true],
-    video_loss:["No video signal","No picture on this recorder input. If a camera should be connected here, check its power and cable. If the input is empty, turn it off in Setup so it is not counted.",true],
+    video_loss:["Camera disconnected","The recorder has lost this camera. Check its power and cable.",true],
     camera_offline:["Camera offline","Check the camera's power and cable.",true],
     not_recording:["Recording is not confirmed","Check the recording schedule on the recorder.",true],
     recording_storage_fault:["Recording storage issue","Check the recorder's storage drive.",true]
@@ -89,6 +90,7 @@ export default function HealthWorkspace(){
   const[recorderSummary,setRecorderSummary]=useState(null);
   const[error,setError]=useState("");
   const[loading,setLoading]=useState(true);
+  const[inputBusy,setInputBusy]=useState("");
 
   const load=useCallback(async()=>{
     const g=await requireTenant();if(!g)return;
@@ -134,10 +136,19 @@ export default function HealthWorkspace(){
   const site=sites.find(s=>String(s.id)===String(siteId));
   const tz=site?.timezone||ctx?.site?.timezone;
   const cams=(ctx?.cameras||[]).filter(c=>c.monitor);
-  // A recorder input with no video signal may be an empty input or a disconnected camera: WatchLog
-  // cannot tell which, so it is listed but never counted as a camera that is healthy or recording.
-  const noSignal=cams.filter(c=>c.no_signal);
-  const camsVideo=cams.filter(c=>!c.no_signal);
+  // 0180: a recorder input on which no camera has ever worked is empty; it is listed for the
+  // owner to switch off or claim, never counted as a camera. A camera that worked and dropped off
+  // is disconnected (urgent). Every count comes from the same status.
+  const noSignal=cams.filter(c=>cameraStatus(c)==="no_camera");
+  const camsVideo=cams.filter(isCountedCamera);
+  const canAnswer=Boolean(ctx?.permissions?.approve);
+  async function answerInput(c,action){
+    setInputBusy(String(c.id));
+    const r=await supabase().rpc("wl_set_camera_input",{p_camera_id:c.id,p_action:action});
+    setInputBusy("");
+    if(r.error){setError(say(r.error));return}
+    await refresh(siteId);
+  }
   const faults=ctx?.faults||[];
   const online=Boolean(ctx?.connectivity?.agent_online);
   const ever=Boolean(ctx?.connectivity?.last_seen);
@@ -169,9 +180,9 @@ export default function HealthWorkspace(){
   // Cameras behind an unavailable recorder count as not verified, never as confirmed.
   const stats=useMemo(()=>{
     const current=camsVideo.filter(c=>!impact.unobserved(c));
-    const operational=current.filter(c=>String(c.health_state||"").toLowerCase()==="operational").length;
-    const degraded=current.filter(c=>String(c.health_state||"").toLowerCase()==="degraded").length;
-    const offline=current.filter(c=>String(c.health_state||"").toLowerCase()==="offline").length;
+    const operational=current.filter(c=>cameraStatus(c)==="working").length;
+    const degraded=current.filter(c=>cameraStatus(c)==="working"&&String(c.health_state||"").toLowerCase()==="degraded").length;
+    const offline=current.filter(c=>cameraStatus(c)==="disconnected").length;
     const healthUnknown=camsVideo.length-operational-degraded-offline;
     const recording=current.filter(c=>String(c.recording_state||"").toLowerCase()==="recording").length;
     const recordingIssue=current.filter(c=>["not_recording","storage_fault"].includes(String(c.recording_state||"").toLowerCase())).length;
@@ -181,7 +192,7 @@ export default function HealthWorkspace(){
 
   // The conclusion: is WatchLog currently able to observe this site?
   const issueCount=impact.issueCount;
-  let tone="ok",title="WatchLog is observing this site",copy="Connected · "+camsVideo.length+" monitored camera"+(camsVideo.length===1?"":"s")+" healthy with recording confirmed."+(noSignal.length?" "+noSignal.length+" recorder input"+(noSignal.length===1?" has":"s have")+" no video signal.":"");
+  let tone="ok",title="WatchLog is observing this site",copy="Connected · "+camsVideo.length+" monitored camera"+(camsVideo.length===1?"":"s")+" working with recording confirmed."+(noSignal.length?" "+noSignal.length+" recorder input"+(noSignal.length===1?" has":"s have")+" no camera connected.":"");
   let cta=null;
   if(!ever&&!online){
     tone="unknown";title="WatchLog is not observing this site yet";copy="Connect WatchLog to this site before camera health and recording can be checked.";
@@ -213,9 +224,9 @@ export default function HealthWorkspace(){
   // camera states are stale, so they are shown as not verified with the last known state - never as
   // current green.
   const ledger=cams.map(c=>{
-    const h=c.no_signal?{label:"No video signal",tone:"warn"}:healthView(c.health_state);
-    const r=c.no_signal?{label:"Nothing to record",tone:"unknown"}:recordingView(c.recording_state);
-    const lastH=c.no_signal?{label:"No video signal",tone:"warn"}:healthView(c.last_known_health_state||c.health_state);
+    const h=cameraStatusView(c);
+    const r=cameraRecordingView(c);
+    const lastH=c.no_signal?{label:"Camera disconnected",tone:"warn"}:healthView(c.last_known_health_state||c.health_state);
     const lastR=recordingView(c.last_known_recording_state||c.recording_state);
     const fault=impact.faultFor(c),failed=impact.recorderFor(c);
     const recorder=recorderById.get(recorderByCamera.get(String(c.id)));
@@ -226,8 +237,8 @@ export default function HealthWorkspace(){
       area:c.purpose?human(c.purpose):"Purpose not set",
       recorder:recorder?.name||null,
       health:stale?{label:"Not verified",tone:"unknown",note:lastH.tone!=="unknown"?"Last known: "+lastH.label.toLowerCase():null}:h,
-      recording:stale?{label:"Not verified",tone:"unknown",note:c.no_signal?"Last known: no video signal":lastR.tone!=="unknown"?"Last known: "+lastR.label.toLowerCase():null}:r,
-      action:failed?recorderView(failed).action:fault?faultView(fault).action:c.no_signal?"Connect or check the camera on this input, or turn the input off in Setup if it is empty.":stale?"Waiting for the site to reconnect":h.tone==="bad"||h.tone==="warn"?"Check the camera's power and cable.":r.tone==="bad"||r.tone==="warn"?"Check the recording schedule on the recorder.":h.tone==="unknown"||r.tone==="unknown"?"WatchLog is still confirming":"None",
+      recording:stale?{label:"Not verified",tone:"unknown",note:c.no_signal?"Last known: camera disconnected":lastR.tone!=="unknown"?"Last known: "+lastR.label.toLowerCase():null}:r,
+      action:failed?recorderView(failed).action:fault?faultView(fault).action:stale?"Waiting for the site to reconnect":cameraAction(c),
       attention:Boolean(fault||failed)||["bad","warn"].includes(h.tone)||["bad","warn"].includes(r.tone),
       reported:Boolean(fault||failed)||impact.unattributedCameraIds.has(String(c.id))
     };
@@ -244,9 +255,9 @@ export default function HealthWorkspace(){
     </RailSection>
     <RailSection label="Site">
       <Stat label="Connection" note={ever?"Last contact "+ago(lastSeen):null} value={<Status tone={connectionTone}>{connectionWord}</Status>}/>
-      <Stat label="Cameras confirmed healthy" value={camsVideo.length&&online?stats.operational+" of "+camsVideo.length:null}/>
+      <Stat label="Cameras working" value={camsVideo.length&&online?stats.operational+" of "+camsVideo.length:null}/>
       <Stat label="Recording confirmed" value={camsVideo.length&&online?stats.recording+" of "+camsVideo.length:null}/>
-      {noSignal.length>0&&<Stat label="Inputs with no video signal" note="empty input or camera disconnected" value={String(noSignal.length)}/>}
+      {noSignal.length>0&&<Stat label="Empty recorder inputs" note="no camera connected" value={String(noSignal.length)}/>}
       <Stat label={multiRecorder?"Recorders available":"Recorder"} value={recorderRows.length
         ?<><Status tone={recorderIssues.some(r=>String(r.state||"").toLowerCase()==="offline")?"bad":recorderIssues.length?"warn":recorderHealthy===recorderRows.length?"ok":"unknown"}>
           {multiRecorder?recorderHealthy+" of "+recorderRows.length:recorderView(recorderRows[0]).label}
@@ -260,7 +271,7 @@ export default function HealthWorkspace(){
 
   const summary=ctx?<Summary items={[
     {value:connectionWord,label:"Connection",muted:!online},
-    {value:camsVideo.length&&online?stats.operational+"/"+camsVideo.length:"—",label:"Cameras healthy",muted:!camsVideo.length||!online},
+    {value:camsVideo.length&&online?stats.operational+"/"+camsVideo.length:"—",label:"Cameras working",muted:!camsVideo.length||!online},
     {value:coveragePct===null?"Not verified":coveragePct+"%",label:"Coverage today",muted:coveragePct===null,ledger:coveragePct===null?null:coveragePct/100,classes:coverage?.classes},
     {value:String(ownerActions),label:"Owner actions"}
   ]}/>:null;
@@ -274,13 +285,21 @@ export default function HealthWorkspace(){
     {!ctx?(loading?<Loading label="Checking monitoring health"/>:<Empty title="No site to check yet.">Add a site in Account, then connect it in Setup & Support.</Empty>):<>
       <Lead tone={tone} title={title} body={copy} action={cta}/>
 
-      <Section first title="Needs attention" count={recorderIssues.length+cameraFaults.length+unreported.length+(!online&&ever?1:0)||null}>
+      <Section first title="Needs attention" count={recorderIssues.length+cameraFaults.length+unreported.length+(online?noSignal.length:0)+(!online&&ever?1:0)||null}>
         {!ever&&!online?<Empty title="Health information appears after WatchLog connects to the site."/>
         :<div className="ow-rows">
           {!online&&<Row tone="bad" title="WatchLog connection lost" body="Check that the WatchLog computer at the site is switched on and online." meta={["Since "+(siteTime(lastSeen,tz,true)||"unknown")+" · site time","Owner action required"]}/>}
           {recorderIssues.map(r=>{const v=recorderView(r);return <Row key={"rec-"+r.id} tone={v.tone} title={r.name+" · "+v.label} body={v.action} meta={[impact.camerasAffectedBy(r)+" camera"+(impact.camerasAffectedBy(r)===1?"":"s")+" affected","Owner action required"]}/>})}
           {cameraFaults.slice(0,8).map((f,i)=>{const v=faultView(f);return <Row key={f.id||i} tone="warn" title={f.camera?f.camera+" · "+v.label:v.label} body={v.action} meta={[f.camera?"Camera":"Camera system",v.owner?"Owner action required":"WatchLog is checking"]}/>})}
           {unreported.map(c=><Row key={"cam-"+c.key} tone="warn" title={c.name+" · "+(c.health.tone==="ok"?"Recording needs attention":c.health.label)} body={c.action} meta={["Camera","Owner action required"]}/>)}
+          {online&&noSignal.map(c=><Row key={"input-"+c.id} tone="unknown"
+            title={"No camera connected to input "+c.channel}
+            body={(c.name&&!/^channel\s*\d+$/i.test(c.name)?"Named \u201c"+c.name+"\u201d. ":"")+"The recorder shows no camera on this input. Switch it off so it is not counted, or tell WatchLog a camera should be here."}
+            meta={["Recorder input",canAnswer?"Owner answer needed":"An owner or admin can answer this"]}
+            action={canAnswer?<span style={{display:"inline-flex",gap:8,flexWrap:"wrap"}}>
+              <button type="button" className="ow-btn quiet small" disabled={Boolean(inputBusy)} onClick={()=>answerInput(c,"switch_off")}>Switch off</button>
+              <button type="button" className="ow-btn quiet small" disabled={Boolean(inputBusy)} onClick={()=>answerInput(c,"camera_expected")}>A camera should be here</button>
+            </span>:null}/>)}
           {online&&!recorderIssues.length&&!cameraFaults.length&&!unreported.length&&(stats.healthUnknown||stats.recordingUnknown)?<Row tone="unknown" title="Some camera states are Not verified" body="No current fault is reported, but some health or recording states are still unverified. Check the cameras below before treating the picture as complete." meta={["No owner action yet"]}/>:null}
           {online&&!recorderIssues.length&&!cameraFaults.length&&!unreported.length&&!stats.healthUnknown&&!stats.recordingUnknown&&<Row tone="ok" title="No current monitoring fault is reported" meta={["No owner action required"]}/>}
         </div>}
