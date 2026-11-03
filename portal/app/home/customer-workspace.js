@@ -35,7 +35,7 @@ function faultLabel(f){
     storage_fault:"Camera system storage issue",
     storage_degraded:"Camera system storage needs attention",
     disk_full:"Camera system storage is full",
-    video_loss:"No video signal (camera disconnected or input empty)",
+    video_loss:"Camera disconnected",
     camera_offline:"Camera offline",
     not_recording:"Recording is not confirmed",
     recording_storage_fault:"Recording storage issue"
@@ -332,7 +332,8 @@ export default function CustomerHome(){
         {recent.length>0&&<Timeline from={dayAgo} to={now} ticks={ticks} items={recent.map(x=>({at:x.created_at,tone:tone(x.severity)==="unknown"?"info":tone(x.severity),label:(x.title||"Item")+" · "+when(x.created_at,tz),href:x.href||withSite("/notifications/",siteId)}))}/>}
         {attention.length?<div className="ow-rows">{attention.slice(0,3).map(function(item){
           const s=sev(item.severity);
-          return <Row key={String(item.kind)+":"+String(item.id)} tone={s==="critical"?"bad":"warn"} title={item.title} body={item.kind==="health"?faultLabel({reason:String(item.body||"").trim().toLowerCase().replace(/\s+/g,"_")}):item.body} meta={[s==="critical"?"Urgent":"Attention",when(item.created_at,tz)]}
+          const sentence=/\.\s*$/.test(String(item.body||""));
+          return <Row key={String(item.kind)+":"+String(item.id)} tone={s==="critical"?"bad":s==="info"?"unknown":"warn"} title={item.title} body={item.kind==="health"&&!sentence?faultLabel({reason:String(item.body||"").trim().toLowerCase().replace(/\s+/g,"_")}):item.body} meta={[s==="critical"?"Urgent":s==="info"?"Your answer needed":"Attention",when(item.created_at,tz)]}
             action={<a href={item.href||withSite("/notifications/",siteId)}>{item.kind==="health"?"Check monitoring":item.kind==="report"?"Open report":"Review"}</a>}/>;
         })}</div>:faults.length?<div className="ow-rows">{faults.slice(0,3).map(function(f,i){return <Row key={f.id||i} tone="warn" title={f.camera||"Site monitoring"} body={faultLabel(f)} action={<a href={withSite("/site-health/",siteId)}>Check monitoring</a>}/>})}</div>
         :<Empty title="Nothing needs your attention right now.">Anything WatchLog cannot verify stays marked as not verified.</Empty>}

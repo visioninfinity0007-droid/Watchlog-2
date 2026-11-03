@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase, say } from "../../lib/supabase";
-import { cameraStatus, cameraStatusView, cameraSummary, isCountedCamera, recordingView as cameraRecordingView } from "../../lib/camera-status";
+import { cameraAction, cameraStatus, cameraStatusView, cameraSummary, isCountedCamera, recordingView as cameraRecordingView } from "../../lib/camera-status";
 import { requireTenant } from "../shell";
 import { rememberSite, selectedSiteId, withSite } from "../site-context";
 import {
@@ -385,7 +385,7 @@ export default function CustomerCameraView() {
   const offline = cameras.filter((c) => cameraTone(c) === "bad");
   const attention = cameras.filter((c) => cameraTone(c) === "warn");
   const unverified = withVideo.filter((c) => cameraTone(c) === "unknown");
-  const needsAttention = offline.length + attention.length;
+  const needsAttention = offline.length + attention.length + (ctx?.connectivity?.agent_online ? noSignal.length : 0);
   const connected = Boolean(ctx?.connectivity?.agent_online);
   const seen = Boolean(ctx?.connectivity?.last_seen);
   const coverage = ratioPct(ctx?.coverage?.coverage_ratio);
@@ -581,6 +581,9 @@ export default function CustomerCameraView() {
             <Status tone={health.tone}>{health.label}</Status>
             <Status tone={recordingState.tone}>{recordingState.label}</Status>
           </div>
+          {cameraStatus(c) === "no_camera" ? (
+            <p className={styles.evidence}><span>{cameraAction(c)}</span></p>
+          ) : <>
           <p className={styles.evidence}>
             {latest ? (
               <span title={when(latest.device_ts, tz)}>
@@ -598,8 +601,9 @@ export default function CustomerCameraView() {
                 : "No recent view"}
             </span>
           </div>
+          </>}
         </div>
-        <div className={styles.act}>
+        {cameraStatus(c) === "no_camera" ? null : <div className={styles.act}>
           <a href={evidenceHref}>View evidence</a>
           <button
             type="button"
@@ -610,7 +614,7 @@ export default function CustomerCameraView() {
           >
             {busy === c.id ? "Refreshing…" : "Refresh view"}
           </button>
-        </div>
+        </div>}
       </article>
     );
   }
