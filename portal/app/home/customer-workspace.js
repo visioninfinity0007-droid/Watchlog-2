@@ -2,6 +2,7 @@
 
 import {useCallback,useEffect,useState} from "react";
 import {supabase} from "../../lib/supabase";
+import {cameraSummary,isCountedCamera,workingRatio} from "../../lib/camera-status";
 import {requireTenant} from "../shell";
 import {rememberSite,selectedSiteId,withSite} from "../site-context";
 import {selectSiteProfile,deriveSiteDay,eligible,askQuestions,acceptPeriod,periodMeasure} from "../owner/site-profiles";
@@ -10,7 +11,8 @@ import RestaurantIntelligence from "./restaurant-intelligence-v4";
 import {coverageTruth,OwnerPage,AskBar,SiteSelect,Lead,Section,Row,Status,Ledger,RailSection,Stat,Figure,Summary,Bars,HBars,Compare,Empty,Loading,Notice,AskLinks,Timeline,ratioPct,num,fmt,tone} from "../owner/ui";
 
 function sev(v){return String(v||"info").toLowerCase()}
-function needsAttention(x){return ["critical","warning","attention"].includes(sev(x&&x.severity))}
+// 0180: an input with no camera is an info item the owner must answer, so it is listed too.
+function needsAttention(x){return ["critical","warning","attention"].includes(sev(x&&x.severity))||(x&&x.kind==="health"&&sev(x.severity)==="info")}
 function when(ts,timeZone){
   if(!ts)return "";
   try{return new Intl.DateTimeFormat("en-PK",{timeZone:timeZone||"Asia/Karachi",day:"numeric",month:"short",hour:"numeric",minute:"2-digit",hour12:true}).format(new Date(ts))+" · site time"}
@@ -190,9 +192,11 @@ export default function CustomerHome(){
 
   const site=sites.find(function(x){return String(x.id)===String(siteId)})||null;
   const tz=site?.timezone;
-  // Inputs with no video signal (empty input or disconnected camera) are not counted as cameras.
-  const cams=((ctx&&ctx.cameras)||[]).filter(function(x){return x.monitor&&!x.no_signal});
-  const healthy=cams.filter(function(x){return String(x.health_state||"").toLowerCase()==="operational"}).length;
+  // 0180: one camera summary (unused inputs are not cameras); every page shows the same count.
+  const camSummary=cameraSummary(ctx);
+  const camRatio=workingRatio(camSummary);
+  const cams=((ctx&&ctx.cameras)||[]).filter(isCountedCamera);
+  const healthy=camSummary.working;
   const connected=Boolean(ctx&&ctx.connectivity&&ctx.connectivity.agent_online);
   const seen=Boolean(ctx&&ctx.connectivity&&ctx.connectivity.last_seen);
   const faults=(ctx&&ctx.faults)||[];
@@ -280,7 +284,7 @@ export default function CustomerHome(){
       <div style={{marginTop:10}}><Ledger ratio={coverage===null?null:coverage/100} classes={currentCoverage!==null?daily?.coverage?.classes:null}/></div>
       <div style={{marginTop:8}}>
         <Stat label="Site connection" value={<Status tone={connected?"ok":seen?"bad":"unknown"}>{connected?"Connected":seen?"Disconnected":"Not connected yet"}</Status>}/>
-        <Stat label="Cameras confirmed healthy" value={cams.length&&connected?healthy+" of "+cams.length:null} note={cams.length&&!connected?"not verified while disconnected":null}/>
+        <Stat label="Cameras working" value={camRatio?camRatio.replace("/"," of "):null} note={cams.length&&!connected?"not verified while disconnected":camSummary.unused_inputs?camSummary.unused_inputs+" recorder input"+(camSummary.unused_inputs===1?"":"s")+" with no camera":null}/>
       </div>
     </RailSection>
     {businessProfile&&<SiteRailFacts profile={profile} day={day}/>}
@@ -300,7 +304,7 @@ export default function CustomerHome(){
   const mobileSummary=busy?null:<Summary items={[
     {value:String(attention.length),label:"Need review"},
     {value:coverage===null?"Not verified":coverage+"%",label:"Monitoring coverage",muted:coverage===null,ledger:coverage===null?null:coverage/100,classes:currentCoverage!==null?daily?.coverage?.classes:null},
-    {value:cams.length&&connected?healthy+"/"+cams.length:"—",label:"Cameras healthy",muted:!cams.length||!connected},
+    {value:camRatio||"—",label:"Cameras working",muted:!camRatio},
     restaurantComposer&&completedMetrics.length?{value:String(completedMetrics[0].value??"—"),label:completedMetrics[0].label||"Latest business figure"}:day&&(day.opening||day.firstActivity)?{value:(day.opening&&day.opening.at)||day.firstActivity,label:day.opening&&day.opening.verified?"Activity began today":"First observed activity"}:analyticsReady?{value:fmt(activity),label:"Activity · 24 hours"}:null,
   ]}/>;
 

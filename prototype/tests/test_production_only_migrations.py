@@ -187,6 +187,15 @@ def _live_functions(conn) -> dict:
     return {r[0]: r[1:] for r in rows}
 
 
+# Pinned signatures that a later migration deliberately redefines: the 0144/0145 file still
+# reproduces the old production body (static check), and the applied chain must end at exactly
+# this newer body (--pg check). signature -> (redefining migration, md5(prosrc) after it).
+REDEFINED_LATER = {
+    # 0180: camera notifications say what is wrong per fault type; same grants and search_path.
+    "wl_notifications(uuid,integer)": ("0180_camera_signal_truth.sql", "3109fde6f8765947af6d5ef55d53c57c"),
+}
+
+
 def _pg_check() -> None:
     if os.environ.get("WATCHLOG_CI_PLAIN_POSTGRES") != "1" or not os.environ.get("SUPABASE_DB_HOST"):
         sys.exit("FATAL: --pg runs only against the disposable CI Postgres "
@@ -217,6 +226,8 @@ def _pg_check() -> None:
         "an unrelated overload changed the pinned set", sorted(with_overload ^ set(live)))
     for sig, (_name, prosrc_md5, secdef, cfg, anon_x, auth_x, public_x) in PRODUCTION_FUNCTIONS.items():
         got = live[sig]
+        if sig in REDEFINED_LATER:
+            prosrc_md5 = REDEFINED_LATER[sig][1]
         assert got[:6] == (prosrc_md5, secdef, cfg, anon_x, auth_x, public_x), (sig, got)
         if sig in INTRODUCED:
             assert got[6] is True, (sig, "service_role must keep execute")

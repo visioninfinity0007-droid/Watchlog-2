@@ -281,6 +281,8 @@ jobs:
         run: python prototype/tests/test_portal_recorder_surfaces.py
       - name: Watch AI customer harness contract
         run: python prototype/tests/test_watch_ai_customer_harness.py
+      - name: One camera status for every owner page (0180)
+        run: node --test tests/camera-status.test.mjs
 
   setup-ui-build:
     runs-on: windows-latest
@@ -612,6 +614,8 @@ jobs:
         run: python prototype/tests/e2e_multi_recorder_faults_pg.py
       - name: Offline-camera fault cause — only video loss is critical, a probe timeout is not verified (0147, NEW-L4)
         run: python prototype/tests/e2e_camera_fault_reason_pg.py
+      - name: Camera signal truth — unused inputs, lost pictures, unconfirmed cameras, owner input answers (0180)
+        run: python prototype/tests/e2e_camera_signal_truth_pg.py
       - name: Multi-recorder capabilities — recorder-scoped overlay and site truth (0149)
         run: python prototype/tests/e2e_multi_recorder_capabilities_pg.py
       - name: Multi-recorder camera jobs — deterministic recorder routing (0150)

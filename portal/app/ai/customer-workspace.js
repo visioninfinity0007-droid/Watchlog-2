@@ -9,6 +9,7 @@ import CustomerHeader from "./customer-header";
 import CustomerWelcome from "./customer-welcome";
 import CustomerComposer from "./customer-composer";
 import styles from "./customer.module.css";
+import {cameraSummary,isCountedCamera} from "../../lib/camera-status";
 
 function ago(ts){if(!ts)return"Not connected yet";const sec=Math.max(0,Math.floor((Date.now()-Date.parse(ts))/1000));if(sec<60)return"Just now";if(sec<3600)return`${Math.floor(sec/60)}m ago`;if(sec<86400)return`${Math.floor(sec/3600)}h ago`;return`${Math.floor(sec/86400)}d ago`}
 function faultLabel(f){const key=String(f?.reason||f?.reason_code||f?.fault_type||"").toLowerCase();const labels={agent_unreachable:"WatchLog connection lost",nvr_unreachable:"Camera system unreachable",nvr_auth_failed:"Camera system sign-in failed",storage_fault:"Camera system storage issue",storage_degraded:"Camera system storage needs attention",disk_full:"Camera system storage is full",video_loss:"Camera offline",camera_offline:"Camera offline",not_recording:"Recording is not confirmed",recording_storage_fault:"Recording storage issue"};return labels[key]||"Monitoring needs attention"}
@@ -29,7 +30,7 @@ export default function CustomerAI(){
     if(!c.booting&&c.messages.length){endRef.current?.scrollIntoView({behavior:c.busy?"smooth":"auto",block:"end"})}
   },[c.booting,c.messages.length,c.busy]);
 
-  const ctx=c.ctx||{},cams=(ctx.cameras||[]).filter(x=>x.monitor&&!x.no_signal),faults=ctx.faults||[],connected=Boolean(ctx.connectivity?.agent_online),seen=Boolean(ctx.connectivity?.last_seen),healthy=cams.filter(x=>String(x.health_state||"").toLowerCase()==="operational").length,recorder=[ctx.recorder?.vendor,ctx.recorder?.model].filter(Boolean).join(" ")||"Not identified",steps=ctx.onboarding?.steps||[];
+  const ctx=c.ctx||{},cams=(ctx.cameras||[]).filter(isCountedCamera),faults=ctx.faults||[],connected=Boolean(ctx.connectivity?.agent_online),seen=Boolean(ctx.connectivity?.last_seen),healthy=cameraSummary(ctx).working,recorder=[ctx.recorder?.vendor,ctx.recorder?.model].filter(Boolean).join(" ")||"Not identified",steps=ctx.onboarding?.steps||[];
   const setupOpen=steps.filter(s=>!s.done);
 
   return <div className="ow">
@@ -54,7 +55,7 @@ export default function CustomerAI(){
             <section className={styles.contextCard}><div className={styles.contextTitle}>Monitoring</div>
               <div className={styles.contextRow}><span>Site connection</span><b className={connected?styles.okText:seen?styles.warnText:styles.mutedText}>{connected?"Connected":seen?"Offline":"Not connected"}</b></div>
               <div className={styles.contextRow}><span>Last contact</span><b>{ago(ctx.connectivity?.last_seen)}</b></div>
-              <div className={styles.contextRow}><span>Cameras healthy</span><b>{!cams.length?"Not configured":connected?`${healthy} of ${cams.length}`:"Not verified"}</b></div>
+              <div className={styles.contextRow}><span>Cameras working</span><b>{!cams.length?"Not configured":connected?`${healthy} of ${cams.length}`:"Not verified"}</b></div>
             </section>
             <section className={styles.contextCard}><div className={styles.contextTitle}>Needs attention</div>{faults.length?<div className={styles.alertList}>{faults.slice(0,4).map((f,i)=><div className={styles.alertRow} key={f.id||i}><span className={styles.alertDot}/><div><b>{f.camera||"Site monitoring"}</b><small>{faultLabel(f)}</small></div></div>)}</div>:<p className={styles.contextMuted}>No current monitoring issue.</p>}<a className={styles.contextAction} href={withSite("/notifications/",c.siteId)}>Open Attention</a></section>
             <section className={styles.contextCard}><div className={styles.contextTitle}>Reports</div>
