@@ -4,6 +4,7 @@
 // governed data makes it eligible (see site-profiles.js). Facts are deterministic; recommended next
 // steps suggest an investigation and never assert a cause.
 import { Section, Row, Metrics, Bars, HBars, Empty, RailSection, Stat } from "./ui";
+import RoomOccupancy from "./room-occupancy";
 import { withSite } from "../site-context";
 import { minutesLabel } from "./site-profiles";
 
@@ -133,12 +134,13 @@ export function SiteAfterHours({ day, siteId }) {
 }
 
 // The owner's operating story for a site type, in decision order.
-export function SiteOperations({ profile, day, siteId, first, include }) {
+// 0181: the hour-by-hour view is people in each room (counted by the hourly review), not activity
+// episodes; it replaces the episode timeline and the episode-based area bars.
+export function SiteOperations({ profile, day, siteId, first, include, date }) {
   if (!day) return null;
   const want = k => !include || include.includes(k);
   return <>
-    {want("timeline") && <SiteTimeline profile={profile} day={day} first={first} />}
-    {want("zones") && <SiteZones profile={profile} day={day} filter={profile.key === "factory" ? z => !z.logistics : undefined} />}
+    {(want("timeline") || want("zones")) && <RoomOccupancy siteId={siteId} date={date} first={first} />}
     {want("gaps") && <SiteGaps profile={profile} day={day} siteId={siteId} />}
     {want("logistics") && profile.key === "factory" && <SiteZones profile={profile} day={day} filter={z => z.logistics} title="Material movement" question="When did material stores and dispatch see activity?" />}
     {want("vehicles") && (profile.key === "warehouse" || profile.key === "factory") && <SiteVehicles profile={profile} day={day} />}

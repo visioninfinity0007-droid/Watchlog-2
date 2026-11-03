@@ -143,7 +143,10 @@ function GenericInsights({siteId,data,period,days,profile,siteDay,dayDate}){
   const op=officePeriodView(period,profile);
   const business=profile?.composer==="business";
   const can=business&&siteDay?eligible(profile,siteDay,period):{};
-  const hasDay=Boolean(business&&siteDay&&(can.timeline||can.zones));
+  const hasDay=Boolean(business&&siteDay);
+  // 0181: detection counts, activity-episode trends and empty rule panels told an owner nothing;
+  // business sites show people per room (SiteOperations) and exceptions only.
+  const legacyCharts=!business;
   if(!configured&&!measured&&!op&&!hasDay)return <>
     <Lead tone="unknown" title="Activity insights are not configured yet" body="Choose what WatchLog should measure at this site."/>
     <Empty title="Choose what to measure" action={<a className="ow-btn" href={withSite("/analytics/studio/",siteId)}>Set up activity insights</a>}>Add Activity Rules for the patterns that matter. Until then, WatchLog will not turn missing measurements into zero activity.</Empty>
@@ -158,29 +161,29 @@ function GenericInsights({siteId,data,period,days,profile,siteDay,dayDate}){
   return <>
     <Lead tone={after?"warn":measured?"info":"unknown"} title={leadTitle} body={opLead&&!(op&&op.ready)?"From the latest completed "+profile.dayNoun+" within configured hours. WatchLog shows when areas were quiet; it does not know why.":leadBody} action={after?<a className="ow-btn quiet" href={withSite("/notifications/",siteId)}>Review after-hours</a>:null}/>
 
-    {hasDay&&<><div className="ow-label" style={{marginBottom:10}}>{"Latest completed "+profile.dayNoun+(dayDate?" · "+dateLabel(dayDate):"")}</div><SiteOperations profile={profile} day={siteDay} siteId={siteId} first/></>}
+    {hasDay&&<><div className="ow-label" style={{marginBottom:10}}>{"Latest completed "+profile.dayNoun+(dayDate?" · "+dateLabel(dayDate):"")}</div><SiteOperations profile={profile} day={siteDay} siteId={siteId} date={dayDate||null} first/></>}
 
-    {op&&<Section first={!hasDay} title={business?profile.comparisonLabel+" by "+profile.dayNoun:"Activity trend"} note={(op.days===7?"By completed "+profile.dayNoun:"By day")+" · "+op.m.note}>
+    {legacyCharts&&op&&<Section first={!hasDay} title={business?profile.comparisonLabel+" by "+profile.dayNoun:"Activity trend"} note={(op.days===7?"By completed "+profile.dayNoun:"By day")+" · "+op.m.note}>
       <Bars question="When was activity highest?" showValues={op.daily.length<=10}
         series={op.daily.map(d=>({label:op.daily.length<=10?dayShort(d.date):dayMonth(d.date).replace(/ .*/,""),value:d.value||0,gap:!d.seen,prev:!d.working&&d.seen,peak:Boolean(peak&&d.date===peak.date),title:d.date+": "+(d.seen?n(d.value)+" · "+op.m.note:"not observed")}))}
         legend={<><span>Observed</span>{op.daily.some(d=>!d.working)&&<span className="prev">Non-working day</span>}{op.daily.some(d=>!d.seen)&&<span className="gap">Not observed</span>}</>}/>
       {peak&&<p className="ow-muted" style={{fontSize:12.5,marginTop:8}}>Highest: <b style={{color:"var(--ow-ink)"}}>{dateLabel(peak.date)}</b>, {n(peak.value)} ({op.m.note}).</p>}
     </Section>}
 
-    {op&&<Section title="What changed" note={"Last "+op.days+" days vs the previous "+op.prevDays}>
+    {legacyCharts&&op&&<Section title="What changed" note={"Last "+op.days+" days vs the previous "+op.prevDays}>
       {op.ready?<><Compare rows={op.rows}/><div className="ow-legend" style={{marginTop:10}}><span>This period</span><span className="prev">Previous period</span></div></>
         :<Empty title="Reliable comparison not ready yet">Current period: {op.observed} of {op.days} observed days. Previous period: {op.prevObserved} of {op.prevDays}.</Empty>}
       <p className="ow-muted" style={{fontSize:12,marginTop:10}}>Missing days are gaps; WatchLog never turns missing measurements into zero activity.</p>
     </Section>}
 
-    {op&&op.ready&&op.areas.length>0&&<Section title={"Area activity vs the previous "+op.prevDays+" days"} note="Activity episodes at configured camera purposes · observations, not output or sales">
+    {legacyCharts&&op&&op.ready&&op.areas.length>0&&<Section title={"Area activity vs the previous "+op.prevDays+" days"} note="Activity episodes at configured camera purposes · observations, not output or sales">
       <Compare rows={op.areas}/>
     </Section>}
 
-    <Section first={!op&&!hasDay} title="Where activity came from" note={"Activity rule entries, "+range} action={<a href={withSite("/analytics/studio/",siteId)}>Activity Rules</a>}>
+    {(legacyCharts||rules.length>0)&&<Section first={!op&&!hasDay} title="Where activity came from" note={"Activity rule entries, "+range} action={<a href={withSite("/analytics/studio/",siteId)}>Activity Rules</a>}>
       {rules.length?<HBars question="Which rules recorded the most activity?" items={rules.slice(0,8).map(r=>({key:r.rule_id,label:r.name||label(r.analytic_key||r.rule_type),note:(r.camera||"Camera")+" · "+label(r.rule_type||r.analytic_key),value:r.count}))}/>
         :<Empty title="No activity insights yet.">Add an Activity Rule when you want WatchLog to measure a specific pattern.</Empty>}
-    </Section>
+    </Section>}
 
     <Section title="Exceptions" count={after||null}>
       {after?<div className="ow-rows"><Row tone="warn" title={after+" after-hours activity "+(after===1?"item":"items")} body="Recorded outside the site's configured hours." meta={[range]} action={<a href={withSite("/notifications/",siteId)}>Review</a>}/></div>

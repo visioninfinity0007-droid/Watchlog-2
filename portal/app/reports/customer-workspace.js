@@ -259,6 +259,17 @@ function MonitoringDetail({coverage,cameras,restaurant}){
 }
 
 // The saved daily management brief for a completed day.
+// 0181: analytics this customer asked for (for example people entering and leaving), counted by the
+// daily review from the cameras the site named. Shown only when the site has any.
+function CustomMetrics({items}){
+  const rows=(items||[]).filter(x=>x&&x.label&&typeof x.value==="number");
+  if(!rows.length)return null;
+  return <Section title="Your custom analytics" count={rows.length>1?rows.length:null}>
+    <div className="ow-rows">{rows.map(x=><Row key={x.key||x.label} compact tone="info" title={x.label}
+      body={x.note||null} action={<b style={{fontSize:20}}>{fmtN(x.value)}</b>}/>)}</div>
+  </Section>;
+}
+
 function EvidenceReport({snapshot,siteId,activity}){
   const p=snapshot?.payload||{},incidents=p.incidents||[],coverage=p.coverage||{},cameras=p.camera_coverage||[],insights=p.site_insights||[],actionItems=p.action_items||[],actions=p.priority_actions||[];
   const restaurant=p.site_type==="restaurant"||p.report_profile==="restaurant_business_owner_v1";
@@ -271,6 +282,7 @@ function EvidenceReport({snapshot,siteId,activity}){
     {(insights.length>0||!activity)&&<Section title={restaurant?"Business":"Operations"}>
       {insights.length?<InsightCards items={insights}/>:<Empty title="No operating observations were saved for this day."/>}
     </Section>}
+    <CustomMetrics items={p.custom_metrics}/>
     {activity||null}
     {(actionItems.length>0||actions.length>0)&&<PriorityActions items={actionItems} fallback={actions} siteId={siteId} reportId={snapshot?.report_id}/>}
     <MonitoringDetail coverage={coverage} cameras={cameras} restaurant={restaurant}/>
@@ -401,7 +413,7 @@ export default function CustomerReports(){
       const zoned=Boolean(siteDay?.configuredZones?.length);
       const activity=<>
         <OfficeDayReport title={capitalDay+" activity"} data={r.officeDay} periodLabel={dayLabel} dayNoun={dayNoun} showAreas={!zoned} profile={r.profile} siteDay={siteDay}/>
-        <SiteOperations profile={r.profile} day={siteDay} siteId={r.siteId} include={["timeline","zones","gaps","logistics","vehicles","checkout"]}/>
+        <SiteOperations profile={r.profile} day={siteDay} siteId={r.siteId} date={r.view==="yesterday"?(r.snapshot?.report_date||null):null} include={["timeline","zones","gaps","logistics","vehicles","checkout"]}/>
       </>;
       reportBody=<>
         {r.view==="yesterday"&&r.snapshot?<EvidenceReport snapshot={r.snapshot} siteId={r.siteId} activity={activity}/>

@@ -263,29 +263,40 @@ async def list_sites() -> list[dict]:
 
 @mcp.tool(annotations=READ)
 async def get_rules(site_id: str) -> dict:
-    """The WatchLog rules for any sentence an owner may read, plus this site's governed context (if set up)."""
+    """The WatchLog rules for any sentence an owner may read, this site's governed context (if set up) and the
+    custom metrics the site asked for: count each one every hour, following its instruction and cameras."""
     sites = await _call("select public.wl_review_sites()")
     s = next((x for x in sites if x["site_id"] == site_id), None)
     if not s:
         raise ValueError("unknown or not permitted site")
     return {"owner_text_rules": RULES.get("owner_text_rules"), "site_context": _brief(s["tenant"], s["site"]),
-            "site": {k: s[k] for k in ("tenant", "site", "site_type", "timezone", "open_time", "close_time", "overnight", "working_days")}}
+            "site": {k: s[k] for k in ("tenant", "site", "site_type", "timezone", "open_time", "close_time", "overnight", "working_days")},
+            "custom_metrics": await _call("select public.wl_review_custom_metrics(%s::uuid)", site_id)}
 
 
 @mcp.tool(annotations=READ)
-async def get_hour(site_id: str, hour_start_utc: str, max_stills_per_camera: int = 4) -> dict:
+async def get_hour(site_id: str, hour_start_utc: str, max_stills_per_camera: int = 4,
+                   cameras: list[str] | None = None) -> dict:
     """One hour of evidence for a site. hour_start_utc is ISO 8601 (e.g. 2026-10-27T08:00:00Z). Returns monitoring
-    gaps, event counts and the stills grouped by camera, sampled to at most max_stills_per_camera per camera
-    (spread across the hour; total counts are kept). Then call get_stills with the event_ids you want to see."""
+    gaps, event counts and the stills grouped by camera channel, sampled to at most max_stills_per_camera per camera
+    (spread across the hour; total counts are kept). Then call get_stills with the event_ids you want to see.
+    cameras: only these camera names (for a custom metric or a request); then up to 60 stills per camera, in
+    time order, so you can follow people through the hour."""
     h = await _call("select public.wl_review_hour(%s::uuid, %s::timestamptz)", site_id, hour_start_utc)
-    by_cam: dict[str, list] = defaultdict(list)
+    # Grouped by channel, not name: recorders often give every camera the same default name
+    # (HASCO: eight "Camera 01"), which sampled a whole site as one camera.
+    wanted = {str(c).strip().lower() for c in (cameras or []) if str(c).strip()}
+    by_cam: dict[tuple[str, str], list] = defaultdict(list)
     for s in h.pop("stills", []):
-        by_cam[s.get("camera") or "Camera"].append(s)
-    n = max(1, min(int(max_stills_per_camera), 12))
+        if wanted and str(s.get("camera") or "").strip().lower() not in wanted:
+            continue
+        by_cam[(str(s.get("channel") or ""), s.get("camera") or "Camera")].append(s)
+    n = max(1, min(int(max_stills_per_camera), 60 if wanted else 12))
     cams = []
-    for cam, items in sorted(by_cam.items()):
+    for (ch, name), items in sorted(by_cam.items(), key=lambda kv: (len(kv[0][0]), kv[0][0], kv[0][1])):
         pick = items if len(items) <= n else [items[round(i * (len(items) - 1) / (n - 1))] for i in range(n)] if n > 1 else [items[len(items) // 2]]
-        cams.append({"camera": cam, "camera_purpose": items[0].get("camera_purpose"), "total_stills": len(items),
+        cams.append({"camera": f"{name} (ch {ch})" if ch else name, "channel": ch or None,
+                     "camera_purpose": items[0].get("camera_purpose"), "total_stills": len(items),
                      "sampled": [{"event_id": s["event_id"], "captured_at": s["captured_at"], "capture_source": s["capture_source"]} for s in pick]})
     h["cameras"] = cams
     h["total_stills"] = sum(c["total_stills"] for c in cams)
@@ -306,11 +317,23 @@ async def get_stills(event_ids: list[int]) -> list:
 @mcp.tool(annotations=WRITE)
 async def save_hour_review(site_id: str, hour_start_utc: str, summary: str, observations: list[dict] | None = None,
                            attention: list[dict] | None = None, quality_notes: str | None = None,
-                           stills_reviewed: list[int] | None = None) -> dict:
+                           stills_reviewed: list[int] | None = None, metrics: list[dict] | None = None,
+                           occupancy: list[dict] | None = None) -> dict:
     """Save (or replace) your review of one hour. summary: 1-3 factual sentences. observations: [{camera, time,
     note}]. attention: items needing the owner's attention [{camera, time, reason, severity: low|medium|high}].
-    quality_notes: camera/image problems. stills_reviewed: event_ids you actually looked at."""
-    review = {"observations": observations or [], "attention": attention or [], "quality_notes": quality_notes or ""}
+    quality_notes: camera/image problems. stills_reviewed: event_ids you actually looked at.
+    metrics: this hour's value for each custom metric from get_rules [{key, value (number), note}].
+    occupancy: people visible in each camera's room this hour [{camera, people_max, people_avg}] - people_max is
+    the most people seen at once in any still you opened, people_avg the average over those stills."""
+    clean = [{"key": str(m.get("key")), "value": m.get("value"), "note": str(m.get("note") or "")}
+             for m in (metrics or []) if isinstance(m, dict) and m.get("key")
+             and isinstance(m.get("value"), (int, float))]
+    rooms = [{"camera": str(o.get("camera")), "people_max": o.get("people_max"), "people_avg": o.get("people_avg")}
+             for o in (occupancy or []) if isinstance(o, dict) and o.get("camera")
+             and isinstance(o.get("people_max"), (int, float))
+             and isinstance(o.get("people_avg", 0), (int, float))]
+    review = {"observations": observations or [], "attention": attention or [], "quality_notes": quality_notes or "",
+              "metrics": clean, "occupancy": rooms}
     return await _call("select public.wl_review_save_hour(%s::uuid, %s::timestamptz, %s, %s::jsonb, %s::bigint[])",
                        site_id, hour_start_utc, summary, json.dumps(review), stills_reviewed or [])
 
@@ -324,13 +347,34 @@ async def get_day(site_id: str, business_date: str) -> dict:
 
 @mcp.tool(annotations=WRITE)
 async def publish_day_report(site_id: str, business_date: str, summary: str, highlights: list[str],
-                             action_items: list[dict]) -> dict:
+                             action_items: list[dict], custom_metrics: list[dict] | None = None) -> dict:
     """Publish the daily compile into that day's report (shown in the portal and sent with the daily delivery).
     summary: a short management brief. highlights: up to 10 one-line facts. action_items: up to 10
     [{id: stable lowercase id like 'reception-unattended-pm', title, body, priority: high|medium|low}].
+    custom_metrics: the day total of each custom metric [{key, label, value (number), note}].
     Owner-visible wording is checked again by the database on save."""
-    return await _call("select public.wl_review_publish_day(%s::uuid, %s::date, %s, %s::jsonb, %s::jsonb)",
-                       site_id, business_date, summary, json.dumps(highlights), json.dumps(action_items))
+    if custom_metrics is None:
+        return await _call("select public.wl_review_publish_day(%s::uuid, %s::date, %s, %s::jsonb, %s::jsonb)",
+                           site_id, business_date, summary, json.dumps(highlights), json.dumps(action_items))
+    return await _call("select public.wl_review_publish_day(%s::uuid, %s::date, %s, %s::jsonb, %s::jsonb, %s::jsonb)",
+                       site_id, business_date, summary, json.dumps(highlights), json.dumps(action_items),
+                       json.dumps(custom_metrics))
+
+
+@mcp.tool(annotations=READ)
+async def list_requests(site_id: str) -> list:
+    """Questions customers asked in the portal chat that need someone to look at the cameras, oldest first:
+    [{request_id, question, asked_at}]. Answer each with answer_request in the same run."""
+    return await _call("select public.wl_review_requests(%s::uuid)", site_id)
+
+
+@mcp.tool(annotations=WRITE)
+async def answer_request(request_id: int, answer: str, stills_reviewed: list[int] | None = None) -> dict:
+    """Answer one customer request. The answer is posted in the customer's chat and appears in their Attention
+    list. answer: plain, factual sentences in the owner text rules; describe people by appearance only; say
+    clearly what could not be determined. stills_reviewed: event_ids you looked at."""
+    return await _call("select public.wl_review_answer_request(%s, %s, %s::bigint[])",
+                       int(request_id), answer, stills_reviewed or [])
 
 
 app = mcp.streamable_http_app()

@@ -283,6 +283,8 @@ jobs:
         run: python prototype/tests/test_watch_ai_customer_harness.py
       - name: One camera status for every owner page (0180)
         run: node --test tests/camera-status.test.mjs
+      - name: People per room by hour replaces activity episodes; custom analytics in the report (0181)
+        run: node --test tests/room-occupancy.test.mjs
 
   setup-ui-build:
     runs-on: windows-latest
@@ -616,6 +618,8 @@ jobs:
         run: python prototype/tests/e2e_camera_fault_reason_pg.py
       - name: Camera signal truth — unused inputs, lost pictures, unconfirmed cameras, owner input answers (0180)
         run: python prototype/tests/e2e_camera_signal_truth_pg.py
+      - name: Camera review requests and custom review metrics (0181)
+        run: python prototype/tests/e2e_review_requests_pg.py
       - name: Multi-recorder capabilities — recorder-scoped overlay and site truth (0149)
         run: python prototype/tests/e2e_multi_recorder_capabilities_pg.py
       - name: Multi-recorder camera jobs — deterministic recorder routing (0150)
@@ -725,6 +729,9 @@ jobs:
       - name: Recorder card grounding and per-recorder Site Control target tests
         working-directory: prototype/supabase/functions/watchlog-ai
         run: deno test recorder_card_test.ts site_control_target_test.ts
+      - name: Camera review requests from Ask WatchLog (0181)
+        working-directory: prototype/supabase/functions/watchlog-ai
+        run: deno test review_request_test.ts
       - name: Type-check the WatchLog AI edge function (provider router + secure config)
         working-directory: prototype/supabase/functions/watchlog-ai
         run: deno check index.ts
