@@ -1,0 +1,99 @@
+"use client";
+
+// 0181: what an owner actually asks — how many people were in each room, hour by hour — plus the
+// custom counts the site asked for (for example people entering and leaving). Counted by the hourly
+// review; hours are site time. Replaces the older per-hour activity charts.
+import { useEffect, useState } from "react";
+import { supabase } from "../../lib/supabase";
+import { Section, Empty, Loading } from "./ui";
+
+function hourLabel(h) {
+  const n = ((Number(h) % 24) + 24) % 24;
+  return (n % 12 === 0 ? 12 : n % 12) + (n < 12 ? " am" : " pm");
+}
+
+function shade(value, max) {
+  if (value === null || value === undefined) return "transparent";
+  if (!max) return "var(--ow-paper, #f6f4ee)";
+  const a = 0.12 + 0.6 * Math.min(1, value / max);
+  return `rgba(84, 72, 214, ${a.toFixed(2)})`;
+}
+
+export function occupancyColumns(data) {
+  const reviewed = (data?.hours_reviewed || []).map(Number).filter(Number.isFinite);
+  const open = Number.isFinite(data?.open_hour) ? data.open_hour : null;
+  const close = Number.isFinite(data?.close_hour) ? data.close_hour - 1 : null;
+  const lo = Math.min(...[open, ...reviewed].filter((x) => x !== null));
+  const hi = Math.max(...[close, ...reviewed].filter((x) => x !== null));
+  if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi < lo) return [];
+  return Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
+}
+
+export function busiestRoom(data) {
+  let best = null;
+  for (const r of data?.rooms || []) {
+    for (const [h, v] of Object.entries(r.hours || {})) {
+      if (typeof v?.max === "number" && (!best || v.max > best.max)) best = { room: r.room, hour: Number(h), max: v.max };
+    }
+  }
+  return best;
+}
+
+export default function RoomOccupancy({ siteId, date, title, first }) {
+  const [data, setData] = useState(undefined);
+  useEffect(() => {
+    let live = true;
+    setData(undefined);
+    if (!siteId) return undefined;
+    supabase().rpc("wl_my_room_occupancy", { p_site_id: siteId, p_date: date || null })
+      .then((r) => { if (live) setData(r.error ? null : r.data); });
+    return () => { live = false; };
+  }, [siteId, date]);
+
+  const heading = title || "People in each room";
+  if (data === undefined) return <Section first={first} title={heading}><Loading label="Loading room counts" /></Section>;
+  const rooms = (data?.rooms || []).filter((r) => Object.keys(r.hours || {}).length);
+  const metrics = (data?.metrics || []).filter((m) => typeof m.total === "number");
+  const cols = occupancyColumns(data);
+  if (!data || (!rooms.length && !metrics.length) || !cols.length) {
+    return <Section first={first} title={heading}>
+      <Empty title="Room counts appear after the first hourly review of this day." />
+    </Section>;
+  }
+  const reviewed = new Set((data.hours_reviewed || []).map(Number));
+  const max = Math.max(1, ...rooms.flatMap((r) => Object.values(r.hours || {}).map((v) => Number(v?.max) || 0)));
+  const top = busiestRoom(data);
+  const cell = { padding: "6px 4px", textAlign: "center", fontVariantNumeric: "tabular-nums", minWidth: 34, borderRadius: 4 };
+  return <Section first={first} title={heading}
+    note="Most people seen at once in each room during the hour · site time · a dash means that hour has not been reviewed yet">
+    {top && <p style={{ fontSize: 14, margin: "0 0 10px" }}>
+      Busiest: <b>{top.room}</b>, up to <b>{top.max}</b> {top.max === 1 ? "person" : "people"} at {hourLabel(top.hour)}.
+      {metrics.map((m) => <span key={m.key}> · {m.label}: <b>{m.total}</b></span>)}
+    </p>}
+    <div style={{ overflowX: "auto" }}>
+      <table className="ow-table" style={{ minWidth: 120 + cols.length * 40 }}>
+        <thead><tr><th>Room</th>{cols.map((h) => <th key={h} style={{ textAlign: "center", whiteSpace: "nowrap" }}>{hourLabel(h)}</th>)}</tr></thead>
+        <tbody>
+          {rooms.map((r) => <tr key={r.room}>
+            <td><b>{r.room}</b></td>
+            {cols.map((h) => {
+              const v = r.hours?.[String(h)];
+              const n = typeof v?.max === "number" ? v.max : null;
+              return <td key={h} title={n === null ? "Not reviewed" : `${n} at most · ${Number(v.avg ?? n).toFixed(1)} on average`}
+                style={{ ...cell, background: shade(n, max), color: n !== null && n / max > 0.6 ? "#fff" : undefined }}>
+                {n === null ? (reviewed.has(h) ? "0" : "—") : n}
+              </td>;
+            })}
+          </tr>)}
+          {metrics.map((m) => <tr key={m.key}>
+            <td><b>{m.label}</b><br /><small className="ow-muted">{m.total} in total</small></td>
+            {cols.map((h) => {
+              const v = m.hours?.[String(h)];
+              return <td key={h} style={cell}>{typeof v === "number" ? v : reviewed.has(h) ? "0" : "—"}</td>;
+            })}
+          </tr>)}
+        </tbody>
+      </table>
+    </div>
+  </Section>;
+}

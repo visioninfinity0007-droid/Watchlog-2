@@ -25,9 +25,17 @@ Internal operator runbook. The routines use the WatchLog review connector
 >    level per area, people present (counts are detections, not unique people), anything that needs the
 >    owner's attention, and image-quality problems (glare, blocked or dark view, wrong angle).
 >    Never identify anyone or guess identity, gender, age or intent.
-> 5. Call `save_hour_review` with a 1–3 sentence factual summary, observations, attention items (with
->    severity) and the event_ids you looked at.
-> Finish with one line per site: hour reviewed, stills seen, attention items.
+> 5. Custom metrics (0181): `get_rules` returns `custom_metrics`. For each, call `get_hour` with
+>    `cameras` set to its cameras and `max_stills_per_camera` 60, open every still from those cameras in
+>    time order and count exactly as its instruction says.
+> 6. Call `save_hour_review` with a 1–3 sentence factual summary, observations, attention items (with
+>    severity), the event_ids you looked at, and `metrics` [{key, value, note}] for each custom metric.
+> 7. Requests (0181): call `list_requests`. For each, look at the cameras and hours the question needs
+>    (`get_hour` with `cameras`, within the last 24 hours) and answer with `answer_request`: plain factual
+>    sentences under the owner text rules, people described only by appearance and position, times in
+>    site local time, never identify anyone, say clearly what could not be determined. Answer every open
+>    request in the run (customers are told to expect the answer within 60 minutes).
+> Finish with one line per site: hour reviewed, stills seen, attention items, requests answered.
 
 ## Routine 2: daily compile and publish (daily, 06:30 Asia/Karachi)
 
@@ -43,7 +51,11 @@ Runs before the 07:15 report delivery.
 >    up to 6 highlights (one factual line each) and up to 5 action items. Each action item needs a stable
 >    lowercase id (reuse yesterday's id for the same issue), a title, an evidence-backed body and a
 >    priority. Recommend only from repeated evidence, confirmed configuration gaps or health failures.
-> 5. Call `publish_day_report`.
+> 5. For each custom metric from `get_rules`, add up the hourly values (`review.metrics`) of that day's
+>    hourly reviews; the note says it is an estimate from the named camera and which hours were not reviewed.
+> 6. Call `publish_day_report` with `custom_metrics` [{key, label, value, note}] when the site has any.
+> Everything published is read by the business owner: never mention WatchLog's processes, reviews,
+> connectors or AI; action items are only things the owner or staff can do on site.
 > Finish with one line per site: date, hours reviewed out of the window, published yes/no.
 
 ## Notes

@@ -3,6 +3,7 @@ import { coerceModelResult, UNREADABLE_ANSWER } from "./model_result.ts";
 import { applyCustomerVocabulary, customerCardData, harnessMessage, harnessTenantKey, modelToolView } from "./harness.ts";
 import { groundRecorderCards, recorderCardData, verifiedOnThisRecorder } from "./recorder_card.ts";
 import { siteControlTarget, targetSiteControlActions } from "./site_control_target.ts";
+import { reviewRequestAck, reviewRequestRefused, visualReviewIntent } from "./review_request.ts";
 import { buildProvider, legacyEnvProvider } from "./providers/registry.ts";
 import type { ChatMessage } from "./providers/types.ts";
 import {
@@ -1004,6 +1005,22 @@ Deno.serve(async (req) => {
 
     const append = await sb.rpc("wl_ai_append_message", { p_conversation_id: conversationId, p_role: "user", p_content: prompt, p_payload: { source: "portal" } });
     if (append.error) throw append.error;
+
+    // 0181: a question that needs someone to look at the cameras is queued for the next hourly
+    // review; the answer is posted in this conversation. The customer is told when to expect it.
+    if (visualReviewIntent(prompt) && !internalMechanicsIntent(prompt)) {
+      const queued = await sb.rpc("wl_review_request_create", { p_site_id: siteId, p_conversation_id: conversationId, p_question: prompt });
+      const ack = queued.error ? reviewRequestRefused(String(queued.error?.message || "")) : reviewRequestAck();
+      try {
+        await service.rpc("wl_ai_log_route", {
+          p: { ...baseAudit(normalizeMode(body?.mode), "no_model", { outcome: queued.error ? "review_request_refused" : "review_request_queued", tool_calls: [] }),
+               tenant_id: tenantRes.data, site_id: siteId, user_id: user.id, conversation_id: conversationId },
+        });
+      } catch { /* audit is best-effort */ }
+      const savedAck = await service.rpc("wl_ai_append_assistant_message", { p_conversation_id: conversationId, p_user_id: user.id, p_content: ack.answer, p_payload: { cards: [], suggestions: [], proposed_actions: [], mode: ack.mode, review_request_id: queued.data?.request_id ?? null } });
+      if (savedAck.error) throw savedAck.error;
+      return response(req, { ...ack, conversation_id: conversationId });
+    }
 
     const [ctxResult, historyResult] = await Promise.all([
       sb.rpc("wl_ai_context", { p_site_id: siteId }),

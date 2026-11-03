@@ -30,7 +30,8 @@ export type RouteKind = "no_model" | "ai_primary" | "ai_fallback" | "guided_fall
 export type EgressDecision = "local" | "external" | "external_text_only" | "blocked_local_only" | "n/a";
 export type RouteOutcome =
   | "ok" | "deterministic" | "customer_boundary" | "no_provider_configured" | "config_invalid"
-  | "egress_blocked" | "all_providers_failed" | "router_error";
+  | "egress_blocked" | "all_providers_failed" | "router_error"
+  | "review_request_queued" | "review_request_refused";   // 0181: camera review hand-off
 
 // The audit envelope — everything the platform admin / eval needs, and nothing the browser gets.
 export interface RouteAudit {
