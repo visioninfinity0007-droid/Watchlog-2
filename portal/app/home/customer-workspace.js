@@ -38,7 +38,8 @@ function faultLabel(f){
     video_loss:"Camera disconnected",
     camera_offline:"Camera offline",
     not_recording:"Recording is not confirmed",
-    recording_storage_fault:"Recording storage issue"
+    recording_storage_fault:"Recording storage issue",
+    tamper:"View blocked or too dark"
   };
   return labels[key]||"Monitoring needs attention";
 }

@@ -46,7 +46,6 @@ export default function SiteList({settings}){
       <Section title={current.name+" settings"} note="Settings below apply to this site only.">
         <div className="ow-rows">
           <Row compact tone="neutral" title="Setup & Support" body={current.online?"Review or change the current WatchLog setup.":"Connect WatchLog and choose what to monitor."} action={<a href={withSite("/setup/",current.id)}>{current.online?"Review setup":"Continue setup"}</a>}/>
-          <Row compact tone="neutral" title="Camera settings" body="Camera areas and supported camera-system settings." action={<a href={withSite("/site-control/",current.id)}>Open</a>}/>
           <Row compact tone="neutral" title="System Health" body="Connection, camera health and recording verification." action={<a href={withSite("/site-health/",current.id)}>Open</a>}/>
           <Row compact tone="neutral" title="Report delivery" body="Who receives this site's reports, and how." action={<a href={withSite("/reports/delivery/",current.id)}>Manage</a>}/>
         </div>

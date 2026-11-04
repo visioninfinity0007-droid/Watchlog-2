@@ -630,6 +630,8 @@ jobs:
         run: python prototype/tests/e2e_detection_incidents_pg.py
       - name: Recorded video for chat questions — review clips, server finisher, playable answers (0187)
         run: python prototype/tests/e2e_chat_clips_pg.py
+      - name: Owner day reads do not re-derive finished days (0189)
+        run: python prototype/tests/e2e_owner_day_rederive_pg.py
       - name: Multi-recorder capabilities — recorder-scoped overlay and site truth (0149)
         run: python prototype/tests/e2e_multi_recorder_capabilities_pg.py
       - name: Multi-recorder camera jobs — deterministic recorder routing (0150)

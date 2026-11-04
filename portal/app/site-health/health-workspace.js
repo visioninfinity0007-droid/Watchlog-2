@@ -60,7 +60,8 @@ function faultView(f){
     video_loss:["Camera disconnected","The recorder has lost this camera. Check its power and cable.",true],
     camera_offline:["Camera offline","Check the camera's power and cable.",true],
     not_recording:["Recording is not confirmed","Check the recording schedule on the recorder.",true],
-    recording_storage_fault:["Recording storage issue","Check the recorder's storage drive.",true]
+    recording_storage_fault:["Recording storage issue","Check the recorder's storage drive.",true],
+    tamper:["View blocked or too dark","The recorder reports this camera cannot see. At night this usually means the area is too dark: add a light or check the camera's night vision. By day, check nothing is covering the camera.",true]
   };
   const v=views[key]||["Monitoring issue","WatchLog is checking this issue.",false];
   return{label:v[0],action:v[1],owner:v[2]};
