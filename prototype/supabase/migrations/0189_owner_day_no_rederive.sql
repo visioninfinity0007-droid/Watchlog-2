@@ -10,7 +10,7 @@
 -- (no activity rows yet); any other day is read as stored (about 20 ms).
 -- =====================================================================
 
-create or replace function public.wl_my_daily_intelligence(p_site_id uuid, p_date date)
+create or replace function public.wl_my_daily_intelligence(p_site_id uuid, p_date date default null)
 returns jsonb
 language plpgsql
 security definer
