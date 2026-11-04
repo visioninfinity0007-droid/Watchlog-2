@@ -33,11 +33,14 @@ own plan, and this server only hands it governed evidence and accepts governed w
 | `get_day` | read | Business-day window, deterministic report, all hourly reviews in it |
 | `publish_day_report` | write | Write summary, highlights and action items into that day's report |
 | `list_requests` | read | Open customer questions from the portal chat (0181) |
-| `answer_request` | write | Answer one question in the customer's chat (0181) |
+| `answer_request` | write | Answer one question in the customer's chat (0181); `clip_ids` attaches ready clips for the customer to play (0187) |
 | `list_event_queue` | read | Sites with real detections not reviewed yet, last 60 minutes (0184) |
 | `get_pending_events` | read | One site's waiting detections as moments, with frames to open (0184), plus what earlier runs found: notes, recent verdicts, hourly summaries, camera patterns (0185) |
 | `save_event_review` | write | Verdict for one moment; medium/high raises an Attention item at once (0184) |
 | `save_review_note` | write | Carry a confirmed pattern forward to later runs; replace or retire it (0185) |
+| `list_request_queue` | read | Sites with open customer requests, so every run serves them (0187) |
+| `request_clip` | write | Ask the site's recorder for up to 3 clips (≤60 s) for a request (0187) |
+| `get_clip_frames` | read | Frames of a finished clip (H.264, up to 12 frames) (0187) |
 
 ## Run
 
