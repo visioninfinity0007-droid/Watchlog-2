@@ -12,6 +12,12 @@ Deno.test("questions about a particular person go to the camera review queue", (
     "Who was the person wearing a red cap near the armory?",
     "Please check the cameras for the armory around 2 pm",
     "Look at the footage from reception this morning",
+    "Show me the video of who was at the Reception Main Entrance at 8:19 pm today and what they were doing.",
+    "Send me the clip of the armory gate around 9 pm",
+    "Can I get the recording from the directors office at 3:15?",
+    "Who was at the armory gate at 10 pm?",
+    "Who came into reception after lunch?",
+    "what the guard was doing at the gate at 7",
   ]) assert(visualReviewIntent(q), q);
 });
 
@@ -24,6 +30,9 @@ Deno.test("questions the day's figures answer stay with Ask WatchLog", () => {
     "Are all my cameras recording right now?",
     "Which cameras need attention, and why?",
     "Explain the last completed working-day office report.",
+    "Is the recorder recording all cameras?",
+    "How many videos are saved?",
+    "Who has access to this account?",
     "hi",
   ]) assert(!visualReviewIntent(q), q);
 });
