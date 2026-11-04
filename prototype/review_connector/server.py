@@ -300,6 +300,11 @@ async def get_hour(site_id: str, hour_start_utc: str, max_stills_per_camera: int
                      "sampled": [{"event_id": s["event_id"], "captured_at": s["captured_at"], "capture_source": s["capture_source"]} for s in pick]})
     h["cameras"] = cams
     h["total_stills"] = sum(c["total_stills"] for c in cams)
+    # The event runs' verdicts for this hour and their notes (0186): one record for both routines.
+    ctx = await _call("select public.wl_review_event_context(%s::uuid, %s::timestamptz, %s::timestamptz + interval '1 hour')",
+                      site_id, hour_start_utc, hour_start_utc)
+    h["reviewed_moments"] = ctx["recent_moments"]
+    h["review_notes"] = ctx["notes"]
     return h
 
 
@@ -391,9 +396,15 @@ async def get_pending_events(site_id: str, minutes: int = 60, max_moments: int =
     """One site's detections waiting for review, as moments oldest first: one camera, detections less than
     2 minutes apart. Each moment: {camera, camera_purpose, started_at, ended_at, event_ids, detections
     (type -> count), frames (event_ids of recorder stills to open with get_stills), frames_available}.
-    Review each moment, then call save_event_review with its event_ids."""
-    return await _call("select public.wl_review_pending_events(%s::uuid, %s, %s, %s)", site_id,
-                       int(minutes), int(max_moments), int(frames_per_moment))
+    Also `context`, what earlier runs found at this site (read it before judging): notes saved for later runs,
+    recent_moments (last 6 hours of verdicts and attention items), hour_reviews (the hourly review's last 3
+    summaries) and camera_patterns (7 days of real / false alarm / unclear per camera). Keep verdicts consistent
+    with it, and do not raise a medium/high item again for a situation an earlier run already raised unless it
+    got worse or is new. Review each moment, then call save_event_review with its event_ids."""
+    pending = await _call("select public.wl_review_pending_events(%s::uuid, %s, %s, %s)", site_id,
+                          int(minutes), int(max_moments), int(frames_per_moment))
+    pending["context"] = await _call("select public.wl_review_event_context(%s::uuid)", site_id)
+    return pending
 
 
 @mcp.tool(annotations=WRITE)
@@ -410,6 +421,19 @@ async def save_event_review(site_id: str, event_ids: list[int], verdict: str, pe
     return await _call("select public.wl_review_save_moment(%s::uuid, %s::bigint[], %s, %s, %s, %s, %s, %s::bigint[])",
                        site_id, [int(e) for e in event_ids], verdict, people, attention, title, note,
                        [int(s) for s in (stills_reviewed or [])])
+
+
+@mcp.tool(annotations=WRITE)
+async def save_review_note(site_id: str, note: str | None = None, camera_id: str | None = None,
+                           replaces_note_id: int | None = None, days: int = 14) -> dict:
+    """Carry something forward to the next review runs of this site (every run reads them in
+    get_pending_events context.notes and get_hour review_notes): a pattern you confirmed, e.g. "night guard
+    patrols Main Gate 22:00-06:00, normal" or "Store camera false alarms from car headlights after 18:30".
+    Up to 400 characters, about places, times and cameras - never identify anyone. camera_id (from context)
+    ties it to one camera. replaces_note_id updates an existing note; with no note it retires that note when it
+    no longer holds. days: how long it stays (1-30, default 14). At most 25 active notes per site."""
+    return await _call("select public.wl_review_save_note(%s::uuid, %s, %s::uuid, %s, %s)", site_id, note,
+                       camera_id, replaces_note_id, int(days))
 
 
 app = mcp.streamable_http_app()
