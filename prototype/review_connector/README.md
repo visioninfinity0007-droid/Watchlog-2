@@ -35,8 +35,9 @@ own plan, and this server only hands it governed evidence and accepts governed w
 | `list_requests` | read | Open customer questions from the portal chat (0181) |
 | `answer_request` | write | Answer one question in the customer's chat (0181) |
 | `list_event_queue` | read | Sites with real detections not reviewed yet, last 60 minutes (0184) |
-| `get_pending_events` | read | One site's waiting detections as moments, with frames to open (0184) |
+| `get_pending_events` | read | One site's waiting detections as moments, with frames to open (0184), plus what earlier runs found: notes, recent verdicts, hourly summaries, camera patterns (0185) |
 | `save_event_review` | write | Verdict for one moment; medium/high raises an Attention item at once (0184) |
+| `save_review_note` | write | Carry a confirmed pattern forward to later runs; replace or retire it (0185) |
 
 ## Run
 
