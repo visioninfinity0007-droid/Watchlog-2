@@ -96,6 +96,10 @@ def run() -> int:
             ev(3)
             r, msg = read(3)
             step(r is not None and acts(3) == 1, "a past day never derived is derived on first read", msg)
+            dbg = one("""select %s::date - 3, (select timezone from sites where id=%s),
+                                (select array_agg(occurred_at::text) from activities where site_id=%s),
+                                (select array_agg(device_ts::text) from events where site_id=%s)""", today, site, site, site)
+            print("  debug", dbg)
             ev(3)
             read(3)
             step(acts(3) == 1, "a derived past day is read as stored, not re-derived", str(acts(3)))
