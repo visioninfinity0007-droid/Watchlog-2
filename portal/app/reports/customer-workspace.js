@@ -56,6 +56,8 @@ function OfficeDayReport({data,periodLabel,title="Operations",dayNoun="working d
   const restrictedEpisodes=restricted.reduce((n,x)=>n+Number(x.episodes||0),0);
   const peak=neutral?neutral.peak:(office?.peak_hour?.hour==null?null:{hour:office.peak_hour.hour,count:office.peak_hour.count,unit:"detections"});
   const verifiedStart=Boolean(siteDay?.opening?.verified);
+  // 0191: with business hours, first/last activity and after-hours come from person detections within them.
+  const hoursModel=bounds.model==="working_hours_detections";
   // Nothing monitored -> no counts at all: a 0 here would read as "verified quiet day".
   const covR=num(data?.coverage?.coverage_ratio??office?.monitoring_coverage?.coverage_ratio);
   const unmonitored=covR!=null&&covR<=0;
@@ -64,14 +66,14 @@ function OfficeDayReport({data,periodLabel,title="Operations",dayNoun="working d
     {unmonitored&&<p className="ow-muted" style={{fontSize:13,margin:"0 0 10px"}}>Not monitored: the WatchLog computer at the site was offline, so no activity could be checked for this {dayNoun}.</p>}
     <Metrics items={[
       {value:unmonitored?null:fmtN(activity),label:neutral?neutral.activityLabel:"Activity detections",note:neutral?neutral.activityNote:"camera detections, not unique people",primary:true,unknown:"Not monitored"},
-      {value:afterKnown?fmtN(afterHours):null,label:"After-hours observations",note:data?.after_hours?.verified===false&&afterKnown?"monitored time only":"outside configured hours",unknown:unmonitored?"Not monitored":"Not verified"},
+      {value:afterKnown?fmtN(afterHours):null,label:hoursModel?"After-hours detections":"After-hours observations",note:hoursModel?"people detected outside working hours":data?.after_hours?.verified===false&&afterKnown?"monitored time only":"outside configured hours",unknown:unmonitored?"Not monitored":"Not verified"},
       {value:peak?String(peak.hour).padStart(2,"0")+":00":null,label:"Peak activity hour",note:peak&&peak.count!=null?fmtN(peak.count)+" "+peak.unit:undefined,unknown:"Not observed"},
-      {value:bounds.opening_at||null,label:verifiedStart?"Opening activity":"First observed activity",note:verifiedStart?"earlier part of the day verified":"not proof of the operating start",unknown:"Not observed"},
-      {value:bounds.closing_at||null,label:"Last observed activity",unknown:"Not observed"},
+      {value:bounds.opening_at||null,label:hoursModel?"First activity in working hours":verifiedStart?"Opening activity":"First observed activity",note:hoursModel?"first person detected after opening":verifiedStart?"earlier part of the day verified":"not proof of the operating start",unknown:"Not observed"},
+      {value:bounds.closing_at||null,label:hoursModel?"Last activity in working hours":"Last observed activity",note:hoursModel?"last person detected before closing":undefined,unknown:"Not observed"},
     ]}/>
     {showAreas&&byArea.length>0&&<div style={{marginTop:18}}><HBars question="Activity by monitored camera" items={byArea.slice(0,6).map((a,i)=>({key:(a.camera||"area")+i,label:a.camera||"Area",value:a.events}))}/></div>}
     {restrictedEpisodes>0&&<p className="ow-muted" style={{fontSize:12.5,marginTop:10}}>{plural(restrictedEpisodes,"restricted-area episode","restricted-area episodes")} recorded{Number(attn.critical||0)?", "+plural(Number(attn.critical),"critical item","critical items"):""}.</p>}
-    <p className="ow-muted" style={{fontSize:12,marginTop:10}}>Role-specific conclusions need confirmed camera mapping. Missing monitoring is missing evidence, not zero activity.</p>
+    <p className="ow-muted" style={{fontSize:12,marginTop:10}}>Missing monitoring is missing evidence, not zero activity.</p>
   </Section>;
 }
 
