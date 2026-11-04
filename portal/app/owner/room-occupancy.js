@@ -68,7 +68,7 @@ export default function RoomOccupancy({ siteId, date, title, first }) {
   const cell = { padding: "6px 4px", textAlign: "center", fontVariantNumeric: "tabular-nums", minWidth: 34, borderRadius: 4 };
   return <Section first={first} title={heading}
     note="Most people seen at once in each room during the hour · site time · a dash means that hour has not been reviewed yet">
-    {top && <p style={{ fontSize: 14, margin: "0 0 10px" }}>
+    {top && top.max > 0 && <p style={{ fontSize: 14, margin: "0 0 10px" }}>
       Busiest: <b>{top.room}</b>, up to <b>{top.max}</b> {top.max === 1 ? "person" : "people"} at {hourLabel(top.hour)}.
       {metrics.map((m) => <span key={m.key}> · {m.label}: <b>{m.total}</b></span>)}
     </p>}

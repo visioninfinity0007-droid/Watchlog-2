@@ -415,7 +415,7 @@ export default function CustomerReports(){
       const zoned=Boolean(siteDay?.configuredZones?.length);
       const activity=<>
         <OfficeDayReport title={capitalDay+" activity"} data={r.officeDay} periodLabel={dayLabel} dayNoun={dayNoun} showAreas={!zoned} profile={r.profile} siteDay={siteDay}/>
-        <SiteOperations profile={r.profile} day={siteDay} siteId={r.siteId} date={r.view==="yesterday"?(r.snapshot?.report_date||null):null} include={["timeline","zones","gaps","logistics","vehicles","checkout"]}/>
+        <SiteOperations profile={r.profile} day={siteDay} siteId={r.siteId} date={r.view==="yesterday"?(r.snapshot?.report_date||r.officeDay?.meta?.date||null):null} include={["timeline","zones","gaps","logistics","vehicles","checkout"]}/>
       </>;
       reportBody=<>
         {r.view==="yesterday"&&r.snapshot?<EvidenceReport snapshot={r.snapshot} siteId={r.siteId} activity={activity}/>
