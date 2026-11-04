@@ -79,7 +79,7 @@ test("empty recorder inputs count as owner actions on every page", () => {
   const read = (p) => readFileSync(new URL(`../portal/app/${p}`, import.meta.url), "utf8");
   assert.match(read("site-health/health-workspace.js"), /ownerActions=[^;]*\(online\?noSignal\.length:0\)/);
   assert.match(read("site-health/health-workspace.js"), /!noSignal\.length&&!stats\.healthUnknown&&!stats\.recordingUnknown&&<Row tone="ok"/);
-  assert.match(read("control-room/customer-workspace.js"), /needsAttention = offline\.length \+ attention\.length \+ \(ctx\?\.connectivity\?\.agent_online \? noSignal\.length : 0\)/);
+  assert.match(read("control-room/customer-workspace.js"), /needsAttention = offline\.length \+ attention\.length \+ faultCameras\.length \+ \(ctx\?\.connectivity\?\.agent_online \? noSignal\.length : 0\)/);
   // Home shows a camera item's own sentence rather than a generic label.
   assert.match(read("home/customer-workspace.js"), /item\.kind==="health"&&!sentence\?faultLabel/);
 });

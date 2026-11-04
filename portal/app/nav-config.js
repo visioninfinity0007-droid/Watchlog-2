@@ -8,7 +8,6 @@ export const MAIN_TABS=[
 export const MORE_TABS=[
   ["Cameras & Evidence","/control-room/","Control Room"],
   ["System Health","/site-health/","Site Health"],
-  ["Camera Settings","/site-control/","Site Control"],
   ["Saved Video","/archive/","Archive"],
   ["Team","/team/","Team"],
   ["Setup & Support","/setup/","Setup"],

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase, say } from "../../lib/supabase";
 import { cameraAction, cameraStatus, cameraStatusView, cameraSummary, isCountedCamera, recordingView as cameraRecordingView } from "../../lib/camera-status";
 import { requireTenant } from "../shell";
+import RecentPeople from "./recent-people";
 import { rememberSite, selectedSiteId, withSite } from "../site-context";
 import {
   OwnerPage,
@@ -376,7 +377,12 @@ export default function CustomerCameraView() {
   const offline = cameras.filter((c) => cameraTone(c) === "bad");
   const attention = cameras.filter((c) => cameraTone(c) === "warn");
   const unverified = withVideo.filter((c) => cameraTone(c) === "unknown");
-  const needsAttention = offline.length + attention.length + (ctx?.connectivity?.agent_online ? noSignal.length : 0);
+  // A camera fault (for example the recorder reporting a blocked or dark view) needs attention even
+  // while the camera still sends video, so it is counted once with the cameras above.
+  const flagged = new Set([...offline, ...attention].map((c) => String(c.id)));
+  const faultCameras = [...new Map(faults.filter((f) => f?.camera_id && !flagged.has(String(f.camera_id)))
+    .map((f) => [String(f.camera_id), { id: f.camera_id, name: f.camera }])).values()];
+  const needsAttention = offline.length + attention.length + faultCameras.length + (ctx?.connectivity?.agent_online ? noSignal.length : 0);
   const connected = Boolean(ctx?.connectivity?.agent_online);
   const seen = Boolean(ctx?.connectivity?.last_seen);
   const coverage = ratioPct(ctx?.coverage?.coverage_ratio);
@@ -470,8 +476,9 @@ export default function CustomerCameraView() {
     } else if (noSignal.length && !attention.length) {
       lead = { tone: "unknown", title: `${noSignal.length} recorder input${noSignal.length === 1 ? " has" : "s have"} no camera connected`, body: `The recorder shows no camera on ${names(noSignal)}. All ${healthy} of ${withVideo.length} cameras are working. Switch an empty input off, or tell WatchLog a camera should be there.`, action: <a className="ow-btn" href={healthHref}>Review inputs</a> };
     } else if (attention.length || faults.length) {
-      const n = attention.length || faults.length;
-      lead = { tone: "warn", title: `${n} camera${n === 1 ? " needs" : "s need"} attention`, body: (attention.length ? names(attention) : "Open System Health for the affected cameras.") + storageNote, action: <a className="ow-btn" href={healthHref}>Check monitoring</a> };
+      const n = attention.length || faultCameras.length || faults.length;
+      const blocked = faultCameras.length && faults.every((f) => String(f?.reason || "").toLowerCase() === "tamper");
+      lead = { tone: "warn", title: `${n} camera${n === 1 ? " needs" : "s need"} attention`, body: (attention.length ? names(attention) : faultCameras.length ? names(faultCameras) + (blocked ? ": the recorder reports the view is blocked or too dark (at night, usually not enough light)." : ".") : "Open System Health for the affected cameras.") + storageNote, action: <a className="ow-btn" href={healthHref}>Check monitoring</a> };
     } else if (recorderIssues.length) {
       // Only non-blocking (storage) recorder issues remain: WatchLog still observes the cameras.
       const affected = impact.recorderIssueCameraIds.size;
@@ -514,7 +521,6 @@ export default function CustomerCameraView() {
       </RailSection>
       <RailSection label="More">
         <a className="ow-rail-link" href={withSite("/archive/", siteId)}><span>Saved video</span><i>Open</i></a>
-        <a className="ow-rail-link" href={withSite("/site-control/", siteId)}><span>Camera settings</span><i>Open</i></a>
       </RailSection>
       <RailSection label="Ask WatchLog">
         <AskLinks siteId={siteId} prompts={["Are all my cameras recording right now?", "Which cameras need attention, and why?", "What did the cameras show most recently?"]} />
@@ -632,6 +638,8 @@ export default function CustomerCameraView() {
               </div>
             </Section>
           ))}
+
+          <RecentPeople siteId={siteId} tz={tz} styles={styles} />
 
           <Section title="Ask WatchLog" className="ow-narrow-only">
             <AskLinks siteId={siteId} prompts={["Are all my cameras recording right now?", "Which cameras need attention, and why?"]} />
