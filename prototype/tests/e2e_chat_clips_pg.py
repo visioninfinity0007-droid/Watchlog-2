@@ -98,8 +98,9 @@ def run() -> int:
                          values (%s,%s,gen_random_uuid(),'NVR') returning id""", tenant, site)[0]
             cam = one("""insert into cameras(tenant_id,site_id,channel,name,is_configured,recorder_id)
                          values (%s,%s,'3','Armory Gate',true,%s) returning id""", tenant, site, rec)[0]
-            one("""insert into cameras(tenant_id,site_id,channel,name,is_configured)
-                   values (%s,%s,'5','Unlinked',true) returning id""", tenant, site)
+            unlinked = one("""insert into cameras(tenant_id,site_id,channel,name,is_configured)
+                              values (%s,%s,'5','Unlinked',true) returning id""", tenant, site)[0]
+            cur.execute("update cameras set recorder_id=null where id=%s", (unlinked,))   # a single recorder adopts new cameras
 
             conv = as_auth(owner, "select wl_ai_new_conversation(%s,%s)", site, "Cameras")[0][0]["id"]
             req = as_auth(owner, "select wl_review_request_create(%s,%s,%s)", site, conv,
