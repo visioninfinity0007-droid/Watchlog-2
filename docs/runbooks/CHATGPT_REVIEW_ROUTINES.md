@@ -20,7 +20,8 @@ Internal operator runbook. The routines use the WatchLog review connector
 >    Skip the site if that hour is outside its working hours and it has no stills.
 > 2. Call `get_rules` for the site once per run and follow it for every sentence.
 > 3. Call `get_hour` for that hour (`max_stills_per_camera` 4). Note the monitoring gaps: time inside a
->    gap is unknown, never quiet.
+>    gap is unknown, never quiet. It also returns `reviewed_moments` (the event runs' verdicts for that
+>    hour) and `review_notes`: keep the hour's summary consistent with them (0186).
 > 4. Look at the sampled stills with `get_stills` (6 at a time). Describe only what is visible: activity
 >    level per area, people present (counts are detections, not unique people), anything that needs the
 >    owner's attention, and image-quality problems (glare, blocked or dark view, wrong angle).
@@ -58,27 +59,41 @@ Runs before the 07:15 report delivery.
 > connectors or AI; action items are only things the owner or staff can do on site.
 > Finish with one line per site: date, hours reviewed out of the window, published yes/no.
 
-## Routine 3: event review (as often as ChatGPT allows, ideally every 5–15 minutes) — 0184
+## Routine 3: event review (four hourly tasks at :00, :15, :30 and :45) — 0184, 0186
 
 Real detections (people, vehicles, motion, line crossings) reviewed within minutes instead of
 after the hour. A moment needing attention reaches the site's people at once (Attention list).
+ChatGPT schedules nothing more often than hourly, so the same task runs four times an hour, a
+quarter-hour apart. Runs do not remember each other: `get_pending_events` returns a shared
+`context` (notes earlier runs saved, the last 6 hours of verdicts, the hourly review's summaries,
+7 days of verdicts per camera), and the hourly review sees the same verdicts in `get_hour`.
 
 > Use the WatchLog Review connector. Call `list_event_queue`. If it is empty, stop: "nothing waiting".
 > For every site returned:
 > 1. Call `get_rules` for the site once per run and follow it for every sentence.
-> 2. Call `get_pending_events` (defaults). For each moment, oldest first, open its `frames` with
->    `get_stills` (6 at a time). Decide: `real` (the camera shows what was detected), `false_alarm`
->    (nothing there: light change, shadow, insect, rain) or `unclear` (cannot tell).
-> 3. Attention: `none` for normal activity in working hours; `low` for something worth noting in the
->    daily report; `medium` or `high` only for what the owner must act on now — someone in a restricted
->    area (armory, store, server room) or on site after hours, a crowd, a fight, goods being carried out,
->    a door or shutter left open after closing. `high` is for a likely security incident.
-> 4. Call `save_event_review` with all the moment's `event_ids`, the verdict, `people` (most visible at
+> 2. Call `get_pending_events` (defaults). First read its `context`: `notes` (patterns earlier runs
+>    confirmed), `recent_moments` (verdicts and attention items of the last 6 hours), `hour_reviews` and
+>    `camera_patterns`. Judge consistently with it.
+> 3. For each moment, oldest first, open its `frames` with `get_stills` (6 at a time). Decide: `real`
+>    (the camera shows what was detected), `false_alarm` (nothing there: light change, shadow, insect,
+>    rain) or `unclear` (cannot tell).
+> 4. Attention: `none` for normal activity in working hours or a pattern a note marks as normal; `low`
+>    for something worth noting in the daily report; `medium` or `high` only for what the owner must act
+>    on now — someone in a restricted area (armory, store, server room) or on site after hours, a crowd, a
+>    fight, goods being carried out, a door or shutter left open after closing. `high` is for a likely
+>    security incident. If `recent_moments` already holds a medium/high item for the same situation on
+>    the same camera, do not raise it again unless it got worse or is new; save it as `low`.
+> 5. Call `save_event_review` with all the moment's `event_ids`, the verdict, `people` (most visible at
 >    once), the attention level and, for medium/high, a short `title` and `note`: plain sentences about
 >    what the camera showed, with the camera name and the site's local time; never identify anyone,
 >    never mention images, stills or how the review works.
-> 5. Save every moment returned (false alarms too) so the queue empties.
-> Finish with one line per site: moments reviewed, real / false alarm / unclear, attention items raised.
+> 6. Save every moment returned (false alarms too) so the queue empties.
+> 7. When you confirm a pattern later runs should know (a regular guard round, a camera whose alarms are
+>    headlights or shadows, a routine delivery time), call `save_review_note` (with `camera_id` from
+>    `camera_patterns` when it is one camera). Update a note that changed with `replaces_note_id`, and
+>    retire one that no longer holds (`replaces_note_id`, no note). Never identify anyone in a note.
+> Finish with one line per site: moments reviewed, real / false alarm / unclear, attention items raised,
+> notes saved.
 
 ## Notes
 
