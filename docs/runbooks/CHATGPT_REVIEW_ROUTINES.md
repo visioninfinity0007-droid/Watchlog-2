@@ -21,7 +21,7 @@ Internal operator runbook. The routines use the WatchLog review connector
 > 2. Call `get_rules` for the site once per run and follow it for every sentence.
 > 3. Call `get_hour` for that hour (`max_stills_per_camera` 4). Note the monitoring gaps: time inside a
 >    gap is unknown, never quiet. It also returns `reviewed_moments` (the event runs' verdicts for that
->    hour) and `review_notes`: keep the hour's summary consistent with them (0186).
+>    hour) and `review_notes`: keep the hour's summary consistent with them (0185).
 > 4. Look at the sampled stills with `get_stills` (6 at a time). Describe only what is visible: activity
 >    level per area, people present (counts are detections, not unique people), anything that needs the
 >    owner's attention, and image-quality problems (glare, blocked or dark view, wrong angle).
@@ -59,7 +59,7 @@ Runs before the 07:15 report delivery.
 > connectors or AI; action items are only things the owner or staff can do on site.
 > Finish with one line per site: date, hours reviewed out of the window, published yes/no.
 
-## Routine 3: event review (four hourly tasks at :00, :15, :30 and :45) — 0184, 0186
+## Routine 3: event review (four hourly tasks at :00, :15, :30 and :45) — 0184, 0185
 
 Real detections (people, vehicles, motion, line crossings) reviewed within minutes instead of
 after the hour. A moment needing attention reaches the site's people at once (Attention list).

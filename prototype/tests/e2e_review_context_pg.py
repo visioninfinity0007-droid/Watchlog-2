@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Shared review context (0186): real Postgres.
+"""Shared review context (0185): real Postgres.
 
 Self-contained and rolled back. Event review runs as four hourly tasks a quarter-hour apart, next
 to the hourly review; each run starts with no memory. Proves:

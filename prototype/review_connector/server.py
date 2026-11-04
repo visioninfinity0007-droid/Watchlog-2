@@ -300,7 +300,7 @@ async def get_hour(site_id: str, hour_start_utc: str, max_stills_per_camera: int
                      "sampled": [{"event_id": s["event_id"], "captured_at": s["captured_at"], "capture_source": s["capture_source"]} for s in pick]})
     h["cameras"] = cams
     h["total_stills"] = sum(c["total_stills"] for c in cams)
-    # The event runs' verdicts for this hour and their notes (0186): one record for both routines.
+    # The event runs' verdicts for this hour and their notes (0185): one record for both routines.
     ctx = await _call("select public.wl_review_event_context(%s::uuid, %s::timestamptz, %s::timestamptz + interval '1 hour')",
                       site_id, hour_start_utc, hour_start_utc)
     h["reviewed_moments"] = ctx["recent_moments"]
