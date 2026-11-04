@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase, say } from "../../lib/supabase";
 import { cameraAction, cameraStatus, cameraStatusView, cameraSummary, isCountedCamera, recordingView as cameraRecordingView } from "../../lib/camera-status";
 import { requireTenant } from "../shell";
+import RecentPeople from "./recent-people";
 import { rememberSite, selectedSiteId, withSite } from "../site-context";
 import {
   OwnerPage,
@@ -637,6 +638,8 @@ export default function CustomerCameraView() {
               </div>
             </Section>
           ))}
+
+          <RecentPeople siteId={siteId} tz={tz} styles={styles} />
 
           <Section title="Ask WatchLog" className="ow-narrow-only">
             <AskLinks siteId={siteId} prompts={["Are all my cameras recording right now?", "Which cameras need attention, and why?"]} />

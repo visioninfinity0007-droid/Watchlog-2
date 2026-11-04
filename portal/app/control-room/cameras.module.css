@@ -30,3 +30,12 @@
   .act{grid-column:2/-1;flex-direction:row;align-items:center;flex-wrap:wrap;gap:10px}
   .act a,.act button{min-height:44px}
 }
+
+/* 0190: recent people the review confirmed, as a grid of recorder views. */
+.people{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+.person{margin:0;border:1px solid var(--ow-line);border-radius:8px;overflow:hidden;background:var(--ow-raised)}
+.person img,.personBlank{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:var(--ow-line)}
+.person figcaption{display:grid;gap:2px;padding:9px 11px 11px;font-size:13px;line-height:1.4}
+.person figcaption b{color:var(--ow-ink);font-weight:600}
+.person figcaption span{color:var(--ow-muted)}
+.person figcaption em{font-style:normal;color:var(--ow-ink)}
