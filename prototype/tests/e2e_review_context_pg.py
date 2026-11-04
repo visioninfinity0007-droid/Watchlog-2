@@ -167,6 +167,8 @@ def run() -> int:
             bad = err("select wl_review_save_note(%s,'One more pattern.')", site)
             step("25 active notes" in bad, "at most 25 active notes per site", bad)
 
+            cur.execute("""insert into ai_site_egress_policy(site_id,external_egress_allowed) values (%s,false)
+                           on conflict (site_id) do update set external_egress_allowed=false""", (site_b,))
             bad = err("select wl_review_event_context(%s)", site_b)
             step("not allowed external" in bad, "a site without external review is refused", bad)
             _, denied = as_auth(owner, "select wl_review_event_context(%s)", site)
