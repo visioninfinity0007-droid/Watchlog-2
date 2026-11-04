@@ -412,6 +412,7 @@ async def save_event_review(site_id: str, event_ids: list[int], verdict: str, pe
                             attention: str = "none", title: str | None = None, note: str | None = None,
                             stills_reviewed: list[int] | None = None) -> dict:
     """Save your verdict for one moment (pass all its event_ids). verdict: real | false_alarm | unclear.
+    false_alarm also closes any incident these detections opened; attention high makes it critical.
     people: most people visible at once. attention: none | low | medium | high - medium and high reach the
     site's people at once as an Attention item, so use them only for what an owner must act on (someone in a
     restricted area or after hours, a crowd, a fight, goods being carried out, a door left open).
