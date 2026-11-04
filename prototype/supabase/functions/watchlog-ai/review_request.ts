@@ -18,6 +18,11 @@ const PATTERNS: RegExp[] = [
   // An explicit request to look at the cameras or recordings.
   /\b(check|look\s+at|review|watch|see)\s+(the\s+)?(camera|cameras|footage|video|recording|recordings)\b/i,
   /\b(this|that|the\s+attached)\s+(image|photo|picture|screenshot)\b/i,
+  // 0187: a request for the recorded video itself, or for who was at a place at a time.
+  /\b(show|send|give|share|play|export|get)\s+(me\s+|us\s+)?(the\s+|a\s+|that\s+)?(video|clip|footage|recording)s?\b/i,
+  /\b(video|clip|footage|recording)s?\s+(of|from|at|for)\s+(the\s+)?(\w+\s+){0,3}(at|around|between|from|this|today|yesterday|\d)/i,
+  /\bwho\s+(was|were|came|entered|left|went)\s+(at|in|into|near|on|inside|outside|by|through|to)\b/i,
+  new RegExp(String.raw`\bwhat\s+(the\s+|this\s+|that\s+)?(\w+\s+)?${PERSON}(\s+\w+)?\s+(was|were)\s+doing\b`, "i"),
 ];
 
 export function visualReviewIntent(prompt: string): boolean {
@@ -28,7 +33,7 @@ export function visualReviewIntent(prompt: string): boolean {
 
 export function reviewRequestAck() {
   return {
-    answer: "Your request has been received. Our AI will look at the cameras and reply here within 60 minutes. You will also see it in Attention when the answer is ready.",
+    answer: "Your request has been received. Our AI will look at the cameras and recordings and reply here within 60 minutes, with the recorded video when it helps. You will also see it in Attention when the answer is ready.",
     cards: [],
     suggestions: [],
     proposed_actions: [],
