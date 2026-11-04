@@ -369,15 +369,59 @@ async def publish_day_report(site_id: str, business_date: str, summary: str, hig
 @mcp.tool(annotations=READ)
 async def list_requests(site_id: str) -> list:
     """Questions customers asked in the portal chat that need someone to look at the cameras, oldest first:
-    [{request_id, question, asked_at}]. Answer each with answer_request in the same run."""
+    [{request_id, question, asked_at, clips}]. clips are recorded video you asked for with request_clip:
+    {clip_id, camera, start_at, end_at, status (pending | processing | preparing | ready | ready_no_frames |
+    failed | unsupported | expired), frames, problem}. Answer each with answer_request; when a clip is
+    pending, processing or preparing, leave the request for a later run (it is usually ready within 2-3
+    minutes) unless the stills already answer it."""
     return await _call("select public.wl_review_requests(%s::uuid)", site_id)
 
 
+@mcp.tool(annotations=READ)
+async def list_request_queue() -> list:
+    """Sites with open customer requests: [{site_id, tenant, site, timezone, open_requests, oldest}]. Every
+    review run serves these, so a request is answered within minutes, not only by the hourly review."""
+    return await _call("select public.wl_review_request_sites()")
+
+
 @mcp.tool(annotations=WRITE)
-async def answer_request(request_id: int, answer: str, stills_reviewed: list[int] | None = None) -> dict:
+async def request_clip(request_id: int, channel: str, start_utc: str, seconds: int = 30) -> dict:
+    """Ask the site's recorder for recorded video for one request: one camera by channel (e.g. "3"; channels
+    are in get_hour), starting start_utc (ISO 8601 UTC, e.g. 2026-11-04T15:19:30Z), 5-60 seconds, ended at
+    least 10 seconds ago and within the last 24 hours. At most 3 clips per request. The site's PC exports it
+    and WatchLog prepares it with frames; list_requests shows its status, get_clip_frames shows the frames,
+    answer_request(clip_ids=...) attaches it to the answer for the customer to play. Use it when a question
+    is about a specific moment or what someone did, and the stills are not enough or the customer asked to
+    see the video."""
+    return await _call("select public.wl_review_request_clip(%s, %s, %s::timestamptz, %s)",
+                       int(request_id), str(channel), start_utc, int(seconds))
+
+
+@mcp.tool(annotations=READ)
+async def get_clip_frames(clip_id: str, first: int = 0, count: int = 6) -> list:
+    """Frames of a ready clip (up to 12, evenly spaced), each preceded by its camera and time: first is the
+    frame index to start from, count at most 6 per call."""
+    out: list = []
+    for seq in range(max(0, int(first)), max(0, int(first)) + max(1, min(int(count), 6))):
+        f = await _call("select public.wl_review_clip_frame(%s::uuid, %s)", clip_id, seq)
+        if not f:
+            break
+        out.append(f"clip {clip_id[:8]} frame {f['seq']} | {f.get('camera')} | at {f['at']}")
+        out.append(Image(data=base64.b64decode(f["image_b64"]), format="jpeg"))
+    return out or ["no frames for this clip yet"]
+
+
+@mcp.tool(annotations=WRITE)
+async def answer_request(request_id: int, answer: str, stills_reviewed: list[int] | None = None,
+                         clip_ids: list[str] | None = None) -> dict:
     """Answer one customer request. The answer is posted in the customer's chat and appears in their Attention
     list. answer: plain, factual sentences in the owner text rules; describe people by appearance only; say
-    clearly what could not be determined. stills_reviewed: event_ids you looked at."""
+    clearly what could not be determined. stills_reviewed: event_ids you looked at. clip_ids: ready clips of
+    this request to attach; the customer can play them under the answer (say so in the answer, e.g. "The
+    recorded video is attached")."""
+    if clip_ids:
+        return await _call("select public.wl_review_answer_request(%s, %s, %s::bigint[], %s::uuid[])",
+                           int(request_id), answer, stills_reviewed or [], [str(c) for c in clip_ids])
     return await _call("select public.wl_review_answer_request(%s, %s, %s::bigint[])",
                        int(request_id), answer, stills_reviewed or [])
 

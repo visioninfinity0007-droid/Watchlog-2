@@ -31,11 +31,7 @@ Internal operator runbook. The routines use the WatchLog review connector
 >    time order and count exactly as its instruction says.
 > 6. Call `save_hour_review` with a 1–3 sentence factual summary, observations, attention items (with
 >    severity), the event_ids you looked at, and `metrics` [{key, value, note}] for each custom metric.
-> 7. Requests (0181): call `list_requests`. For each, look at the cameras and hours the question needs
->    (`get_hour` with `cameras`, within the last 24 hours) and answer with `answer_request`: plain factual
->    sentences under the owner text rules, people described only by appearance and position, times in
->    site local time, never identify anyone, say clearly what could not be determined. Answer every open
->    request in the run (customers are told to expect the answer within 60 minutes).
+> 7. Requests (0181, 0187): follow the request steps below for this site.
 > Finish with one line per site: hour reviewed, stills seen, attention items, requests answered.
 
 ## Routine 2: daily compile and publish (daily, 06:30 Asia/Karachi)
@@ -100,6 +96,30 @@ Scheduled edit form, which can reset the run minute. Runs do not remember each o
 >    retire one that no longer holds (`replaces_note_id`, no note). Never identify anyone in a note.
 > Finish with one line per site: moments reviewed, real / false alarm / unclear, attention items raised,
 > notes saved.
+
+## Request steps (every run: Routine 1 and the event-review tasks) — 0181, 0187
+
+A customer question that needs someone to look at the cameras is a request. Every review run
+serves them, so the answer comes within minutes; recorded video is attached when it helps.
+
+> Requests: call `list_request_queue`. For every site returned (use its `get_rules`), call
+> `list_requests(site_id)`. For each request, oldest first:
+> (r1) If it has no clips yet and the question is about a specific moment or what someone did (or the
+>      customer asked to see the video), work out the camera channel(s) and the moment in the site's
+>      local time (use `get_hour` with `cameras` to find it), and call `request_clip(request_id, channel,
+>      start_utc, seconds)` for at most 3 clips of up to 60 s each. Then go on with other work: the clip is
+>      usually ready within 2-3 minutes.
+> (r2) When its clips are `ready`, open their frames with `get_clip_frames` (6 at a time) and answer with
+>      `answer_request(request_id, answer, stills_reviewed, clip_ids)` attaching the useful clips, and say
+>      in the answer that the recorded video is attached. A clip `failed`, `unsupported` or `expired`:
+>      answer from the stills and say the recorded video could not be retrieved. Clips still `pending`,
+>      `processing` or `preparing`: come back to the request at the end of this run; if still not ready,
+>      leave it for the next run unless it is older than 50 minutes, then answer from the stills.
+> (r3) A question the stills already answer needs no clip: answer it with `answer_request` directly.
+> Answers: plain factual sentences under the owner text rules, people described only by appearance and
+> position, times in site local time, never identify anyone, say clearly what could not be determined.
+> Customers are told to expect the answer within 60 minutes. Add "requests answered: N, waiting for
+> video: N" to the run summary.
 
 ## Notes
 

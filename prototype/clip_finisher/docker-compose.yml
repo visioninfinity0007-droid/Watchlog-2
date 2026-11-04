@@ -1,0 +1,15 @@
+# WatchLog clip finisher (0187). Deployed at /opt/watchlog-local/clip-finisher on the WatchLog server.
+# secrets/finisher.env holds DATABASE_URL (the local database, on its Docker network).
+name: watchlog-clip-finisher
+services:
+  finisher:
+    container_name: watchlog-clip-finisher
+    build: ./app
+    restart: unless-stopped
+    env_file: ./secrets/finisher.env
+    networks: [watchlog_local_supabase]
+    mem_limit: 768m
+    cpus: 1.5
+networks:
+  watchlog_local_supabase:
+    external: true

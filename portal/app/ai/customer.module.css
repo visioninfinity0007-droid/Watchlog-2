@@ -57,6 +57,12 @@
 .keyGrid b{font-size:13px}
 .muted{font-size:12.5px;color:var(--ow-muted)}
 .cardAction{display:inline-flex;margin-top:10px;font-size:13px;font-weight:550}
+.clipActions{display:flex;align-items:center;gap:14px;margin-top:10px}
+.clipButton{min-height:36px;padding:0 14px;border:0;border-radius:6px;background:var(--ow-violet);color:#fff;font-size:13px;font-weight:550;cursor:pointer}
+.clipButton:hover:not(:disabled){background:var(--ow-violet-deep)}
+.clipButton:disabled,.clipLink:disabled{opacity:.6;cursor:default}
+.clipLink{border:0;background:transparent;padding:0;color:var(--ow-violet);font-size:13px;font-weight:550;cursor:pointer}
+.clipVideo{display:block;width:100%;max-width:640px;margin-top:10px;border-radius:6px;background:#000}
 .suggestionRow{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .suggestionRow a{display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border:1px solid var(--ow-line-strong);border-radius:6px;background:var(--ow-raised);color:var(--ow-ink);font-size:12.5px;font-weight:500}
 .suggestionRow a:hover{border-color:var(--ow-violet);color:var(--ow-violet)}
