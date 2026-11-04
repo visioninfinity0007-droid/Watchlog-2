@@ -100,6 +100,13 @@ def run() -> int:
                                 (select array_agg(occurred_at::text) from activities where site_id=%s),
                                 (select array_agg(device_ts::text) from events where site_id=%s)""", today, site, site, site)
             print("  debug", dbg)
+            print("  debug2", one("""select v_today, p_date, p_date >= v_today - 1,
+                       exists (select 1 from activities a where a.site_id=%s and a.occurred_at >= v_start
+                               and a.occurred_at < v_start + interval '1 day'), v_start
+                  from (select (now() at time zone 'Asia/Karachi')::date v_today, %s::date - 3 p_date) x,
+                       lateral (select ((x.p_date)::text || ' 00:00:00')::timestamp at time zone 'Asia/Karachi' v_start) y""",
+                  site, today))
+            print("  debug3", one("select prosrc ~ 'v_derive' from pg_proc where proname='wl_my_daily_intelligence'"))
             ev(3)
             read(3)
             step(acts(3) == 1, "a derived past day is read as stored, not re-derived", str(acts(3)))
