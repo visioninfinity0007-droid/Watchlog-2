@@ -59,12 +59,17 @@ Runs before the 07:15 report delivery.
 > connectors or AI; action items are only things the owner or staff can do on site.
 > Finish with one line per site: date, hours reviewed out of the window, published yes/no.
 
-## Routine 3: event review (four hourly tasks at :00, :15, :30 and :45) — 0184, 0185
+## Routine 3: event review (every 15 minutes: :10 inside Routine 1, then :25, :40, :55) — 0184, 0185
 
 Real detections (people, vehicles, motion, line crossings) reviewed within minutes instead of
 after the hour. A moment needing attention reaches the site's people at once (Attention list).
-ChatGPT schedules nothing more often than hourly, so the same task runs four times an hour, a
-quarter-hour apart. Runs do not remember each other: `get_pending_events` returns a shared
+ChatGPT schedules nothing more often than hourly and ChatGPT Plus allows 5 scheduled tasks, so the
+slots are (Asia/Karachi): Routine 1 at :10 with the event review appended as its last step (the same
+steps as below, using the `get_rules` it already has), three tasks "WatchLog Event Review :25",
+":40" and ":55" with the prompt below, and Routine 2 daily. A scheduled run cannot see another
+task's prompt, so each task carries the full steps. Each task's run summaries post into the chat it
+was created from: make task changes from a fresh chat, and through ChatGPT rather than the
+Scheduled edit form, which can reset the run minute. Runs do not remember each other: `get_pending_events` returns a shared
 `context` (notes earlier runs saved, the last 6 hours of verdicts, the hourly review's summaries,
 7 days of verdicts per camera), and the hourly review sees the same verdicts in `get_hour`.
 
@@ -87,7 +92,8 @@ quarter-hour apart. Runs do not remember each other: `get_pending_events` return
 >    once), the attention level and, for medium/high, a short `title` and `note`: plain sentences about
 >    what the camera showed, with the camera name and the site's local time; never identify anyone,
 >    never mention images, stills or how the review works.
-> 6. Save every moment returned (false alarms too) so the queue empties.
+> 6. Save every moment returned (false alarms too) so the queue empties. A false alarm closes any
+>    incident its detections opened (0186); `high` makes that incident urgent.
 > 7. When you confirm a pattern later runs should know (a regular guard round, a camera whose alarms are
 >    headlights or shadows, a routine delivery time), call `save_review_note` (with `camera_id` from
 >    `camera_patterns` when it is one camera). Update a note that changed with `replaces_note_id`, and
