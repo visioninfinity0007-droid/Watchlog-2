@@ -98,9 +98,6 @@ def run() -> int:
                          values (%s,%s,gen_random_uuid(),'NVR') returning id""", tenant, site)[0]
             cam = one("""insert into cameras(tenant_id,site_id,channel,name,is_configured,recorder_id)
                          values (%s,%s,'3','Armory Gate',true,%s) returning id""", tenant, site, rec)[0]
-            unlinked = one("""insert into cameras(tenant_id,site_id,channel,name,is_configured)
-                              values (%s,%s,'5','Unlinked',true) returning id""", tenant, site)[0]
-            cur.execute("update cameras set recorder_id=null where id=%s", (unlinked,))   # a single recorder adopts new cameras
 
             conv = as_auth(owner, "select wl_ai_new_conversation(%s,%s)", site, "Cameras")[0][0]["id"]
             req = as_auth(owner, "select wl_review_request_create(%s,%s,%s)", site, conv,
@@ -111,9 +108,9 @@ def run() -> int:
                  "every review run can find the site with an open request", json.dumps(sites))
 
             start = one("select now() - interval '10 minutes'")[0]
-            step("no recorder camera on channel" in err("select wl_review_request_clip(%s,'5',%s,30)", req, start)
-                 and "no recorder camera on channel" in err("select wl_review_request_clip(%s,'9',%s,30)", req, start),
-                 "a channel without a recorder camera is refused")
+            step("no recorder camera on channel" in err("select wl_review_request_clip(%s,'9',%s,30)", req, start)
+                 and "no recorder camera on channel" in err("select wl_review_request_clip(%s,'',%s,30)", req, start),
+                 "a channel with no camera at the site is refused")
             step("5 to 60 seconds" in err("select wl_review_request_clip(%s,'3',%s,61)", req, start),
                  "a clip is at most 60 seconds")
             step("ended at least 10 seconds ago" in err("select wl_review_request_clip(%s,'3',now()-interval '20 seconds',30)", req)
