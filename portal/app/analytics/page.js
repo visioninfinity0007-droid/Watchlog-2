@@ -299,7 +299,7 @@ export default function Analytics(){
 
   const rail=busy?null:<>
     <RailSection label="Monitoring coverage" action={<a href={withSite("/site-health/",siteId)}>Health</a>}>
-      {coverage===null?<Figure value="—" unit="not verified for this period"/>:<Figure value={coverage+"%"} unit="period average"/>}
+      {coverage===null?<Figure value="—" unit="not verified for this period"/>:<Figure value={coverage+"%"} unit={officePeriod?"of working hours, period average":"period average"}/>}
       <div style={{marginTop:10}}><Ledger ratio={coverage===null?null:coverage/100}/></div>
       {(period||op)&&<p className="ow-rail-note">{period?period.observed+" of "+period.expected+" service days observed.":op.observed+" of "+op.days+" days observed."}</p>}
     </RailSection>
@@ -309,7 +309,7 @@ export default function Analytics(){
       <Stat label="Busiest observed day" value={period.busiestDay?.service_date?dayMonth(period.busiestDay.service_date):null}/>
     </RailSection>:!restaurantComposer&&<RailSection label={"Totals · "+(days===1?"24 hours":days+" days")}>
       <Stat label="Rule entries" value={n(Number(s.visitor_in||0)+Number(s.vehicles_in||0)+Number(s.zone_entries||0))}/>
-      <Stat label="After-hours" value={n(s.after_hours)}/>
+      <Stat label="After-hours" note={officePeriod?"people detected outside working hours":undefined} value={n(officePeriod?.summary?.after_hours_total??s.after_hours)}/>
       {op&&<Stat label={op.m.label} note={op.m.note} value={n(op.s[op.m.key])}/>}
     </RailSection>}
     {business&&siteDay&&<SiteRailFacts profile={profile} label={profile.label+" · latest "+profile.dayNoun} day={siteDay}/>}
@@ -333,7 +333,7 @@ export default function Analytics(){
     rail={rail}
     summary={busy?null:<Summary items={[
       {value:coverage===null?"Not verified":coverage+"%",label:"Monitoring coverage",muted:coverage===null,ledger:coverage===null?null:coverage/100},
-      restaurantComposer?(period?{value:period.observed+"/"+period.expected,label:"Service days observed"}:null):{value:n(s.after_hours),label:"After-hours"},
+      restaurantComposer?(period?{value:period.observed+"/"+period.expected,label:"Service days observed"}:null):{value:n(officePeriod?.summary?.after_hours_total??s.after_hours),label:"After-hours"},
     ]}/>}>
     {error&&<Notice tone="bad">{error}</Notice>}
     {busy?<Loading label="Preparing management insights"/>:restaurantComposer?<RestaurantInsights siteId={siteId} site={site} date={reportDate} day={restaurantDay} snapshot={snapshot} windowData={windowData}/>:<GenericInsights siteId={siteId} data={data} period={officePeriod} days={days} profile={profile} siteDay={siteDay} dayDate={siteDayDate}/>}
