@@ -626,7 +626,7 @@ jobs:
         run: python prototype/tests/e2e_event_review_pg.py
       - name: Shared review context — every run reads earlier verdicts, hourly summaries, camera patterns and notes (0185)
         run: python prototype/tests/e2e_review_context_pg.py
-      - name: Incidents from detections — restricted areas and after hours by site hours, review closes the loop (0186)
+      - name: Incidents from detections — restricted areas and after hours by site hours, review closes the loop (0186, 0188)
         run: python prototype/tests/e2e_detection_incidents_pg.py
       - name: Recorded video for chat questions — review clips, server finisher, playable answers (0187)
         run: python prototype/tests/e2e_chat_clips_pg.py

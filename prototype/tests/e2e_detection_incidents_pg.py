@@ -11,7 +11,7 @@ Self-contained and rolled back. Proves:
 - the incidents are in the owner's Attention feed;
 - the minute-level review dismisses an incident it judges a false alarm, makes one critical when
   it rates the moment high, and a reviewed crowd above the site's threshold is an incident;
-- the minute job runs only for sites that switched detection incidents on.
+- the minute job runs for every site unless it switched detection incidents off (0188).
 """
 from __future__ import annotations
 
@@ -193,21 +193,24 @@ def run() -> int:
                 "select incident_type from operations_incidents where site_id=%s", (site,)).fetchall())
                 if k == "restricted_area_activity") == 2,
                  "a person at the armory after it ended opens a new incident")
-            # The minute job: opt-in per site (notification_prefs.detection_incidents).
+            # The minute job: on by default (0188); a site can set detection_incidents = 'off'.
             def count():
                 return one("select count(*) from operations_incidents where site_id=%s", site)[0]
             before = count()
             cur.execute("""update operations_incidents set last_activity_at=now()-interval '20 minutes'
                            where site_id=%s and lifecycle_state='active'""", (site,))
             raise_()                                   # end everything open, so a new one is visible
+            cur.execute("""update site_business_context
+                              set notification_prefs = notification_prefs || '{"detection_incidents":"off"}'
+                            where site_id=%s""", (site,))
             ev("person", 0.05, "2")
             one("select wl_raise_all_detection_incidents()")
-            step(count() == before, "the minute job leaves a site alone until it is switched on")
+            step(count() == before, "the minute job leaves a site alone when it is switched off")
             cur.execute("""update site_business_context
-                              set notification_prefs = notification_prefs || '{"detection_incidents":"on"}'
+                              set notification_prefs = notification_prefs - 'detection_incidents'
                             where site_id=%s""", (site,))
             one("select wl_raise_all_detection_incidents()")
-            step(count() == before + 1, "switched on, the minute job raises the site's incidents")
+            step(count() == before + 1, "by default (no setting) the minute job raises the site's incidents")
             _ = (a1, a2)
         finally:
             conn.rollback()
