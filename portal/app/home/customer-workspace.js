@@ -153,10 +153,18 @@ export default function CustomerHome(){
     if(reportDate){
       const[snap,windowResult]=await Promise.all([
         sb.rpc("wl_my_report_snapshot",{p_site_id:id,p_date:reportDate}),
-        isRestaurant?sb.rpc("wl_my_report_window",{p_site_id:id,p_days:7,p_end_date:reportDate}):Promise.resolve({data:null,error:null})
+        sb.rpc("wl_my_report_window",{p_site_id:id,p_days:7,p_end_date:reportDate})
       ]);
       if(!snap.error&&snap.data){setLatestReport(snap.data);setLatestReportDate(reportDate)}
-      if(!windowResult.error)setReportWindow(windowResult.data||null);
+      else{
+        // The last day's report is compiled the next morning: until then, the most recent saved report.
+        const last=((!windowResult.error&&windowResult.data?.saved_reports)||[]).map(x=>String(x?.service_date||"")).filter(Boolean).sort().pop();
+        if(last){
+          const prev=await sb.rpc("wl_my_report_snapshot",{p_site_id:id,p_date:last});
+          if(!prev.error&&prev.data){setLatestReport(prev.data);setLatestReportDate(last)}
+        }
+      }
+      if(isRestaurant&&!windowResult.error)setReportWindow(windowResult.data||null);
     }
     const loaded=selectSiteProfile({restaurantConfig:isRestaurant?rc.data:null,contextType:c.data?.business_context?.site_type,studioType});
     if(loaded.composer==="business"&&loaded.period){
