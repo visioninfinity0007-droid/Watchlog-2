@@ -156,6 +156,13 @@ def tenant_brief(folder: Path) -> dict:
     ae = d.get("camera_attribution_evidence") or {}
     if ae.get("customer_safe_rule"):
         lines.append(f"Camera evidence caveat: {trim(ae['customer_safe_rule'], 60)}")
+    sp = d.get("security_profile") or {}
+    if sp:
+        bits = ["armed guards on duty" if sp.get("armed_guards_on_site") else "no armed guards on duty"]
+        if sp.get("restricted_areas"):
+            bits.append("restricted areas: " + ", ".join(sp["restricted_areas"]))
+        lines.append("Security profile: " + "; ".join(bits) + ".")
+        lines += [f"- Security rule: {clean(r)}" for r in sp.get("rules") or []]
     cc = d.get("customer_counting") or {}
     if cc:
         lines.append(f"Customer counting: primary metric {cc.get('primary_metric', '').replace('_', ' ')}; unique footfall available: "
@@ -189,7 +196,7 @@ def active_tenants() -> list:
 
 
 def source_files() -> list:
-    files = [H / rel for rel in CORE_SECTIONS] + [H / "core/customer-vocabulary.yaml"] + [H / m for m in METHOD_FILES] + [H / f"site-types/{t}.yaml" for t in SITE_TYPES]
+    files = [H / rel for rel in CORE_SECTIONS] + [H / "core/customer-vocabulary.yaml", H / INCIDENT_FILE] + [H / m for m in METHOD_FILES] + [H / f"site-types/{t}.yaml" for t in SITE_TYPES]
     return files + [H / "tenants" / t / "context.yaml" for t in active_tenants()] + [H / "tenants/README.md"]
 
 
@@ -300,12 +307,29 @@ def build_worker() -> str:
                       ensure_ascii=False, indent=1) + "\n"
 
 
+INCIDENT_FILE = "core/review-incidents.yaml"
+
+
+def incident_guide() -> str:
+    """The general incident set every review looks for (ai-harness/core/review-incidents.yaml)."""
+    g = load(INCIDENT_FILE)
+    lines = ["WHAT TO LOOK FOR AT EVERY SITE (general incident set; attention level = how loud to be):"]
+    lines += [f"- {clean(r)}" for r in g["rules"]]
+    for level in ("high", "medium", "low"):
+        spec = g["levels"][level]
+        lines.append(f"{level.upper()} - {clean(spec['meaning'])}")
+        lines += [f"- {i['id'].replace('_', ' ')}: {clean(i['look_for'])}" for i in spec["incidents"]]
+    return "\n".join(lines)
+
+
 def build_connector() -> str:
-    """The ChatGPT review connector: owner-text rules plus each ACTIVE tenant's own brief (served per site only)."""
+    """The ChatGPT review connector: owner-text rules, the general incident set (what every review looks for)
+    plus each ACTIVE tenant's own brief (served per site only)."""
     tenants = [tenant_brief(H / "tenants" / t) for t in active_tenants()]
     return json.dumps({"_generated": "from ai-harness/ by prototype/scripts/compile_harness_brief.py",
                        "owner_text_rules": vocabulary_brief(), "customer_vocabulary": vocabulary_rules(),
-                       "tenant_briefs": tenants}, ensure_ascii=False, indent=1) + "\n"
+                       "incident_guide": incident_guide(), "tenant_briefs": tenants},
+                      ensure_ascii=False, indent=1) + "\n"
 
 
 OUTPUTS = [(OUT, build), (OUT_VISION, build_vision), (OUT_WORKER, build_worker), (OUT_SQL, seed_sql),

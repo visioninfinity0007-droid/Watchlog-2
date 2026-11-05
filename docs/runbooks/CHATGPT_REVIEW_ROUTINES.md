@@ -18,13 +18,16 @@ Internal operator runbook. The routines use the WatchLog review connector
 > Use the WatchLog Review connector. Call `list_sites`. For every site returned:
 > 1. Work out the last completed hour in UTC (for example, if it is now 14:10 UTC, review 13:00–14:00).
 >    Skip the site if that hour is outside its working hours and it has no stills.
-> 2. Call `get_rules` for the site once per run and follow it for every sentence.
+> 2. Call `get_rules` for the site once per run and follow it for every sentence. Check every view
+>    against its `incident_guide` and the site's security profile in `site_context`.
 > 3. Call `get_hour` for that hour (`max_stills_per_camera` 4). Note the monitoring gaps: time inside a
 >    gap is unknown, never quiet. It also returns `reviewed_moments` (the event runs' verdicts for that
 >    hour) and `review_notes`: keep the hour's summary consistent with them (0185).
 > 4. Look at the sampled stills with `get_stills` (6 at a time). Describe only what is visible: activity
 >    level per area, people present (counts are detections, not unique people), anything that needs the
->    owner's attention, and image-quality problems (glare, blocked or dark view, wrong angle).
+>    owner's attention, and image-quality problems (glare, blocked or dark view, wrong angle). Look for
+>    every incident in the incident guide: a gun or knife pointed at someone, a fight, a break-in, fire or
+>    smoke, a person down, someone in a restricted area after hours are `high` attention items.
 >    Never identify anyone or guess identity, gender, age or intent.
 > 5. Custom metrics (0181): `get_rules` returns `custom_metrics`. For each, call `get_hour` with
 >    `cameras` set to its cameras and `max_stills_per_camera` 60, open every still from those cameras in
@@ -83,12 +86,15 @@ Scheduled edit form, which can reset the run minute. Runs do not remember each o
 > 3. For each moment, oldest first, open its `frames` with `get_stills` (6 at a time). Decide: `real`
 >    (the camera shows what was detected), `false_alarm` (nothing there: light change, shadow, insect,
 >    rain) or `unclear` (cannot tell).
-> 4. Attention: `none` for normal activity in working hours or a pattern a note marks as normal; `low`
->    for something worth noting in the daily report; `medium` or `high` only for what the owner must act
->    on now — someone in a restricted area (armory, store, server room) or on site after hours, a crowd, a
->    fight, goods being carried out, a door or shutter left open after closing. `high` is for a likely
->    security incident. If `recent_moments` already holds a medium/high item for the same situation on
->    the same camera, do not raise it again unless it got worse or is new; save it as `low`.
+> 4. Attention, as the `incident_guide` from `get_rules` sets it. `high` (check now): a gun or knife
+>    pointed at someone or used to threaten, a fight, a break-in, fire or smoke, a person down, someone in
+>    a restricted area after hours. `medium` (check today): someone on site after hours, restricted-area
+>    entry, goods carried out, a crowd or confrontation, a door or shutter left open after closing, a
+>    camera covered or moved. `low`: worth noting in the daily report. `none`: normal activity in working
+>    hours, normal work in the site's security profile (for example armed guards carrying guns), or a
+>    pattern a note marks as normal. Say "appeared to" for anything serious. If `recent_moments` already
+>    holds a medium/high item for the same situation on the same camera, do not raise it again unless it
+>    got worse or is new; save it as `low`.
 > 5. Call `save_event_review` with all the moment's `event_ids`, the verdict, `people` (most visible at
 >    once), the attention level and, for medium/high, a short `title` and `note`: plain sentences about
 >    what the camera showed, with the camera name and the site's local time; never identify anyone,
