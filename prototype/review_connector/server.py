@@ -332,7 +332,9 @@ async def save_hour_review(site_id: str, hour_start_utc: str, summary: str, obse
     confirmed (0 only when the view was clear and nobody did it); value null when it cannot be confirmed (for
     example the direction through a door is not visible) - never 0 for an unconfirmed count; say why in note.
     occupancy: people visible in each camera's room this hour [{camera, people_max, people_avg}] - people_max is
-    the most people seen at once in any still you opened, people_avg the average over those stills."""
+    the most people seen at once in any still you opened, people_avg the average over those stills.
+    The summary, observations, attention and quality_notes are shown to the owner (hour by hour): use recorder
+    terms (camera view, recording), never picture, image, photo, stills or snapshot; the database refuses them."""
     clean = [{"key": str(m.get("key")), "value": m.get("value"), "note": str(m.get("note") or "")}
              for m in (metrics or []) if isinstance(m, dict) and m.get("key")
              and (m.get("value") is None or (isinstance(m.get("value"), (int, float))
