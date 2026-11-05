@@ -39,3 +39,13 @@ test("0182: an hour shows 0 only when its review counted rooms, otherwise a dash
   assert.match(src, /\{n === null \? \(reviewed\.has\(h\) \? "0" : "—"\) : n\}/);
   assert.match(src, /\{typeof v === "number" \? v : "—"\}/);
 });
+
+test("0192: a count that could not be confirmed shows a dash, never a false zero", () => {
+  const room = read("owner/room-occupancy.js");
+  assert.match(room, /typeof m\.total === "number" \|\| m\.total === null/);
+  assert.match(room, /"Not confirmed"/);
+  assert.match(room, /return typeof m\?\.total === "number" \? m\.total : "not confirmed";/);
+  const report = read("reports/customer-workspace.js");
+  assert.match(report, /typeof x\.value==="number"\|\|x\.value===null/);
+  assert.match(report, /title="Not confirmed">—<\/b>/);
+});

@@ -39,6 +39,10 @@ export function busiestRoom(data) {
   return best;
 }
 
+export function metricTotal(m) {
+  return typeof m?.total === "number" ? m.total : "not confirmed";
+}
+
 export default function RoomOccupancy({ siteId, date, title, first }) {
   const [data, setData] = useState(undefined);
   useEffect(() => {
@@ -53,7 +57,8 @@ export default function RoomOccupancy({ siteId, date, title, first }) {
   const heading = title || "People in each room";
   if (data === undefined) return <Section first={first} title={heading}><Loading label="Loading room counts" /></Section>;
   const rooms = (data?.rooms || []).filter((r) => Object.keys(r.hours || {}).length);
-  const metrics = (data?.metrics || []).filter((m) => typeof m.total === "number");
+  // 0192: total null = no hour confirmed; an hour saved as null was reviewed but not confirmed.
+  const metrics = (data?.metrics || []).filter((m) => typeof m.total === "number" || m.total === null);
   const cols = occupancyColumns(data);
   if (!data || (!rooms.length && !metrics.length) || !cols.length) {
     return <Section first={first} title={heading}>
@@ -67,10 +72,10 @@ export default function RoomOccupancy({ siteId, date, title, first }) {
   const top = busiestRoom(data);
   const cell = { padding: "6px 4px", textAlign: "center", fontVariantNumeric: "tabular-nums", minWidth: 34, borderRadius: 4 };
   return <Section first={first} title={heading}
-    note="Most people seen at once in each room during the hour · site time · a dash means that hour has not been reviewed yet">
+    note="Most people seen at once in each room during the hour · site time · a dash means that hour has not been reviewed yet, or the count could not be confirmed">
     {top && top.max > 0 && <p style={{ fontSize: 14, margin: "0 0 10px" }}>
       Busiest: <b>{top.room}</b>, up to <b>{top.max}</b> {top.max === 1 ? "person" : "people"} at {hourLabel(top.hour)}.
-      {metrics.map((m) => <span key={m.key}> · {m.label}: <b>{m.total}</b></span>)}
+      {metrics.map((m) => <span key={m.key}> · {m.label}: <b>{metricTotal(m)}</b></span>)}
     </p>}
     <div style={{ overflowX: "auto" }}>
       <table className="ow-table" style={{ minWidth: 120 + cols.length * 40 }}>
@@ -88,10 +93,13 @@ export default function RoomOccupancy({ siteId, date, title, first }) {
             })}
           </tr>)}
           {metrics.map((m) => <tr key={m.key}>
-            <td><b>{m.label}</b><br /><small className="ow-muted">{m.total} in total</small></td>
+            <td><b>{m.label}</b><br /><small className="ow-muted">{typeof m.total === "number" ? `${m.total} confirmed` : "Not confirmed"}</small></td>
             {cols.map((h) => {
-              const v = m.hours?.[String(h)];
-              return <td key={h} style={cell}>{typeof v === "number" ? v : "—"}</td>;
+              const k = String(h);
+              const v = m.hours?.[k];
+              const unconfirmed = m.hours && k in m.hours && v === null;
+              return <td key={h} style={cell} title={unconfirmed ? "Not confirmed" : typeof v === "number" ? undefined : "Not reviewed"}>
+                {typeof v === "number" ? v : "—"}</td>;
             })}
           </tr>)}
         </tbody>
