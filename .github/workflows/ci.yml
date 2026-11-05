@@ -285,6 +285,8 @@ jobs:
         run: node --test tests/camera-status.test.mjs
       - name: People per room by hour replaces activity episodes; custom analytics in the report (0181)
         run: node --test tests/room-occupancy.test.mjs
+      - name: Owners see the hourly highlights (0195)
+        run: node --test tests/hour-highlights.test.mjs
 
   setup-ui-build:
     runs-on: windows-latest
@@ -642,6 +644,8 @@ jobs:
         run: python prototype/tests/e2e_report_owner_wording_pg.py
       - name: The hourly review looks only at monitored cameras (0194)
         run: python prototype/tests/e2e_review_monitored_cameras_pg.py
+      - name: Owners see the hourly highlights; hourly text in recorder terms (0195)
+        run: python prototype/tests/e2e_hour_highlights_pg.py
       - name: Multi-recorder capabilities — recorder-scoped overlay and site truth (0149)
         run: python prototype/tests/e2e_multi_recorder_capabilities_pg.py
       - name: Multi-recorder camera jobs — deterministic recorder routing (0150)
