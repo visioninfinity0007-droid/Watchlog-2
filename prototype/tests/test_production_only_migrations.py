@@ -192,8 +192,8 @@ def _live_functions(conn) -> dict:
 # this newer body (--pg check). signature -> (redefining migration, md5(prosrc) after it).
 REDEFINED_LATER = {
     # 0180: camera notifications per fault type; 0181: answered review requests; 0184: reviewed moments
-    # needing attention. Same grants and search_path.
-    "wl_notifications(uuid,integer)": ("0184_event_review.sql", "905fdd3de80a397bd49fba8e63ca36d1"),
+    # needing attention; 0198: only open incidents. Same grants and search_path.
+    "wl_notifications(uuid,integer)": ("0198_attention_open_incidents.sql", "06b4b41885bcbe814dba33896f2bfca7"),
 }
 
 
