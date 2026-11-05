@@ -55,7 +55,9 @@ Runs before the 07:15 report delivery.
 >    The note says it is an estimate from the named camera and which hours were not reviewed or not confirmed.
 > 6. Call `publish_day_report` with `custom_metrics` [{key, label, value, note}] when the site has any.
 > Everything published is read by the business owner: never mention WatchLog's processes, reviews,
-> connectors or AI; action items are only things the owner or staff can do on site.
+> connectors or AI; action items are only things the owner or staff can do on site. Use recorder terms:
+> camera view, recording, footage, never picture, image, photo, stills or snapshot; the database refuses
+> them (0193), so reword and publish again if it does.
 > Finish with one line per site: date, hours reviewed out of the window, published yes/no.
 
 ## Routine 3: event review (every 15 minutes: :10 inside Routine 1, then :25, :40, :55) — 0184, 0185
