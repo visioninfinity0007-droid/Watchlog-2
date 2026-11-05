@@ -8,12 +8,53 @@ import {OwnerPage,SiteSelect,Lead,Status,Empty,Loading,Notice} from "../owner/ui
 import styles from "./review.module.css";
 
 function human(v){return String(v||"Incident").replace(/^analytic_/,"").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase())}
+// 0199: incident kinds in the owner's words.
+const TITLES={after_hours_presence:"Someone on site after hours",restricted_area_activity:"Someone in a restricted area",crowd:"A crowd gathered",object_removed:"An item was removed",object_left:"An item was left behind"};
+export function incidentTitle(t){return TITLES[t]||human(t)}
+export function incidentText(r){
+  const cam=r?.camera||"this site";
+  switch(r?.incident_type){
+    case"after_hours_presence":return"Seen at "+cam+" after working hours.";
+    case"restricted_area_activity":return"Seen at "+cam+", a restricted area, after working hours.";
+    case"crowd":return"Several people together at "+cam+".";
+    case"object_removed":return"The camera at "+cam+" noticed an item being removed.";
+    case"object_left":return"The camera at "+cam+" noticed an item left behind.";
+    default:return"Something at "+cam+" needs a look.";
+  }
+}
+// 0199: how the review settled an incident, and one reviewed moment, in plain words.
+export function settledLine(review){
+  const n=(review?.moments||[]).length;
+  if(!review)return null;
+  if(review.settled==="high")return{tone:"bad",title:"Check now",body:"WatchLog's review marked this as serious."};
+  if(review.settled==="medium")return{tone:"warn",title:"Worth a look",body:"WatchLog's review found something you should check."};
+  if(review.settled==="false_alarm")return{tone:"unknown",title:"False alarm",body:"WatchLog's review found nothing there."};
+  if(review.settled==="normal")return{tone:"ok",title:"Checked: normal activity",body:"WatchLog's review found nothing that needs your action."};
+  if(!n)return{tone:"unknown",title:"Waiting for review",body:"WatchLog checks new activity within about 15 minutes."};
+  return null;
+}
+export function momentTitle(m){
+  if(m?.title)return m.title;
+  if(m?.verdict==="false_alarm")return"Nothing there";
+  if(m?.verdict==="unclear")return"Could not be confirmed";
+  if(m?.attention==="high")return"Check now";
+  if(m?.attention==="medium")return"Worth a look";
+  return"Normal activity";
+}
+export function momentText(m){
+  if(m?.note)return m.note;
+  if(m?.verdict==="false_alarm")return"The camera view showed nobody; a light change or movement set it off.";
+  if(m?.verdict==="unclear")return"The camera view was too dark or unclear to tell.";
+  const p=Number(m?.people);
+  return p>0?(p===1?"1 person was seen.":p+" people were seen."):"Seen and checked.";
+}
+function momentTone(m){return m?.attention==="high"?"bad":m?.attention==="medium"?"warn":m?.verdict==="false_alarm"||m?.verdict==="unclear"?"unknown":"ok"}
 function when(v,timeZone){if(!v)return"Not recorded";try{return new Intl.DateTimeFormat("en-PK",{timeZone:timeZone||"Asia/Karachi",day:"numeric",month:"short",hour:"numeric",minute:"2-digit",hour12:true}).format(new Date(v))+" · site time"}catch{return String(v)}}
 function duration(v){const n=Math.max(0,Math.round(Number(v||0)));if(!n)return"—";if(n<60)return n+"s";const m=Math.floor(n/60),s=n%60;return s?m+"m "+s+"s":m+"m"}
 function severityTone(v){const x=String(v||"").toLowerCase();return x==="critical"?"bad":x==="warning"||x==="high"?"warn":"info"}
 function reviewTone(v){const x=String(v||"open").toLowerCase();return x==="resolved"?"ok":x==="dismissed"?"unknown":"warn"}
 function needsReview(r){return Boolean(r?.review_required)||["candidate","open","acknowledged"].includes(String(r?.review_status||"").toLowerCase())}
-function summaryText(r){const s=r?.summary||{};return s.headline||s.summary||s.description||r?.detail?.summary||r?.detail?.description||human(r?.incident_type)+" was grouped into one incident episode for review."}
+function summaryText(r){const s=r?.summary||{};return s.headline||s.summary||s.description||r?.detail?.summary||r?.detail?.description||incidentText(r)}
 function evidenceLabel(r){
   const s=r?.summary||{},footage=String(s.footage_status||"").toLowerCase();
   if(footage==="ready")return"Evidence ready";
@@ -33,6 +74,28 @@ function decodeB64(value){const raw=atob(value||"");const out=new Uint8Array(raw
 async function digestHex(blob){const digest=await crypto.subtle.digest("SHA-256",await blob.arrayBuffer());return Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,"0")).join("")}
 function showDetail(){try{if(window.matchMedia("(max-width:1100px)").matches)document.getElementById("incident-detail")?.scrollIntoView({block:"start",behavior:"smooth"})}catch{}}
 
+function ReviewBlock({review,views,loadView,tz}){
+  const line=settledLine(review);
+  const moments=review?.moments||[];
+  if(review===null)return <section className={styles.block} aria-label="What WatchLog's review saw"><h3>What WatchLog's review saw</h3><p className="ow-muted">Loading the review…</p></section>;
+  return <section className={styles.block} aria-label="What WatchLog's review saw">
+    <h3>What WatchLog's review saw</h3>
+    {line&&<div className={"ow-row compact "+styles.reviewLead}><i className={"ow-row-tick "+line.tone} aria-hidden="true"/><div className="ow-row-main"><h3>{line.title}</h3><p>{line.body}</p></div></div>}
+    {moments.length>0&&<div className="ow-rows">{moments.slice(0,6).map(m=><div className="ow-row compact" key={m.id}>
+      <i className={"ow-row-tick "+momentTone(m)} aria-hidden="true"/>
+      <div className="ow-row-main">
+        <h3>{momentTitle(m)}</h3>
+        <p>{momentText(m)}</p>
+        <div className="ow-row-meta"><span>{m.camera||"Camera"}</span><span>{when(m.started_at,tz)}</span></div>
+        {views[m.id]&&views[m.id]!=="loading"&&views[m.id]!=="none"&&<img className={styles.evidenceImg} src={views[m.id]} alt={"Camera view at "+(m.camera||"the site")}/>}
+        {views[m.id]==="none"&&<p className="ow-muted" style={{fontSize:12.5}}>The camera view is no longer available.</p>}
+      </div>
+      <div className="ow-row-act">{m.has_view&&!views[m.id]&&<button type="button" className="ow-btn small quiet" onClick={()=>loadView(m)}>Show camera view</button>}{views[m.id]==="loading"&&<span className="ow-muted" style={{fontSize:12.5}}>Loading…</span>}</div>
+    </div>)}</div>}
+    {moments.length>6&&<p className="ow-muted" style={{fontSize:12.5,marginTop:6}}>{moments.length-6} earlier checks of this incident are not shown.</p>}
+  </section>;
+}
+
 export default function CustomerIncidents(){
   const[email,setEmail]=useState("");
   const[sites,setSites]=useState([]);
@@ -46,16 +109,21 @@ export default function CustomerIncidents(){
   const[busy,setBusy]=useState("");
   const[note,setNote]=useState("");
   const[error,setError]=useState("");
+  const[review,setReview]=useState(null);
+  const[views,setViews]=useState({});
+  const[moment,setMoment]=useState(null);
 
   const loadRows=useCallback(async(id,windowDays,keepId=null)=>{
-    if(!id)return;
+    if(!id)return null;
     setRows(null);setError("");
     const r=await supabase().rpc("wl_operations_incidents_v2",{p_site_id:id,p_days:windowDays,p_review_status:null});
-    if(r.error){setError(say(r.error));setRows([]);return}
+    if(r.error){setError(say(r.error));setRows([]);return null}
     const list=Array.isArray(r.data)?r.data:[];
     setRows(list);
-    const next=(keepId&&list.find(x=>String(x.id)===String(keepId)))||list.find(needsReview)||list[0]||null;
+    const kept=keepId&&list.find(x=>String(x.id)===String(keepId));
+    const next=kept||list.find(needsReview)||list[0]||null;
     setSelected(next);
+    return kept||null;
   },[]);
 
   useEffect(()=>{(async()=>{
@@ -68,7 +136,18 @@ export default function CustomerIncidents(){
     const requested=new URLSearchParams(location.search).get("site")||selectedSiteId()||list[0]?.id||"";
     const id=list.some(x=>String(x.id)===String(requested))?requested:(list[0]?.id||"");
     setSiteId(id);
-    if(id){rememberSite(id,list.find(x=>String(x.id)===String(id))?.name||"");await loadRows(id,days)}
+    if(!id)return;
+    rememberSite(id,list.find(x=>String(x.id)===String(id))?.name||"");
+    const q=new URLSearchParams(location.search);
+    let want=q.get("incident");
+    const momentId=q.get("moment");
+    if(!want&&momentId){
+      const m=await supabase().rpc("wl_my_moment_detail",{p_moment_id:Number(momentId)});
+      if(!m.error&&m.data){if(m.data.incident_id)want=String(m.data.incident_id);else setMoment(m.data)}
+    }
+    let found=await loadRows(id,days,want);
+    if(want&&!found&&days<30){setDays(30);found=await loadRows(id,30,want)}
+    if(want||momentId)setTimeout(()=>{document.querySelector("[aria-pressed=true]")?.scrollIntoView({block:"nearest"});showDetail()},300);
   })()},[loadRows]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(()=>{if(!selected?.id){setDetail(null);return}(async()=>{
@@ -76,6 +155,23 @@ export default function CustomerIncidents(){
     if(r.error){setError(say(r.error));setDetail(null);return}
     setDetail(r.data||null);
   })()},[selected?.id]);
+
+  async function loadView(m){
+    if(!m?.id||views[m.id])return;
+    setViews(v=>({...v,[m.id]:"loading"}));
+    const r=await supabase().rpc("wl_my_moment_view",{p_moment_id:m.id});
+    setViews(v=>({...v,[m.id]:r.data?.image_b64?"data:"+(r.data.content_type||"image/jpeg")+";base64,"+r.data.image_b64:"none"}));
+  }
+  useEffect(()=>{if(!selected?.id){setReview(null);return}let live=true;(async()=>{
+    setReview(null);
+    const r=await supabase().rpc("wl_my_incident_review",{p_incident_id:selected.id});
+    if(!live)return;
+    const data=r.error?null:r.data;
+    setReview(data);
+    const first=(data?.moments||[]).find(m=>m.has_view);
+    if(first)loadView(first);
+  })();return()=>{live=false}},[selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(()=>{if(moment?.has_view)loadView(moment)},[moment?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function changeDays(value){setDays(value);await loadRows(siteId,value,selected?.id)}
   async function chooseSite(id){
@@ -103,7 +199,7 @@ export default function CustomerIncidents(){
     setBusy("");
     if(r.error){setError(say(r.error));return}
     if(r.data?.image_b64)setImages(current=>({...current,[row.id]:"data:"+(r.data.content_type||"image/jpeg")+";base64,"+r.data.image_b64}));
-    else setNote("This evidence image is no longer available.");
+    else setNote("This camera view is no longer available.");
   }
 
   async function downloadClip(clip){
@@ -151,7 +247,7 @@ export default function CustomerIncidents(){
   if(rows&&rows.length){
     if(reviewCount){
       const first=queue[0];
-      lead={tone:urgentCount?"bad":"warn",title:reviewCount+" incident"+(reviewCount===1?" needs":"s need")+" review",body:"Start with "+human(first.incident_type)+" at "+(first.camera||"this site")+" · "+when(first.started_at||first.opened_at,tz)};
+      lead={tone:urgentCount?"bad":"warn",title:reviewCount+" incident"+(reviewCount===1?" needs":"s need")+" review",body:"Start with "+incidentTitle(first.incident_type)+" at "+(first.camera||"this site")+" · "+when(first.started_at||first.opened_at,tz)};
     }else{
       lead={tone:"ok",title:"No incident needs review",body:rows.length+" incident"+(rows.length===1?"":"s")+" in the "+periodLabel+", all handled."};
     }
@@ -174,7 +270,7 @@ export default function CustomerIncidents(){
           <div className={styles.list}>{ordered.map(r=>{const isSel=selected?.id===r.id;return <button type="button" className={styles.item} key={r.id} aria-pressed={isSel} onClick={()=>{setSelected(r);showDetail()}}>
             <i className={styles.tick+" "+(styles[needsReview(r)?severityTone(r.severity):"unknown"]||"")} aria-hidden="true"/>
             <span className={styles.itemMain}>
-              <span className={styles.itemTitle}>{human(r.incident_type)}</span>
+              <span className={styles.itemTitle}>{incidentTitle(r.incident_type)}</span>
               <span className={styles.itemMeta}><span>{r.camera||"Site"}</span><span>{when(r.started_at||r.opened_at,tz)}</span></span>
               <span className={styles.itemSummary}>{summaryText(r)}</span>
             </span>
@@ -184,7 +280,7 @@ export default function CustomerIncidents(){
 
         <article className={styles.detail} id="incident-detail" aria-live="polite">{selected?<>
           <div className={styles.detailHead}>
-            <h2>{human(selected.incident_type)}</h2>
+            <h2>{incidentTitle(selected.incident_type)}</h2>
             <div className={styles.badges}>
               <Status tone={severityTone(selected.severity)}>{human(selected.severity||"Recorded")}</Status>
               <Status tone={reviewTone(selected.review_status)}>{human(selected.review_status||"Open")}</Status>
@@ -197,6 +293,7 @@ export default function CustomerIncidents(){
             <div><dt>Duration</dt><dd>{duration(selected.duration_seconds)}</dd></div>
           </dl>
           <p className={styles.summary}>{summaryText(selected)}</p>
+          <ReviewBlock review={review} views={views} loadView={loadView} tz={tz}/>
 
           {actionable&&<section className={styles.block} aria-label="Management action">
             <h3>Management action</h3>
@@ -213,11 +310,11 @@ export default function CustomerIncidents(){
             {(evidence.stills||[]).length||(evidence.clips||[]).length?<div className="ow-rows">
               {(evidence.stills||[]).map(still=><div className="ow-row compact" key={"still:"+still.id}>
                 <i className={"ow-row-tick "+evidenceState(still.status)} aria-hidden="true"/>
-                <div className="ow-row-main"><h3>Evidence image</h3>
+                <div className="ow-row-main"><h3>Camera view</h3>
                   <div className="ow-row-meta"><span>{still.captured_at?when(still.captured_at,tz):"Capture time not available"}</span><span><Status tone={evidenceState(still.status)}>{human(still.status)}</Status></span></div>
-                  {images[still.id]&&<img className={styles.evidenceImg} src={images[still.id]} alt="Incident evidence"/>}
+                  {images[still.id]&&<img className={styles.evidenceImg} src={images[still.id]} alt="Camera view for this incident"/>}
                 </div>
-                <div className="ow-row-act">{images[still.id]?null:still.status==="ready"&&still.has_image?<button type="button" className="ow-btn small quiet" disabled={busy==="still:"+still.id} aria-busy={busy==="still:"+still.id} onClick={()=>viewStill(still)}>{busy==="still:"+still.id?"Loading…":"View image"}</button>:<span className="ow-muted" style={{fontSize:12.5}}>{still.error?"Image unavailable":"No image"}</span>}</div>
+                <div className="ow-row-act">{images[still.id]?null:still.status==="ready"&&still.has_image?<button type="button" className="ow-btn small quiet" disabled={busy==="still:"+still.id} aria-busy={busy==="still:"+still.id} onClick={()=>viewStill(still)}>{busy==="still:"+still.id?"Loading…":"Show camera view"}</button>:<span className="ow-muted" style={{fontSize:12.5}}>{still.error?"View unavailable":"No camera view"}</span>}</div>
               </div>)}
               {(evidence.clips||[]).map(clip=><div className="ow-row compact" key={"clip:"+clip.request_id}>
                 <i className={"ow-row-tick "+evidenceState(clip.status)} aria-hidden="true"/>
@@ -227,7 +324,7 @@ export default function CustomerIncidents(){
                 </div>
                 <div className="ow-row-act">{clip.status==="ready"&&<button type="button" className="ow-btn small quiet" disabled={busy==="clip:"+clip.request_id} aria-busy={busy==="clip:"+clip.request_id} onClick={()=>downloadClip(clip)}>{busy==="clip:"+clip.request_id?"Preparing…":"Download "+(bytesLabel(clip.bytes)||"footage")}</button>}</div>
               </div>)}
-            </div>:<p className="ow-muted">No supporting image or footage is attached to this incident yet.</p>}
+            </div>:<p className="ow-muted">No recording has been requested for this incident. The camera view WatchLog checked is shown above.</p>}
           </section>
 
           <details className="ow-details" style={{marginTop:20}}>
@@ -236,9 +333,16 @@ export default function CustomerIncidents(){
           </details>
 
           <div className={styles.foot}>
-            <a className="ow-btn quiet small" href={withSite("/ai/?prompt="+encodeURIComponent("Explain this incident: "+human(selected.incident_type)+" at "+(selected.camera||"this site")+". Tell me what matters and what action is appropriate."),siteId)}>Ask WatchLog</a>
+            <a className="ow-btn quiet small" href={withSite("/ai/?prompt="+encodeURIComponent("Explain this incident: "+incidentTitle(selected.incident_type)+" at "+(selected.camera||"this site")+". Tell me what matters and what action is appropriate."),siteId)}>Ask WatchLog</a>
             <a href={withSite("/incidents/evidence/",siteId)}>Open camera evidence</a>
           </div>
+        </>:moment?<>
+          <div className={styles.detailHead}><h2>{momentTitle(moment)}</h2></div>
+          <dl className={styles.facts}>
+            <div><dt>Camera</dt><dd>{moment.camera||"Site-wide"}</dd></div>
+            <div><dt>Seen</dt><dd>{when(moment.started_at,tz)}</dd></div>
+          </dl>
+          <ReviewBlock review={{moments:[moment]}} views={views} loadView={loadView} tz={tz}/>
         </>:<Empty title="Select an incident to review it."/>}</article>
       </section>
     </>}

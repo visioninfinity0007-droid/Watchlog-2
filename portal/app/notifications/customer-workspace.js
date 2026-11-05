@@ -149,7 +149,7 @@ export default function CustomerNotifications(){
     <RailSection label="Priority">
       <Stat label="Urgent" value={String(urgent.length)}/>
       <Stat label="Needs attention" value={String(attention.length)}/>
-      <Stat label="Unread updates" value={String(unread.length-attention.length)}/>
+      <Stat label="Other updates" value={String(unread.length-attention.length)}/>
     </RailSection>
     <RailSection label="By category">
       <Stat label="Security" value={String(counts.security)}/>
@@ -176,7 +176,7 @@ export default function CustomerNotifications(){
       <div className="ow-tabs" role="tablist" aria-label="Attention categories">
         {[["all","All"],["security","Security"],["monitoring","Monitoring"],["reports","Reports"]].map(([key,name])=><button key={key} type="button" role="tab" aria-selected={filter===key} className="ow-tab" onClick={()=>pick(key)}>{name}<em>{counts[key]||0}</em></button>)}
       </div>
-      {filter==="all"&&recent.length>0&&<div style={{marginBottom:6}}><div className="ow-label">Last 24 hours</div><Timeline from={dayAgo} to={now} ticks={ticks} items={recent.map(x=>({at:x.created_at,tone:rowTone(x)==="bad"?"bad":rowTone(x)==="warn"?"warn":"info",label:(x.title||"Item")+" · "+when(x.created_at,tz),href:x.href||"#"}))}/></div>}
+      {filter==="all"&&recent.length>0&&<div style={{marginBottom:6}}><div className="ow-label">Last 24 hours</div><Timeline from={dayAgo} to={now} ticks={ticks} onPick={x=>open(x.item)} items={recent.map(x=>({item:x,at:x.created_at,tone:rowTone(x)==="bad"?"bad":rowTone(x)==="warn"?"warn":"info",label:(x.title||"Item")+" · "+when(x.created_at,tz),href:x.href||"#"}))}/></div>}
 
       <Section first title="Needs review" count={queue.length||null}>
         {queue.length?<div className="ow-rows">{queue.map(item=><ItemRow key={String(item.kind)+":"+String(item.id)} item={item}/>)}</div>

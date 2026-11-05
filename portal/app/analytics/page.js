@@ -6,7 +6,7 @@ import {requireTenant} from "../shell";
 import {rememberSite,selectedSiteId,withSite} from "../site-context";
 import {selectSiteProfile,deriveSiteDay,eligible,askQuestions,acceptPeriod,periodMeasure,periodAreas} from "../owner/site-profiles";
 import {SiteOperations,SiteRailFacts,operationalLead} from "../owner/site-modules";
-import {coverageTruth,OwnerPage,SiteSelect,Lead,Section,Row,Metrics,Ledger,RailSection,Stat,Figure,Summary,Bars,HBars,Compare,Delta,Empty,Loading,Notice} from "../owner/ui";
+import {coverageTruth,OwnerPage,SiteSelect,Lead,Section,Row,Metrics,Ledger,RailSection,Stat,Figure,Summary,Bars,HBars,Compare,Delta,Empty,Loading,Notice,afterHoursSentence,wasLabel} from "../owner/ui";
 
 function n(v){return Number(v||0).toLocaleString()}
 function label(v){return String(v||"Activity").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase())}
@@ -132,7 +132,7 @@ function officePeriodView(period,profile){
     {label:"Attention items",current:s.incidents_total,previous:p.incidents_total,delta:c.incidents_delta,deltaLabel:signed(c.incidents_delta)},
   ];
   if(numeric(s.avg_coverage_ratio)!==null&&numeric(p.avg_coverage_ratio)!==null)rows.push({label:"Monitoring coverage",note:"period average",current:s.avg_coverage_ratio,previous:p.avg_coverage_ratio,delta:c.coverage_delta_points,deltaLabel:signed(c.coverage_delta_points," pts")});
-  const areas=periodAreas(profile,period).map(a=>({label:a.label,note:"episodes",current:a.current,previous:a.previous,delta:a.delta,deltaLabel:signed(a.delta)}));
+  const areas=periodAreas(profile,period).map(a=>({label:a.label,note:"busy periods",current:a.current,previous:a.previous,delta:a.delta,deltaLabel:signed(a.delta)}));
   return{m,s,p,c,days,observed,prevObserved,prevDays:Number(p.days||days),ready:observed>=minimum&&prevObserved>=minimum,daily,rows,areas,coverage:pct(s.avg_coverage_ratio)};
 }
 
@@ -157,9 +157,9 @@ function GenericInsights({siteId,data,period,days,profile,siteDay,dayDate}){
   if(after)leadTitle+=" · "+after+" after hours";
   const opLead=hasDay?operationalLead(profile,siteDay,can):null;
   if(opLead)leadTitle=opLead+(after?" · "+after+" after hours (rule entries, "+range+")":"");
-  let leadBody=op&&op.ready&&numeric(op.c.after_hours_delta)?"After-hours activity "+(op.c.after_hours_delta>0?"rose by ":"fell by ")+Math.abs(op.c.after_hours_delta)+" against the previous "+op.days+" working days.":"Entries are counted by your activity rules; they are not unique people.";
+  let leadBody=op&&op.ready&&numeric(op.c.after_hours_delta)?afterHoursSentence(op.s?.after_hours_total,op.c.after_hours_delta,op.days):"Entries are counted by your activity rules; they are not unique people.";
   return <>
-    <Lead tone={after?"warn":measured?"info":"unknown"} title={leadTitle} body={opLead&&!(op&&op.ready)?"From the latest completed "+profile.dayNoun+" within configured hours. WatchLog shows when areas were quiet; it does not know why.":leadBody} action={after?<a className="ow-btn quiet" href={withSite("/notifications/",siteId)}>Review after-hours</a>:null}/>
+    <Lead tone={after?"warn":measured?"info":"unknown"} title={leadTitle} body={opLead&&!(op&&op.ready)?"From the last full "+profile.dayNoun+".":leadBody} action={after?<a className="ow-btn quiet" href={withSite("/notifications/",siteId)}>Review after-hours</a>:null}/>
 
     {hasDay&&<><div className="ow-label" style={{marginBottom:10}}>{"Latest completed "+profile.dayNoun+(dayDate?" · "+dateLabel(dayDate):"")}</div><SiteOperations profile={profile} day={siteDay} siteId={siteId} date={dayDate||null} first/></>}
 
@@ -176,7 +176,7 @@ function GenericInsights({siteId,data,period,days,profile,siteDay,dayDate}){
       <p className="ow-muted" style={{fontSize:12,marginTop:10}}>Missing days are gaps; WatchLog never turns missing measurements into zero activity.</p>
     </Section>}
 
-    {legacyCharts&&op&&op.ready&&op.areas.length>0&&<Section title={"Area activity vs the previous "+op.prevDays+" days"} note="Activity episodes at configured camera purposes · observations, not output or sales">
+    {legacyCharts&&op&&op.ready&&op.areas.length>0&&<Section title={"Area activity vs the previous "+op.prevDays+" days"} note="How busy each area was · not output or sales">
       <Compare rows={op.areas}/>
     </Section>}
 
@@ -186,7 +186,7 @@ function GenericInsights({siteId,data,period,days,profile,siteDay,dayDate}){
     </Section>}
 
     <Section title="Exceptions" count={after||null}>
-      {after?<div className="ow-rows"><Row tone="warn" title={after+" after-hours activity "+(after===1?"item":"items")} body="Recorded outside the site's configured hours." meta={[range]} action={<a href={withSite("/notifications/",siteId)}>Review</a>}/></div>
+      {after?<div className="ow-rows"><Row tone="warn" title={"Seen "+after+" "+(after===1?"time":"times")+" after working hours"} body="Outside the site's working hours." meta={[range]} action={<a href={withSite("/notifications/",siteId)}>Review</a>}/></div>
         :<Empty title="No after-hours activity was recorded in this period.">Only time with monitoring coverage is counted.</Empty>}
     </Section>
   </>;
@@ -308,15 +308,15 @@ export default function Analytics(){
       <Stat label="Median time to food" note="camera-observed" value={period.medianFood===null?null:compactNumber(period.medianFood)+" min"}/>
       <Stat label="Busiest observed day" value={period.busiestDay?.service_date?dayMonth(period.busiestDay.service_date):null}/>
     </RailSection>:!restaurantComposer&&<RailSection label={"Totals · "+(days===1?"24 hours":days+" days")}>
-      <Stat label="Rule entries" value={n(Number(s.visitor_in||0)+Number(s.vehicles_in||0)+Number(s.zone_entries||0))}/>
-      <Stat label="After-hours" note={officePeriod?"people detected outside working hours":undefined} value={n(officePeriod?.summary?.after_hours_total??s.after_hours)}/>
+      {configured&&<Stat label="Counted entries" note="at your counting lines" value={n(Number(s.visitor_in||0)+Number(s.vehicles_in||0)+Number(s.zone_entries||0))}/>}
+      <Stat label="Seen after hours" note={officePeriod?"times people were seen outside working hours":undefined} value={n(officePeriod?.summary?.after_hours_total??s.after_hours)}/>
       {op&&<Stat label={op.m.label} note={op.m.note} value={n(op.s[op.m.key])}/>}
     </RailSection>}
     {business&&siteDay&&<SiteRailFacts profile={profile} label={profile.label+" · latest "+profile.dayNoun} day={siteDay}/>}
-    {op&&op.ready&&<RailSection label="Vs previous period">
-      <Stat label="Activity" value={<Delta value={op.c[op.m.delta]} label={signed(op.c[op.m.delta])}/>}/>
-      <Stat label="After-hours" value={<Delta value={op.c.after_hours_delta} label={signed(op.c.after_hours_delta)}/>}/>
-      <Stat label="Coverage" value={<Delta value={op.c.coverage_delta_points} label={signed(op.c.coverage_delta_points," pts")}/>}/>
+    {op&&op.ready&&<RailSection label="Compared with the period before">
+      <Stat label={op.m.label} note="this period (last period)" value={<Delta value={op.c[op.m.delta]} label={wasLabel(op.s[op.m.key],op.c[op.m.delta])}/>}/>
+      <Stat label="Seen after hours" note="this period (last period)" value={<Delta value={op.c.after_hours_delta} label={wasLabel(op.s.after_hours_total,op.c.after_hours_delta)}/>}/>
+      <Stat label="Hours watched" note="change in points" value={<Delta value={op.c.coverage_delta_points} label={signed(op.c.coverage_delta_points," pts")}/>}/>
     </RailSection>}
     {restaurantComposer&&(windowData?.saved_reports||[]).length>0&&<RailSection label="Completed service days">
       {(windowData.saved_reports||[]).slice(0,4).map((r,i)=>{const d=String(r.service_date||"");return <a className="ow-rail-link" key={r.report_id||d||i} href={withSite("/reports/?view=yesterday&date="+encodeURIComponent(d),siteId)}><span>{dateLabel(d)}</span><i>Open</i></a>})}

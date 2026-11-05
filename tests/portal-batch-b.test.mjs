@@ -1,0 +1,96 @@
+// Portal audit Batch B + owner feedback (6 Nov 2026). Run: node --test tests/portal-batch-b.test.mjs
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = (p) => readFileSync(new URL(`../portal/app/${p}`, import.meta.url), "utf8");
+
+// Load named top-level functions/consts from a client file without its React imports.
+async function pick(file, names, consts = []) {
+  const src = read(file);
+  const parts = [];
+  for (const c of consts) {
+    const m = src.match(new RegExp(`(?:export )?const ${c}=[^;]*;`));
+    assert.ok(m, `${c} in ${file}`);
+    parts.push(m[0].replace(/^export /, ""));
+  }
+  for (const n of names) {
+    const start = src.search(new RegExp(`(?:export )?function ${n}\\(`));
+    assert.ok(start >= 0, `${n} in ${file}`);
+    const rest = src.slice(start);
+    const next = rest.slice(1).search(/\n(?:export )?(?:async )?function |\nconst [A-Z_]+=|\nexport default/);
+    parts.push((next < 0 ? rest : rest.slice(0, next + 1)).replace(/^export /, ""));
+  }
+  const code = parts.join("\n") + `\nexport { ${names.join(", ")} };`;
+  return import("data:text/javascript," + encodeURIComponent(code));
+}
+
+test("report Security: saved incidents without titles are grouped in the owner's words", async () => {
+  const { securityCards } = await pick("reports/customer-workspace.js", ["securityCards"], ["INCIDENT_TITLES", "SEV_RANK"]);
+  const cards = securityCards([
+    { type: "after_hours_presence", camera: "Reception", time: "19:07", severity: "attention" },
+    { type: "after_hours_presence", camera: "Reception", time: "23:40", severity: "attention" },
+    { type: "restricted_area_activity", camera: "Armory Gate", time: "00:32", severity: "critical" },
+    { title: "Already titled", body: "x", severity: "info" },
+  ]);
+  assert.equal(cards.length, 3);
+  assert.equal(cards[0].title, "Already titled");
+  assert.equal(cards[1].title, "Someone in a restricted area · Armory Gate");
+  assert.equal(cards[1].body, "Seen once at 00:32.");
+  assert.equal(cards[2].title, "Someone on site after hours · Reception");
+  assert.equal(cards[2].body, "Seen 2 times, 19:07–23:40.");
+  assert.ok(cards.every((c) => c.title && c.body), "no empty rows");
+});
+
+test("incidents: customer titles, text and the review's verdict in plain words", async () => {
+  const m = await pick("incidents/customer-workspace.js", ["human", "incidentTitle", "incidentText", "settledLine", "momentTitle", "momentText"], ["TITLES"]);
+  assert.equal(m.incidentTitle("after_hours_presence"), "Someone on site after hours");
+  assert.equal(m.incidentText({ incident_type: "restricted_area_activity", camera: "Armory Gate" }), "Seen at Armory Gate, a restricted area, after working hours.");
+  assert.equal(m.settledLine({ settled: "normal", moments: [{}] }).title, "Checked: normal activity");
+  assert.equal(m.settledLine({ settled: "high", moments: [{}] }).tone, "bad");
+  assert.equal(m.settledLine({ moments: [] }).title, "Waiting for review");
+  assert.equal(m.momentTitle({ verdict: "real", attention: "low" }), "Normal activity");
+  assert.equal(m.momentTitle({ verdict: "real", attention: "medium", title: "Person at gate after closing" }), "Person at gate after closing");
+  assert.equal(m.momentText({ verdict: "real", people: 2 }), "2 people were seen.");
+  const src = read("incidents/customer-workspace.js");
+  assert.match(src, /get\("incident"\)/, "opens ?incident=ID");
+  assert.match(src, /get\("moment"\)/, "opens ?moment=ID");
+  assert.match(src, /rpc\("wl_my_incident_review"/);
+  assert.match(src, /rpc\("wl_my_moment_view"/);
+  assert.doesNotMatch(src, /grouped into one incident episode/);
+});
+
+test("Insights/Home: counts are said with what they compare to, not as +1359", async () => {
+  const { afterHoursSentence, wasLabel } = await pick("owner/ui.js", ["afterHoursSentence", "wasLabel"]);
+  assert.equal(afterHoursSentence(1444, 1359, 7),
+    "People were seen after working hours 1,444 times in the last 7 working days, compared with 85 in the 7 working days before.");
+  assert.equal(wasLabel(4800, 2885), "4,800 (1,915)");
+  for (const f of ["analytics/page.js", "home/customer-workspace.js"]) {
+    assert.doesNotMatch(read(f), /"rose by "|"fell by "/, f);
+  }
+  for (const [f, words] of [["reports/customer-workspace.js", /"Activity detections"|people detected outside|person detected|restricted-area episode/],
+                            ["analytics/page.js", /"Rule entries"|people detected outside/],
+                            ["control-room/recent-people.js", /Recent people detected/]]) {
+    assert.doesNotMatch(read(f), words, f);
+  }
+});
+
+test("rooms table: no columns for hours that have not happened; a real table on phones", async () => {
+  const { siteHourToday, occupancyColumns } = await pick("owner/room-occupancy.js", ["siteHourToday", "occupancyColumns"]);
+  const now = new Date("2026-11-06T21:30:00Z"); // 02:30 on 7 Nov in Karachi
+  const data = { date: "2026-11-07", timezone: "Asia/Karachi", open_hour: 8, close_hour: 19, hours_reviewed: [0, 1] };
+  assert.equal(siteHourToday(data, now), 2);
+  assert.deepEqual(occupancyColumns(data, now), [0, 1, 2]);
+  assert.deepEqual(occupancyColumns({ ...data, date: "2026-11-05" }, now).length, 19, "past days keep the working hours");
+  assert.match(read("owner/room-occupancy.js"), /ow-table ow-table-grid/);
+  assert.match(read("owner/owner.css"), /\.ow-table\.ow-table-grid thead\{display:table-header-group\}/);
+});
+
+test("timeline and charts respond to hover and keyboard", () => {
+  const ui = read("owner/ui.js"), css = read("owner/owner.css");
+  assert.match(ui, /data-tip=\{x\.label\}/);
+  assert.match(ui, /onPick/);
+  assert.match(css, /\.ow-timeline-mark:hover,\.ow-timeline-mark:focus-visible\{transform:scale/);
+  assert.match(css, /@keyframes ow-grow\{/);
+  assert.match(read("notifications/customer-workspace.js"), /onPick=\{x=>open\(x\.item\)\}/);
+});

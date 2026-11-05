@@ -81,12 +81,12 @@ const ZONES = {
 const PROFILES = {
   office: {
     label: "Office", dayNoun: "working day", composer: "business",
-    period: { rpc: "wl_office_period", schema: "office-period-v1", measure: "activity_detections", measureNote: "camera detections, not unique people" },
+    period: { rpc: "wl_office_period", schema: "office-period-v1", measure: "activity_detections", measureNote: "the same person can be seen many times" },
     operationsTitle: "Office activity",
     activityNoun: "workplace activity",
     gapZones: [],
     vehicleZones: ["parking"],
-    comparisonLabel: "Observed workplace activity",
+    comparisonLabel: "Times people were seen",
     home: ["attention", "timeline", "zones", "change", "afterHours"],
     ask: [
       { q: "When was activity first observed today?", needs: "opening" },
@@ -98,7 +98,7 @@ const PROFILES = {
   },
   warehouse: {
     label: "Warehouse", dayNoun: "working day", composer: "business",
-    period: { rpc: "wl_site_period", schema: "site-period-v1", measure: "activity_episodes", measureNote: "activity episodes, not unique people" },
+    period: { rpc: "wl_site_period", schema: "site-period-v1", measure: "activity_episodes", measureNote: "a busy period can include several people" },
     // Notable quiet period: no observed activity for this long inside configured hours. NOT field-validated;
     // crossing it is an observation, never evidence of downtime, delay or lost productivity.
     quietPeriod: { minutes: 45, validated: false },
@@ -118,7 +118,7 @@ const PROFILES = {
   },
   factory: {
     label: "Factory", dayNoun: "shift day", composer: "business",
-    period: { rpc: "wl_site_period", schema: "site-period-v1", measure: "activity_episodes", measureNote: "activity episodes, not unique people" },
+    period: { rpc: "wl_site_period", schema: "site-period-v1", measure: "activity_episodes", measureNote: "a busy period can include several people" },
     // Notable quiet period: no observed activity for this long inside configured hours. NOT field-validated;
     // crossing it is an observation, never evidence of downtime, delay or lost productivity.
     quietPeriod: { minutes: 45, validated: false },
@@ -138,7 +138,7 @@ const PROFILES = {
   },
   retail: {
     label: "Retail", dayNoun: "trading day", composer: "business",
-    period: { rpc: "wl_site_period", schema: "site-period-v1", measure: "activity_episodes", measureNote: "activity episodes, not unique people" },
+    period: { rpc: "wl_site_period", schema: "site-period-v1", measure: "activity_episodes", measureNote: "a busy period can include several people" },
     operationsTitle: "Store activity",
     activityNoun: "store activity",
     gapZones: [],
