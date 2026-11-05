@@ -362,7 +362,8 @@ async def publish_day_report(site_id: str, business_date: str, summary: str, hig
     custom_metrics: the day total of each custom metric [{key, label, value, note}]: value is the sum of the
     confirmed hourly values, or null when no hour was confirmed (never 0 for an unconfirmed day); the note
     says which hours were not confirmed.
-    Owner-visible wording is checked again by the database on save."""
+    Owner-visible wording is checked again by the database on save: use recorder terms (camera view, recording,
+    footage), never picture, image, photo, stills or snapshot, and never how the review is done."""
     if custom_metrics is None:
         return await _call("select public.wl_review_publish_day(%s::uuid, %s::date, %s, %s::jsonb, %s::jsonb)",
                            site_id, business_date, summary, json.dumps(highlights), json.dumps(action_items))
