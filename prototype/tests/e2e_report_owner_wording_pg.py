@@ -85,7 +85,7 @@ def run() -> int:
                  "a summary that says pictures is refused")
             step("recorder terms" in publish("A normal day.", ["38 images inspected."]),
                  "a highlight that says images is refused")
-            step("recorder terms" in publish("A normal day.", [], [dict(item, body="Check the still from ch 5.")]),
+            step("recorder terms" in publish("A normal day.", [], [dict(item, body="Check the stills from ch 5.")]),
                  "an action item that says stills is refused")
             step("recorder terms" in publish("ChatGPT reviewed the day."),
                  "naming how the review is done is refused")
