@@ -147,7 +147,8 @@ mcp = FastMCP(
         "WatchLog camera-review tools for the operator's scheduled routines. Hourly: list_sites, then for each site "
         "get_hour for the last completed hour, inspect the stills with get_stills, and save_hour_review. Daily: get_day "
         "for yesterday's business date, compile, then publish_day_report. Follow get_rules for every sentence an owner "
-        "may read. Missing coverage is unknown, never quiet. Never identify a person."
+        "may read, and its incident_guide (what to look for at every site and how loud to be) in every review. "
+        "Missing coverage is unknown, never quiet. Never identify a person."
     ),
     auth_server_provider=provider,
     auth=AuthSettings(
@@ -263,13 +264,17 @@ async def list_sites() -> list[dict]:
 
 @mcp.tool(annotations=READ)
 async def get_rules(site_id: str) -> dict:
-    """The WatchLog rules for any sentence an owner may read, this site's governed context (if set up) and the
-    custom metrics the site asked for: count each one every hour, following its instruction and cameras."""
+    """The WatchLog rules for any sentence an owner may read, the incident guide (what every review looks for at
+    every site - a gun pointed at someone, a fight, a break-in, fire or smoke, a person down, someone in a
+    restricted area after hours - and which attention level each one gets), this site's governed context with its
+    security profile (if set up; for example armed guards on duty) and the custom metrics the site asked for:
+    count each one every hour, following its instruction and cameras."""
     sites = await _call("select public.wl_review_sites()")
     s = next((x for x in sites if x["site_id"] == site_id), None)
     if not s:
         raise ValueError("unknown or not permitted site")
-    return {"owner_text_rules": RULES.get("owner_text_rules"), "site_context": _brief(s["tenant"], s["site"]),
+    return {"owner_text_rules": RULES.get("owner_text_rules"), "incident_guide": RULES.get("incident_guide"),
+            "site_context": _brief(s["tenant"], s["site"]),
             "site": {k: s[k] for k in ("tenant", "site", "site_type", "timezone", "open_time", "close_time", "overnight", "working_days")},
             "custom_metrics": await _call("select public.wl_review_custom_metrics(%s::uuid)", site_id)}
 
@@ -326,7 +331,9 @@ async def save_hour_review(site_id: str, hour_start_utc: str, summary: str, obse
                            stills_reviewed: list[int] | None = None, metrics: list[dict] | None = None,
                            occupancy: list[dict] | None = None) -> dict:
     """Save (or replace) your review of one hour. summary: 1-3 factual sentences. observations: [{camera, time,
-    note}]. attention: items needing the owner's attention [{camera, time, reason, severity: low|medium|high}].
+    note}]. attention: items needing the owner's attention [{camera, time, reason, severity: low|medium|high}], with the
+    severity the incident guide in get_rules gives (a gun pointed at someone, a fight, a break-in, fire or smoke,
+    a person down: high).
     quality_notes: camera/image problems. stills_reviewed: event_ids you actually looked at.
     metrics: this hour's value for each custom metric from get_rules [{key, value, note}]. value is the count you
     confirmed (0 only when the view was clear and nobody did it); value null when it cannot be confirmed (for
@@ -453,7 +460,9 @@ async def get_pending_events(site_id: str, minutes: int = 60, max_moments: int =
     recent_moments (last 6 hours of verdicts and attention items), hour_reviews (the hourly review's last 3
     summaries) and camera_patterns (7 days of real / false alarm / unclear per camera). Keep verdicts consistent
     with it, and do not raise a medium/high item again for a situation an earlier run already raised unless it
-    got worse or is new. Review each moment, then call save_event_review with its event_ids."""
+    got worse or is new. Judge every moment against the incident guide from get_rules (a gun pointed at
+    someone, a fight, a break-in, fire or smoke, a person down: high) and the site's security profile.
+    Review each moment, then call save_event_review with its event_ids."""
     pending = await _call("select public.wl_review_pending_events(%s::uuid, %s, %s, %s)", site_id,
                           int(minutes), int(max_moments), int(frames_per_moment))
     pending["context"] = await _call("select public.wl_review_event_context(%s::uuid)", site_id)
@@ -466,9 +475,12 @@ async def save_event_review(site_id: str, event_ids: list[int], verdict: str, pe
                             stills_reviewed: list[int] | None = None) -> dict:
     """Save your verdict for one moment (pass all its event_ids). verdict: real | false_alarm | unclear.
     false_alarm also closes any incident these detections opened; attention high makes it critical.
-    people: most people visible at once. attention: none | low | medium | high - medium and high reach the
-    site's people at once as an Attention item, so use them only for what an owner must act on (someone in a
-    restricted area or after hours, a crowd, a fight, goods being carried out, a door left open).
+    people: most people visible at once. attention: none | low | medium | high, as the incident guide in
+    get_rules sets it - high (check now): a gun or knife pointed at someone or used to threaten, a fight, a
+    break-in, fire or smoke, a person down, someone in a restricted area after hours; medium (check today):
+    someone on site after hours, restricted-area entry, goods carried out, a crowd or confrontation, a door left
+    open, a camera covered or moved. Medium and high reach the site's people at once as an Attention item; the
+    site's security profile decides what is normal work there (armed guards carrying guns are not an incident).
     title (up to 120 characters) and note (up to 1000) are owner text, required for medium/high: plain
     sentences in the owner text rules about what the camera showed - never images, stills or how the review
     works. stills_reviewed: the frame event_ids you opened."""

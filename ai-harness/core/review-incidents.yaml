@@ -1,0 +1,57 @@
+# What every camera review looks for, at every site, and how loud to be (general incident set, 5 Nov 2026).
+#
+# WatchLog's own systems (recorder alerts, the on-site detector, selection rules) only remove noise and
+# choose which camera views are reviewed. The review (ChatGPT through the WatchLog Review connector) makes
+# the final call. This file is compiled into the connector's rules (get_rules -> incident_guide) and applies
+# to the event runs and the hourly runs alike. A site's security profile (tenant context) can make an item
+# normal (armed guards on duty) or more serious (restricted areas).
+version: 1
+schema: review_incidents.v1
+
+rules:
+  - Judge only what the camera view shows. For anything serious say "appeared to"; never guess intent and never identify anyone.
+  - One clear view is enough for high. If the view suggests a serious incident but is not clear, use medium and say what to check.
+  - Normal work is not an incident. Follow the site's security profile (for example armed guards on duty).
+  - Raise a situation once. Raise it again only if it got worse or is new.
+  - Title format - what happened, camera name and site time, for example "Gun pointed at a person - Reception Main Entrance, 14:32".
+
+levels:
+  high:
+    meaning: Check now. A likely serious incident.
+    incidents:
+      - id: weapon_threat
+        look_for: a gun or knife pointed at someone, drawn in a threatening way, or used to threaten or hurt someone
+      - id: fight
+        look_for: people hitting, kicking, pushing or grappling, or someone being attacked, dragged or held against their will
+      - id: break_in
+        look_for: a door, shutter, window or lock being forced, broken glass, or someone climbing in
+      - id: fire_smoke
+        look_for: flames or smoke that do not come from normal cooking or equipment
+      - id: person_down
+        look_for: someone lying on the floor who collapsed, is not moving or does not get up
+      - id: restricted_after_hours
+        look_for: someone in a restricted area (armory, vault, server room, cash room) outside working hours
+  medium:
+    meaning: Check today. The owner should look at it.
+    incidents:
+      - id: after_hours_presence
+        look_for: anyone on site outside working hours who is not on a known schedule (a review note can mark a guard round as normal)
+      - id: restricted_area_entry
+        look_for: someone in a restricted area in working hours who is not doing the usual work there
+      - id: goods_carried_out
+        look_for: goods or equipment carried out after hours or through an unusual exit (never call it theft)
+      - id: crowd_or_confrontation
+        look_for: a crowd gathering, or a heated confrontation without blows
+      - id: door_left_open
+        look_for: a door, shutter or gate left open after closing
+      - id: camera_covered_or_moved
+        look_for: a camera view blocked, covered, sprayed or turned away
+  low:
+    meaning: For the daily report.
+    incidents:
+      - id: loitering
+        look_for: someone waiting or walking around an entrance or restricted area for a long time without a clear reason
+      - id: unattended_item
+        look_for: a bag or object left behind in a public area
+      - id: view_quality
+        look_for: a camera view that is dark, blurred or affected by glare

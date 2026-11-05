@@ -46,10 +46,11 @@ Recommendations require repeated evidence or a confirmed configuration/health pr
 
 ## Al-Khalid Main Site override
 The recorder exposes 8 canonical physical cameras, but legacy ONVIF profile labels conflicted.
-Do not assign Reception, Directors Office, Armory Gate or Admin Entrance to a numbered camera until the current physical view is visually re-confirmed.
-Until then, report general visible activity by camera number and mapping confidence; do not manufacture role-specific conclusions.
+Since the October 2026 camera-truth fix every view sits on its own recorder channel: ch1 Reception Main Entrance,
+ch2 Directors Office, ch3 Armory Gate, ch4 Admin Manager Dir Entrance, ch6 Armory Room (the armory, checked
+5 Nov 2026). Channels 5, 7 and 8 are switched off and are not cameras. Name views by these camera names.
 
-### Attribution defect (evidence 2026-09-28): do not lose real views
+### Attribution defect (evidence 2026-09-28, RESOLVED October 2026): kept for older reports
 See `context.yaml` → `camera_attribution_evidence`. Recorder on-screen titles show that stored events are
 attributed with an interleave:
 - recorder channel 2k-1 lands on hidden legacy row k;
@@ -59,7 +60,7 @@ Two hidden legacy rows carry the only evidence for two real views:
 - recorder label **Reception Main Entrance**;
 - recorder label **Armory Gate**, which also holds every restricted-area incident.
 
-Until the agent attribution is fixed and the history re-attributed:
+For reports on dates before the fix (up to October 2026):
 1. **Enumerate by evidence, not only by `is_canonical`.** Include every camera row that holds events or
    snapshots in the window, then group rows by the physical view they show.
 2. **Never present a legacy row as an extra camera.** Present each view once.

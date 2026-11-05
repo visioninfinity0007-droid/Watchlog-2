@@ -19,19 +19,25 @@ working_day:
 
 camera_identity:
   physical_camera_count: 8
+  monitored_channels: [1, 2, 3, 4, 6]
   canonical_only: true
   legacy_transport_profiles_hidden: true
-  mapping_status: needs_physical_view_reconfirmation
+  mapping_status: by_recorder_channel
   rule: >
-    Do not bind Reception, Directors Office, Armory Gate or Admin Entrance to a specific camera
-    until the current physical view is visually re-confirmed. Legacy ONVIF profile labels conflicted.
+    Cameras carry the recorder's channel titles: ch1 Reception Main Entrance, ch2 Directors Office,
+    ch3 Armory Gate, ch4 Admin Manager Dir Entrance, ch6 Armory Room (the armory). Channels 5, 7, 8
+    are off, not cameras. Use these names plainly.
 
 # Evidence recorded 2026-09-28 from recorder on-screen titles (OSD) read on stored alert snapshots
 # (7-26 Sep). Each DB camera row showed ONE consistent view across dates. On 7-8 Sep the recorder still
 # showed its default channel titles, which reveal the real recorder channel behind each DB row.
 camera_attribution_evidence:
-  status: suspected_event_to_camera_attribution_defect
-  confidence: strong_osd_evidence_physical_view_unconfirmed
+  status: resolved
+  resolved: >
+    October 2026 camera-truth fix (0180-0183): every view now sits on its own recorder channel row
+    (ch1-4, ch6). 5 Nov 2026: the ch6 live view was checked and is the armory; ch5 (recorder title "Armory")
+    is a switched-off input that never worked.
+  confidence: strong_osd_evidence
   observations:
     - db_row: "Camera 1 (canonical)"
       osd_title: Directors Office
@@ -65,36 +71,31 @@ camera_attribution_evidence:
     Fix event-to-camera attribution in the agent, re-attribute historical events/snapshots/incidents to the
     correct canonical camera, confirm each view on site, then set roles in site_business_context and
     re-enable role policies.
-  customer_safe_rule: >
-    Activity from the areas the recorder labels Reception Main Entrance and Armory Gate is recorded, but
-    those views are not yet shown as separate cameras, and camera numbers 1-3 do not match the recorder's
-    channels. Refer to an area only by its recorder label, adding that it is not yet confirmed on site.
-    Never map an area to a camera number. Say the camera setup is being corrected. Never mention internal
-    profile or row names.
 
-known_operational_areas:
-  - Reception
-  - Directors Office
-  - Armory Gate
-  - Admin Entrance
+security_profile:
+  armed_guards_on_site: true
+  restricted_areas: [Armory Room (ch6), Armory Gate (ch3)]
+  rules:
+    - Al-Khalid is a security company. Guards carrying a holstered or slung gun, or taking guns into and out of the Armory Room, is normal work, not an incident.
+    - A gun is high only when it is pointed at someone, drawn or used in a threatening way, or handled in the offices or reception in a way that is not normal guard work.
+    - Anyone in the Armory Room outside working hours is high.
 
 owner_priorities:
   - office opening and closing activity
-  - reception and visitor flow after physical mapping confirmation
-  - director/management-office after-hours presence after mapping confirmation
-  - armory/restricted-area access after mapping confirmation
-  - admin entrance activity after mapping confirmation
+  - reception and visitor flow
+  - director/management-office after-hours presence
+  - armory/restricted-area access
+  - admin entrance activity
   - unusual dwell or access outside business hours
   - camera, recorder, recording and monitoring health
-  - camera mapping and image-quality improvement opportunities
+  - camera image-quality improvement opportunities
 
 report_profile:
   id: office_ops_v1
   tabs: [Today, Yesterday, Last 7 days, Last 30 days]
 
 truth_boundaries:
-  - role-specific conclusions require current physical camera mapping
-  - activity detections are not unique people
+  - recorder person alerts are not unique people
   - hidden historical ONVIF transport profiles are not extra physical cameras
   - missing monitoring is missing evidence, not no activity
   - the first alert of a day is when monitoring started, not when staff arrived, unless coverage proves the agent was already online
@@ -110,7 +111,8 @@ recorder_capability_ref:
 # repeating them, and close an item when the evidence changes.
 known_review_focus:
   - id: monitoring_coverage_gaps
-    status: observed_repeated
+    status: resolved
+    chat: false   # 5 Nov 2026: every monitored camera sends a view every 5 min around the clock and every hour of the last 48 was reviewed
     evidence_window: "2026-09-11..2026-09-25"
     finding: >
       The agent went offline every evening (~17:00-19:30) and returned around 12:00. About 39% of
@@ -131,7 +133,7 @@ known_review_focus:
     action: Confirm Friday hours and configure them if different.
   - id: armory_gate_glare
     status: observed_repeated
-    applies_to: "recorder label Armory Gate (not physically confirmed)"
+    applies_to: "Armory Gate (ch3)"
     finding: >
       Strong pink light/glare from the doorway on most images. The detector found a person in 78% of
       sampled alert images here vs 85-99% on other views. This is not a measured accuracy.
@@ -142,14 +144,13 @@ known_review_focus:
     finding: >
       About 500 recorder person alerts per monitored day. 53 critical restricted-area incidents were
       raised and none were acknowledged.
-    action: Once mapping is confirmed, gate the restricted-area policy by after-hours and/or dwell so owners are not trained to ignore it.
+    action: Gate the restricted-area policy by after-hours and/or dwell so owners are not trained to ignore it.
   - id: restricted_area_policy_orphaned
-    status: observed
+    status: config_alignment_required
     finding: >
-      The site's only incident policy matches a camera purpose containing "armory". No camera currently
-      carries that purpose, so the policy cannot fire.
-    action: Re-assign the purpose only after the attribution fix and physical confirmation.
-
+      The site's only incident policy matches a camera purpose containing "armory". The armory camera
+      (ch6 Armory Room) carries the purpose "restricted", so the policy cannot fire.
+    action: Point the policy at the restricted purpose (or the Armory Room camera) after owner confirmation.
 
 reporting_contract:
   archive: ./reporting/daily-reports/
