@@ -142,7 +142,7 @@ def run() -> int:
             review([e3], "real", "medium", "Person at reception after hours", "One person walked through reception at night.")
             st = one("select status, severity, detail ? 'reviewed_normal' from operations_incidents where id=%s", inc)
             step(st == ("open", "attention", False), "a medium review reopens it", json.dumps(st))
-            ev_reopen = one("select count(*) from operations_incident_lifecycle_events where incident_id=%s and event_type='reopened'", inc)[0]
+            ev_reopen = one("select count(*) from operations_incident_lifecycle_events where incident_id=%s and event_type='touched' and detail->>'action'='reopened'", inc)[0]
             step(ev_reopen == 1, "the reopening is in the incident history")
 
             g1 = person(gate, 3)

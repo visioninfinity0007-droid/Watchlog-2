@@ -104,7 +104,7 @@ begin
      where id = i.id and (status in ('candidate','open') or (status = 'resolved' and detail ? 'reviewed_normal'));
     if found and i.status = 'resolved' then
       insert into operations_incident_lifecycle_events (incident_id, tenant_id, event_type, occurred_at, detail)
-      values (i.id, i.tenant_id, 'reopened', now(), jsonb_build_object('reason', 'review_attention', 'moments', to_jsonb(v_moments)));
+      values (i.id, i.tenant_id, 'touched', now(), jsonb_build_object('action', 'reopened', 'reason', 'review_attention', 'moments', to_jsonb(v_moments)));
     end if;
     return 'open';
   elsif v_false then
@@ -120,7 +120,7 @@ begin
      where id = i.id and status in ('candidate','open');
     if found then
       insert into operations_incident_lifecycle_events (incident_id, tenant_id, event_type, occurred_at, detail)
-      values (i.id, i.tenant_id, 'resolved', now(), jsonb_build_object('reason', 'reviewed_normal', 'moments', to_jsonb(v_moments)));
+      values (i.id, i.tenant_id, 'touched', now(), jsonb_build_object('action', 'resolved', 'reason', 'reviewed_normal', 'moments', to_jsonb(v_moments)));
     end if;
     return 'resolved';
   end if;
