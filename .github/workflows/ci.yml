@@ -658,6 +658,8 @@ jobs:
         run: python prototype/tests/e2e_attention_open_incidents_pg.py
       - name: Attention opens the exact item; incidents show the review (0199)
         run: python prototype/tests/e2e_incident_review_pg.py
+      - name: Cameras with the same name told apart; crowd incidents follow the review (0200)
+        run: python prototype/tests/e2e_camera_labels_crowd_pg.py
       - name: Multi-recorder capabilities — recorder-scoped overlay and site truth (0149)
         run: python prototype/tests/e2e_multi_recorder_capabilities_pg.py
       - name: Multi-recorder camera jobs — deterministic recorder routing (0150)

@@ -177,7 +177,8 @@ def run() -> int:
             step(incidents()["object_removed:Reception"][0] == "critical",
                  "a moment rated high makes its incident critical")
             c1 = ev("person", 0.2, "2")
-            one("select wl_review_save_moment(%s,%s,'real',6,'none',null,null,'{}')", site, [c1])
+            # 0200: a crowd is an incident only when the review rates it medium or high.
+            one("select wl_review_save_moment(%s,%s,'real',6,'medium','Crowd at reception','Six people gathered at reception.','{}')", site, [c1])
             got = incidents()
             step(got.get("crowd:Reception", ("",))[0] == "attention",
                  "a reviewed crowd above the site's threshold is an incident", json.dumps(sorted(got)))
