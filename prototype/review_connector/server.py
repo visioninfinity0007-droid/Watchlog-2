@@ -327,12 +327,15 @@ async def save_hour_review(site_id: str, hour_start_utc: str, summary: str, obse
     """Save (or replace) your review of one hour. summary: 1-3 factual sentences. observations: [{camera, time,
     note}]. attention: items needing the owner's attention [{camera, time, reason, severity: low|medium|high}].
     quality_notes: camera/image problems. stills_reviewed: event_ids you actually looked at.
-    metrics: this hour's value for each custom metric from get_rules [{key, value (number), note}].
+    metrics: this hour's value for each custom metric from get_rules [{key, value, note}]. value is the count you
+    confirmed (0 only when the view was clear and nobody did it); value null when it cannot be confirmed (for
+    example the direction through a door is not visible) - never 0 for an unconfirmed count; say why in note.
     occupancy: people visible in each camera's room this hour [{camera, people_max, people_avg}] - people_max is
     the most people seen at once in any still you opened, people_avg the average over those stills."""
     clean = [{"key": str(m.get("key")), "value": m.get("value"), "note": str(m.get("note") or "")}
              for m in (metrics or []) if isinstance(m, dict) and m.get("key")
-             and isinstance(m.get("value"), (int, float))]
+             and (m.get("value") is None or (isinstance(m.get("value"), (int, float))
+                                             and not isinstance(m.get("value"), bool)))]
     rooms = [{"camera": str(o.get("camera")), "people_max": o.get("people_max"), "people_avg": o.get("people_avg")}
              for o in (occupancy or []) if isinstance(o, dict) and o.get("camera")
              and isinstance(o.get("people_max"), (int, float))
@@ -356,7 +359,9 @@ async def publish_day_report(site_id: str, business_date: str, summary: str, hig
     """Publish the daily compile into that day's report (shown in the portal and sent with the daily delivery).
     summary: a short management brief. highlights: up to 10 one-line facts. action_items: up to 10
     [{id: stable lowercase id like 'reception-unattended-pm', title, body, priority: high|medium|low}].
-    custom_metrics: the day total of each custom metric [{key, label, value (number), note}].
+    custom_metrics: the day total of each custom metric [{key, label, value, note}]: value is the sum of the
+    confirmed hourly values, or null when no hour was confirmed (never 0 for an unconfirmed day); the note
+    says which hours were not confirmed.
     Owner-visible wording is checked again by the database on save."""
     if custom_metrics is None:
         return await _call("select public.wl_review_publish_day(%s::uuid, %s::date, %s, %s::jsonb, %s::jsonb)",

@@ -31,6 +31,8 @@ Internal operator runbook. The routines use the WatchLog review connector
 >    time order and count exactly as its instruction says.
 > 6. Call `save_hour_review` with a 1–3 sentence factual summary, observations, attention items (with
 >    severity), the event_ids you looked at, and `metrics` [{key, value, note}] for each custom metric.
+>    value is the count you confirmed; use null (never 0) when it cannot be confirmed, for example when
+>    the direction through a door is not visible, and say why in the note (0192).
 > 7. Requests (0181, 0187): follow the request steps below for this site.
 > Finish with one line per site: hour reviewed, stills seen, attention items, requests answered.
 
@@ -49,7 +51,8 @@ Runs before the 07:15 report delivery.
 >    lowercase id (reuse yesterday's id for the same issue), a title, an evidence-backed body and a
 >    priority. Recommend only from repeated evidence, confirmed configuration gaps or health failures.
 > 5. For each custom metric from `get_rules`, add up the hourly values (`review.metrics`) of that day's
->    hourly reviews; the note says it is an estimate from the named camera and which hours were not reviewed.
+>    hourly reviews, skipping hours saved as null (not confirmed); value is null when no hour was confirmed.
+>    The note says it is an estimate from the named camera and which hours were not reviewed or not confirmed.
 > 6. Call `publish_day_report` with `custom_metrics` [{key, label, value, note}] when the site has any.
 > Everything published is read by the business owner: never mention WatchLog's processes, reviews,
 > connectors or AI; action items are only things the owner or staff can do on site.

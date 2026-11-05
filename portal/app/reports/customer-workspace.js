@@ -264,11 +264,13 @@ function MonitoringDetail({coverage,cameras,restaurant}){
 // 0181: analytics this customer asked for (for example people entering and leaving), counted by the
 // daily review from the cameras the site named. Shown only when the site has any.
 function CustomMetrics({items}){
-  const rows=(items||[]).filter(x=>x&&x.label&&typeof x.value==="number");
+  // 0192: value null = the count could not be confirmed; show a dash, never a false zero.
+  const rows=(items||[]).filter(x=>x&&x.label&&(typeof x.value==="number"||x.value===null));
   if(!rows.length)return null;
   return <Section title="Your custom analytics" count={rows.length>1?rows.length:null}>
     <div className="ow-rows">{rows.map(x=><Row key={x.key||x.label} compact tone="info" title={x.label}
-      body={x.note||null} action={<b style={{fontSize:20}}>{fmtN(x.value)}</b>}/>)}</div>
+      body={x.note||null} action={typeof x.value==="number"?<b style={{fontSize:20}}>{fmtN(x.value)}</b>
+        :<b style={{fontSize:20}} title="Not confirmed">—</b>}/>)}</div>
   </Section>;
 }
 
