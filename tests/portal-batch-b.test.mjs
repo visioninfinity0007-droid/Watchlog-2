@@ -94,3 +94,10 @@ test("timeline and charts respond to hover and keyboard", () => {
   assert.match(css, /@keyframes ow-grow\{/);
   assert.match(read("notifications/customer-workspace.js"), /onPick=\{x=>open\(x\.item\)\}/);
 });
+
+test("Ask WatchLog cards read both answer shapes in plain words", async () => {
+  const { incidentLine } = await pick("ai/customer-card.js", ["incidentLine"], ["KIND"]);
+  assert.equal(incidentLine({ time: "12:11 AM", detections: 2, dwell_seconds: 293 }, { camera: "Armory Gate" }), "Armory Gate · 12:11 AM · about 5 min");
+  assert.equal(incidentLine({ incident_type: "after_hours_presence", camera: "Reception" }, {}), "Someone on site after hours · Reception");
+  assert.match(read("ai/customer-card.js"), /d\.offline_cameras/);
+});

@@ -156,7 +156,7 @@ def test_office_report_keeps_detection_truth():
     assert "the same person can be seen many times" in REPORT
     assert "OfficePeriodReport" in REPORT
     assert "OfficeDayReport" in REPORT
-    assert "Missing monitoring is missing evidence" in REPORT
+    assert "not counted as quiet" in REPORT
 
 def test_office_runtime_source_is_reproducible():
     assert "wl_my_last_completed_business_date" in MIG

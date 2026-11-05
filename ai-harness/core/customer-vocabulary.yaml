@@ -79,6 +79,18 @@ forbidden:
     pattern: '\b(snapshots?|still images?|video frames?|frames?)\b'
     replace_with: camera coverage
     say_instead: "what the cameras showed / a camera view"
+  - id: detections
+    pattern: '\b(person |people |motion |activity |camera )?detections\b'
+    replace_with: sightings
+    say_instead: "times people were seen / sightings"
+  - id: people_detected
+    pattern: '\b(people|persons?|person) (were |was )?detected\b'
+    replace_with: people seen
+    say_instead: "people seen"
+  - id: episodes
+    pattern: '\b(activity |restricted-area |incident )?episodes\b'
+    replace_with: busy periods
+    say_instead: "busy periods / times something happened"
   - id: processing
     pattern: '\b(processing|job|review|task) queue\b|\bpipeline (state|failure|status|stage)\b|\bprocessing (state|status|attempts?)\b|\bbacklog\b'
     replace_with: ""

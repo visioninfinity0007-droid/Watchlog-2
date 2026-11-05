@@ -73,7 +73,7 @@ function OfficeDayReport({data,periodLabel,title="Operations",dayNoun="working d
     ]}/>
     {showAreas&&byArea.length>0&&<div style={{marginTop:18}}><HBars question="Activity by monitored camera" items={byArea.slice(0,6).map((a,i)=>({key:(a.camera||"area")+i,label:a.camera||"Area",value:a.events}))}/></div>}
     {restrictedEpisodes>0&&<p className="ow-muted" style={{fontSize:12.5,marginTop:10}}>{"People were seen in restricted areas "+plural(restrictedEpisodes,"time","times")}{Number(attn.critical||0)?", "+plural(Number(attn.critical),"critical item","critical items"):""}.</p>}
-    <p className="ow-muted" style={{fontSize:12,marginTop:10}}>Missing monitoring is missing evidence, not zero activity.</p>
+    <p className="ow-muted" style={{fontSize:12,marginTop:10}}>Time the cameras were not watched is left out, not counted as quiet.</p>
   </Section>;
 }
 
