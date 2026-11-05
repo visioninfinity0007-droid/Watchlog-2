@@ -18,7 +18,7 @@ test("Home, Insights and Reports show room counts instead of the episode timelin
   assert.match(mod, /\(want\("timeline"\) \|\| want\("zones"\)\) && <RoomOccupancy siteId=\{siteId\} date=\{date\}/);
   assert.doesNotMatch(mod, /\{want\("timeline"\) && <SiteTimeline/);
   assert.match(read("analytics/page.js"), /<SiteOperations profile=\{profile\} day=\{siteDay\} siteId=\{siteId\} date=\{dayDate\|\|null\} first\/>/);
-  assert.match(read("reports/customer-workspace.js"), /date=\{r\.view==="yesterday"\?\(r\.snapshot\?\.report_date\|\|null\):null\}/);
+  assert.match(read("reports/customer-workspace.js"), /date=\{r\.view==="yesterday"\?\(r\.snapshot\?\.report_date\|\|r\.officeDay\?\.meta\?\.date\|\|null\):null\}/);
 });
 
 test("Insights hides detection trends and empty rule panels for business sites", () => {
