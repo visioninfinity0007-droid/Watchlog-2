@@ -36,6 +36,10 @@ Internal operator runbook. The routines use the WatchLog review connector
 >    severity), the event_ids you looked at, and `metrics` [{key, value, note}] for each custom metric.
 >    value is the count you confirmed; use null (never 0) when it cannot be confirmed, for example when
 >    the direction through a door is not visible, and say why in the note (0192).
+>    Closing check (0196): when `get_hour` returns `closing_check`, open its `frames` with `get_stills` and
+>    save `closing_check` {summary, cameras: [{camera, doors: closed|open|none|not_visible, lights:
+>    off|on|not_visible, people: count or null, note}]} in the same `save_hour_review`. Anyone inside or a
+>    door left open after closing is also an attention item.
 > 7. Requests (0181, 0187): follow the request steps below for this site.
 > Finish with one line per site: hour reviewed, stills seen, attention items, requests answered.
 
@@ -53,6 +57,8 @@ Runs before the 07:15 report delivery.
 >    up to 6 highlights (one factual line each) and up to 5 action items. Each action item needs a stable
 >    lowercase id (reuse yesterday's id for the same issue), a title, an evidence-backed body and a
 >    priority. Recommend only from repeated evidence, confirmed configuration gaps or health failures.
+>    `get_day` also returns `closing_check` (0196): say in the summary whether everything was closed after
+>    closing, and make a door left open, lights left on or someone inside an action item.
 > 5. For each custom metric from `get_rules`, add up the hourly values (`review.metrics`) of that day's
 >    hourly reviews, skipping hours saved as null (not confirmed); value is null when no hour was confirmed.
 >    The note says it is an estimate from the named camera and which hours were not reviewed or not confirmed.

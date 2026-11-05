@@ -287,7 +287,10 @@ async def get_hour(site_id: str, hour_start_utc: str, max_stills_per_camera: int
     (spread across the hour; total counts are kept). Then call get_stills with the event_ids you want to see.
     cameras: only these camera names (for a custom metric or a request); then up to 60 stills per camera, in
     time order, so you can follow people through the hour. Only monitored cameras are included: recorder inputs
-    that are switched off or not set up (unmonitored_inputs_excluded) are left out and are never camera faults."""
+    that are switched off or not set up (unmonitored_inputs_excluded) are left out and are never camera faults.
+    closing_check (0196): when this hour holds the site's closing check (closing time + 30 minutes on a working
+    day), its frames - the first view from every monitored camera at or after the check time - and what to answer;
+    save the answer in save_hour_review closing_check."""
     h = await _call("select public.wl_review_hour(%s::uuid, %s::timestamptz)", site_id, hour_start_utc)
     # Grouped by channel, not name: recorders often give every camera the same default name
     # (HASCO: eight "Camera 01"), which sampled a whole site as one camera.
@@ -311,6 +314,9 @@ async def get_hour(site_id: str, hour_start_utc: str, max_stills_per_camera: int
                       site_id, hour_start_utc, hour_start_utc)
     h["reviewed_moments"] = ctx["recent_moments"]
     h["review_notes"] = ctx["notes"]
+    cc = await _call("select public.wl_review_closing_frames(%s::uuid, %s::timestamptz)", site_id, hour_start_utc)
+    if cc and cc.get("due"):
+        h["closing_check"] = cc
     return h
 
 
@@ -329,7 +335,7 @@ async def get_stills(event_ids: list[int]) -> list:
 async def save_hour_review(site_id: str, hour_start_utc: str, summary: str, observations: list[dict] | None = None,
                            attention: list[dict] | None = None, quality_notes: str | None = None,
                            stills_reviewed: list[int] | None = None, metrics: list[dict] | None = None,
-                           occupancy: list[dict] | None = None) -> dict:
+                           occupancy: list[dict] | None = None, closing_check: dict | None = None) -> dict:
     """Save (or replace) your review of one hour. summary: 1-3 factual sentences. observations: [{camera, time,
     note}]. attention: items needing the owner's attention [{camera, time, reason, severity: low|medium|high}], with the
     severity the incident guide in get_rules gives (a gun pointed at someone, a fight, a break-in, fire or smoke,
@@ -340,7 +346,10 @@ async def save_hour_review(site_id: str, hour_start_utc: str, summary: str, obse
     example the direction through a door is not visible) - never 0 for an unconfirmed count; say why in note.
     occupancy: people visible in each camera's room this hour [{camera, people_max, people_avg}] - people_max is
     the most people seen at once in any still you opened, people_avg the average over those stills.
-    The summary, observations, attention and quality_notes are shown to the owner (hour by hour): use recorder
+    closing_check: only when get_hour returned closing_check - {summary: one sentence, cameras: [{camera (as
+    get_hour names it, with its ch), doors: closed|open|none|not_visible (none when the view has no door),
+    lights: off|on|not_visible, people: how many inside or null when it cannot be told, note}]}.
+    The summary, observations, attention, quality_notes and closing_check are shown to the owner: use recorder
     terms (camera view, recording), never picture, image, photo, stills or snapshot; the database refuses them."""
     clean = [{"key": str(m.get("key")), "value": m.get("value"), "note": str(m.get("note") or "")}
              for m in (metrics or []) if isinstance(m, dict) and m.get("key")
@@ -352,6 +361,15 @@ async def save_hour_review(site_id: str, hour_start_utc: str, summary: str, obse
              and isinstance(o.get("people_avg", 0), (int, float))]
     review = {"observations": observations or [], "attention": attention or [], "quality_notes": quality_notes or "",
               "metrics": clean, "occupancy": rooms}
+    if isinstance(closing_check, dict) and isinstance(closing_check.get("cameras"), list):
+        review["closing_check"] = {
+            "summary": str(closing_check.get("summary") or ""),
+            "cameras": [{"camera": str(k.get("camera")), "doors": str(k.get("doors") or "not_visible"),
+                         "lights": str(k.get("lights") or "not_visible"),
+                         "people": k.get("people") if isinstance(k.get("people"), (int, float))
+                         and not isinstance(k.get("people"), bool) else None,
+                         "note": str(k.get("note") or "")}
+                        for k in closing_check["cameras"] if isinstance(k, dict) and k.get("camera")]}
     return await _call("select public.wl_review_save_hour(%s::uuid, %s::timestamptz, %s, %s::jsonb, %s::bigint[])",
                        site_id, hour_start_utc, summary, json.dumps(review), stills_reviewed or [])
 
@@ -359,8 +377,12 @@ async def save_hour_review(site_id: str, hour_start_utc: str, summary: str, obse
 @mcp.tool(annotations=READ)
 async def get_day(site_id: str, business_date: str) -> dict:
     """Everything needed to compile one business day (YYYY-MM-DD, the site's local business date): its window,
-    the deterministic report (coverage, metrics, incidents) and every hourly review saved inside the window."""
-    return await _call("select public.wl_review_day(%s::uuid, %s::date)", site_id, business_date)
+    the deterministic report (coverage, metrics, incidents), every hourly review saved inside the window and the
+    closing check (0196: status all_clear | attention | unclear | not_checked | no_check, each camera's doors,
+    lights and people) - mention it in the summary and make any problem an action item."""
+    day = await _call("select public.wl_review_day(%s::uuid, %s::date)", site_id, business_date)
+    day["closing_check"] = await _call("select public.wl_review_closing_check(%s::uuid, %s::date)", site_id, business_date)
+    return day
 
 
 @mcp.tool(annotations=WRITE)

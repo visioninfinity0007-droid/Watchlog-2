@@ -6,6 +6,7 @@
 import { Section, Row, Metrics, Bars, HBars, Empty, RailSection, Stat } from "./ui";
 import RoomOccupancy from "./room-occupancy";
 import HourHighlights from "./hour-highlights";
+import ClosingCheck from "./closing-check";
 import { withSite } from "../site-context";
 import { minutesLabel } from "./site-profiles";
 
@@ -144,6 +145,8 @@ export function SiteOperations({ profile, day, siteId, first, include, date }) {
     {(want("timeline") || want("zones")) && <RoomOccupancy siteId={siteId} date={date} first={first} />}
     {/* 0195 (Phase 3): the hourly highlights, alongside the room counts, for every site type here. */}
     {(want("timeline") || want("zones")) && <HourHighlights siteId={siteId} date={date} />}
+    {/* 0196 (general analytics): doors, lights and people 30 minutes after closing. */}
+    {(want("timeline") || want("zones")) && <ClosingCheck siteId={siteId} date={date} />}
     {want("gaps") && <SiteGaps profile={profile} day={day} siteId={siteId} />}
     {want("logistics") && profile.key === "factory" && <SiteZones profile={profile} day={day} filter={z => z.logistics} title="Material movement" question="When did material stores and dispatch see activity?" />}
     {want("vehicles") && (profile.key === "warehouse" || profile.key === "factory") && <SiteVehicles profile={profile} day={day} />}
