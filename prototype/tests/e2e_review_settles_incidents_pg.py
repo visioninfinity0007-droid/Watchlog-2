@@ -171,8 +171,8 @@ def run() -> int:
             pol2 = one("""insert into incident_policies (tenant_id,site_id,name,match_purpose_ilike,promote_to,severity,enabled)
                           values (%s,%s,'Vault','%%vault%%','restricted_area_activity','critical',true) returning id""",
                        tenant2, site2)[0]
-            old = one("""insert into intel_incidents (tenant_id,site_id,camera_id,incident_type,severity,occurred_at,source_kind,policy_id,status,detail_json)
-                         values (%s,%s,%s,'restricted_area_activity','critical',now(),'episode',%s,'open','{}'::jsonb) returning id""",
+            old = one("""insert into intel_incidents (tenant_id,site_id,camera_id,incident_type,severity,occurred_at,source_kind,source_id,policy_id,status,detail_json)
+                         values (%s,%s,%s,'restricted_area_activity','critical',now(),'episode',gen_random_uuid(),%s,'open','{}'::jsonb) returning id""",
                       tenant, site, gate, pol)[0]
             b1 = person(recep, 30)
             back = one("""insert into operations_incidents (tenant_id,site_id,camera_id,incident_type,severity,status,occurred_at,dedupe_key,
