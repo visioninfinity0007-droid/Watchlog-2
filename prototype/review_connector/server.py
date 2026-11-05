@@ -281,7 +281,8 @@ async def get_hour(site_id: str, hour_start_utc: str, max_stills_per_camera: int
     gaps, event counts and the stills grouped by camera channel, sampled to at most max_stills_per_camera per camera
     (spread across the hour; total counts are kept). Then call get_stills with the event_ids you want to see.
     cameras: only these camera names (for a custom metric or a request); then up to 60 stills per camera, in
-    time order, so you can follow people through the hour."""
+    time order, so you can follow people through the hour. Only monitored cameras are included: recorder inputs
+    that are switched off or not set up (unmonitored_inputs_excluded) are left out and are never camera faults."""
     h = await _call("select public.wl_review_hour(%s::uuid, %s::timestamptz)", site_id, hour_start_utc)
     # Grouped by channel, not name: recorders often give every camera the same default name
     # (HASCO: eight "Camera 01"), which sampled a whole site as one camera.
