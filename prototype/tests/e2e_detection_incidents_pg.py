@@ -164,7 +164,7 @@ def run() -> int:
 
             feed = as_auth(owner, "select wl_notifications(%s)", site)[0]
             titles = sorted(x["title"] for x in feed if x["kind"] == "incident")
-            step(titles == ["After Hours Presence", "Object Removed", "Restricted Area Activity"],
+            step(titles == ["An item was removed", "Someone in a restricted area", "Someone on site after hours"],  # 0199: owner words
                  "the incidents are in the owner's Attention feed", json.dumps(titles))
 
             # --- the review closes the loop ------------------------------------------------------
