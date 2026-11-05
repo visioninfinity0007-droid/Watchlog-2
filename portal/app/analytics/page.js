@@ -136,7 +136,7 @@ function officePeriodView(period,profile){
   return{m,s,p,c,days,observed,prevObserved,prevDays:Number(p.days||days),ready:observed>=minimum&&prevObserved>=minimum,daily,rows,areas,coverage:pct(s.avg_coverage_ratio)};
 }
 
-function GenericInsights({siteId,data,period,days,profile,siteDay,dayDate}){
+function GenericInsights({siteId,data,period,days,profile,siteDay,dayDate,failed}){
   const s=data?.summary||{},rules=data?.by_rule||[],after=Number(s.after_hours||0),visitors=Number(s.visitor_in||0),vehicles=Number(s.vehicles_in||0),areas=Number(s.zone_entries||0),total=visitors+vehicles+areas;
   const configured=rules.length>0;
   const measured=after>0||total>0;
@@ -147,6 +147,7 @@ function GenericInsights({siteId,data,period,days,profile,siteDay,dayDate}){
   // 0181: detection counts, activity-episode trends and empty rule panels told an owner nothing;
   // business sites show people per room (SiteOperations) and exceptions only.
   const legacyCharts=!business;
+  if(failed&&!op&&!hasDay)return <Lead tone="warn" title="These figures took too long to load" body="Refresh the page to try again. Nothing is wrong with your cameras."/>;
   if(!configured&&!measured&&!op&&!hasDay)return <>
     <Lead tone="unknown" title="Activity insights are not configured yet" body="Choose what WatchLog should measure at this site."/>
     <Empty title="Choose what to measure" action={<a className="ow-btn" href={withSite("/analytics/studio/",siteId)}>Set up activity insights</a>}>Add Activity Rules for the patterns that matter. Until then, WatchLog will not turn missing measurements into zero activity.</Empty>
@@ -199,6 +200,7 @@ export default function Analytics(){
   const[days,setDays]=useState(7);
   const[data,setData]=useState(null);
   const[officePeriod,setOfficePeriod]=useState(null);
+  const[loadFailed,setLoadFailed]=useState(false);
   const[siteCtx,setSiteCtx]=useState(null);
   const[siteDaily,setSiteDaily]=useState(null);
   const[siteDayDate,setSiteDayDate]=useState("");
@@ -225,7 +227,7 @@ export default function Analytics(){
   })();return()=>{live=false}},[]);
 
   useEffect(()=>{if(!siteId)return;let live=true;(async()=>{
-    setBusy(true);setError("");setData(null);setOfficePeriod(null);setSiteCtx(null);setSiteDaily(null);setSiteDayDate("");setRestaurantConfig(null);setRestaurantDay(null);setSnapshot(null);setWindowData(null);setReportDate("");
+    setBusy(true);setError("");setLoadFailed(false);setData(null);setOfficePeriod(null);setSiteCtx(null);setSiteDaily(null);setSiteDayDate("");setRestaurantConfig(null);setRestaurantDay(null);setSnapshot(null);setWindowData(null);setReportDate("");
     const sb=supabase();
     const [cfg,overview,ctx]=await Promise.all([
       sb.rpc("wl_restaurant_site_config",{p_site_id:siteId}),
@@ -262,10 +264,12 @@ export default function Analytics(){
       const periodRpc=selected.composer==="business"&&selected.period?selected.period.rpc:null;
       const [resolved,op]=await Promise.all([
         sb.rpc("wl_my_last_completed_business_date",{p_site_id:siteId}),
-        periodRpc?sb.rpc(periodRpc,{p_site_id:siteId,p_days:days===30?30:7,p_working_only:days!==30}):Promise.resolve({data:null,error:null})
+        periodRpc?sb.rpc(periodRpc,{p_site_id:siteId,p_days:days,p_working_only:days!==30}):Promise.resolve({data:null,error:null})
       ]);
       if(!live)return;
       if(!op.error&&op.data?.enabled)setOfficePeriod(op.data);
+      // 0201: a failed or slow load says so; it is never shown as "not configured".
+      setLoadFailed(Boolean(op.error));
       const dayDate=!resolved.error&&resolved.data?String(resolved.data):"";
       if(dayDate){
         const di=await sb.rpc("wl_my_daily_intelligence",{p_site_id:siteId,p_date:dayDate});
@@ -336,6 +340,6 @@ export default function Analytics(){
       restaurantComposer?(period?{value:period.observed+"/"+period.expected,label:"Service days observed"}:null):{value:n(officePeriod?.summary?.after_hours_total??s.after_hours),label:"After-hours"},
     ]}/>}>
     {error&&<Notice tone="bad">{error}</Notice>}
-    {busy?<Loading label="Preparing management insights"/>:restaurantComposer?<RestaurantInsights siteId={siteId} site={site} date={reportDate} day={restaurantDay} snapshot={snapshot} windowData={windowData}/>:<GenericInsights siteId={siteId} data={data} period={officePeriod} days={days} profile={profile} siteDay={siteDay} dayDate={siteDayDate}/>}
+    {busy?<Loading label="Preparing management insights"/>:restaurantComposer?<RestaurantInsights siteId={siteId} site={site} date={reportDate} day={restaurantDay} snapshot={snapshot} windowData={windowData}/>:<GenericInsights siteId={siteId} data={data} period={officePeriod} days={days} profile={profile} siteDay={siteDay} dayDate={siteDayDate} failed={loadFailed}/>}
   </OwnerPage>;
 }
