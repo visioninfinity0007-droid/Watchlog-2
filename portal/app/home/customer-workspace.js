@@ -153,10 +153,18 @@ export default function CustomerHome(){
     if(reportDate){
       const[snap,windowResult]=await Promise.all([
         sb.rpc("wl_my_report_snapshot",{p_site_id:id,p_date:reportDate}),
-        isRestaurant?sb.rpc("wl_my_report_window",{p_site_id:id,p_days:7,p_end_date:reportDate}):Promise.resolve({data:null,error:null})
+        sb.rpc("wl_my_report_window",{p_site_id:id,p_days:7,p_end_date:reportDate})
       ]);
       if(!snap.error&&snap.data){setLatestReport(snap.data);setLatestReportDate(reportDate)}
-      if(!windowResult.error)setReportWindow(windowResult.data||null);
+      else{
+        // The last day's report is compiled the next morning: until then, the most recent saved report.
+        const last=((!windowResult.error&&windowResult.data?.saved_reports)||[]).map(x=>String(x?.service_date||"")).filter(Boolean).sort().pop();
+        if(last){
+          const prev=await sb.rpc("wl_my_report_snapshot",{p_site_id:id,p_date:last});
+          if(!prev.error&&prev.data){setLatestReport(prev.data);setLatestReportDate(last)}
+        }
+      }
+      if(isRestaurant&&!windowResult.error)setReportWindow(windowResult.data||null);
     }
     const loaded=selectSiteProfile({restaurantConfig:isRestaurant?rc.data:null,contextType:c.data?.business_context?.site_type,studioType});
     if(loaded.composer==="business"&&loaded.period){
@@ -207,7 +215,7 @@ export default function CustomerHome(){
   const currentCoverage=coverageTruth(daily&&daily.coverage).pct;
   const completedCoverage=ratioPct(latestReport&&latestReport.payload&&latestReport.payload.coverage&&latestReport.payload.coverage.coverage_ratio);
   const coverage=currentCoverage!==null?currentCoverage:completedCoverage;
-  const coverageScope=currentCoverage!==null?"current reporting period":completedCoverage!==null?"latest completed service day":"current reporting period";
+  const coverageScope=currentCoverage!==null?"today, since midnight":completedCoverage!==null?"latest completed day":"today, since midnight";
   const completedMetrics=((latestReport&&latestReport.payload&&latestReport.payload.metrics)||[]).slice(0,4);
   const completedHighlights=((latestReport&&latestReport.payload&&latestReport.payload.highlights)||[]).slice(0,3);
   // Phase 28: one registry selects the profile and its composer for every site type, restaurant included.
@@ -306,7 +314,7 @@ export default function CustomerHome(){
     {value:String(attention.length),label:"Need review"},
     {value:coverage===null?"Not verified":coverage+"%",label:"Monitoring coverage",muted:coverage===null,ledger:coverage===null?null:coverage/100,classes:currentCoverage!==null?daily?.coverage?.classes:null},
     {value:camRatio||"—",label:"Cameras working",muted:!camRatio},
-    restaurantComposer&&completedMetrics.length?{value:String(completedMetrics[0].value??"—"),label:completedMetrics[0].label||"Latest business figure"}:day&&(day.opening||day.firstActivity)?{value:(day.opening&&day.opening.at)||day.firstActivity,label:day.opening&&day.opening.verified?"Activity began today":"First observed activity"}:analyticsReady?{value:fmt(activity),label:"Activity · 24 hours"}:null,
+    restaurantComposer&&completedMetrics.length?{value:String(completedMetrics[0].value??"—"),label:completedMetrics[0].label||"Latest business figure"}:day&&!day.opening&&day.openTime?{value:"Not yet",label:"Activity began · opens "+day.openTime}:day&&(day.opening||day.firstActivity)?{value:(day.opening&&day.opening.at)||day.firstActivity,label:day.opening&&day.opening.verified?"Activity began today":"First observed activity"}:analyticsReady?{value:fmt(activity),label:"Activity · 24 hours"}:null,
   ]}/>;
 
   // Scoped Chai Wala pilot; other sites retain the current owner workspace.

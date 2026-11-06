@@ -354,7 +354,8 @@ body:has(.ow){background:var(--ow-paper)}
 .ow-check input{min-height:0;width:16px;height:16px;margin-top:2px;accent-color:var(--ow-violet)}
 
 /* Tabs: underline, never pills */
-.ow-tabs{display:flex;gap:2px;border-bottom:1px solid var(--ow-line);margin-bottom:18px;overflow-x:auto;scrollbar-width:none}
+.ow-tabs{display:flex;gap:2px;border-bottom:1px solid var(--ow-line);margin-bottom:18px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.ow-tabs>.ow-tab{flex:0 0 auto;white-space:nowrap}
 .ow-tabs::-webkit-scrollbar{display:none}
 .ow-tab,.ow .ow-tab{
   position:relative;min-height:38px;padding:0 12px;border:0;background:none!important;color:var(--ow-muted)!important;

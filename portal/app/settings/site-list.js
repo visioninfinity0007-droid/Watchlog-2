@@ -38,7 +38,7 @@ export default function SiteList({settings}){
         </article>
       })}
     </div>
-    {!settings.sites.length&&<Empty title="No sites yet.">Add your first site above.</Empty>}
+    {!settings.sites.length&&(settings.sitesLoaded?<Empty title="No sites yet.">Add your first site above.</Empty>:<p className="ow-muted">Loading your sites…</p>)}
 
     {result&&<div style={{marginTop:12}}><Notice tone="ok"><span><b>Site removed.</b> {result}</span></Notice></div>}
 

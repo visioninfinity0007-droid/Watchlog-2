@@ -7,7 +7,11 @@ import { withSite } from "../site-context";
 import { OwnerPage, Section, Status, Empty, Loading, Notice } from "../owner/ui";
 import styles from "./review.module.css";
 
-function humanType(t){if(!t)return"Event";return String(t).replace(/^analytic_/,"").replaceAll("_"," ").replace(/\b\w/g,(c)=>c.toUpperCase());}
+// 6 Nov 2026 audit: recorder event names in the owner's words; camera-health flickers are not evidence.
+const EVENT_NAMES={person:"Person seen",motion:"Movement",vehicle:"Vehicle seen",line_crossing:"Line crossed",intrusion:"Area entered",tamper:"Camera view blocked",tamper_end:"Camera view back",videoloss:"Camera signal lost",visual_sample:"Scheduled camera view",recovered_activity:"Activity from saved video",recovered_snapshot:"View from saved video",object_removed:"Item removed",object_left:"Item left behind"};
+export function humanType(t){if(!t)return"Event";const k=String(t).toLowerCase();return EVENT_NAMES[k]||String(t).replace(/^analytic_/,"").replaceAll("_"," ").replace(/\b\w/g,(c)=>c.toUpperCase());}
+const NOT_EVIDENCE=new Set(["tamper","tamper_end","videoloss","recorddelete","userlock","visual_sample","recovered_snapshot","heartbeat"]);
+export function isActivityEvent(r){return !NOT_EVIDENCE.has(String(r?.event_type||"").toLowerCase())&&Boolean(r?.camera)}
 function ago(ts){if(!ts)return"unknown";const s=Math.max(0,Math.round((Date.now()-Date.parse(ts))/1000));if(s<60)return`${s}s ago`;if(s<3600)return`${Math.round(s/60)}m ago`;if(s<86400)return`${Math.round(s/3600)}h ago`;return`${Math.round(s/86400)}d ago`;}
 function exact(ts,timeZone){if(!ts)return"";try{return new Intl.DateTimeFormat("en-PK",{timeZone:timeZone||"Asia/Karachi",day:"numeric",month:"short",year:"numeric",hour:"numeric",minute:"2-digit",hour12:true}).format(new Date(ts))+" · site time"}catch{return String(ts||"")}}
 function clock(ts,timeZone){if(!ts)return"";try{return new Intl.DateTimeFormat("en-PK",{timeZone:timeZone||"Asia/Karachi",hour:"numeric",minute:"2-digit",hour12:true}).format(new Date(ts))}catch{return""}}
@@ -21,13 +25,20 @@ function param(name){try{return new URLSearchParams(location.search).get(name)||
 function showDetail(){try{if(window.matchMedia("(max-width:1100px)").matches)document.getElementById("event-detail")?.scrollIntoView({block:"start",behavior:"smooth"});}catch{}}
 
 export default function Incidents(){
-  const[email,setEmail]=useState(""),[rows,setRows]=useState(null),[sites,setSites]=useState([]),[err,setErr]=useState(""),[days,setDays]=useState(7),[site,setSite]=useState(()=>param("site")),[type,setType]=useState(""),[selected,setSelected]=useState(null),[role,setRole]=useState("viewer"),[clip,setClip]=useState(null),[clipBusy,setClipBusy]=useState(false),[clipNote,setClipNote]=useState("");
+  const[email,setEmail]=useState(""),[rows,setRows]=useState(null),[sites,setSites]=useState([]),[err,setErr]=useState(""),[days,setDays]=useState(7),[site,setSite]=useState(()=>param("site")),[type,setType]=useState("activity"),[selected,setSelected]=useState(null),[role,setRole]=useState("viewer"),[clip,setClip]=useState(null),[clipBusy,setClipBusy]=useState(false),[clipNote,setClipNote]=useState("");
   const[focusEvent]=useState(()=>param("event"));
   const shots=useRef(new Map());const[,force]=useState(0);
-  const load=useCallback(async(d,s,t)=>{const g=await requireTenant();if(!g)return;setEmail(g.session.user.email||"");const sb=supabase();const[inc,si,me]=await Promise.all([sb.rpc("wl_incidents",{p_days:d,p_site:s||null,p_type:t||null}),sb.rpc("wl_sites"),sb.rpc("wl_my_role")]);if(inc.error||si.error||me.error){setErr(say(inc.error||si.error||me.error));return;}setErr("");setRows(inc.data||[]);setSites(si.data||[]);setRole(me.data||"viewer");},[]);
+  const load=useCallback(async(d,s,t)=>{const g=await requireTenant();if(!g)return;setEmail(g.session.user.email||"");const sb=supabase();const[inc,si,me]=await Promise.all([sb.rpc("wl_incidents",{p_days:d,p_site:s||null,p_type:t&&t!=="activity"?t:null}),sb.rpc("wl_sites"),sb.rpc("wl_my_role")]);if(inc.error||si.error||me.error){setErr(say(inc.error||si.error||me.error));return;}setErr("");setRows(t==="activity"?(inc.data||[]).filter(isActivityEvent):(inc.data||[]));setSites(si.data||[]);setRole(me.data||"viewer");},[]);
   useEffect(()=>{load(days,site,type);},[days,site,type,load]);
   async function loadShot(eventId){if(shots.current.has(eventId))return;shots.current.set(eventId,null);const{data}=await supabase().rpc("wl_portal_snapshot",{p_event_id:eventId});shots.current.set(eventId,data?.image_b64?`data:${data.content_type||"image/jpeg"};base64,${data.image_b64}`:false);force((n)=>n+1);}
-  useEffect(()=>{(rows||[]).filter((r)=>r.has_snapshot).slice(0,24).forEach((r)=>loadShot(r.event_id));},[rows]);
+  useEffect(()=>{
+    const list=(rows||[]).filter((r)=>r.has_snapshot);
+    list.slice(0,12).forEach((r)=>loadShot(r.event_id));
+    if(typeof IntersectionObserver==="undefined"){list.forEach((r)=>loadShot(r.event_id));return undefined;}
+    const io=new IntersectionObserver((entries)=>entries.forEach((e)=>{if(e.isIntersecting){const id=e.target.getAttribute("data-event");if(id)loadShot(Number(id));io.unobserve(e.target);}}),{rootMargin:"300px"});
+    const t=setTimeout(()=>document.querySelectorAll("[data-event]").forEach((el)=>io.observe(el)),50);
+    return()=>{clearTimeout(t);io.disconnect();};
+  },[rows]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(()=>{if(!rows?.length){setSelected(null);return;}setSelected((cur)=>cur&&rows.some((r)=>r.event_id===cur.event_id)?rows.find((r)=>r.event_id===cur.event_id):(focusEvent&&rows.find((r)=>String(r.event_id)===String(focusEvent)))||rows[0]);},[rows,focusEvent]);
   useEffect(()=>{if(selected?.has_snapshot)loadShot(selected.event_id);},[selected]);
   const refreshClip=useCallback(async(eventId)=>{if(!eventId){setClip(null);return;}const{data,error}=await supabase().rpc("wl_incident_clip_status",{p_event_id:eventId});if(error){if(/wl_incident_clip_status|schema cache|function/i.test(error.message||"")){setClip(null);return;}setClipNote(say(error));return;}setClip(data||null);},[]);
@@ -54,13 +65,13 @@ export default function Incidents(){
     {err&&<Notice tone="bad">{err}</Notice>}
     <div className={styles.filters} role="group" aria-label="Camera evidence filters">
       <label className="ow-field">Site<select value={site} onChange={(e)=>setSite(e.target.value)}><option value="">All sites</option>{sites.map((s)=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-      <label className="ow-field">Type<select value={type} onChange={(e)=>setType(e.target.value)}><option value="">All types</option>{types.map((t)=><option key={t} value={t}>{humanType(t)}</option>)}</select></label>
+      <label className="ow-field">Type<select value={type} onChange={(e)=>setType(e.target.value)}><option value="activity">People and movement</option><option value="">Everything the recorder sent</option>{types.filter((t)=>t!=="activity").map((t)=><option key={t} value={t}>{humanType(t)}</option>)}</select></label>
       <label className="ow-field">Date range<select value={days} onChange={(e)=>setDays(Number(e.target.value))}><option value={1}>Last 24 hours</option><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></select></label>
     </div>
 
     {rows===null?<Loading label="Loading camera evidence"/>:rows.length===0?<Empty title={`No reviewable camera events in the ${periodLabel}.`}>This does not make a claim about time WatchLog could not verify.</Empty>:<section className={styles.layout}>
-      <Section first title="Camera event history" count={rows.length} note="Camera events, not incidents. Select one to review its evidence.">
-        <div className={styles.list}>{rows.map((r)=>{const shot=shots.current.get(r.event_id),isSelected=selected?.event_id===r.event_id,tz=zoneFor(r);return <button type="button" className={`${styles.item} ${styles.withThumb}`} key={r.event_id} onClick={()=>{setSelected(r);showDetail();}} aria-pressed={isSelected}>
+      <Section first title="Camera event history" count={rows.length} note="What the cameras picked up. Select one to see the camera view.">
+        <div className={styles.list}>{rows.map((r)=>{const shot=shots.current.get(r.event_id),isSelected=selected?.event_id===r.event_id,tz=zoneFor(r);return <button type="button" className={`${styles.item} ${styles.withThumb}`} key={r.event_id} data-event={r.has_snapshot?r.event_id:undefined} onClick={()=>{setSelected(r);showDetail();}} aria-pressed={isSelected}>
           <i className={`${styles.tick} ${r.has_snapshot&&shot!==false?styles.verified:""}`} aria-hidden="true"/>
           <span className={`${styles.thumb} ${r.has_snapshot&&typeof shot==="string"?"":styles.none}`}>{r.has_snapshot&&typeof shot==="string"?<img src={shot} alt={`Camera view from ${r.camera||"camera"}`}/>:<span>{r.has_snapshot?(shot===false?"Unavailable":"Loading"):"No image"}</span>}</span>
           <span className={styles.itemMain}>
@@ -74,7 +85,7 @@ export default function Incidents(){
         <div className={styles.detailHead}>
           <h2>{selected.camera||"Unassigned camera"} · {humanType(selected.event_type)}</h2>
           <div className={styles.badges}>
-            <Status tone={selected.has_snapshot&&selectedShot!==false?"verified":"unknown"}>{selected.has_snapshot&&selectedShot!==false?"Available for review":"No image attached"}</Status>
+            <Status tone={selected.has_snapshot&&selectedShot!==false?"verified":"unknown"}>{selected.has_snapshot&&selectedShot!==false?"Available for review":"No camera view"}</Status>
             <span className="ow-muted" style={{fontSize:12.5}}>{selected.site} · {clock(selected.device_ts,selectedZone)} · {ago(selected.device_ts)}</span>
           </div>
         </div>

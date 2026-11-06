@@ -192,9 +192,10 @@ def _live_functions(conn) -> dict:
 # this newer body (--pg check). signature -> (redefining migration, md5(prosrc) after it).
 REDEFINED_LATER = {
     # 0180: camera notifications per fault type; 0181: answered review requests; 0184: reviewed moments
-    # needing attention; 0198: only open incidents; 0199: links to the exact item, customer titles.
+    # needing attention; 0198: only open incidents; 0199: links to the exact item, customer titles;
+    # 0200: cameras with the same name told apart; 0202: only incidents the review opened.
     # Same grants and search_path.
-    "wl_notifications(uuid,integer)": ("0199_attention_deep_links_review.sql", "d34b5cbc1a2927d0a84da5f0be438d7f"),
+    "wl_notifications(uuid,integer)": ("0202_review_before_owner.sql", "1847e72fc3657c2207fded3f3595081b"),
 }
 
 

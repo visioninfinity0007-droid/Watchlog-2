@@ -9,8 +9,8 @@ test("the hourly highlights read the owner function and show summary, items to c
   const src = read("owner/hour-highlights.js");
   assert.match(src, /rpc\("wl_my_hour_highlights", \{ p_site_id: siteId, p_date: date \|\| null \}\)/);
   assert.match(src, /Hour by hour/);
-  assert.match(src, /h\.to_check\.map/);
-  assert.match(src, /h\.seen\.map/);
+  assert.match(src, /groupSame\(h\.to_check\)\.map/);
+  assert.match(src, /groupSame\(h\.seen\)\.map/);
   assert.doesNotMatch(src, /picture|image|still|snapshot|ChatGPT|review(er)? /i);
 });
 

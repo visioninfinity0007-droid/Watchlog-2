@@ -73,7 +73,7 @@ function OfficeDayReport({data,periodLabel,title="Operations",dayNoun="working d
     ]}/>
     {showAreas&&byArea.length>0&&<div style={{marginTop:18}}><HBars question="Activity by monitored camera" items={byArea.slice(0,6).map((a,i)=>({key:(a.camera||"area")+i,label:a.camera||"Area",value:a.events}))}/></div>}
     {restrictedEpisodes>0&&<p className="ow-muted" style={{fontSize:12.5,marginTop:10}}>{"People were seen in restricted areas "+plural(restrictedEpisodes,"time","times")}{Number(attn.critical||0)?", "+plural(Number(attn.critical),"critical item","critical items"):""}.</p>}
-    <p className="ow-muted" style={{fontSize:12,marginTop:10}}>Missing monitoring is missing evidence, not zero activity.</p>
+    <p className="ow-muted" style={{fontSize:12,marginTop:10}}>Time the cameras were not watched is left out, not counted as quiet.</p>
   </Section>;
 }
 
@@ -401,7 +401,7 @@ export default function CustomerReports(){
     monthly:`Explain the last 30 service days for ${restaurantName}. Identify weekly, weekday and hourly demand, covers and party-size patterns, table use, service-responsiveness trends and practical improvements only where the represented days are sufficient.`
   };
   const officePrompts={
-    daily:"Explain today's office report in natural management language. Lead with what needs attention, monitoring confidence and practical improvements. Do not call activity detections unique people.",
+    daily:"Explain today's office report in natural management language. Lead with what needs attention, monitoring confidence and practical improvements. Do not call sightings unique people.",
     yesterday:"Explain the last completed working-day office report. Lead with security attention, office activity, after-hours exceptions, coverage and practical improvements.",
     week:"Explain the last 7 completed working days for this office. Identify repeated security/activity/coverage patterns and practical improvements.",
     monthly:"Explain the last 30 completed calendar days for this office, separating working and non-working patterns and surfacing repeated improvements."

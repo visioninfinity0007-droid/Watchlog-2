@@ -658,6 +658,16 @@ jobs:
         run: python prototype/tests/e2e_attention_open_incidents_pg.py
       - name: Attention opens the exact item; incidents show the review (0199)
         run: python prototype/tests/e2e_incident_review_pg.py
+      - name: Cameras with the same name told apart; crowd incidents follow the review (0200)
+        run: python prototype/tests/e2e_camera_labels_crowd_pg.py
+      - name: Insights and Reports periods load in time (0201)
+        run: python prototype/tests/e2e_period_cache_pg.py
+      - name: Nothing reaches the owner before the review (0202)
+        run: python prototype/tests/e2e_review_before_owner_pg.py
+      - name: Saved reports and hourly text in the owner's words (0203)
+        run: python prototype/tests/e2e_saved_text_owner_words_pg.py
+      - name: Old rule incidents leave the owner's lists (0204)
+        run: python prototype/tests/e2e_stale_rule_incidents_pg.py
       - name: Multi-recorder capabilities — recorder-scoped overlay and site truth (0149)
         run: python prototype/tests/e2e_multi_recorder_capabilities_pg.py
       - name: Multi-recorder camera jobs — deterministic recorder routing (0150)

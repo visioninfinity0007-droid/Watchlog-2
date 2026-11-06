@@ -1,6 +1,7 @@
 "use client";
 // WatchLog owner portal - shared Signal Ledger components.
 // Every owner surface composes these; page files should not restyle them. Styling lives in owner.css.
+import {useEffect} from "react";
 import {Nav} from "../shell";
 import {withSite} from "../site-context";
 
@@ -25,6 +26,8 @@ export function tone(sev){
 }
 
 export function OwnerPage({active,email,siteId,kicker,title,actions,rail,summary,children,label}){
+  const tab=(kicker&&kicker[0])||label||(typeof title==="string"?title:"");
+  useEffect(()=>{try{document.title=tab?tab+" · WatchLog":"WatchLog"}catch{}},[tab]);
   return <div className="ow">
     <Nav active={active} email={email} currentSiteId={siteId}/>
     <main className="ow-main" aria-label={label||title}>

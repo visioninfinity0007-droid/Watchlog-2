@@ -162,10 +162,12 @@ def run() -> int:
             step(len(got) == 3 and got["restricted_area_activity:Armory"][3] == 3,
                  "a further detection on the same camera extends its incident", json.dumps(got["restricted_area_activity:Armory"]))
 
+            # 0202: nothing reaches the owner before the review has looked at it.
             feed = as_auth(owner, "select wl_notifications(%s)", site)[0]
             titles = sorted(x["title"] for x in feed if x["kind"] == "incident")
-            step(titles == ["An item was removed", "Someone in a restricted area", "Someone on site after hours"],  # 0199: owner words
-                 "the incidents are in the owner's Attention feed", json.dumps(titles))
+            statuses = sorted({v[1] for v in incidents().values()})
+            step(titles == [] and statuses == ["candidate"],
+                 "before the review the incidents are being checked, not in Attention", json.dumps([titles, statuses]))
 
             # --- the review closes the loop ------------------------------------------------------
             fa = one("select wl_review_save_moment(%s,%s,'false_alarm',0,'none',null,null,'{}')", site, [r1])[0]
@@ -176,8 +178,12 @@ def run() -> int:
                    'A person carried a box out of reception after closing.','{}')""", site, [o1])
             step(incidents()["object_removed:Reception"][0] == "critical",
                  "a moment rated high makes its incident critical")
+            feed = as_auth(owner, "select wl_notifications(%s)", site)[0]
+            titles = sorted(x["title"] for x in feed if x["kind"] == "incident")
+            step(titles == ["An item was removed"], "the review opens it into the owner's Attention feed", json.dumps([titles, {k: v[:3] for k, v in incidents().items()}]))
             c1 = ev("person", 0.2, "2")
-            one("select wl_review_save_moment(%s,%s,'real',6,'none',null,null,'{}')", site, [c1])
+            # 0200: a crowd is an incident only when the review rates it medium or high.
+            one("select wl_review_save_moment(%s,%s,'real',6,'medium','Crowd at reception','Six people gathered at reception.','{}')", site, [c1])
             got = incidents()
             step(got.get("crowd:Reception", ("",))[0] == "attention",
                  "a reviewed crowd above the site's threshold is an incident", json.dumps(sorted(got)))

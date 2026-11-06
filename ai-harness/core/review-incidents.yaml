@@ -13,6 +13,7 @@ rules:
   - One clear view is enough for high. If the view suggests a serious incident but is not clear, use medium and say what to check.
   - Normal work is not an incident. Follow the site's security profile (for example armed guards on duty).
   - Raise a situation once. Raise it again only if it got worse or is new.
+  - Write for the owner - say working hours, closing time and opening time, never configured, recorder-labelled or detections.
   - Title format - what happened, camera name and site time, for example "Gun pointed at a person - Reception Main Entrance, 14:32".
 
 levels:

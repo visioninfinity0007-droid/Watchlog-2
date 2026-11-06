@@ -18,16 +18,16 @@ const RESTAURANT_PROMPTS={
   monthly:"Explain the monthly restaurant management view. Focus on patterns that are supported by enough represented days, recurring security exceptions and justified actions. Do not present sparse data as a full-month trend."
 };
 const OFFICE_PROMPTS={
-  daily:"Give me today's office management report. Lead with security attention, office activity, opening/closing status, after-hours exceptions, monitoring coverage and practical improvements. Use natural management language and do not call activity detections unique people.",
+  daily:"Give me today's office management report. Lead with security attention, office activity, opening/closing status, after-hours exceptions, monitoring coverage and practical improvements. Use natural management language and do not call sightings unique people.",
   yesterday:"Give me the last completed working-day office management report. Cover security attention, opening/closing activity, entrance/reception activity where mapping is confirmed, management/restricted activity where mapping is confirmed, after-hours exceptions, monitoring coverage and practical improvements.",
-  week:"Summarize the last 7 completed working days for this office. Focus on incident/attention patterns, activity detections, after-hours exceptions, opening/closing consistency, monitoring coverage and repeated evidence-based improvements. Do not call detections unique people.",
+  week:"Summarize the last 7 completed working days for this office. Focus on incident/attention patterns, sightings, after-hours exceptions, opening/closing consistency, monitoring coverage and repeated evidence-based improvements. Do not call sightings unique people.",
   monthly:"Summarize the last 30 completed calendar days for this office, separating working-day and non-working-day patterns. Focus on security attention, after-hours exceptions, monitoring coverage, recurring activity patterns and practical improvements."
 };
 // Office, warehouse, factory and retail sites share the governed working-day reporting model
 // (wl_my_daily_intelligence + the profile's governed period: wl_office_period for offices, the site-neutral
 // wl_site_period for warehouse/factory/retail); each site type changes the questions asked of it.
 const TYPE_FOCUS={
-  warehouse:"Focus on receiving, loading-dock and dispatch activity, notable quiet periods at operational areas (observations, not proof of delay), vehicle episodes at gate and dock cameras, restricted storage access and monitoring coverage. Dock activity is not shipments or orders. Suggest what to check; do not assert a cause.",
+  warehouse:"Focus on receiving, loading-dock and dispatch activity, notable quiet periods at operational areas (observations, not proof of delay), vehicle visits at gate and dock cameras, restricted storage access and monitoring coverage. Dock activity is not shipments or orders. Suggest what to check; do not assert a cause.",
   factory:"Focus on when production-area activity was first and last observed, notable quiet periods in production areas (observations, not downtime), material movement, restricted and maintenance access and monitoring coverage. Activity is not production output or machine uptime. Suggest what to check; do not assert a cause.",
   retail:"Focus on store activity by hour, the busiest and quietest areas, entrance versus checkout activity, after-hours stock-room access and monitoring coverage. Activity is not sales, transactions or unique customers. Suggest what to check; do not assert a cause."
 };

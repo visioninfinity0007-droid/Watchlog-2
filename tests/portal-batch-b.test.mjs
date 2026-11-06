@@ -48,7 +48,7 @@ test("incidents: customer titles, text and the review's verdict in plain words",
   assert.equal(m.incidentText({ incident_type: "restricted_area_activity", camera: "Armory Gate" }), "Seen at Armory Gate, a restricted area, after working hours.");
   assert.equal(m.settledLine({ settled: "normal", moments: [{}] }).title, "Checked: normal activity");
   assert.equal(m.settledLine({ settled: "high", moments: [{}] }).tone, "bad");
-  assert.equal(m.settledLine({ moments: [] }).title, "Waiting for review");
+  assert.equal(m.settledLine({ moments: [] }).title, "Being checked");
   assert.equal(m.momentTitle({ verdict: "real", attention: "low" }), "Normal activity");
   assert.equal(m.momentTitle({ verdict: "real", attention: "medium", title: "Person at gate after closing" }), "Person at gate after closing");
   assert.equal(m.momentText({ verdict: "real", people: 2 }), "2 people were seen.");
@@ -93,4 +93,54 @@ test("timeline and charts respond to hover and keyboard", () => {
   assert.match(css, /\.ow-timeline-mark:hover,\.ow-timeline-mark:focus-visible\{transform:scale/);
   assert.match(css, /@keyframes ow-grow\{/);
   assert.match(read("notifications/customer-workspace.js"), /onPick=\{x=>open\(x\.item\)\}/);
+});
+
+test("Ask WatchLog cards read both answer shapes in plain words", async () => {
+  const { incidentLine } = await pick("ai/customer-card.js", ["incidentLine"], ["KIND"]);
+  assert.equal(incidentLine({ time: "12:11 AM", detections: 2, dwell_seconds: 293 }, { camera: "Armory Gate" }), "Armory Gate · 12:11 AM · about 5 min");
+  assert.equal(incidentLine({ incident_type: "after_hours_presence", camera: "Reception" }, {}), "Someone on site after hours · Reception");
+  assert.match(read("ai/customer-card.js"), /d\.offline_cameras/);
+});
+
+test("customer pages keep internal camera rows and developer notes out", async () => {
+  const { isCustomerCamera, customerStudio } = await import(new URL("../portal/app/owner/customer-cameras.js", import.meta.url));
+  assert.equal(isCustomerCamera({ name: "MediaProfile_Channel3_MainStream", channel: "legacy-profile-3" }), false);
+  assert.equal(isCustomerCamera({ name: "Armory Room", channel: "6" }), true);
+  assert.deepEqual(customerStudio({ sites: [{ cameras: [{ name: "Reception", channel: "1" }, { name: "MediaProfile_Channel1_MainStream" }] }] }).sites[0].cameras.map((c) => c.name), ["Reception"]);
+  for (const f of ["control-room/legacy.js", "control-room/reports/page.js", "analytics/studio/page.js"]) assert.match(read(f), /customer-cameras/, f);
+  assert.doesNotMatch(read("site-control/recorder-control.js"), /note:cap\.constraints/);
+});
+
+test("0202: incidents being checked are not urgent and not counted as needing review", () => {
+  const src = read("incidents/customer-workspace.js");
+  assert.match(src, /function isChecking\(r\)/);
+  assert.match(src, /x==="candidate"\?"Being checked"/);
+  assert.match(src, /!isChecking\(selected\)&&<Status tone=\{severityTone/);
+  assert.match(src, /return !isChecking\(r\)&&/);
+});
+
+test("camera evidence: people and movement by default, views load as rows come into sight", async () => {
+  const { humanType, isActivityEvent } = await pick("incidents/legacy.js", ["humanType", "isActivityEvent"], ["EVENT_NAMES", "NOT_EVIDENCE"]);
+  assert.equal(humanType("tamper"), "Camera view blocked");
+  assert.equal(humanType("person"), "Person seen");
+  assert.equal(isActivityEvent({ event_type: "tamper_end", camera: "Reception" }), false);
+  assert.equal(isActivityEvent({ event_type: "recorddelete", camera: null }), false);
+  assert.equal(isActivityEvent({ event_type: "person", camera: "Reception" }), true);
+  const src = read("incidents/legacy.js");
+  assert.match(src, /useState\("activity"\)/);
+  assert.match(src, /IntersectionObserver/);
+  assert.doesNotMatch(src, /slice\(0,24\)/);
+});
+
+test("the same note on several cameras is shown once, listing them", async () => {
+  const { groupSame } = await pick("owner/hour-highlights.js", ["groupSame"]);
+  const g = groupSame([{ area: "A", note: "Too dark.", severity: "low" }, { area: "B", note: "Too dark.", severity: "low" },
+                       { area: "C", note: "Too dark.", severity: "low" }, { area: "A", note: "Door open.", severity: "medium" }]);
+  assert.equal(g.length, 2);
+  assert.equal(g[0].area, "3 cameras");
+  assert.equal(g[0].cameras, "A, B, C");
+  const { groupFaults } = await pick("site-health/health-workspace.js", ["groupFaults", "faultView"]);
+  const f = groupFaults([{ camera: "A", reason: "tamper" }, { camera: "B", reason: "tamper" }]);
+  assert.equal(f.length, 1);
+  assert.deepEqual(f[0].cameras, ["A", "B"]);
 });
