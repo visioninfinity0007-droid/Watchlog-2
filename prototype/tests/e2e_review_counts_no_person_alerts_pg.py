@@ -87,7 +87,7 @@ def run() -> int:
             d = one("select wl_daily_intelligence(%s,%s,false)", site, day)[0]
             step(d["office"]["coverage"]["person_events"] == 8 and d["after_hours"]["count"] == 1,
                  "the report's times seen follow the day facts", json.dumps([d["office"]["coverage"].get("person_events"), d["after_hours"]]))
-            empty = one("select wl_site_working_day_facts(%s,%s)", site, day - 3)[0]
+            empty = one("select wl_site_working_day_facts(%s,%s::date - 3)", site, day)[0]
             step(empty.get("basis") == "hourly_review" and empty["reviewed_hours"] == 0 and empty["first_in_hours"] is None,
                  "a day without a reviewed hour has no figures and no invented opening time", json.dumps(empty)[:200])
         finally:
