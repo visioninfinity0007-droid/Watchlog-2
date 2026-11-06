@@ -19,12 +19,25 @@ function shade(value, max) {
   return `rgba(84, 72, 214, ${a.toFixed(2)})`;
 }
 
-export function occupancyColumns(data) {
+// The current hour in the site's time zone when `data` is today's, otherwise null.
+export function siteHourToday(data, now = new Date()) {
+  const tz = data?.timezone || "Asia/Karachi";
+  try {
+    const day = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+    if (!data?.date || String(data.date) !== day) return null;
+    return Number(new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", hourCycle: "h23" }).format(now));
+  } catch { return null; }
+}
+
+export function occupancyColumns(data, now = new Date()) {
   const reviewed = (data?.hours_reviewed || []).map(Number).filter(Number.isFinite);
   const open = Number.isFinite(data?.open_hour) ? data.open_hour : null;
   const close = Number.isFinite(data?.close_hour) ? data.close_hour - 1 : null;
   const lo = Math.min(...[open, ...reviewed].filter((x) => x !== null));
-  const hi = Math.max(...[close, ...reviewed].filter((x) => x !== null));
+  let hi = Math.max(...[close, ...reviewed].filter((x) => x !== null));
+  // Today: no columns for hours that have not happened yet.
+  const nowHour = siteHourToday(data, now);
+  if (nowHour !== null) hi = Math.min(hi, Math.max(nowHour, ...reviewed));
   if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi < lo) return [];
   return Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
 }
@@ -77,12 +90,12 @@ export default function RoomOccupancy({ siteId, date, title, first }) {
       Busiest: <b>{top.room}</b>, up to <b>{top.max}</b> {top.max === 1 ? "person" : "people"} at {hourLabel(top.hour)}.
       {metrics.map((m) => <span key={m.key}> · {m.label}: <b>{metricTotal(m)}</b></span>)}
     </p>}
-    <div style={{ overflowX: "auto" }}>
-      <table className="ow-table" style={{ minWidth: 120 + cols.length * 40 }}>
-        <thead><tr><th>Room</th>{cols.map((h) => <th key={h} style={{ textAlign: "center", whiteSpace: "nowrap" }}>{hourLabel(h)}</th>)}</tr></thead>
+    <div className="ow-scroll-x" role="region" aria-label="People in each room by hour" tabIndex={0}>
+      <table className="ow-table ow-table-grid" style={{ minWidth: 150 + cols.length * 40 }}>
+        <thead><tr><th className="ow-sticky-col">Room</th>{cols.map((h) => <th key={h} style={{ textAlign: "center", whiteSpace: "nowrap" }}>{hourLabel(h)}</th>)}</tr></thead>
         <tbody>
           {rooms.map((r) => <tr key={r.room}>
-            <td><b>{r.room}</b></td>
+            <td className="ow-sticky-col"><b>{r.room}</b></td>
             {cols.map((h) => {
               const v = r.hours?.[String(h)];
               const n = typeof v?.max === "number" ? v.max : null;
@@ -93,7 +106,7 @@ export default function RoomOccupancy({ siteId, date, title, first }) {
             })}
           </tr>)}
           {metrics.map((m) => <tr key={m.key}>
-            <td><b>{m.label}</b><br /><small className="ow-muted">{typeof m.total === "number" ? `${m.total} confirmed` : "Not confirmed"}</small></td>
+            <td className="ow-sticky-col"><b>{m.label}</b><br /><small className="ow-muted">{typeof m.total === "number" ? `${m.total} confirmed` : "Not confirmed"}</small></td>
             {cols.map((h) => {
               const k = String(h);
               const v = m.hours?.[k];

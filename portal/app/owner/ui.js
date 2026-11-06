@@ -187,7 +187,7 @@ export function Bars({series,question,legend,showValues=true,height}){
   return <figure className="ow-chart" style={{margin:0}}>
     {question&&<figcaption className="ow-chart-q">{question}</figcaption>}
     <div className="ow-bars" style={height?{height}:undefined} role="img" aria-label={(question||"Chart")+": "+series.map(s=>s.label+" "+(s.gap?"not verified":s.value)).join(", ")}>
-      {series.map((s,i)=><div key={i} title={s.title||(s.label+": "+(s.gap?"not verified":s.value))}>
+      {series.map((s,i)=><div key={i} tabIndex={0} data-tip={s.title||(s.label+": "+(s.gap?"not watched":(s.display??s.value)))} style={{"--i":i}}>
         {showValues&&!s.gap&&s.showValue!==false&&Number(s.value)>0&&<span className="ow-bar-val" style={{bottom:Math.max(2,(Number(s.value)/max)*100)+"%"}}>{s.display??s.value}</span>}
         <i className={"ow-bar"+(s.gap?" gap":s.prev?" prev":s.peak?" peak":"")} style={s.gap?undefined:{height:Math.max(1.5,(Number(s.value||0)/max)*100)+"%"}}/>
       </div>)}
@@ -270,12 +270,32 @@ export function AskLinks({siteId,prompts}){
 }
 
 // Events on a horizontal axis (the Signal Ledger motif). Positions are real timestamps within the window.
-export function Timeline({items,from,to,ticks}){
+
+// Owner feedback 6 Nov 2026: "+1359" told an owner nothing. Say the count and what it compares with.
+export function afterHoursSentence(current, delta, days, noun) {
+  const cur = Number(current), d = Number(delta);
+  const span = (Number(days) || 7) + " " + (noun || "working days");
+  if (!Number.isFinite(cur)) return "";
+  const prev = Number.isFinite(d) ? Math.max(0, cur - d) : null;
+  const n = v => Math.round(v).toLocaleString("en-PK");
+  return "People were seen after working hours " + n(cur) + (cur === 1 ? " time" : " times") + " in the last " + span
+    + (prev === null ? "." : ", compared with " + n(prev) + " in the " + span + " before.");
+}
+export function wasLabel(current, delta) {
+  const cur = Number(current), d = Number(delta);
+  if (!Number.isFinite(cur)) return "—";
+  const n = v => Math.round(v).toLocaleString("en-PK");
+  return Number.isFinite(d) ? n(cur) + " (" + n(Math.max(0, cur - d)) + ")" : n(cur);
+}
+
+export function Timeline({items,from,to,ticks,onPick}){
   const a=new Date(from).getTime(),b=new Date(to).getTime(),span=Math.max(1,b-a);
   const place=t=>Math.max(0,Math.min(100,((new Date(t).getTime()-a)/span)*100));
-  return <div className="ow-timeline" role="img" aria-label={items.length+" item"+(items.length===1?"":"s")+" on the timeline"}>
+  return <div className="ow-timeline" role="group" aria-label={items.length+" item"+(items.length===1?"":"s")+" on the timeline"}>
     <div className="ow-timeline-axis"/>
     {(ticks||[]).map((k,i)=><div className="ow-timeline-tick" key={i} style={{left:place(k.at)+"%"}}><span>{k.label}</span></div>)}
-    {items.map((x,i)=><a key={i} href={x.href} className={"ow-timeline-mark "+(x.tone||"info")} style={{left:place(x.at)+"%"}} title={x.label} aria-label={x.label}/>)}
+    {items.map((x,i)=>{const left=place(x.at);return <a key={i} href={x.href} onClick={onPick?(e=>{e.preventDefault();onPick(x)}):undefined}
+      className={"ow-timeline-mark "+(x.tone||"info")+(left>80?" tip-left":left<20?" tip-right":"")}
+      style={{left:left+"%","--i":Math.min(i,20)}} data-tip={x.label} aria-label={x.label}/>})}
   </div>;
 }

@@ -250,6 +250,17 @@ body:has(.ow){background:var(--ow-paper)}
 .ow-timeline-tick{position:absolute;top:14px;width:1px;height:9px;background:var(--ow-line-strong)}
 .ow-timeline-tick span{position:absolute;top:13px;left:50%;transform:translateX(-50%);color:var(--ow-muted);font-size:10.5px;white-space:nowrap}
 .ow-timeline-mark{position:absolute;top:11px;width:15px;height:15px;margin-left:-7px;border-radius:50%;border:2px solid var(--ow-paper);background:var(--ow-violet);padding:0}
+.ow-timeline-mark{cursor:pointer;transition:transform .15s ease,box-shadow .15s ease;animation:ow-pop .35s ease both;animation-delay:calc(var(--i,0) * 30ms)}
+.ow-timeline-mark:hover,.ow-timeline-mark:focus-visible{transform:scale(1.45);box-shadow:0 0 0 4px color-mix(in srgb,currentColor 0%,var(--ow-line-strong));z-index:3;outline:none}
+.ow-timeline-mark::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%) scale(.95);opacity:0;pointer-events:none;
+  white-space:nowrap;background:var(--ow-ink,#17161c);color:#fff;font-size:11.5px;line-height:1.3;padding:5px 8px;border-radius:6px;transition:opacity .12s ease,transform .12s ease}
+.ow-timeline-mark.tip-left::after{left:auto;right:-6px;transform:scale(.95)}
+.ow-timeline-mark.tip-right::after{left:-6px;transform:scale(.95)}
+.ow-timeline-mark:hover::after,.ow-timeline-mark:focus-visible::after{opacity:1;transform:translateX(-50%) scale(.69)}
+.ow-timeline-mark.tip-left:hover::after,.ow-timeline-mark.tip-left:focus-visible::after,.ow-timeline-mark.tip-right:hover::after,.ow-timeline-mark.tip-right:focus-visible::after{transform:scale(.69)}
+@keyframes ow-pop{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:scale(1)}}
+.ow-rows>.ow-row{transition:background .15s ease}
+.ow-rows>.ow-row:hover{background:color-mix(in srgb,var(--ow-violet) 5%,transparent)}
 .ow-timeline-mark.warn{background:var(--ow-warn)}
 .ow-timeline-mark.bad{background:var(--ow-bad)}
 .ow-timeline-mark.info{background:var(--ow-violet)}
@@ -266,6 +277,18 @@ body:has(.ow){background:var(--ow-paper)}
 .ow-bars-labels{display:flex;gap:4px}
 .ow-bars-labels>span{flex:1;min-width:0;text-align:center;color:var(--ow-muted);font-size:10.5px;white-space:nowrap;overflow:hidden}
 .ow-bar-val{position:absolute;left:0;right:0;margin-bottom:3px;text-align:center;color:var(--ow-text);font-size:10.5px;font-weight:600;line-height:1}
+.ow-bar{transform-origin:bottom;animation:ow-grow .5s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i,0) * 35ms);transition:opacity .15s ease,filter .15s ease}
+.ow-bars:hover .ow-bar,.ow-bars:focus-within .ow-bar{opacity:.45}
+.ow-bars>div:hover .ow-bar,.ow-bars>div:focus-visible .ow-bar{opacity:1;filter:brightness(1.12)}
+.ow-bars>div{outline:none}
+.ow-bars>div::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);opacity:0;pointer-events:none;z-index:4;
+  white-space:nowrap;background:var(--ow-ink,#17161c);color:#fff;font-size:11.5px;line-height:1.3;padding:5px 8px;border-radius:6px;transition:opacity .12s ease}
+.ow-bars>div:first-child::after{left:0;transform:none}
+.ow-bars>div:last-child::after{left:auto;right:0;transform:none}
+.ow-bars>div:hover::after,.ow-bars>div:focus-visible::after{opacity:1}
+.ow-hbar i>i{transform-origin:left;animation:ow-grow-x .55s cubic-bezier(.2,.7,.2,1) both}
+@keyframes ow-grow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes ow-grow-x{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 .ow-hbars{display:grid;gap:9px}
 .ow-hbar{display:grid;grid-template-columns:minmax(110px,30%) minmax(0,1fr) 52px;align-items:center;gap:12px;font-size:13px}
 .ow-hbar>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ow-text)}
@@ -493,7 +516,16 @@ body:has(.ow){background:var(--ow-paper)}
   .ow-table thead{display:none}
   .ow-table tr{display:grid;gap:2px;padding:10px 0;border-bottom:1px solid var(--ow-line)}
   .ow-table td{padding:0;border:0}
+  /* Hour-by-room grids stay a real table on phones: scroll sideways, room names stay visible. */
+  .ow-table.ow-table-grid thead{display:table-header-group}
+  .ow-table.ow-table-grid tr{display:table-row;padding:0}
+  .ow-table.ow-table-grid th,.ow-table.ow-table-grid td{padding:6px 4px;border-bottom:1px solid var(--ow-line)}
 }
+.ow-scroll-x{overflow-x:auto;overscroll-behavior-inline:contain;-webkit-overflow-scrolling:touch}
+.ow-scroll-x:focus-visible{outline:2px solid var(--ow-violet);outline-offset:2px}
+.ow-table-grid .ow-sticky-col{position:sticky;left:0;z-index:1;background:var(--ow-paper,#f5f3ee);min-width:120px;max-width:170px;white-space:normal}
+.ow-table-grid td:not(.ow-sticky-col){transition:transform .12s ease,box-shadow .12s ease}
+.ow-table-grid td:not(.ow-sticky-col):hover{transform:scale(1.08);box-shadow:0 0 0 2px var(--ow-violet) inset;position:relative;z-index:2}
 @media(prefers-reduced-motion:reduce){
   .ow *,.ow *::before,.ow *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }

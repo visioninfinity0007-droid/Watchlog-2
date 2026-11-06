@@ -42,8 +42,8 @@ function siteNeutralDay(data,siteDay){
   const eps=(data.access_windows||[]).filter(e=>e.object_class!=="vehicle");
   const byCamera={};for(const e of eps){const k=e.camera||"Camera";byCamera[k]=(byCamera[k]||0)+1}
   const peak=siteDay&&siteDay.peakHour!=null?siteDay.timeline.find(t=>t.hour===siteDay.peakHour):null;
-  return{activity:eps.length,activityLabel:"Activity episodes",activityNote:"camera observations, not unique people",
-    peak:peak?{hour:peak.hour,count:peak.episodes,unit:"episodes"}:null,
+  return{activity:eps.length,activityLabel:"Busy periods",activityNote:"a busy period can include several people",
+    peak:peak?{hour:peak.hour,count:peak.episodes,unit:"busy periods"}:null,
     byArea:Object.entries(byCamera).sort((a,b)=>b[1]-a[1]).map(([camera,events])=>({camera,events}))};
 }
 function OfficeDayReport({data,periodLabel,title="Operations",dayNoun="working day",showAreas=true,profile,siteDay}){
@@ -54,7 +54,7 @@ function OfficeDayReport({data,periodLabel,title="Operations",dayNoun="working d
   const activity=neutral?neutral.activity:Number(office?.coverage?.person_events||0);
   const afterHours=Number(data?.after_hours?.count??(neutral?0:office.after_hours_total)??0);
   const restrictedEpisodes=restricted.reduce((n,x)=>n+Number(x.episodes||0),0);
-  const peak=neutral?neutral.peak:(office?.peak_hour?.hour==null?null:{hour:office.peak_hour.hour,count:office.peak_hour.count,unit:"detections"});
+  const peak=neutral?neutral.peak:(office?.peak_hour?.hour==null?null:{hour:office.peak_hour.hour,count:office.peak_hour.count,unit:"times seen"});
   const verifiedStart=Boolean(siteDay?.opening?.verified);
   // 0191: with business hours, first/last activity and after-hours come from person detections within them.
   const hoursModel=bounds.model==="working_hours_detections";
@@ -62,17 +62,17 @@ function OfficeDayReport({data,periodLabel,title="Operations",dayNoun="working d
   const covR=num(data?.coverage?.coverage_ratio??office?.monitoring_coverage?.coverage_ratio);
   const unmonitored=covR!=null&&covR<=0;
   const afterKnown=!unmonitored&&data?.after_hours?.count!==null;
-  return <Section title={title} note={periodLabel+" · "+(neutral?neutral.activityNote:"activity detections, not unique people")}>
+  return <Section title={title} note={periodLabel+" · "+(neutral?neutral.activityNote:"the same person can be seen many times")}>
     {unmonitored&&<p className="ow-muted" style={{fontSize:13,margin:"0 0 10px"}}>Not monitored: the WatchLog computer at the site was offline, so no activity could be checked for this {dayNoun}.</p>}
     <Metrics items={[
-      {value:unmonitored?null:fmtN(activity),label:neutral?neutral.activityLabel:"Activity detections",note:neutral?neutral.activityNote:"camera detections, not unique people",primary:true,unknown:"Not monitored"},
-      {value:afterKnown?fmtN(afterHours):null,label:hoursModel?"After-hours detections":"After-hours observations",note:hoursModel?"people detected outside working hours":data?.after_hours?.verified===false&&afterKnown?"monitored time only":"outside configured hours",unknown:unmonitored?"Not monitored":"Not verified"},
+      {value:unmonitored?null:fmtN(activity),label:neutral?neutral.activityLabel:"Times people were seen",note:neutral?neutral.activityNote:"the same person can be seen many times",primary:true,unknown:"Not monitored"},
+      {value:afterKnown?fmtN(afterHours):null,label:hoursModel?"Seen after hours":"Seen after hours",note:hoursModel?"times people were seen outside working hours":data?.after_hours?.verified===false&&afterKnown?"monitored time only":"outside configured hours",unknown:unmonitored?"Not monitored":"Not verified"},
       {value:peak?String(peak.hour).padStart(2,"0")+":00":null,label:"Peak activity hour",note:peak&&peak.count!=null?fmtN(peak.count)+" "+peak.unit:undefined,unknown:"Not observed"},
-      {value:bounds.opening_at||null,label:hoursModel?"First activity in working hours":verifiedStart?"Opening activity":"First observed activity",note:hoursModel?"first person detected after opening":verifiedStart?"earlier part of the day verified":"not proof of the operating start",unknown:"Not observed"},
-      {value:bounds.closing_at||null,label:hoursModel?"Last activity in working hours":"Last observed activity",note:hoursModel?"last person detected before closing":undefined,unknown:"Not observed"},
+      {value:bounds.opening_at||null,label:hoursModel?"First activity in working hours":verifiedStart?"Opening activity":"First observed activity",note:hoursModel?"first person seen after opening":verifiedStart?"earlier part of the day verified":"not proof of the operating start",unknown:"Not observed"},
+      {value:bounds.closing_at||null,label:hoursModel?"Last activity in working hours":"Last observed activity",note:hoursModel?"last person seen before closing":undefined,unknown:"Not observed"},
     ]}/>
     {showAreas&&byArea.length>0&&<div style={{marginTop:18}}><HBars question="Activity by monitored camera" items={byArea.slice(0,6).map((a,i)=>({key:(a.camera||"area")+i,label:a.camera||"Area",value:a.events}))}/></div>}
-    {restrictedEpisodes>0&&<p className="ow-muted" style={{fontSize:12.5,marginTop:10}}>{plural(restrictedEpisodes,"restricted-area episode","restricted-area episodes")} recorded{Number(attn.critical||0)?", "+plural(Number(attn.critical),"critical item","critical items"):""}.</p>}
+    {restrictedEpisodes>0&&<p className="ow-muted" style={{fontSize:12.5,marginTop:10}}>{"People were seen in restricted areas "+plural(restrictedEpisodes,"time","times")}{Number(attn.critical||0)?", "+plural(Number(attn.critical),"critical item","critical items"):""}.</p>}
     <p className="ow-muted" style={{fontSize:12,marginTop:10}}>Missing monitoring is missing evidence, not zero activity.</p>
   </Section>;
 }
@@ -91,7 +91,7 @@ function OfficePeriodReport({data,days,profile}){
   return <>
     <Section title="What changed" note={(days===7?"Last 7 completed "+dayNoun+"s":"Last 30 completed days")+" vs the previous period"}>
       <div className="ow-grid2">
-        <Bars height={120} question={(profile?.comparisonLabel||"Activity detections")+(days===7?" by "+dayNoun:" by day")} series={series} showValues={days===7}
+        <Bars height={120} question={(profile?.comparisonLabel||"Times people were seen")+(days===7?" by "+dayNoun:" by day")} series={series} showValues={days===7}
           legend={<><span>{days===7?"Observed":"Working day"}</span>{days===30&&<span className="prev">Non-working day</span>}{series.some(x=>x.gap)&&<span className="gap">Not observed</span>}</>}/>
         <div>{comparable?<Compare rows={[
           {label:m.label,note:m.note,current:s[m.key],previous:p[m.key],delta:c[m.delta],deltaLabel:signed(c[m.delta])},
@@ -103,8 +103,8 @@ function OfficePeriodReport({data,days,profile}){
       </div>
       <p className="ow-muted" style={{fontSize:12,marginTop:10}}>{observed} of {val(s.days)} days observed. Figures are {m.note}; missing monitoring is missing evidence, not zero activity.</p>
     </Section>
-    {comparable&&areas.length>0&&<Section title="Area activity vs the previous period" note="Activity episodes at configured camera purposes · observations, not output or sales">
-      <Compare rows={areas.map(a=>({label:a.label,note:"episodes",current:a.current,previous:a.previous,delta:a.delta,deltaLabel:signed(a.delta)}))}/>
+    {comparable&&areas.length>0&&<Section title="Area activity vs the previous period" note="How busy each area was · not output or sales">
+      <Compare rows={areas.map(a=>({label:a.label,note:"busy periods",current:a.current,previous:a.previous,delta:a.delta,deltaLabel:signed(a.delta)}))}/>
     </Section>}
     <Section title="Period totals">
       <Metrics items={[
@@ -121,6 +121,31 @@ function OfficePeriodReport({data,days,profile}){
 function ManagementReading({answer,label}){
   if(!answer)return null;
   return <details className="ow-details"><summary>{label||"WatchLog's reading of the period"}</summary><div style={{fontSize:13.5,lineHeight:1.6,color:"var(--ow-text)"}}><RichText text={answer}/></div></details>;
+}
+
+// 0199: saved report incidents carry {type, camera, time, severity} and no title: show them grouped,
+// in the owner's words ("Someone on site after hours - Reception, seen 6 times, 19:07-23:40").
+const INCIDENT_TITLES={after_hours_presence:"Someone on site after hours",restricted_area_activity:"Someone in a restricted area",crowd:"A crowd gathered",object_removed:"An item was removed",object_left:"An item was left behind"};
+const SEV_RANK={critical:3,high:3,warning:2,medium:2,attention:2,low:1,info:1};
+export function securityCards(items=[]){
+  const titled=[],groups=new Map();
+  for(const x of items||[]){
+    if(!x)continue;
+    if(x.title){titled.push(x);continue}
+    const type=x.type||x.incident_type||"incident",cam=x.camera||x.detail?.camera||"the site";
+    const k=type+"|"+cam;
+    const g=groups.get(k)||{type,cam,n:0,first:null,last:null,severity:"info"};
+    g.n++;
+    const t=String(x.time||"").slice(0,5);
+    if(t){if(!g.first||t<g.first)g.first=t;if(!g.last||t>g.last)g.last=t}
+    if((SEV_RANK[String(x.severity||"").toLowerCase()]||0)>(SEV_RANK[g.severity]||0))g.severity=String(x.severity).toLowerCase();
+    groups.set(k,g);
+  }
+  const grouped=[...groups.values()].sort((a,b)=>(SEV_RANK[b.severity]||0)-(SEV_RANK[a.severity]||0)||b.n-a.n).map(g=>({
+    title:(INCIDENT_TITLES[g.type]||String(g.type).replaceAll("_"," ").replace(/^./,c=>c.toUpperCase()))+" · "+g.cam,
+    body:(g.n===1?"Seen once":"Seen "+g.n+" times")+(g.first?(g.n>1&&g.last&&g.last!==g.first?", "+g.first+"–"+g.last:" at "+g.first):"")+".",
+    severity:g.severity}));
+  return [...titled,...grouped];
 }
 
 function InsightCards({items=[]}){
@@ -279,8 +304,8 @@ function EvidenceReport({snapshot,siteId,activity}){
   const restaurant=p.site_type==="restaurant"||p.report_profile==="restaurant_business_owner_v1";
   const exceptions=incidents.filter(x=>sevTone(x.severity)==="warn"||sevTone(x.severity)==="bad");
   return <>
-    <Section title="Security" count={exceptions.length||null} first>
-      {incidents.length?<InsightCards items={incidents}/>:<Empty title="No security exception recorded in the available coverage."/>}
+    <Section title="Security" count={securityCards(exceptions).length||null} first>
+      {incidents.length?<InsightCards items={securityCards(incidents)}/>:<Empty title="No security exception recorded in the available coverage."/>}
     </Section>
     {/* With structured day activity below, an empty saved-observations box would read as "nothing happened". */}
     {(insights.length>0||!activity)&&<Section title={restaurant?"Business":"Operations"}>

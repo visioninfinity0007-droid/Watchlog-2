@@ -151,8 +151,9 @@ def test_portal_uses_business_day_not_calendar_yesterday():
     assert 'OFFICE_VIEWS=[["daily","Today"],["yesterday","Yesterday"],["week","Last 7 days"],["monthly","Last 30 days"]]' in REPORT
 
 def test_office_report_keeps_detection_truth():
-    assert "Activity detections" in REPORT
-    assert "not unique people" in REPORT
+    # 6 Nov 2026: the same truth in the owner's words (counts are sightings, not unique people).
+    assert "Times people were seen" in REPORT
+    assert "the same person can be seen many times" in REPORT
     assert "OfficePeriodReport" in REPORT
     assert "OfficeDayReport" in REPORT
     assert "Missing monitoring is missing evidence" in REPORT

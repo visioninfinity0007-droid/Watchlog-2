@@ -289,6 +289,8 @@ jobs:
         run: node --test tests/hour-highlights.test.mjs
       - name: Closing check - doors, lights and people after closing (0196)
         run: node --test tests/closing-check.test.mjs
+      - name: Portal audit Batch B - broken views, deep links, review in incidents, customer wording (0199)
+        run: node --test tests/portal-batch-b.test.mjs
 
   setup-ui-build:
     runs-on: windows-latest
@@ -654,6 +656,8 @@ jobs:
         run: python prototype/tests/e2e_review_settles_incidents_pg.py
       - name: Attention lists only open incidents (0198)
         run: python prototype/tests/e2e_attention_open_incidents_pg.py
+      - name: Attention opens the exact item; incidents show the review (0199)
+        run: python prototype/tests/e2e_incident_review_pg.py
       - name: Multi-recorder capabilities — recorder-scoped overlay and site truth (0149)
         run: python prototype/tests/e2e_multi_recorder_capabilities_pg.py
       - name: Multi-recorder camera jobs — deterministic recorder routing (0150)

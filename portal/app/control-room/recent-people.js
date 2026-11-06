@@ -38,7 +38,7 @@ export default function RecentPeople({ siteId, tz, styles }) {
 
   if (rows === null) return null;
   return (
-    <Section title="Recent people detected" count={rows.length} note="Confirmed by WatchLog's review in the last 24 hours">
+    <Section title="People seen recently" count={rows.length} note="Confirmed by WatchLog's review in the last 24 hours">
       {rows.length === 0 ? (
         <Empty title="No people confirmed in the last 24 hours.">Moments appear here once the recorder detects people and WatchLog confirms them.</Empty>
       ) : (

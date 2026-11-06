@@ -61,3 +61,8 @@
   .filters>label{flex:1 1 140px}
   .filters select{width:100%;min-width:0}
 }
+
+/* 0199: the review's verdict above the reviewed moments. */
+.reviewLead{margin-bottom:6px}
+.item{transition:background .15s ease,box-shadow .15s ease}
+.item:hover{background:color-mix(in srgb,var(--ow-violet) 6%,transparent)}
