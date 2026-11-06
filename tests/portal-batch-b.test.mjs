@@ -181,7 +181,7 @@ test("People module page: consent first, owner words, the right figures", async 
   const src = read("people/customer-workspace.js");
   for (const fn of ["wl_add_person", "wl_add_person_photo", "wl_remove_person", "wl_set_people_module", "wl_my_attendance",
                     "wl_my_headcount", "wl_my_people_productivity", "wl_confirm_face_sighting", "wl_my_face_sightings"]) {
-    assert.match(src, new RegExp(`rpc\("${fn}"`), fn);
+    assert.ok(src.includes(`rpc("${fn}"`), fn);
   }
   assert.match(src, /p_consent:true/);
   assert.match(src, /Record the person's consent before adding them\./);
