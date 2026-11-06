@@ -296,6 +296,7 @@ export default function Analytics(){
   const siteDay=business&&siteDaily?deriveSiteDay({profile,daily:siteDaily,cameras:siteCtx?.cameras||[],hours:siteCtx?.business_context,coverage:coverageTruth(siteDaily.coverage)}):null;
   const op=business?officePeriodView(officePeriod,profile):null;
   const s=data?.summary||{};
+  const configured=(data?.by_rule||[]).length>0;   // activity rules exist: only then show counted entries
   const coverage=restaurantComposer?(period?.coverage??null):(op?.coverage??null);
   const askPrompts=restaurantComposer
     ?[["What changed this week?","What changed across the last 7 completed service days, and is the comparison reliable?"],["When are we busiest?","When is the restaurant busiest, based on the observed service days?"],["What should management act on?","What should management act on from the latest completed service day, and what is still unverified?"]]

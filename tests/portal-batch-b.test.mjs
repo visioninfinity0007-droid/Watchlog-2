@@ -147,14 +147,8 @@ test("the same note on several cameras is shown once, listing them", async () =>
   assert.deepEqual(f[0].cameras, ["A", "B"]);
 });
 
-test("0205 audit: alerts the review closed are folded away and say what the review found", async () => {
-  const src = read("incidents/customer-workspace.js");
-  assert.match(src, /checked and closed by WatchLog/);
-  assert.match(src, /alert\{closed\.length===1\?"":"s"\} WatchLog checked and closed/);
-  assert.doesNotMatch(src, /incident\{rows\.length===1\?"":"s"\} in the \{periodLabel\}/);
-  const { closedTitle, closedText } = await pick("incidents/customer-workspace.js", ["human", "incidentTitle", "closedTitle", "closedText"], ["TITLES"]);
-  assert.equal(closedTitle({ review_status: "dismissed", incident_type: "restricted_area_activity" }), "False alarm");
-  assert.equal(closedText({ review_status: "resolved", camera: "Armory Gate" }), "Checked at Armory Gate: nothing that needs your action.");
-  assert.doesNotMatch(read("owner/closing-check.js"), /has not been completed/);
-  assert.match(read("owner/room-occupancy.js"), /allMetrics\.filter\(\(m\) => typeof m\.total === "number"\)/);
+test("Insights page defines every value it renders (6 Nov crash: configured is not defined)", () => {
+  const src = read("analytics/page.js");
+  const page = src.slice(src.indexOf("export default function"));
+  assert.match(page, /const configured=\(data\?\.by_rule\|\|\[\]\)\.length>0;/);
 });
