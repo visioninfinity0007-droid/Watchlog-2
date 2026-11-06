@@ -118,3 +118,16 @@ test("0202: incidents being checked are not urgent and not counted as needing re
   assert.match(src, /!isChecking\(selected\)&&<Status tone=\{severityTone/);
   assert.match(src, /return !isChecking\(r\)&&/);
 });
+
+test("camera evidence: people and movement by default, views load as rows come into sight", async () => {
+  const { humanType, isActivityEvent } = await pick("incidents/legacy.js", ["humanType", "isActivityEvent"], ["EVENT_NAMES", "NOT_EVIDENCE"]);
+  assert.equal(humanType("tamper"), "Camera view blocked");
+  assert.equal(humanType("person"), "Person seen");
+  assert.equal(isActivityEvent({ event_type: "tamper_end", camera: "Reception" }), false);
+  assert.equal(isActivityEvent({ event_type: "recorddelete", camera: null }), false);
+  assert.equal(isActivityEvent({ event_type: "person", camera: "Reception" }), true);
+  const src = read("incidents/legacy.js");
+  assert.match(src, /useState\("activity"\)/);
+  assert.match(src, /IntersectionObserver/);
+  assert.doesNotMatch(src, /slice\(0,24\)/);
+});
