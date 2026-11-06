@@ -27,10 +27,10 @@ function showDetail(){try{if(window.matchMedia("(max-width:1100px)").matches)doc
 export default function Incidents(){
   const[email,setEmail]=useState(""),[rows,setRows]=useState(null),[sites,setSites]=useState([]),[err,setErr]=useState(""),[days,setDays]=useState(7),[site,setSite]=useState(()=>param("site")),[type,setType]=useState("activity"),[selected,setSelected]=useState(null),[role,setRole]=useState("viewer"),[clip,setClip]=useState(null),[clipBusy,setClipBusy]=useState(false),[clipNote,setClipNote]=useState("");
   const[focusEvent]=useState(()=>param("event"));
-  const shots=useRef(new Map());const[,force]=useState(0);
+  const shots=useRef(new Map());const nearby=useRef(new Map());const[,force]=useState(0);
   const load=useCallback(async(d,s,t)=>{const g=await requireTenant();if(!g)return;setEmail(g.session.user.email||"");const sb=supabase();const[inc,si,me]=await Promise.all([sb.rpc("wl_incidents",{p_days:d,p_site:s||null,p_type:t&&t!=="activity"?t:null}),sb.rpc("wl_sites"),sb.rpc("wl_my_role")]);if(inc.error||si.error||me.error){setErr(say(inc.error||si.error||me.error));return;}setErr("");setRows(t==="activity"?(inc.data||[]).filter(isActivityEvent):(inc.data||[]));setSites(si.data||[]);setRole(me.data||"viewer");},[]);
   useEffect(()=>{load(days,site,type);},[days,site,type,load]);
-  async function loadShot(eventId){if(shots.current.has(eventId))return;shots.current.set(eventId,null);const{data}=await supabase().rpc("wl_portal_snapshot",{p_event_id:eventId});shots.current.set(eventId,data?.image_b64?`data:${data.content_type||"image/jpeg"};base64,${data.image_b64}`:false);force((n)=>n+1);}
+  async function loadShot(eventId){if(shots.current.has(eventId))return;shots.current.set(eventId,null);const{data}=await supabase().rpc("wl_portal_snapshot",{p_event_id:eventId});shots.current.set(eventId,data?.image_b64?`data:${data.content_type||"image/jpeg"};base64,${data.image_b64}`:false);if(data?.nearby)nearby.current.set(eventId,data.captured_at);force((n)=>n+1);}
   useEffect(()=>{
     const list=(rows||[]).filter((r)=>r.has_snapshot);
     list.slice(0,12).forEach((r)=>loadShot(r.event_id));
@@ -73,7 +73,7 @@ export default function Incidents(){
       <Section first title="Camera event history" count={rows.length} note="What the cameras picked up. Select one to see the camera view.">
         <div className={styles.list}>{rows.map((r)=>{const shot=shots.current.get(r.event_id),isSelected=selected?.event_id===r.event_id,tz=zoneFor(r);return <button type="button" className={`${styles.item} ${styles.withThumb}`} key={r.event_id} data-event={r.has_snapshot?r.event_id:undefined} onClick={()=>{setSelected(r);showDetail();}} aria-pressed={isSelected}>
           <i className={`${styles.tick} ${r.has_snapshot&&shot!==false?styles.verified:""}`} aria-hidden="true"/>
-          <span className={`${styles.thumb} ${r.has_snapshot&&typeof shot==="string"?"":styles.none}`}>{r.has_snapshot&&typeof shot==="string"?<img src={shot} alt={`Camera view from ${r.camera||"camera"}`}/>:<span>{r.has_snapshot?(shot===false?"Unavailable":"Loading"):"No image"}</span>}</span>
+          <span className={`${styles.thumb} ${r.has_snapshot&&typeof shot==="string"?"":styles.none}`}>{r.has_snapshot&&typeof shot==="string"?<img src={shot} alt={`Camera view from ${r.camera||"camera"}`}/>:<span>{r.has_snapshot?(shot===false?"Unavailable":"Loading"):"No camera view"}</span>}</span>
           <span className={styles.itemMain}>
             <span className={styles.itemTitle}>{humanType(r.event_type)}</span>
             <span className={styles.itemMeta}><span>{clock(r.device_ts,tz)} · {r.camera||"Unassigned camera"}</span>{!site&&r.site&&<span>{r.site}</span>}<span title={exact(r.device_ts,tz)}>{ago(r.device_ts)}</span></span>
@@ -85,11 +85,12 @@ export default function Incidents(){
         <div className={styles.detailHead}>
           <h2>{selected.camera||"Unassigned camera"} · {humanType(selected.event_type)}</h2>
           <div className={styles.badges}>
-            <Status tone={selected.has_snapshot&&selectedShot!==false?"verified":"unknown"}>{selected.has_snapshot&&selectedShot!==false?"Available for review":"No camera view"}</Status>
+            <Status tone={selected.has_snapshot&&selectedShot!==false?"verified":"unknown"}>{selected.has_snapshot&&selectedShot!==false?(nearby.current.has(selected.event_id)?"Nearest camera view":"Available for review"):"No camera view"}</Status>
             <span className="ow-muted" style={{fontSize:12.5}}>{selected.site} · {clock(selected.device_ts,selectedZone)} · {ago(selected.device_ts)}</span>
           </div>
         </div>
-        <div className={`${styles.frame} ${selected.has_snapshot&&typeof selectedShot==="string"?"":styles.none}`}>{selected.has_snapshot?(typeof selectedShot==="string"?<img src={selectedShot} alt={`Evidence from ${selected.camera||"camera"}`}/>:<span>{selectedShot===false?"This evidence image is unavailable.":"Loading the evidence image…"}</span>):<span>This camera event does not have an image.</span>}</div>
+        <div className={`${styles.frame} ${selected.has_snapshot&&typeof selectedShot==="string"?"":styles.none}`}>{selected.has_snapshot?(typeof selectedShot==="string"?<img src={selectedShot} alt={`Evidence from ${selected.camera||"camera"}`}/>:<span>{selectedShot===false?"This camera view is no longer available.":"Loading the camera view…"}</span>):<span>The camera did not send a view at this time.</span>}</div>
+        {nearby.current.has(selected.event_id)&&typeof selectedShot==="string"&&<p className="ow-muted" style={{fontSize:12.5,margin:"6px 0 0"}}>This alert came without its own view; this is the nearest view from the same camera, taken at {clock(nearby.current.get(selected.event_id),selectedZone)}.</p>}
         <dl className={styles.facts}>
           <div><dt>Activity</dt><dd>{humanType(selected.event_type)}</dd></div>
           <div><dt>Source</dt><dd>{sourceLabel(selected)}</dd></div>
