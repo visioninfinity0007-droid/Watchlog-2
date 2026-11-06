@@ -5,6 +5,7 @@ import { supabase, say } from "../../../lib/supabase";
 import { requireTenant } from "../../shell";
 import { OwnerPage, Section, Row, Empty, Loading, Notice } from "../../owner/ui";
 import styles from "./studio.module.css";
+import {customerStudio} from "../../owner/customer-cameras";
 
 const LABELS={visitor_flow:"Visitor flow",vehicle_flow:"Vehicle flow",boundary_monitoring:"Boundary monitoring",zone_activity:"Area activity",dwell:"Time in area",after_hours:"After-hours activity",checkout_activity:"Checkout activity",line_crossing:"Crossing a line",zone_entry:"Entering an area",zone_exit:"Leaving an area",zone_presence:"Expected activity",zone_absence:"No activity",zone_dwell:"Time in area",occupancy:"People in an area",queue_wait:"Queue / waiting",schedule_activity:"Scheduled activity",vehicle_activity:"Vehicle activity"};
 const METHOD_LABELS={line_crossing:"Crossing a line",zone_entry:"Entering an area",zone_exit:"Leaving an area",zone_presence:"Expected activity in an area",zone_absence:"No activity in an area",zone_dwell:"Time spent in an area",occupancy:"People or vehicles in an area",queue_wait:"Queue / waiting",schedule_activity:"Activity by schedule",vehicle_activity:"Vehicle activity in an area"};
@@ -41,7 +42,7 @@ export default function ActivityRules(){
   const[businessStart,setBusinessStart]=useState("08:00"),[businessEnd,setBusinessEnd]=useState("18:00");
   const svgRef=useRef(null);
 
-  const load=useCallback(async(preserve=true)=>{const guard=await requireTenant();if(!guard)return;setEmail(guard.session.user.email||"");const sb=supabase();const[{data:c,error:ce},{data:s,error:se}]=await Promise.all([sb.rpc("wl_analytics_catalog"),sb.rpc("wl_analytics_studio")]);if(ce||se){setError(say(ce||se));return;}setCatalog(c);setStudio(s);setError("");const sites=s?.sites||[];const nextSite=preserve&&sites.some((x)=>x.id===siteId)?siteId:(sites[0]?.id||"");setSiteId(nextSite);const cams=sites.find((x)=>x.id===nextSite)?.cameras||[];const nextCam=preserve&&cams.some((x)=>x.id===cameraId)?cameraId:(cams[0]?.id||"");setCameraId(nextCam);},[siteId,cameraId]);
+  const load=useCallback(async(preserve=true)=>{const guard=await requireTenant();if(!guard)return;setEmail(guard.session.user.email||"");const sb=supabase();let[{data:c,error:ce},{data:s,error:se}]=await Promise.all([sb.rpc("wl_analytics_catalog"),sb.rpc("wl_analytics_studio")]);if(ce||se){setError(say(ce||se));return;}s=customerStudio(s);setCatalog(c);setStudio(s);setError("");const sites=s?.sites||[];const nextSite=preserve&&sites.some((x)=>x.id===siteId)?siteId:(sites[0]?.id||"");setSiteId(nextSite);const cams=sites.find((x)=>x.id===nextSite)?.cameras||[];const nextCam=preserve&&cams.some((x)=>x.id===cameraId)?cameraId:(cams[0]?.id||"");setCameraId(nextCam);},[siteId,cameraId]);
   useEffect(()=>{load(false);},[]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sites=studio?.sites||[],site=sites.find((s)=>s.id===siteId)||null,cameras=site?.cameras||[],camera=cameras.find((c)=>c.id===cameraId)||null,rules=camera?.rules||[],schedules=site?.schedules||[],canManage=studio?.can_manage!==false;

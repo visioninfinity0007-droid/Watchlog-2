@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase, say } from "../../../lib/supabase";
 import { requireTenant } from "../../shell";
 import { OwnerPage, Lead, Section, Metrics, Status, RailSection, Stat, Summary, HBars, AskLinks, Empty, Loading, Notice } from "../../owner/ui";
+import { customerOverview, customerStudio, customerHealth } from "../../owner/customer-cameras";
 
 const WINDOWS = [1, 7, 30];
 const GOAL_LABEL = {
@@ -97,9 +98,9 @@ export default function ControlRoomReports() {
       setError(say(analyticsResponse.error));
       return;
     }
-    setStudio(studioResponse.data || { sites: [] });
-    setOverview(overviewResponse.data || {});
-    setHealth(healthResponse.data || { cameras: [], faults: [] });
+    setStudio(customerStudio(studioResponse.data || { sites: [] }));
+    setOverview(customerOverview(overviewResponse.data || {}));
+    setHealth(customerHealth(healthResponse.data || { cameras: [], faults: [] }));
     setAnalytics(analyticsResponse.data || { summary: {}, by_rule: [], daily: [] });
     setError("");
     setStamp(new Date().toLocaleString());

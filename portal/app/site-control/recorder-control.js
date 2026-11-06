@@ -26,7 +26,7 @@ export function capView(cap){
   if(v==="supported"&&String(cap?.evidence_class||"").toUpperCase()==="FIELD_VERIFIED")return{tone:"unknown",label:"Not verified here",note:"Works on the same recorder type — WatchLog will confirm on your system first",action:"verify"};
   if(v==="supported")return{tone:"unknown",label:"Documented",note:"Listed by the maker — WatchLog will confirm on your system first",action:"verify"};
   if(v==="by_camera")return{tone:"unknown",label:"Camera-side",note:"Set on the camera itself, not the recorder",action:"none"};
-  if(v==="unsupported")return{tone:"unknown",label:"Not available",note:cap.constraints||"This camera system does not support this setting",action:"disabled"};
+  if(v==="unsupported")return{tone:"unknown",label:"Not available",note:"Your recorder model does not offer this setting",action:"disabled"};
   return{tone:"unknown",label:"Not verified",note:"WatchLog will confirm this on your system before proposing a change",action:"check"};
 }
 

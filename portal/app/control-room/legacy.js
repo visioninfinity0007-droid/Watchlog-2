@@ -5,6 +5,7 @@ import { supabase, say } from "../../lib/supabase";
 import { requireTenant } from "../shell";
 import { OwnerPage, Lead, Section, Row, Metrics, Status, RailSection, Stat, Summary, Empty, Loading, Notice, AskLinks, num } from "../owner/ui";
 import styles from "./legacy.module.css";
+import { customerOverview, customerStudio, customerHealth } from "../owner/customer-cameras";
 
 const REFRESH_MS = 10000;
 const GOAL_LABEL = {
@@ -134,7 +135,7 @@ export default function ControlRoom() {
       setLayoutError("");
     }
 
-    const sites = studioResponse.data?.sites || [];
+    const sites = customerStudio(studioResponse.data || { sites: [] }).sites || [];
     const selected = selectedSite === "all" ? null : sites.find((site) => site.name === selectedSite);
     let analyticsResult = { summary: {}, by_rule: [], daily: [] };
     let analyticsRpcError = null;
@@ -147,9 +148,9 @@ export default function ControlRoom() {
       analyticsRpcError = response.error;
     }
 
-    setData(overviewResponse.data);
-    setStudio(studioResponse.data || { sites: [] });
-    setHealthDetails(healthResponse.data || { cameras: [], faults: [] });
+    setData(customerOverview(overviewResponse.data));
+    setStudio(customerStudio(studioResponse.data || { sites: [] }));
+    setHealthDetails(customerHealth(healthResponse.data || { cameras: [], faults: [] }));
     setAnalytics(analyticsResult);
     setError("");
     setAnalyticsError(analyticsRpcError ? say(analyticsRpcError) : "");

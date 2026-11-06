@@ -101,3 +101,12 @@ test("Ask WatchLog cards read both answer shapes in plain words", async () => {
   assert.equal(incidentLine({ incident_type: "after_hours_presence", camera: "Reception" }, {}), "Someone on site after hours · Reception");
   assert.match(read("ai/customer-card.js"), /d\.offline_cameras/);
 });
+
+test("customer pages keep internal camera rows and developer notes out", async () => {
+  const { isCustomerCamera, customerStudio } = await import(new URL("../portal/app/owner/customer-cameras.js", import.meta.url));
+  assert.equal(isCustomerCamera({ name: "MediaProfile_Channel3_MainStream", channel: "legacy-profile-3" }), false);
+  assert.equal(isCustomerCamera({ name: "Armory Room", channel: "6" }), true);
+  assert.deepEqual(customerStudio({ sites: [{ cameras: [{ name: "Reception", channel: "1" }, { name: "MediaProfile_Channel1_MainStream" }] }] }).sites[0].cameras.map((c) => c.name), ["Reception"]);
+  for (const f of ["control-room/legacy.js", "control-room/reports/page.js", "analytics/studio/page.js"]) assert.match(read(f), /customer-cameras/, f);
+  assert.doesNotMatch(read("site-control/recorder-control.js"), /note:cap\.constraints/);
+});
