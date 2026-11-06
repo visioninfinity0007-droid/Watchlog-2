@@ -8,7 +8,8 @@ import {requireTenant} from "../shell";
 import {rememberSite,selectedSiteId} from "../site-context";
 import {OwnerPage,SiteSelect,Lead,Section,Row,Status,Empty,Loading,Notice,Summary,Bars} from "../owner/ui";
 
-const TABS=[["people","People"],["today","Attendance & headcount"],["productivity","Productivity"]];
+const TABS=[["people","People"],["today","Attendance & headcount"],["productivity","Productivity"],["checks","Check names"]];
+const LEVELS=[["looser","Looser"],["standard","Standard"],["stricter","Stricter"],["strictest","Strictest"]];
 const MAX_SIDE=1280;
 
 export function localDate(timeZone,offsetDays=0){
@@ -24,9 +25,67 @@ export function attendanceNote(p){
   if(!p.present)return"Not seen";
   return [p.late?"Late":null,p.left_early?"Left early":null].filter(Boolean).join(" · ")||"On time";
 }
+export function nextLevel(current,direction){
+  const order=["looser","standard","stricter","strictest"],i=Math.max(0,order.indexOf(current||"standard"));
+  return order[Math.max(0,Math.min(order.length-1,i+(direction==="stricter"?1:-1)))];
+}
 export function photoProblem(p){
   const n=Number(p.photos_problem||0);if(!n)return null;
   return n===1?"1 photo had no clear single face — add another":n+" photos had no clear single face — add others";
+}
+
+// Accuracy (0213): what the owner's checks say, in owner words.
+export function accuracyLead(a){
+  if(!a)return null;
+  const n=Number(a.names_checked||0),w=Number(a.names_wrong||0);
+  if(a.gate==="failed")return{tone:"bad",title:"Some names were wrong",
+    body:w+" of "+n+" names you checked "+(w===1?"was":"were")+" wrong. Make recognition stricter so WatchLog names someone only when it is surer."};
+  if(a.gate==="passed")return{tone:"ok",title:"Recognition is reliable at this site",
+    body:n+" names checked in the last "+a.days+" days, "+(w?w+" wrong.":"none wrong.")};
+  const need=Number(a.names_needed??200);
+  return{tone:"unknown",title:"Check a few names each day",
+    body:(n?n+(n===1?" name":" names")+" checked so far. ":"")+"After "+(need>=200?"200":need+" more")+" checked names WatchLog can tell you how reliable recognition is here."};
+}
+export function suggestionText(a){
+  if(!a)return null;
+  if(a.suggest==="stricter")return"Suggested: make recognition stricter.";
+  if(a.suggest==="more_photos")return a.staff_missed+" of "+a.visitors_checked+" visitors you checked were your staff. Add more photos of them, from different angles and in different light.";
+  if(a.suggest==="looser")return"Almost every unsure sighting was right. Recognition can be a little looser, so fewer need your check.";
+  return null;
+}
+// The face outline on a camera view: face box [x,y,w,h] in pixels of the view, as percentages.
+export function faceBoxStyle(box,size){
+  if(!Array.isArray(box)||box.length!==4||!size||!size[0]||!size[1])return null;
+  const pct=(v,d)=>Math.max(0,Math.min(100,v/d*100)).toFixed(2)+"%";
+  return{left:pct(box[0],size[0]),top:pct(box[1],size[1]),width:pct(box[2],size[0]),height:pct(box[3],size[1])};
+}
+function FaceView({view}){
+  const[size,setSize]=useState(null);
+  if(!view||view==="loading")return <span className="ow-muted">Loading camera view…</span>;
+  if(view==="none")return <span className="ow-muted">This camera view is no longer available.</span>;
+  const box=faceBoxStyle(view.box,size);
+  return <span style={{position:"relative",display:"inline-block",width:"100%",maxWidth:360}}>
+    <img src={view.src} alt="Camera view of this sighting" style={{width:"100%",display:"block",borderRadius:6}} onLoad={e=>setSize([e.currentTarget.naturalWidth,e.currentTarget.naturalHeight])}/>
+    {box&&<span aria-hidden="true" style={{position:"absolute",...box,border:"2px solid #f5b400",borderRadius:4,boxShadow:"0 0 0 1px rgba(0,0,0,.4)"}}/>}
+  </span>;
+}
+
+function CheckList({title,note,rows,render,first,ctx}){
+  const{views,showView,checkSighting,others,busy,canManage,tz}=ctx;
+  if(!rows?.length)return null;
+  return <Section first={first} title={title} count={rows.length} note={note}>
+    <div className="ow-rows">{rows.map(s=><div key={s.id} style={{display:"grid",gap:8}}>
+      <Row tone={s.status==="visitor"?"unknown":"warn"} title={s.status==="visitor"?"Visitor":(s.status==="possible"?"Possibly ":"")+(s.person||"someone on your list")}
+        body={(s.camera||"Camera")+" · "+new Date(s.seen_at).toLocaleTimeString("en-PK",{timeZone:tz,hour:"numeric",minute:"2-digit"})}
+        action={canManage?<span style={{display:"inline-flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
+          {s.has_view&&!views[s.id]&&<button type="button" className="ow-btn quiet small" onClick={()=>showView(s)}>Show camera view</button>}
+          {render(s)}
+          <select aria-label="It is someone else on the list" value="" disabled={busy==="s:"+s.id} onChange={e=>{if(e.target.value)checkSighting(s,e.target.value)}}>
+            <option value="">{s.status==="visitor"?"It is…":"Someone else…"}</option>
+            {others.filter(p=>p.id!==s.person_id).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></span>:null}/>
+      {views[s.id]&&<FaceView view={views[s.id]}/>}
+    </div>)}</div>
+  </Section>;
 }
 
 // Phone photos are shrunk in the browser to at most 1280 px before upload (the limit is 3 MB).
@@ -57,6 +116,9 @@ export default function CustomerPeople(){
   const[attendance,setAttendance]=useState(null);
   const[headcount,setHeadcount]=useState(null);
   const[possible,setPossible]=useState([]);
+  const[checks,setChecks]=useState(null);
+  const[accuracy,setAccuracy]=useState(null);
+  const[views,setViews]=useState({});
   const[period,setPeriod]=useState(7);
   const[productivity,setProductivity]=useState(null);
   const[signage,setSignage]=useState(false);
@@ -106,7 +168,30 @@ export default function CustomerPeople(){
     if(r.error){setError(say(r.error));return}
     setProductivity(r.data);
   },[siteId,period,tz]);
+  const loadChecks=useCallback(async()=>{
+    if(!siteId||!day)return;
+    const sb=supabase();
+    const [c,a]=await Promise.all([sb.rpc("wl_my_people_checks",{p_site_id:siteId,p_date:day}),sb.rpc("wl_my_people_accuracy",{p_site_id:siteId,p_days:30})]);
+    if(c.error){setError(say(c.error));return}
+    setChecks(c.data||{possible:[],names:[],visitors:[]});setAccuracy(a.error?null:a.data);
+  },[siteId,day]);
+  async function showView(s){
+    if(views[s.id])return;
+    setViews(v=>({...v,[s.id]:"loading"}));
+    const r=await supabase().rpc("wl_my_face_view",{p_sighting_id:s.id});
+    setViews(v=>({...v,[s.id]:r.data?.image_b64?{src:"data:"+(r.data.content_type||"image/jpeg")+";base64,"+r.data.image_b64,box:r.data.face_box}:"none"}));
+  }
+  async function checkSighting(s,personId){
+    setBusy("s:"+s.id);setError("");
+    const r=await supabase().rpc("wl_confirm_face_sighting",{p_sighting_id:s.id,p_person_id:personId});
+    setBusy("");if(r.error){setError(say(r.error));return}
+    setChecks(c=>c&&({...c,possible:c.possible.filter(x=>x.id!==s.id),names:c.names.filter(x=>x.id!==s.id),visitors:c.visitors.filter(x=>x.id!==s.id)}));
+    const a=await supabase().rpc("wl_my_people_accuracy",{p_site_id:siteId,p_days:30});if(!a.error)setAccuracy(a.data);
+  }
+  const setStrictness=level=>act("strict",()=>supabase().rpc("wl_set_people_strictness",{p_site_id:siteId,p_level:level}),
+    "Recognition is now "+(LEVELS.find(l=>l[0]===level)?.[1]||level).toLowerCase()+" at this site.");
   useEffect(()=>{if(tab==="today"&&settings?.enabled)loadToday()},[tab,loadToday,settings]);
+  useEffect(()=>{if(tab==="checks"&&settings?.enabled)loadChecks()},[tab,loadChecks,settings]);
   useEffect(()=>{if(tab==="productivity"&&settings?.enabled)loadProductivity()},[tab,loadProductivity,settings]);
 
   async function act(label,fn,done){
@@ -133,13 +218,9 @@ export default function CustomerPeople(){
     },list.length+(list.length===1?" photo":" photos")+" added for "+person.name+". WatchLog checks each one within a minute.");
   }
   const removePerson=p=>{if(window.confirm("Remove "+p.name+"? Their photos, face data and sightings are deleted."))act("remove:"+p.id,()=>supabase().rpc("wl_remove_person",{p_person_id:p.id}),p.name+" removed.")};
-  async function confirmSighting(s,personId){
-    setBusy("s:"+s.id);
-    const r=await supabase().rpc("wl_confirm_face_sighting",{p_sighting_id:s.id,p_person_id:personId});
-    setBusy("");if(r.error){setError(say(r.error));return}
-    setPossible(x=>x.filter(y=>y.id!==s.id));loadToday();
-  }
 
+  const others=(people||[]).filter(p=>Number(p.templates)>0||p.role==="staff");
+  const ctx={views,showView,checkSighting,others,busy,canManage,tz};
   const enabled=Boolean(settings?.enabled);
   const staff=(people||[]).filter(p=>p.role==="staff");
   const ready=(people||[]).filter(p=>Number(p.templates)>0).length;
@@ -212,12 +293,10 @@ export default function CustomerPeople(){
             {value:String(headcount?.visitors_today??0),label:"Visitors"},
             {value:attendance.open&&attendance.close?attendance.open+"–"+attendance.close:"Not set",label:"Working hours"},
           ]}/>
-          {possible.length>0&&<Section first title="Is this right?" count={possible.length} note="WatchLog was not sure. Confirm or correct, and it learns the face.">
-            <div className="ow-rows">{possible.map(s=><Row key={s.id} tone="warn" title={"Possibly "+(s.person||"someone on your list")}
-              body={(s.camera||"Camera")+" · "+new Date(s.seen_at).toLocaleTimeString("en-PK",{timeZone:tz,hour:"numeric",minute:"2-digit"})}
-              action={<span style={{display:"inline-flex",gap:8}}>
-                <button type="button" className="ow-btn small" disabled={busy==="s:"+s.id} onClick={()=>confirmSighting(s,s.person_id)}>{"Yes, "+(s.person||"them")}</button>
-                <button type="button" className="ow-btn quiet small" disabled={busy==="s:"+s.id} onClick={()=>confirmSighting(s,null)}>Not them</button></span>}/>)}</div>
+          {possible.length>0&&<Section first title="Is this right?" count={possible.length} note="WatchLog was not sure who these were.">
+            <div className="ow-rows"><Row compact tone="warn" title={possible.length+(possible.length===1?" sighting needs":" sightings need")+" your check"}
+              body="See each camera view and confirm or correct. WatchLog learns the face."
+              action={<button type="button" className="ow-btn small" onClick={()=>setTab("checks")}>Check names</button>}/></div>
           </Section>}
           <Section first={!possible.length} title="Attendance" note={(attendance.working_day?"Working day":"Not a working day")+" · times are site time"}>
             {!(attendance.people||[]).length?<Empty title="No staff on the list yet.">Add staff on the People tab.</Empty>
@@ -244,6 +323,37 @@ export default function CustomerPeople(){
               <td>{Number(p.hours_on_site).toFixed(1)}</td><td>{p.work_area_set?Number(p.hours_in_work_area).toFixed(1):<span className="ow-muted">Set a work area</span>}</td>
               <td>{minutesLabel(p.after_hours_minutes)}</td></tr>)}</tbody></table></div>}
         </Section>}
+      </>}
+
+      {tab==="checks"&&<>
+        <div style={{display:"flex",gap:10,alignItems:"end",margin:"4px 0 14px"}}><label>Day<input id="checks-day" type="date" value={day} max={localDate(tz)} onChange={e=>setDay(e.target.value)}/></label></div>
+        {accuracy&&(()=>{const lead=accuracyLead(accuracy);return <Lead tone={lead.tone} title={lead.title} body={lead.body}/>})()}
+        {accuracy&&<Summary items={[
+          {value:String(accuracy.names_checked??0),label:"Names checked",note:"last "+accuracy.days+" days"},
+          {value:String(accuracy.names_wrong??0),label:"Wrong names"},
+          {value:String(accuracy.staff_missed??0),label:"Staff counted as visitors"},
+        ]}/>}
+        {!checks?<Loading label="Loading sightings to check"/>:<>
+          {!checks.possible.length&&!checks.names.length&&!checks.visitors.length&&<Empty title="Nothing to check for this day."/>}
+          <CheckList ctx={ctx} first title="Is this right?" note="WatchLog was not sure. Confirm or correct, and it learns the face." rows={checks.possible}
+            render={s=><><button type="button" className="ow-btn small" disabled={busy==="s:"+s.id} onClick={()=>checkSighting(s,s.person_id)}>{"Yes, "+(s.person||"them")}</button>
+              <button type="button" className="ow-btn quiet small" disabled={busy==="s:"+s.id} onClick={()=>checkSighting(s,null)}>Not on my list</button></>}/>
+          <CheckList ctx={ctx} title="Check these names" note="A few of this day's named sightings. Tell WatchLog when a name is wrong." rows={checks.names}
+            render={s=><><button type="button" className="ow-btn small" disabled={busy==="s:"+s.id} onClick={()=>checkSighting(s,s.person_id)}>Right</button>
+              <button type="button" className="ow-btn quiet small" disabled={busy==="s:"+s.id} onClick={()=>checkSighting(s,null)}>Not on my list</button></>}/>
+          <CheckList ctx={ctx} title="Check these visitors" note="One sighting of each visitor. Tell WatchLog if a visitor is someone on your list." rows={checks.visitors}
+            render={s=><button type="button" className="ow-btn quiet small" disabled={busy==="s:"+s.id} onClick={()=>checkSighting(s,null)}>Visitor, right</button>}/>
+        </>}
+        <Section title="How sure WatchLog must be before naming someone" note={site?.name}>
+          <div style={{display:"grid",gap:10,maxWidth:640}}>
+            <label>Recognition<select id="people-strictness" value={settings?.strictness||"standard"} disabled={!canManage||busy==="strict"} onChange={e=>setStrictness(e.target.value)}>
+              {LEVELS.map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></label>
+            <p className="ow-muted" style={{margin:0}}>Stricter names fewer people but is wrong less often. Looser names more people and asks you to check fewer.</p>
+            {suggestionText(accuracy)&&<Notice tone={accuracy?.suggest==="stricter"?"bad":undefined}>{suggestionText(accuracy)}
+              {(accuracy.suggest==="stricter"||accuracy.suggest==="looser")&&canManage&&<> <button type="button" className="ow-btn small" disabled={busy==="strict"}
+                onClick={()=>setStrictness(nextLevel(settings?.strictness,accuracy.suggest))}>{accuracy.suggest==="stricter"?"Make it stricter":"Make it looser"}</button></>}</Notice>}
+          </div>
+        </Section>
       </>}
     </>}
   </OwnerPage>;

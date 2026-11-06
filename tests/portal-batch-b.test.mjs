@@ -207,3 +207,28 @@ test("B5: the daily report carries staff and visitor counts, never names", async
     [["Staff present", "4 of 5"], ["Arrived late", "1"], ["Visitors", "3"]]);
   assert.doesNotMatch(JSON.stringify(lines), /name/i);
 });
+
+test("B6: Check names shows the camera view, measures accuracy and sets strictness in owner words", async () => {
+  const src = read("people/customer-workspace.js");
+  for (const fn of ["wl_my_people_checks", "wl_my_people_accuracy", "wl_my_face_view", "wl_set_people_strictness", "wl_confirm_face_sighting"]) {
+    assert.ok(src.includes(`rpc("${fn}"`), fn);
+  }
+  assert.match(src, /\["checks","Check names"\]/);
+  assert.match(src, /Show camera view/);
+  assert.doesNotMatch(src, /threshold|similarity|face template|picture|snapshot|\bstills?\b/i);
+  const { accuracyLead, suggestionText, faceBoxStyle, nextLevel } =
+    await pick("people/customer-workspace.js", ["accuracyLead", "suggestionText", "faceBoxStyle", "nextLevel"]);
+  assert.equal(accuracyLead({ gate: "failed", names_checked: 40, names_wrong: 1, days: 30 }).tone, "bad");
+  assert.equal(accuracyLead({ gate: "passed", names_checked: 240, names_wrong: 0, days: 30 }).body, "240 names checked in the last 30 days, none wrong.");
+  assert.equal(accuracyLead({ gate: "checking", names_checked: 0, names_needed: 200 }).body,
+    "After 200 checked names WatchLog can tell you how reliable recognition is here.");
+  assert.equal(accuracyLead({ gate: "checking", names_checked: 50, names_needed: 150 }).body,
+    "50 names checked so far. After 150 more checked names WatchLog can tell you how reliable recognition is here.");
+  assert.equal(suggestionText({ suggest: "keep" }), null);
+  assert.match(suggestionText({ suggest: "more_photos", staff_missed: 3, visitors_checked: 10 }), /^3 of 10 visitors you checked were your staff/);
+  assert.deepEqual(faceBoxStyle([10, 20, 60, 70], [200, 100]), { left: "5.00%", top: "20.00%", width: "30.00%", height: "70.00%" });
+  assert.equal(faceBoxStyle(null, [200, 100]), null);
+  assert.equal(nextLevel("standard", "stricter"), "stricter");
+  assert.equal(nextLevel("strictest", "stricter"), "strictest");
+  assert.equal(nextLevel(undefined, "looser"), "looser");
+});
