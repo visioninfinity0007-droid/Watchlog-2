@@ -165,7 +165,7 @@ def run() -> int:
             # 0202: nothing reaches the owner before the review has looked at it.
             feed = as_auth(owner, "select wl_notifications(%s)", site)[0]
             titles = sorted(x["title"] for x in feed if x["kind"] == "incident")
-            statuses = sorted({v[2] for v in incidents().values()})
+            statuses = sorted({v[1] for v in incidents().values()})
             step(titles == [] and statuses == ["candidate"],
                  "before the review the incidents are being checked, not in Attention", json.dumps([titles, statuses]))
 
@@ -180,7 +180,7 @@ def run() -> int:
                  "a moment rated high makes its incident critical")
             feed = as_auth(owner, "select wl_notifications(%s)", site)[0]
             titles = sorted(x["title"] for x in feed if x["kind"] == "incident")
-            step(titles == ["An item was removed"], "the review opens it into the owner's Attention feed", json.dumps(titles))
+            step(titles == ["An item was removed"], "the review opens it into the owner's Attention feed", json.dumps([titles, {k: v[:3] for k, v in incidents().items()}]))
             c1 = ev("person", 0.2, "2")
             # 0200: a crowd is an incident only when the review rates it medium or high.
             one("select wl_review_save_moment(%s,%s,'real',6,'medium','Crowd at reception','Six people gathered at reception.','{}')", site, [c1])
