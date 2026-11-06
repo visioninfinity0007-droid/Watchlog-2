@@ -65,6 +65,7 @@ export default function useReport(){
   const[view,setView]=useState("yesterday");
   const[requestedReportDate,setRequestedReportDate]=useState("");
   const[answer,setAnswer]=useState("");
+  const[readingBusy,setReadingBusy]=useState(false);
   const[snapshot,setSnapshot]=useState(null);
   const[reportWindow,setReportWindow]=useState(null);
   const[restaurant,setRestaurant]=useState(null);
@@ -121,7 +122,16 @@ export default function useReport(){
     if(!siteId)return;
     let live=true;
     (async()=>{
-      setBusy(true);setAnswer("");setSnapshot(null);setReportWindow(null);setRestaurant(null);setRestaurantSecurity(null);setRestaurantPeriod(null);setRestaurantBusiness(null);setRestaurantBusinessPeriod(null);setOfficeDay(null);setOfficePeriod(null);setError("");
+      setBusy(true);setAnswer("");setReadingBusy(false);setSnapshot(null);setReportWindow(null);setRestaurant(null);setRestaurantSecurity(null);setRestaurantPeriod(null);setRestaurantBusiness(null);setRestaurantBusinessPeriod(null);setOfficeDay(null);setOfficePeriod(null);setError("");
+      // 0206 audit: the written reading takes ~15 s; the report's figures show first and the reading follows.
+      const reading=(prompt)=>{
+        setReadingBusy(true);
+        sb.functions.invoke("watchlog-ai",{body:{prompt,site_id:siteId,conversation_id:null}}).then(ai=>{
+          if(!live)return;
+          setReadingBusy(false);
+          if(!(ai.error||ai.data?.error))setAnswer(ai.data?.answer||"");
+        },()=>{if(live)setReadingBusy(false)});
+      };
       const sb=supabase();
       const [cfg,ctx,aiCtx]=await Promise.all([
         sb.rpc("wl_restaurant_site_config",{p_site_id:siteId}),
@@ -167,11 +177,8 @@ export default function useReport(){
         if(!live)return;
         if(period.error){setBusy(false);setError(say(period.error));return}
         setOfficePeriod(period.data||null);
-        const ai=await sb.functions.invoke("watchlog-ai",{body:{prompt:OFFICE_PROMPTS_FOR.week,site_id:siteId,conversation_id:null}});
-        if(!live)return;
         setBusy(false);
-        if(ai.error||ai.data?.error){setError(ai.data?.message||say(ai.error)||"WatchLog could not prepare the office review.");return}
-        setAnswer(ai.data?.answer||"");
+        reading(OFFICE_PROMPTS_FOR.week);
         return;
       }
 
@@ -194,11 +201,8 @@ export default function useReport(){
         if(!live)return;
         if(period.error){setBusy(false);setError(say(period.error));return}
         setOfficePeriod(period.data||null);
-        const ai=await sb.functions.invoke("watchlog-ai",{body:{prompt:OFFICE_PROMPTS_FOR.monthly,site_id:siteId,conversation_id:null}});
-        if(!live)return;
         setBusy(false);
-        if(ai.error||ai.data?.error){setError(ai.data?.message||say(ai.error)||"WatchLog could not prepare the office review.");return}
-        setAnswer(ai.data?.answer||"");
+        reading(OFFICE_PROMPTS_FOR.monthly);
         return;
       }
 
@@ -251,13 +255,8 @@ export default function useReport(){
           setBusy(false);
           return;
         }
-        if(officeLayout){
-          const ai=await sb.functions.invoke("watchlog-ai",{body:{prompt:OFFICE_PROMPTS_FOR.yesterday,site_id:siteId,conversation_id:null}});
-          if(!live)return;
-          if(ai.error||ai.data?.error){setBusy(false);setError(ai.data?.message||say(ai.error)||"WatchLog could not prepare the management reading.");return}
-          setAnswer(ai.data?.answer||"");
-        }
         setBusy(false);
+        if(officeLayout)reading(OFFICE_PROMPTS_FOR.yesterday);
         return;
       }
 
@@ -266,11 +265,8 @@ export default function useReport(){
         if(!live)return;
         if(od.error){setBusy(false);setError(say(od.error));return}
         setOfficeDay(od.data||null);
-        const ai=await sb.functions.invoke("watchlog-ai",{body:{prompt:OFFICE_PROMPTS_FOR.daily,site_id:siteId,conversation_id:null}});
-        if(!live)return;
         setBusy(false);
-        if(ai.error||ai.data?.error){setError(ai.data?.message||say(ai.error)||"WatchLog could not prepare today's office report.");return}
-        setAnswer(ai.data?.answer||"");
+        reading(OFFICE_PROMPTS_FOR.daily);
         return;
       }
 
@@ -309,5 +305,5 @@ export default function useReport(){
   // isOffice: the site uses the office-model working-day reports (office, warehouse, factory, retail).
   const siteType=profile.key;
   const isOffice=profile.composer==="business";
-  return{siteType,profile,siteAi,email,siteId,site,view,setView:selectView,requestedReportDate,answer,snapshot,reportWindow,restaurant,restaurantSecurity,restaurantPeriod,restaurantBusiness,restaurantBusinessPeriod,restaurantConfig,isRestaurant,isChaiWalaRestaurant,officeDay,officePeriod,siteContext,isOffice,busy,error};
+  return{siteType,profile,siteAi,email,siteId,site,view,setView:selectView,requestedReportDate,answer,snapshot,reportWindow,restaurant,restaurantSecurity,restaurantPeriod,restaurantBusiness,restaurantBusinessPeriod,restaurantConfig,isRestaurant,isChaiWalaRestaurant,officeDay,officePeriod,siteContext,isOffice,busy,readingBusy,error};
 }

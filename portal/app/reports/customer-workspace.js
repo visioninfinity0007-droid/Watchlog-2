@@ -7,7 +7,7 @@ import useReport from "./use-report";
 import UnifiedRestaurantReport from "./unified-restaurant-report";
 import {deriveSiteDay,eligible,askQuestions,acceptPeriod,periodMeasure,periodAreas} from "../owner/site-profiles";
 import {SiteOperations,SiteRailFacts,operationalLead} from "../owner/site-modules";
-import {coverageTruth,OwnerPage,Lead,Section,Row,Metrics,Status,Ledger,RailSection,Stat,Figure,Summary,Bars,HBars,Compare,Delta,Empty,Loading,Notice,fmt as fmtN} from "../owner/ui";
+import {coverageTruth,OwnerPage,Lead,Section,Row,Metrics,Status,Ledger,RailSection,Stat,Figure,Summary,Bars,HBars,Compare,Delta,Empty,Loading,Notice,fmt as fmtN,wasLabel,wasPct} from "../owner/ui";
 
 const VIEWS=[["daily","Today"],["yesterday","Yesterday"],["monthly","30 days"],["executive","Executive"]];
 const RESTAURANT_VIEWS=[["daily","Today"],["yesterday","Yesterday"],["week","Last 7 days"],["monthly","Last 30 days"]];
@@ -94,31 +94,33 @@ function OfficePeriodReport({data,days,profile}){
         <Bars height={120} question={(profile?.comparisonLabel||"Times people were seen")+(days===7?" by "+dayNoun:" by day")} series={series} showValues={days===7}
           legend={<><span>{days===7?"Observed":"Working day"}</span>{days===30&&<span className="prev">Non-working day</span>}{series.some(x=>x.gap)&&<span className="gap">Not observed</span>}</>}/>
         <div>{comparable?<Compare rows={[
-          {label:m.label,note:m.note,current:s[m.key],previous:p[m.key],delta:c[m.delta],deltaLabel:signed(c[m.delta])},
-          {label:"Attention items",current:s.incidents_total,previous:p.incidents_total,delta:c.incidents_delta,deltaLabel:signed(c.incidents_delta)},
-          {label:"After-hours activity",current:s.after_hours_total,previous:p.after_hours_total,delta:c.after_hours_delta,deltaLabel:signed(c.after_hours_delta)},
-          ...(num(s.avg_coverage_ratio)!=null&&num(p.avg_coverage_ratio)!=null?[{label:"Monitoring coverage",note:"period average",current:s.avg_coverage_ratio,previous:p.avg_coverage_ratio,delta:c.coverage_delta_points,deltaLabel:signed(c.coverage_delta_points," pts")}]:[])
+          {label:m.label,note:m.note,current:s[m.key],previous:p[m.key],delta:c[m.delta],deltaLabel:wasLabel(s[m.key],c[m.delta])},
+          {label:"Items to check",current:s.incidents_total,previous:p.incidents_total,delta:c.incidents_delta,deltaLabel:wasLabel(s.incidents_total,c.incidents_delta)},
+          {label:"Seen after hours",note:"times people were seen outside working hours",current:s.after_hours_total,previous:p.after_hours_total,delta:c.after_hours_delta,deltaLabel:wasLabel(s.after_hours_total,c.after_hours_delta)},
+          ...(num(s.avg_coverage_ratio)!=null&&num(p.avg_coverage_ratio)!=null?[{label:"Monitoring coverage",note:"period average",current:s.avg_coverage_ratio,previous:p.avg_coverage_ratio,delta:c.coverage_delta_points,deltaLabel:wasPct(s.avg_coverage_ratio,p.avg_coverage_ratio)}]:[])
         ]}/>:<Empty title="A reliable comparison is not ready yet.">{observed} of {val(s.days)} days observed now, {prevObserved} of {val(p.days)} before.</Empty>}
         {comparable&&<div className="ow-legend" style={{marginTop:10}}><span>This period</span><span className="prev">Previous period</span></div>}</div>
       </div>
-      <p className="ow-muted" style={{fontSize:12,marginTop:10}}>{observed} of {val(s.days)} days observed. Figures are {m.note}; missing monitoring is missing evidence, not zero activity.</p>
+      <p className="ow-muted" style={{fontSize:12,marginTop:10}}>{observed} of {val(s.days)} days observed. The same person can be seen many times; days the cameras were not watched are left out, not counted as zero.</p>
     </Section>
     {comparable&&areas.length>0&&<Section title="Area activity vs the previous period" note="How busy each area was · not output or sales">
-      <Compare rows={areas.map(a=>({label:a.label,note:"busy periods",current:a.current,previous:a.previous,delta:a.delta,deltaLabel:signed(a.delta)}))}/>
+      <Compare rows={areas.map(a=>({label:a.label,note:"busy periods",current:a.current,previous:a.previous,delta:a.delta,deltaLabel:wasLabel(a.current,a.delta)}))}/>
     </Section>}
     <Section title="Period totals">
       <Metrics items={[
-        {value:fmtN(s.incidents_total),label:"Attention items",note:fmtN(s.critical_total)+" critical"},
-        {value:fmtN(s.after_hours_total),label:"After-hours observations"},
+        {value:fmtN(s.incidents_total),label:"Items to check",note:Number(s.critical_total||0)?fmtN(s.critical_total)+" serious":"none serious"},
+        {value:fmtN(s.after_hours_total),label:"Seen after hours",note:"times people were seen outside working hours"},
         {value:fmtN(s[m.key]),label:m.label,note:m.note},
         days===30?{value:fmtN(sum(working,m.key)),label:"On "+dayNoun+"s",note:working.length+" "+dayNoun+"s"}:{value:coverageLabel(s.avg_coverage_ratio),label:"Average coverage"},
-        ...(days===30?[{value:fmtN(sum(nonWorking,m.key)),label:"On other days",note:nonWorking.length+" days"}]:[]),
+        // 0206 audit: on a day the site does not work every sighting is after hours, so show those, not a 0.
+        ...(days===30?[{value:fmtN(sum(nonWorking,"after_hours_count")),label:"Seen on other days",note:nonWorking.length+" days · counted as after hours"}]:[]),
       ]}/>
     </Section>
   </>;
 }
 
-function ManagementReading({answer,label}){
+function ManagementReading({answer,label,busy}){
+  if(!answer&&busy)return <p className="ow-muted" style={{fontSize:13,marginTop:14}} role="status">{(label||"WatchLog's reading of the period")+": WatchLog is writing it…"}</p>;
   if(!answer)return null;
   return <details className="ow-details"><summary>{label||"WatchLog's reading of the period"}</summary><div style={{fontSize:13.5,lineHeight:1.6,color:"var(--ow-text)"}}><RichText text={answer}/></div></details>;
 }
@@ -331,7 +333,7 @@ function reportLead(r){
     const items=Number(s.incidents_total||0),crit=Number(s.critical_total||0),after=Number(s.after_hours_total||0);
     const pc=num(s.avg_coverage_ratio);
     return{tone:crit?"bad":items||after?"warn":"ok",
-      title:(items?plural(items,"attention item","attention items"):"No attention items")+" · "+plural(after,"after-hours observation","after-hours observations"),
+      title:(items?fmtN(items)+(items===1?" item to check":" items to check"):"Nothing to check")+" · "+(after?"seen "+fmtN(after)+(after===1?" time":" times")+" after hours":"nobody seen after hours"),
       body:(pc==null?"Coverage not verified":"Average coverage "+Math.round(pc*100)+"%")+" across "+plural(Number(s.observed_days||0),"observed day","observed days")+"."};
   }
   if(r.view==="yesterday"||(r.isOffice&&r.view==="daily")){
@@ -379,9 +381,9 @@ function ReportRail({r,lead}){
     {r.isOffice&&r.siteDay&&(r.view==="daily"||r.view==="yesterday")&&<SiteRailFacts profile={r.profile} label={r.profile.label+" · "+(r.view==="daily"?"today":r.profile.dayNoun)} day={r.siteDay}/>}
     {metrics.length>0&&<RailSection label="Key figures">{metrics.map((m,i)=><Stat key={(m.label||"")+i} label={m.label} note={m.note} value={m.value}/>)}</RailSection>}
     {c&&(r.view==="week"||r.view==="monthly")&&<RailSection label="Vs previous period">
-      <Stat label="Attention items" value={<Delta value={c.incidents_delta} label={signed(c.incidents_delta)}/>}/>
-      <Stat label="After-hours" value={<Delta value={c.after_hours_delta} label={signed(c.after_hours_delta)}/>}/>
-      <Stat label="Coverage" value={<Delta value={c.coverage_delta_points} label={signed(c.coverage_delta_points," pts")}/>}/>
+      <Stat label="Items to check" note="this period, and the one before" value={<Delta value={c.incidents_delta} label={wasLabel(r.officePeriod?.summary?.incidents_total,c.incidents_delta)}/>}/>
+      <Stat label="Seen after hours" note="this period, and the one before" value={<Delta value={c.after_hours_delta} label={wasLabel(r.officePeriod?.summary?.after_hours_total,c.after_hours_delta)}/>}/>
+      <Stat label="Coverage" note="period average" value={<Delta value={c.coverage_delta_points} label={wasPct(r.officePeriod?.summary?.avg_coverage_ratio,r.officePeriod?.previous_period?.avg_coverage_ratio)}/>}/>
     </RailSection>}
     <RailSection label="Ask WatchLog about this report">
       <div className="ow-ask">{asks.map(([label,p])=><a key={label} href={withSite("/ai/?prompt="+encodeURIComponent(p),r.siteId)}>{label}</a>)}</div>
@@ -453,11 +455,11 @@ export default function CustomerReports(){
           <Empty title={"The report for this "+r.profile.dayNoun+" is prepared the next morning."}>The most recent saved report is below.</Empty>
           <SavedReportHistory windowData={r.reportWindow} siteId={r.siteId} mode="latest"/>
         </>}
-        <ManagementReading answer={r.answer} label={r.view==="daily"?"Today's management reading":"WatchLog's reading of the "+r.profile.dayNoun}/>
+        <ManagementReading busy={r.readingBusy} answer={r.answer} label={r.view==="daily"?"Today's management reading":"WatchLog's reading of the "+r.profile.dayNoun}/>
       </>;
     }else{
       const days=r.view==="week"?7:30;
-      reportBody=<><OfficePeriodReport data={r.officePeriod} days={days} profile={r.profile}/><SavedReportHistory windowData={r.reportWindow} siteId={r.siteId}/><ManagementReading answer={r.answer} label={days===7?"What the last 7 "+r.profile.dayNoun+"s suggest":"What the last 30 days suggest"}/></>;
+      reportBody=<><OfficePeriodReport data={r.officePeriod} days={days} profile={r.profile}/><SavedReportHistory windowData={r.reportWindow} siteId={r.siteId}/><ManagementReading busy={r.readingBusy} answer={r.answer} label={days===7?"What the last 7 "+r.profile.dayNoun+"s suggest":"What the last 30 days suggest"}/></>;
     }
   }else{
     reportBody=r.view==="yesterday"?(r.snapshot?<EvidenceReport snapshot={r.snapshot} siteId={r.siteId}/>:<Empty title="No saved management brief is available for the last completed business day yet.">The daily report appears here once the business day is complete.</Empty>)
@@ -466,7 +468,8 @@ export default function CustomerReports(){
 
   const lead=r.isRestaurant?null:reportLead({...r,siteDay});
   const rr={...r,siteDay,prompt,periodLabel:label};
-  const summaryCov=num(r.snapshot?.payload?.coverage?.coverage_ratio)??num(r.officeDay?.coverage?.coverage_ratio);
+  const periodView=r.isOffice&&(r.view==="week"||r.view==="monthly");
+  const summaryCov=periodView?num(r.officePeriod?.summary?.avg_coverage_ratio):(num(r.snapshot?.payload?.coverage?.coverage_ratio)??num(r.officeDay?.coverage?.coverage_ratio));
   return <OwnerPage active="Reports" email={r.email} siteId={r.siteId}
     kicker={["Reports",periodHint]}
     title={r.site?.name||"Management report"}
@@ -474,7 +477,7 @@ export default function CustomerReports(){
     rail={r.isRestaurant||r.busy?null:<ReportRail r={rr} lead={lead}/>}
     summary={r.isRestaurant||r.busy?null:<Summary items={[
       {value:r.periodLabel||label,label:"Period"},
-      {value:summaryCov==null?"Not verified":Math.round(summaryCov*100)+"%",label:"Monitoring coverage",muted:summaryCov==null,ledger:summaryCov},
+      {value:summaryCov==null?"Not confirmed":Math.round(summaryCov*100)+"%",label:periodView?"Average monitoring coverage":"Monitoring coverage",muted:summaryCov==null,ledger:summaryCov},
     ]}/>}>
     {r.error&&<Notice tone="bad">{r.error}</Notice>}
     <div className="ow-tabs" role="tablist" aria-label="Reporting period">{views.map(([k,l])=><button type="button" role="tab" aria-selected={r.view===k} key={k} className="ow-tab" onClick={()=>r.setView(k)}>{l}</button>)}</div>
