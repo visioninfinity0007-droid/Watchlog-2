@@ -92,7 +92,7 @@ def run() -> int:
                  json.dumps([ids, [i1, i2, i3]]))
             # Camera evidence: an alert without its own view offers the nearest view of the same camera (60 s).
             cur.execute("""insert into snapshots (tenant_id,event_id,site_id,camera_id,image,bytes,content_type,captured_at)
-                           select %s,%s,%s,%s,'\xffd8ffd9'::bytea,4,'image/jpeg',device_ts from events where id=%s""", (ten, e1, site, cam, e1))
+                           select %s,%s,%s,%s,decode('ffd8ffd9','hex'),4,'image/jpeg',device_ts from events where id=%s""", (ten, e1, site, cam, e1))
             e4 = one("""insert into events (tenant_id,site_id,camera_id,event_type,device_ts,agent_ts,received_at,dedupe_key,payload)
                         select tenant_id,site_id,camera_id,'person',device_ts+interval '30 seconds',now(),now(),gen_random_uuid()::text,'{}'::jsonb
                           from events where id=%s returning id""", e1)[0]
