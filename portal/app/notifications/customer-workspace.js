@@ -18,22 +18,25 @@ function severityLabel(v){
   if(x==="warning"||x==="attention")return "Attention";
   return "Update";
 }
+// 0207 audit: the review's own items are security items; an answered question says so.
 function kindLabel(v){
   if(v==="health")return "Monitoring";
   if(v==="report")return "Report";
-  if(v==="incident")return "Security";
+  if(v==="incident"||v==="review")return "Security";
+  if(v==="answer")return "Ask WatchLog";
   return "Update";
 }
 function category(v){
   if(v==="health")return "monitoring";
   if(v==="report")return "reports";
-  if(v==="incident")return "security";
+  if(v==="incident"||v==="review")return "security";
   return "other";
 }
 function actionLabel(item){
   if(item.kind==="report")return "Open report";
   if(item.kind==="health")return "Check monitoring";
-  if(item.kind==="incident")return "Review evidence";
+  if(item.kind==="incident"||item.kind==="review")return "Review evidence";
+  if(item.kind==="answer")return "Open answer";
   return "Open";
 }
 function rowTone(item){const x=level(item.severity);return x==="critical"?"bad":x==="warning"||x==="attention"?"warn":item.kind==="report"?"verified":"info"}
@@ -141,7 +144,7 @@ export default function CustomerNotifications(){
 
   function ItemRow({item}){
     return <Row tone={rowTone(item)} title={item.title} body={item.body}
-      meta={[kindLabel(item.kind)+" · "+(needsAnswer(item)?"Your answer needed":severityLabel(item.severity)),sites.length>1?item.site_name:null,when(item.created_at,tz)]}
+      meta={[kindLabel(item.kind)+(needsAnswer(item)?" · Your answer needed":isAttention(item)?" · "+severityLabel(item.severity):""),sites.length>1?item.site_name:null,when(item.created_at,tz)]}
       action={<><button type="button" className="ow-btn small quiet" onClick={()=>open(item)}>{actionLabel(item)}</button>{!item.read&&<button type="button" className="ow-linkbtn" onClick={()=>mark(item)}>Mark read</button>}</>}/>;
   }
 

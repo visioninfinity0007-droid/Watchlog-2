@@ -195,7 +195,8 @@ REDEFINED_LATER = {
     # needing attention; 0198: only open incidents; 0199: links to the exact item, customer titles;
     # 0200: cameras with the same name told apart; 0202: only incidents the review opened; 0205: an incident
     # carries the review's title and note, its moments are not listed twice. Same grants and search_path.
-    "wl_notifications(uuid,integer)": ("0205_review_led_counts.sql", "ecfa6c676dea57812bd679caa8c346e0"),
+    # 0207: incidents carrying the same review note are one item.
+    "wl_notifications(uuid,integer)": ("0207_attention_once_per_note.sql", "88e7b6b62bfad95eab9e16ffc1efafd7"),
 }
 
 
