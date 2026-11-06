@@ -8,7 +8,7 @@ import {rememberSite,selectedSiteId,withSite} from "../site-context";
 import {selectSiteProfile,deriveSiteDay,eligible,askQuestions,acceptPeriod,periodMeasure} from "../owner/site-profiles";
 import {SiteOperations,SiteRailFacts,operationalLead} from "../owner/site-modules";
 import RestaurantIntelligence from "./restaurant-intelligence-v4";
-import {coverageTruth,OwnerPage,AskBar,SiteSelect,Lead,Section,Row,Status,Ledger,RailSection,Stat,Figure,Summary,Bars,HBars,Compare,Empty,Loading,Notice,AskLinks,Timeline,ratioPct,num,fmt,tone,afterHoursSentence,wasLabel} from "../owner/ui";
+import {coverageTruth,OwnerPage,AskBar,SiteSelect,Lead,Section,Row,Status,Ledger,RailSection,Stat,Figure,Summary,Bars,HBars,Compare,Empty,Loading,Notice,AskLinks,Timeline,ratioPct,num,fmt,tone,afterHoursSentence,wasLabel,wasPct} from "../owner/ui";
 
 function sev(v){return String(v||"info").toLowerCase()}
 // 0180: an input with no camera is an info item the owner must answer, so it is listed too.
@@ -98,13 +98,13 @@ function officeChange(period,profile){
   const chart=m.label+" by "+((profile&&profile.dayNoun)||"working day");
   if(observed<minimum||prevObserved<minimum)return{ready:false,kind:"office",chart,qualifier,days:series,rows:[]};
   const rows=[
-    {label:m.label,note:m.note,current:s[m.key],previous:p[m.key],delta:c[m.delta],deltaLabel:signedNum(c[m.delta])},
-    {label:"Seen after hours",note:"times people were seen outside working hours",current:s.after_hours_total,previous:p.after_hours_total,delta:c.after_hours_delta,deltaLabel:signedNum(c.after_hours_delta)},
+    {label:m.label,note:m.note,current:s[m.key],previous:p[m.key],delta:c[m.delta],deltaLabel:wasLabel(s[m.key],c[m.delta])},
+    {label:"Seen after hours",note:"times people were seen outside working hours",current:s.after_hours_total,previous:p.after_hours_total,delta:c.after_hours_delta,deltaLabel:wasLabel(s.after_hours_total,c.after_hours_delta)},
   ];
-  if(num(s.avg_coverage_ratio)!==null&&num(p.avg_coverage_ratio)!==null)rows.push({label:"Monitoring coverage",note:"average of the period",current:s.avg_coverage_ratio,previous:p.avg_coverage_ratio,delta:c.coverage_delta_points,deltaLabel:signedNum(c.coverage_delta_points," pts")});
+  if(num(s.avg_coverage_ratio)!==null&&num(p.avg_coverage_ratio)!==null)rows.push({label:"Monitoring coverage",note:"average of the period",current:s.avg_coverage_ratio,previous:p.avg_coverage_ratio,delta:c.coverage_delta_points,deltaLabel:wasPct(s.avg_coverage_ratio,p.avg_coverage_ratio)});
   const after=num(c.after_hours_delta),act=num(c[m.delta]);
   let headline="No material change stands out in the supported comparison.";
-  if(after!==null&&after!==0)headline=afterHoursSentence(s.after_hours_total,after,days,dn);
+  if(after!==null&&after!==0)headline=afterHoursSentence(s.after_hours_total,after,days,dn,observed,prevObserved);
   else if(act!==null&&num(p[m.key])&&Math.abs(act)/Number(p[m.key])>=0.1)headline="Activity was "+(act>0?"higher":"lower")+" than the previous "+days+" "+dn+".";
   return{ready:true,kind:"office",chart,headline,qualifier,days:series,rows};
 }

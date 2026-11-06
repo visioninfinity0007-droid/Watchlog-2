@@ -275,20 +275,34 @@ export function AskLinks({siteId,prompts}){
 // Events on a horizontal axis (the Signal Ledger motif). Positions are real timestamps within the window.
 
 // Owner feedback 6 Nov 2026: "+1359" told an owner nothing. Say the count and what it compares with.
-export function afterHoursSentence(current, delta, days, noun) {
+// 0205 audit: when the two periods were watched on a different number of days, totals are not comparable,
+// so the sentence compares the daily average over the days actually observed.
+export function afterHoursSentence(current, delta, days, noun, observed, prevObserved) {
   const cur = Number(current), d = Number(delta);
-  const span = (Number(days) || 7) + " " + (noun || "working days");
+  const nn = noun || "working days";
+  const span = (Number(days) || 7) + " " + nn;
   if (!Number.isFinite(cur)) return "";
   const prev = Number.isFinite(d) ? Math.max(0, cur - d) : null;
   const n = v => Math.round(v).toLocaleString("en-PK");
+  const o = Number(observed), po = Number(prevObserved);
+  if (prev !== null && o > 0 && po > 0 && o !== po) {
+    return "People were seen after working hours about " + n(cur / o) + " times a day on the " + o + " " + nn + " observed, compared with about "
+      + n(prev / po) + " a day on the " + po + " observed before.";
+  }
   return "People were seen after working hours " + n(cur) + (cur === 1 ? " time" : " times") + " in the last " + span
     + (prev === null ? "." : ", compared with " + n(prev) + " in the " + span + " before.");
 }
-export function wasLabel(current, delta) {
+export function wasLabel(current, delta, unit) {
   const cur = Number(current), d = Number(delta);
   if (!Number.isFinite(cur)) return "—";
-  const n = v => Math.round(v).toLocaleString("en-PK");
-  return Number.isFinite(d) ? n(cur) + " (" + n(Math.max(0, cur - d)) + ")" : n(cur);
+  const u = unit || "";
+  const n = v => Math.round(v).toLocaleString("en-PK") + u;
+  return Number.isFinite(d) ? n(cur) + " (was " + n(Math.max(0, cur - d)) + ")" : n(cur);
+}
+export function wasPct(current, previous) {
+  const a = ratioPct(current), b = ratioPct(previous);
+  if (a === null) return "—";
+  return b === null ? a + "%" : a + "% (was " + b + "%)";
 }
 
 export function Timeline({items,from,to,ticks,onPick}){

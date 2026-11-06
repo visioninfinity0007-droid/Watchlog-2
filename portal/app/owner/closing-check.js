@@ -23,6 +23,12 @@ export function closingHeadline(d) {
   return null;
 }
 
+function dayLabel(d) {
+  if (!d) return "this day";
+  try { return new Intl.DateTimeFormat("en-PK", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(d + "T00:00:00Z")); }
+  catch { return String(d); }
+}
+
 export default function ClosingCheck({ siteId, date, title }) {
   const [data, setData] = useState(undefined);
   useEffect(() => {
@@ -45,7 +51,7 @@ export default function ClosingCheck({ siteId, date, title }) {
   }
   if (data.status === "not_checked") {
     return <Section title={heading} note={"Doors, lights and people after closing" + at}>
-      <Empty title="The closing check for this day has not been completed." />
+      <Empty title={"No closing check was saved for " + dayLabel(data.date) + "."}>WatchLog checks doors, lights and people at {data.check_at_local || "30 minutes after closing"} on each working day.</Empty>
     </Section>;
   }
   const head = closingHeadline(data);

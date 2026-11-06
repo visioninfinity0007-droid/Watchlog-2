@@ -71,7 +71,9 @@ export default function RoomOccupancy({ siteId, date, title, first }) {
   if (data === undefined) return <Section first={first} title={heading}><Loading label="Loading room counts" /></Section>;
   const rooms = (data?.rooms || []).filter((r) => Object.keys(r.hours || {}).length);
   // 0192: total null = no hour confirmed; an hour saved as null was reviewed but not confirmed.
-  const metrics = (data?.metrics || []).filter((m) => typeof m.total === "number" || m.total === null);
+  const allMetrics = (data?.metrics || []).filter((m) => typeof m.total === "number" || m.total === null);
+  // 0205 audit: a count no hour could confirm is left out instead of a row of dashes.
+  const metrics = allMetrics.filter((m) => typeof m.total === "number");
   const cols = occupancyColumns(data);
   if (!data || (!rooms.length && !metrics.length) || !cols.length) {
     return <Section first={first} title={heading}>
