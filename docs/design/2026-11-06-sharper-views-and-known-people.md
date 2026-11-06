@@ -153,6 +153,20 @@ to confirm; no names, since reports reach every member); Ask WatchLog answers "W
 from camera views. Still to do: B6 pilot (needs an owner to switch the module on and enrol staff, and
 agent 5.1.12 installed at the site for sharper views).
 
+**B6 accuracy gate and remaining figures live** (7 Nov 2026; PR #191 migration 0213, PR #192 migration 0214, portal 378f80b7,
+Ask WatchLog redeployed):
+- People -> **Check names**: unsure sightings plus a sample of names and visitors, each with its camera view and the face
+  outlined; Right / Not on my list / someone else. Accuracy figures and the gate (200 checked names, under 1 in 200 wrong),
+  a suggested strictness, strictness per site (looser / standard / stricter / strictest), logged.
+- The people worker skips cameras excluded from review (privacy fix).
+- Figures now match the Goal table: days present this month; hours within working hours; longest time away from the work
+  area; staffed hours vs working hours; hourly headcount counts staff only. Work area can be changed per person; sign text
+  for each entrance with a copy button; Ask WatchLog answers productivity questions.
+- PR #193: face photos in the Add a person form (owner feedback: the upload was not visible).
+
+Left for the pilot (needs the site): install 5.1.12, the owner turns the module on and adds staff with photos and consent,
+then checks names daily until the gate passes. A3 recorder settings and A5 re-measure also wait on 5.1.12.
+
 ## Decisions
 
 1. Part A: approved; 5.1.12 to be installed at each site.
