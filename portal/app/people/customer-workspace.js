@@ -1,0 +1,250 @@
+"use client";
+// People module (migration 0211): identifying people, attendance, headcount, productivity.
+// Owners and admins only. Faces are matched by WatchLog's own people worker against this tenant's
+// enrolled people; nobody is named without recorded consent, and everyone else is "Visitor".
+import {useCallback,useEffect,useMemo,useState} from "react";
+import {supabase,say} from "../../lib/supabase";
+import {requireTenant} from "../shell";
+import {rememberSite,selectedSiteId} from "../site-context";
+import {OwnerPage,SiteSelect,Lead,Section,Row,Status,Empty,Loading,Notice,Summary,Bars} from "../owner/ui";
+
+const TABS=[["people","People"],["today","Attendance & headcount"],["productivity","Productivity"]];
+const MAX_SIDE=1280;
+
+export function localDate(timeZone,offsetDays=0){
+  const d=new Date(Date.now()+offsetDays*86400000);
+  try{return new Intl.DateTimeFormat("en-CA",{timeZone:timeZone||"Asia/Karachi",year:"numeric",month:"2-digit",day:"2-digit"}).format(d)}
+  catch{return d.toISOString().slice(0,10)}
+}
+export function minutesLabel(m){
+  const n=Math.max(0,Math.round(Number(m)||0));if(!n)return"—";
+  const h=Math.floor(n/60),r=n%60;return h?(r?h+" h "+r+" min":h+" h"):r+" min";
+}
+export function attendanceNote(p){
+  if(!p.present)return"Not seen";
+  return [p.late?"Late":null,p.left_early?"Left early":null].filter(Boolean).join(" · ")||"On time";
+}
+export function photoProblem(p){
+  const n=Number(p.photos_problem||0);if(!n)return null;
+  return n===1?"1 photo had no clear single face — add another":n+" photos had no clear single face — add others";
+}
+
+// Phone photos are shrunk in the browser to at most 1280 px before upload (the limit is 3 MB).
+function fileToJpegB64(file){
+  return new Promise((resolve,reject)=>{
+    const url=URL.createObjectURL(file),img=new Image();
+    img.onload=()=>{
+      const k=Math.min(1,MAX_SIDE/Math.max(img.width,img.height));
+      const c=document.createElement("canvas");c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+      c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);
+      resolve(c.toDataURL("image/jpeg",0.9).split(",")[1]);
+    };
+    img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("That file is not a photo WatchLog can read."))};
+    img.src=url;
+  });
+}
+
+export default function CustomerPeople(){
+  const[email,setEmail]=useState("");
+  const[sites,setSites]=useState([]);
+  const[siteId,setSiteId]=useState("");
+  const[role,setRole]=useState("viewer");
+  const[cameras,setCameras]=useState([]);
+  const[settings,setSettings]=useState(null);
+  const[people,setPeople]=useState(null);
+  const[tab,setTab]=useState("people");
+  const[day,setDay]=useState("");
+  const[attendance,setAttendance]=useState(null);
+  const[headcount,setHeadcount]=useState(null);
+  const[possible,setPossible]=useState([]);
+  const[period,setPeriod]=useState(7);
+  const[productivity,setProductivity]=useState(null);
+  const[signage,setSignage]=useState(false);
+  const[form,setForm]=useState({name:"",role:"staff",ref:"",cams:[],consent:false,note:""});
+  const[busy,setBusy]=useState("");
+  const[error,setError]=useState("");
+  const[note,setNote]=useState("");
+
+  const site=useMemo(()=>sites.find(s=>String(s.id)===String(siteId))||null,[sites,siteId]);
+  const tz=site?.timezone||"Asia/Karachi";
+  const canManage=role==="owner"||role==="admin";
+  const cameraName=useCallback(id=>cameras.find(c=>String(c.id)===String(id))?.name||"Camera",[cameras]);
+
+  useEffect(()=>{(async()=>{
+    const g=await requireTenant();if(!g)return;
+    setEmail(g.session.user.email||"");
+    const me=await supabase().rpc("wl_my_role");setRole(me.error?"viewer":String(me.data||"viewer").toLowerCase());
+    const r=await supabase().rpc("wl_sites");if(r.error){setError(say(r.error));return}
+    const list=r.data||[];setSites(list);
+    const want=new URLSearchParams(location.search).get("site")||selectedSiteId()||list[0]?.id||"";
+    setSiteId(list.some(s=>String(s.id)===String(want))?want:(list[0]?.id||""));
+  })()},[]);
+
+  const loadSite=useCallback(async id=>{
+    if(!id)return;
+    setError("");setPeople(null);setSettings(null);
+    const sb=supabase();
+    const [st,pp,ctx]=await Promise.all([sb.rpc("wl_my_people_settings",{p_site_id:id}),sb.rpc("wl_my_people",{p_site_id:id}),sb.rpc("wl_ai_context",{p_site_id:id})]);
+    if(st.error){setError(say(st.error));return}
+    setSettings(st.data);setPeople(pp.error?[]:(pp.data||[]));
+    setCameras(((ctx.data?.cameras)||[]).filter(c=>c.monitor!==false&&c.id).map(c=>({id:c.id,name:c.name||("Camera "+c.channel)})));
+    if(pp.error)setError(say(pp.error));
+  },[]);
+  useEffect(()=>{if(siteId){rememberSite(siteId,site?.name||"");setDay(localDate(tz));loadSite(siteId)}},[siteId,loadSite]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const loadToday=useCallback(async()=>{
+    if(!siteId||!day)return;
+    const sb=supabase();
+    const [a,h,s]=await Promise.all([sb.rpc("wl_my_attendance",{p_site_id:siteId,p_date:day}),sb.rpc("wl_my_headcount",{p_site_id:siteId,p_date:day}),
+                                     sb.rpc("wl_my_face_sightings",{p_site_id:siteId,p_date:day,p_status:"possible"})]);
+    if(a.error){setError(say(a.error));return}
+    setAttendance(a.data);setHeadcount(h.data||null);setPossible((s.data||[]).filter(x=>!x.confirmed));
+  },[siteId,day]);
+  const loadProductivity=useCallback(async()=>{
+    if(!siteId)return;
+    const r=await supabase().rpc("wl_my_people_productivity",{p_site_id:siteId,p_from:localDate(tz,-(period-1)),p_to:localDate(tz)});
+    if(r.error){setError(say(r.error));return}
+    setProductivity(r.data);
+  },[siteId,period,tz]);
+  useEffect(()=>{if(tab==="today"&&settings?.enabled)loadToday()},[tab,loadToday,settings]);
+  useEffect(()=>{if(tab==="productivity"&&settings?.enabled)loadProductivity()},[tab,loadProductivity,settings]);
+
+  async function act(label,fn,done){
+    setBusy(label);setError("");setNote("");
+    try{const r=await fn();if(r?.error){setError(say(r.error));return}if(done)setNote(done);await loadSite(siteId)}
+    catch(e){setError(e.message||"That did not work.")}
+    finally{setBusy("")}
+  }
+  const setModule=on=>act("module",()=>supabase().rpc("wl_set_people_module",{p_site_id:siteId,p_enabled:on,p_signage_confirmed:signage}),
+    on?"People recognition is on for this site.":"People recognition is off for this site.");
+  async function addPerson(e){
+    e.preventDefault();
+    if(!form.consent){setError("Record the person's consent before adding them.");return}
+    await act("add",()=>supabase().rpc("wl_add_person",{p_display_name:form.name,p_role:form.role,p_employee_ref:form.ref||null,
+      p_site_ids:null,p_work_camera_ids:form.cams,p_consent:true,p_consent_note:form.note||null}),
+      form.name+" added. Now add 3 to 5 clear photos of their face.");
+    setForm({name:"",role:"staff",ref:"",cams:[],consent:false,note:""});
+  }
+  async function addPhotos(person,files){
+    const list=[...(files||[])].slice(0,8);if(!list.length)return;
+    await act("photos:"+person.id,async()=>{
+      for(const f of list){const b64=await fileToJpegB64(f);const r=await supabase().rpc("wl_add_person_photo",{p_person_id:person.id,p_image_b64:b64});if(r.error)return r}
+      return null;
+    },list.length+(list.length===1?" photo":" photos")+" added for "+person.name+". WatchLog checks each one within a minute.");
+  }
+  const removePerson=p=>{if(window.confirm("Remove "+p.name+"? Their photos, face data and sightings are deleted."))act("remove:"+p.id,()=>supabase().rpc("wl_remove_person",{p_person_id:p.id}),p.name+" removed.")};
+  async function confirmSighting(s,personId){
+    setBusy("s:"+s.id);
+    const r=await supabase().rpc("wl_confirm_face_sighting",{p_sighting_id:s.id,p_person_id:personId});
+    setBusy("");if(r.error){setError(say(r.error));return}
+    setPossible(x=>x.filter(y=>y.id!==s.id));loadToday();
+  }
+
+  const enabled=Boolean(settings?.enabled);
+  const staff=(people||[]).filter(p=>p.role==="staff");
+  const ready=(people||[]).filter(p=>Number(p.templates)>0).length;
+
+  const summary=enabled&&people?<Summary items={[
+    {value:String((people||[]).length),label:"People on the list"},
+    {value:String(ready),label:"Ready to be recognised"},
+    {value:headcount?String(headcount.staff_on_site_now??"—"):"—",label:"Staff on site now"},
+  ]}/>:null;
+
+  return <OwnerPage active="People" email={email} siteId={siteId}
+    kicker={["People",site?.name]} title={"People at "+(site?.name||"this site")}
+    actions={<SiteSelect sites={sites} value={siteId} onChange={id=>{setSiteId(id);history.replaceState(null,"","/people/?site="+encodeURIComponent(id))}}/>}
+    summary={summary}>
+    {error&&<Notice tone="bad">{error}</Notice>}
+    {note&&<Notice>{note}</Notice>}
+    {!canManage&&<Notice>Only an owner or admin can see and manage people.</Notice>}
+    {!settings?<Loading label="Loading people"/>:!enabled?<>
+      <Lead tone="unknown" title="Recognise your staff, count visitors and see attendance"
+        body="WatchLog recognises the people you add, from your cameras. You get attendance, headcount and time in work areas. Everyone not on your list is counted as a visitor and never named."/>
+      <Section first title="Turn on people recognition for this site">
+        <div style={{display:"grid",gap:10,maxWidth:640}}>
+          <p className="ow-muted" style={{margin:0}}>Before you turn it on, tell people at each entrance that WatchLog recognises staff (a sign at the door is enough). Only people who have given their written consent are added.</p>
+          <label style={{display:"flex",gap:8,alignItems:"flex-start"}}><input id="people-signage" type="checkbox" checked={signage} onChange={e=>setSignage(e.target.checked)}/>
+            <span>People are told at each entrance that WatchLog recognises staff.</span></label>
+          <div><button type="button" className="ow-btn" disabled={!canManage||!signage||busy==="module"} aria-busy={busy==="module"} onClick={()=>setModule(true)}>Turn on</button></div>
+        </div>
+      </Section>
+    </>:<>
+      <div className="ow-tabs" role="tablist" aria-label="People views">{TABS.map(([k,l])=><button key={k} type="button" role="tab" aria-selected={tab===k} className="ow-tab" onClick={()=>setTab(k)}>{l}</button>)}</div>
+
+      {tab==="people"&&<>
+        <Section first title="Add a person" note="Staff and regular visitors. Only with their written consent.">
+          <form onSubmit={addPerson} style={{display:"grid",gap:10,maxWidth:640}}>
+            <label>Name<input id="person-name" required maxLength={80} value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label>
+            <div style={{display:"flex",gap:12,flexWrap:"wrap"}}>
+              <label>Role<select id="person-role" value={form.role} onChange={e=>setForm({...form,role:e.target.value})}><option value="staff">Staff</option><option value="regular_visitor">Regular visitor</option></select></label>
+              <label>Employee ID (optional)<input id="person-ref" maxLength={40} value={form.ref} onChange={e=>setForm({...form,ref:e.target.value})}/></label>
+            </div>
+            {form.role==="staff"&&cameras.length>0&&<fieldset style={{border:0,padding:0,margin:0}}><legend className="ow-muted" style={{fontSize:13}}>Work area — the cameras that show their desk, counter or workplace</legend>
+              <div style={{display:"flex",gap:"6px 14px",flexWrap:"wrap"}}>{cameras.map(c=><label key={c.id} style={{display:"flex",gap:6}}><input type="checkbox" checked={form.cams.includes(c.id)} onChange={e=>setForm({...form,cams:e.target.checked?[...form.cams,c.id]:form.cams.filter(x=>x!==c.id)})}/>{c.name}</label>)}</div></fieldset>}
+            <label style={{display:"flex",gap:8,alignItems:"flex-start"}}><input id="person-consent" type="checkbox" checked={form.consent} onChange={e=>setForm({...form,consent:e.target.checked})}/>
+              <span>This person has given written consent to be recognised by WatchLog.</span></label>
+            <label>Consent note (optional)<input id="person-note" maxLength={300} placeholder="For example: signed form on file, 6 Nov" value={form.note} onChange={e=>setForm({...form,note:e.target.value})}/></label>
+            <div><button type="submit" className="ow-btn" disabled={!canManage||busy==="add"} aria-busy={busy==="add"}>Add person</button></div>
+          </form>
+        </Section>
+        <Section title="People on the list" count={(people||[]).length||null} note="Each person needs at least one clear photo of their face before WatchLog can recognise them.">
+          {!(people||[]).length?<Empty title="Nobody is on the list yet.">Add your staff above, then add 3 to 5 clear photos of each face.</Empty>
+          :<div className="ow-rows">{people.map(p=><Row key={p.id} tone={Number(p.templates)>0?"ok":"warn"} title={p.name}
+              body={[p.role==="staff"?"Staff":"Regular visitor",p.employee_ref?("ID "+p.employee_ref):null,
+                     Number(p.templates)>0?"Ready to be recognised":"Needs a clear photo",photoProblem(p)].filter(Boolean).join(" · ")}
+              meta={[p.photos+(Number(p.photos)===1?" photo":" photos"),p.last_seen?("Last seen "+new Date(p.last_seen).toLocaleString("en-PK",{timeZone:tz,day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})):"Not seen yet",
+                     (p.work_camera_ids||[]).length?("Work area: "+p.work_camera_ids.map(cameraName).join(", ")):null].filter(Boolean)}
+              action={canManage?<span style={{display:"inline-flex",gap:8,flexWrap:"wrap"}}>
+                <label className="ow-btn quiet small" style={{cursor:"pointer"}}>{busy==="photos:"+p.id?"Adding…":"Add photos"}<input type="file" accept="image/*" multiple hidden onChange={e=>{addPhotos(p,e.target.files);e.target.value=""}}/></label>
+                <button type="button" className="ow-btn quiet small danger" disabled={busy==="remove:"+p.id} onClick={()=>removePerson(p)}>Remove</button></span>:null}/>)}</div>}
+        </Section>
+        <Section title="People recognition" note={site?.name}>
+          <div className="ow-rows"><Row compact tone="ok" title="On for this site" body="Faces are matched only against your own list. Everyone else is counted as a visitor and never named."
+            action={canManage?<button type="button" className="ow-btn quiet small" disabled={busy==="module"} onClick={()=>setModule(false)}>Turn off</button>:null}/></div>
+        </Section>
+      </>}
+
+      {tab==="today"&&<>
+        <div style={{display:"flex",gap:10,alignItems:"end",margin:"4px 0 14px"}}><label>Day<input id="people-day" type="date" value={day} max={localDate(tz)} onChange={e=>setDay(e.target.value)}/></label></div>
+        {!attendance?<Loading label="Loading attendance"/>:<>
+          <Summary items={[
+            {value:String(headcount?.staff_today??0)+" of "+staff.length,label:"Staff seen"},
+            {value:String(headcount?.visitors_today??0),label:"Visitors"},
+            {value:attendance.open&&attendance.close?attendance.open+"–"+attendance.close:"Not set",label:"Working hours"},
+          ]}/>
+          {possible.length>0&&<Section first title="Is this right?" count={possible.length} note="WatchLog was not sure. Confirm or correct, and it learns the face.">
+            <div className="ow-rows">{possible.map(s=><Row key={s.id} tone="warn" title={"Possibly "+(s.person||"someone on your list")}
+              body={(s.camera||"Camera")+" · "+new Date(s.seen_at).toLocaleTimeString("en-PK",{timeZone:tz,hour:"numeric",minute:"2-digit"})}
+              action={<span style={{display:"inline-flex",gap:8}}>
+                <button type="button" className="ow-btn small" disabled={busy==="s:"+s.id} onClick={()=>confirmSighting(s,s.person_id)}>{"Yes, "+(s.person||"them")}</button>
+                <button type="button" className="ow-btn quiet small" disabled={busy==="s:"+s.id} onClick={()=>confirmSighting(s,null)}>Not them</button></span>}/>)}</div>
+          </Section>}
+          <Section first={!possible.length} title="Attendance" note={(attendance.working_day?"Working day":"Not a working day")+" · times are site time"}>
+            {!(attendance.people||[]).length?<Empty title="No staff on the list yet.">Add staff on the People tab.</Empty>
+            :<div className="ow-scroll-x" role="region" aria-label="Attendance" tabIndex={0}><table className="ow-table">
+              <thead><tr><th>Name</th><th>Arrived</th><th>Left</th><th>Time on site</th><th></th></tr></thead>
+              <tbody>{attendance.people.map(p=><tr key={p.person_id}><td><b>{p.name}</b></td><td>{p.arrived||"—"}</td><td>{p.left||"—"}</td><td>{minutesLabel(p.minutes_on_site)}</td>
+                <td><Status tone={!p.present?"unknown":p.late||p.left_early?"warn":"ok"}>{attendanceNote(p)}</Status></td></tr>)}</tbody></table></div>}
+          </Section>
+          <Section title="Headcount by hour" note="Staff and visitors seen in each hour · a visitor is counted once a day">
+            {(headcount?.hours||[]).length?<Bars height={120} question="Staff seen each hour" series={(headcount.hours||[]).map(h=>({label:String(h.hour).padStart(2,"0"),value:Number(h.staff)||0,title:h.staff+" staff, "+h.visitors+" visitors"}))}/>
+            :<Empty title="Nobody recognised on this day yet."/>}
+          </Section>
+        </>}
+      </>}
+
+      {tab==="productivity"&&<>
+        <div style={{display:"flex",gap:10,alignItems:"end",margin:"4px 0 14px"}}><label>Period<select id="people-period" value={period} onChange={e=>setPeriod(Number(e.target.value))}><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option></select></label></div>
+        {!productivity?<Loading label="Loading productivity"/>:
+        <Section first title="Time on site and in work areas" note={productivity.working_days+" working days · time in work area counts the quarter-hours a person was seen at their work-area cameras"}>
+          {!(productivity.people||[]).length?<Empty title="No staff on the list yet."/>
+          :<div className="ow-scroll-x" role="region" aria-label="Productivity" tabIndex={0}><table className="ow-table">
+            <thead><tr><th>Name</th><th>Days present</th><th>Hours on site</th><th>Hours in work area</th><th>After hours</th></tr></thead>
+            <tbody>{productivity.people.map(p=><tr key={p.person_id}><td><b>{p.name}</b></td><td>{p.days_present} of {productivity.working_days}</td>
+              <td>{Number(p.hours_on_site).toFixed(1)}</td><td>{p.work_area_set?Number(p.hours_in_work_area).toFixed(1):<span className="ow-muted">Set a work area</span>}</td>
+              <td>{minutesLabel(p.after_hours_minutes)}</td></tr>)}</tbody></table></div>}
+        </Section>}
+      </>}
+    </>}
+  </OwnerPage>;
+}
