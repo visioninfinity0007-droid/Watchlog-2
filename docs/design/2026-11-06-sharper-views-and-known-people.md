@@ -1,6 +1,6 @@
 # Sharper camera views and the People module
 
-Plan, 6 November 2026. Product-wide: both parts are part of the WatchLog solution for every tenant, current and future; Al-Khalid and HASCO are only where they are measured and piloted first. Two parts: first get better camera views from the cameras sites already have (settings and agent change, no new hardware), then build the opt-in Known people add-on on top of them.
+Plan, 6 November 2026. Product-wide: both parts are part of the WatchLog solution for every tenant, current and future; Al-Khalid and HASCO are only where they are measured and piloted first. Two parts: first get better camera views from the cameras sites already have (settings and agent change, no new hardware), then build the People module (identification, attendance, headcount, productivity) on top of them.
 
 ## What we found
 
