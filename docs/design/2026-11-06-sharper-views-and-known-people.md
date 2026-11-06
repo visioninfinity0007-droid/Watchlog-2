@@ -144,7 +144,14 @@ Part A (sharper views) is the groundwork: faces need sharp alarm views.
 **Live for every tenant** (PR #189, migration 0211, portal 43e65cde, `watchlog-people-worker` on the server):
 B1 database, B2 people worker (YuNet + SFace), B3 attendance / headcount / productivity, B4 People page
 (More -> People). Off at every site until an owner turns it on (with the entrance-signage confirmation) and
-adds people with recorded consent. Still to do: B5 (daily report and Ask WatchLog lines), B6 pilot.
+adds people with recorded consent.
+
+**B5 live** (PR #190, migration 0212, portal 9ae6159d, Ask WatchLog redeployed): the day facts and daily
+report carry a "Staff and visitors" section in counts only (present of the list, late, left early, visitors,
+to confirm; no names, since reports reach every member); Ask WatchLog answers "When did Ahmed arrive?" /
+"Who was late yesterday?" from attendance and headcount (owners and admins only) and never names anyone
+from camera views. Still to do: B6 pilot (needs an owner to switch the module on and enrol staff, and
+agent 5.1.12 installed at the site for sharper views).
 
 ## Decisions
 
