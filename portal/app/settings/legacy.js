@@ -90,8 +90,15 @@ export default function Settings(){
 
       <Section title="Account state" action={canBill&&t.status==="active"?<button type="button" className="ow-btn small danger" onClick={cancelSub}>Cancel at period end</button>:null}>
         <div className="ow-rows">
-          <Row tone={statusTone} title={statusLabel} body={t.status==="trialing"?`Trial ends ${t.trial_ends_at?new Date(t.trial_ends_at).toLocaleDateString():"soon"}`:"Current account state"} compact/>
-          {canBill&&billing?.subscription?.current_period_end&&<Row tone={billing.subscription.cancel_at_period_end?"warn":"ok"} title={new Date(billing.subscription.current_period_end).toLocaleDateString()} body={billing.subscription.cancel_at_period_end?"Access ends at this period boundary":"Current period renews"} compact/>}
+          <Row tone={statusTone} title={statusLabel} body={t.status==="trialing"?`Trial ends ${t.trial_ends_at?new Intl.DateTimeFormat("en-PK",{day:"numeric",month:"short",year:"numeric"}).format(new Date(t.trial_ends_at)):"soon"}`:"Current account state"} compact/>
+          {canBill&&billing?.subscription?.current_period_end&&(()=>{
+            // 0205 audit: an end date in the past on an active plan is not a renewal date; say the plan continues.
+            const sub=billing.subscription,end=new Date(sub.current_period_end),past=end.getTime()<Date.now();
+            const day=new Intl.DateTimeFormat("en-PK",{day:"numeric",month:"short",year:"numeric"}).format(end);
+            return <Row tone={sub.cancel_at_period_end?"warn":"ok"} compact
+              title={sub.cancel_at_period_end?"Access ends "+day:past?"Plan active":"Renews "+day}
+              body={sub.cancel_at_period_end?"Your plan was cancelled and stops at the end of this billing period.":past?"Your plan continues. WatchLog will confirm the next billing date with you.":"Your plan renews automatically on this date."}/>;
+          })()}
           <Row tone="verified" title="Your history stays available" body="If service pauses, your incident and report history remains in your account." compact/>
         </div>
       </Section>
