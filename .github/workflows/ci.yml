@@ -796,7 +796,7 @@ jobs:
         run: deno test review_request_test.ts
       - name: Ask WatchLog answers after-closing questions for the last working day
         working-directory: prototype/supabase/functions/watchlog-ai
-        run: deno test closing_window_test.ts
+        run: deno test closing_window_test.ts people_intent_test.ts
       - name: Type-check the WatchLog AI edge function (provider router + secure config)
         working-directory: prototype/supabase/functions/watchlog-ai
         run: deno check index.ts

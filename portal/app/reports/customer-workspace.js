@@ -290,6 +290,25 @@ function MonitoringDetail({coverage,cameras,restaurant}){
 // The saved daily management brief for a completed day.
 // 0181: analytics this customer asked for (for example people entering and leaving), counted by the
 // daily review from the cameras the site named. Shown only when the site has any.
+// People module (0212): the day's staff and visitors in counts. Names stay on the People page.
+export function staffLines(st){
+  if(!st)return [];
+  const out=[{value:(st.present??0)+" of "+(st.on_list??0),label:"Staff present"}];
+  if(st.late!=null)out.push({value:String(st.late),label:"Arrived late",note:"more than 15 minutes after opening"});
+  if(st.left_early!=null)out.push({value:String(st.left_early),label:"Left early",note:"more than 15 minutes before closing"});
+  out.push({value:String(st.visitors??0),label:"Visitors",note:"each counted once a day"});
+  return out;
+}
+function StaffDay({staff,siteId}){
+  if(!staff)return null;
+  const n=Number(staff.to_confirm||0);
+  return <Section title="Staff and visitors" note="From people recognition · names are on the People page"
+    action={<a className="ow-btn quiet small" href={withSite("/people/",siteId)}>Open People</a>}>
+    <Metrics items={staffLines(staff)}/>
+    {n>0&&<p className="ow-muted" style={{fontSize:13,marginTop:10}}>{n===1?"1 face needs":n+" faces need"} your confirmation on the People page.</p>}
+  </Section>;
+}
+
 function CustomMetrics({items}){
   // 0192: value null = the count could not be confirmed; show a dash, never a false zero.
   const rows=(items||[]).filter(x=>x&&x.label&&(typeof x.value==="number"||x.value===null))
@@ -315,6 +334,7 @@ function EvidenceReport({snapshot,siteId,activity}){
     {(insights.length>0||!activity)&&<Section title={restaurant?"Business":"Operations"}>
       {insights.length?<InsightCards items={insights}/>:<Empty title="No operating observations were saved for this day."/>}
     </Section>}
+    <StaffDay staff={p.staff} siteId={siteId}/>
     <CustomMetrics items={p.custom_metrics}/>
     {activity||null}
     {(actionItems.length>0||actions.length>0)&&<PriorityActions items={actionItems} fallback={actions} siteId={siteId} reportId={snapshot?.report_id}/>}
@@ -446,6 +466,7 @@ export default function CustomerReports(){
       const zoned=Boolean(siteDay?.configuredZones?.length);
       const activity=<>
         <OfficeDayReport title={capitalDay+" activity"} data={r.officeDay} periodLabel={dayLabel} dayNoun={dayNoun} showAreas={!zoned} profile={r.profile} siteDay={siteDay}/>
+        {!(r.view==="yesterday"&&r.snapshot)&&<StaffDay staff={r.officeDay?.staff} siteId={r.siteId}/>}
         <SiteOperations profile={r.profile} day={siteDay} siteId={r.siteId} date={r.view==="yesterday"?(r.snapshot?.report_date||r.officeDay?.meta?.date||null):null} include={["timeline","zones","gaps","logistics","vehicles","checkout"]}/>
       </>;
       reportBody=<>
