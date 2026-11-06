@@ -9,7 +9,7 @@ import styles from "./review.module.css";
 
 function human(v){return String(v||"Incident").replace(/^analytic_/,"").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase())}
 // 0199: incident kinds in the owner's words.
-const TITLES={after_hours_presence:"Someone on site after hours",restricted_area_activity:"Someone in a restricted area",crowd:"A crowd gathered",object_removed:"An item was removed",object_left:"An item was left behind"};
+const TITLES={after_hours_presence:"Someone on site after hours",restricted_area_activity:"Someone in a restricted area",crowd:"A crowd gathered",object_removed:"An item was removed",object_left:"An item was left behind",zone_entry:"Someone entered a watched area",schedule_activity:"Activity outside the set times",line_crossing:"Someone crossed a counting line",dwell:"Someone stayed a long time"};
 export function incidentTitle(t){return TITLES[t]||human(t)}
 export function incidentText(r){
   const cam=r?.camera||"this site";
