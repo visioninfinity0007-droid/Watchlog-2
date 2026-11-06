@@ -101,11 +101,11 @@ def run() -> int:
             step(len(tpl["people"]) == 1 and tpl["people"][0]["person_id"] == str(ahmed),
                  "the photo became Ahmed's face template")
 
-            base = one("select date_trunc('day', now() at time zone 'Asia/Karachi') - interval '1 day'")[0]
+            # Recent views (the worker reads the last day only): a start 3 hours ago, on the hour.
+            base = one("select date_trunc('hour', now() - interval '3 hours')")[0]
 
-            def view(cam, minutes_after_midnight_plus_8h):
-                at = one("select (%s::timestamp + make_interval(mins => %s)) at time zone 'Asia/Karachi'",
-                         base, 8 * 60 + minutes_after_midnight_plus_8h)[0]
+            def view(cam, minutes):
+                at = one("select %s::timestamptz + make_interval(mins => %s)", base, minutes)[0]
                 ev = one("""insert into events (tenant_id,site_id,camera_id,event_type,device_ts,agent_ts,received_at,dedupe_key,payload)
                             values (%s,%s,%s,'person',%s,now(),now(),gen_random_uuid()::text,'{}'::jsonb) returning id""",
                          ten, site, cam, at)[0]
@@ -113,17 +113,15 @@ def run() -> int:
                               values (%s,%s,%s,%s,decode('ffd8ffd9','hex'),4,'image/jpeg',%s) returning id""",
                            ten, ev, site, cam, at)[0]
 
-            # 08:30 at the door, 09:00 and 09:20 at the desk, 09:50 at the door (yesterday, site time)
+            # +0:30 at the door, +1:00 and +1:20 at the desk, +1:50 at the door
             v1, v2, v3, v4 = view(door, 30), view(desk, 60), view(desk, 80), view(door, 110)
-            fresh = one("select bool_and(captured_at > now() - interval '1 day') from snapshots where id = any(%s)",
-                        [v1, v2, v3, v4])[0]
+            old = view(door, -26 * 60)
             jobs = one("select wl_people_worker_jobs(10, 200)")[0]
             ids = {v["id"] for v in jobs["views"]}
-            if fresh:
-                step({v1, v2, v3, v4} <= ids and all(v["match_threshold"] == 0.42 for v in jobs["views"] if v["id"] in ids),
-                     "the worker gets the site's new camera views with its thresholds", json.dumps(sorted(ids)))
-            else:
-                step(not ({v1, v2, v3, v4} & ids), "views older than a day are not read", json.dumps(sorted(ids)))
+            step({v1, v2, v3, v4} <= ids and old not in ids
+                 and all(v["match_threshold"] == 0.42 for v in jobs["views"] if v["id"] in ids),
+                 "the worker gets the site's new camera views with its thresholds, not views older than a day",
+                 json.dumps(sorted(ids)))
             for v in (v1, v2, v3, v4):
                 one("select wl_people_worker_save_view(%s,%s::jsonb)", v, json.dumps([
                     {"status": "match", "person_id": str(ahmed), "similarity": 0.61, "face_box": [10, 10, 80, 80],
@@ -136,17 +134,22 @@ def run() -> int:
             step(not ({v1, v2, v3, v4} & {v["id"] for v in jobs["views"]}), "each view is read once (cursor)")
 
             seen_day = one("select (captured_at at time zone 'Asia/Karachi')::date from snapshots where id=%s", v1)[0]
+            arrived, left_at = one("""select to_char(%s::timestamptz at time zone 'Asia/Karachi' + interval '30 minutes', 'HH24:MI'),
+                                             to_char(%s::timestamptz at time zone 'Asia/Karachi' + interval '110 minutes', 'HH24:MI')""",
+                                   base, base)
+            same_day = one("select ((%s::timestamptz + interval '110 minutes') at time zone 'Asia/Karachi')::date = %s",
+                           base, seen_day)[0]
             att = as_auth(owner, "select wl_my_attendance(%s,%s)", site, seen_day)[0]
             a = [p for p in att["people"] if p["name"] == "Ahmed"][0]
-            step(a["present"] is True and a["arrived"] == "08:30" and a["left"] == "09:50" and a["minutes_on_site"] == 80,
-                 "attendance: Ahmed arrived 08:30, left 09:50, 80 minutes on site", json.dumps(a))
+            step(a["present"] is True and a["arrived"] == arrived and (not same_day or (a["left"] == left_at and a["minutes_on_site"] == 80)),
+                 f"attendance: Ahmed arrived {arrived}, left {left_at}, 80 minutes on site", json.dumps(a))
             hc = as_auth(owner, "select wl_my_headcount(%s,%s)", site, seen_day)[0]
             step(hc["staff_today"] == 1 and hc["visitors_today"] == 1, "headcount: 1 staff, 1 visitor",
                  json.dumps({k: hc[k] for k in ("staff_today", "visitors_today")}))
             prod = as_auth(owner, "select wl_my_people_productivity(%s,%s,%s)", site, seen_day, seen_day)[0]
             pa = [p for p in prod["people"] if p["name"] == "Ahmed"][0]
             step(pa["days_present"] == 1 and float(pa["hours_in_work_area"]) == 0.5 and pa["work_area_set"] is True
-                 and float(pa["hours_on_site"]) == 1.3,
+                 and (not same_day or float(pa["hours_on_site"]) == 1.3),
                  "productivity: 1 day present, 1.3 h on site, two work-area quarter-hours", json.dumps(pa))
 
             possible = one("select id from face_sightings where status='possible' and site_id=%s", site)[0]
