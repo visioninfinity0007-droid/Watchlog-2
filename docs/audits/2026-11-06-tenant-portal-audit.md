@@ -85,3 +85,26 @@ Login, sign-up, forgot password, invite, suspended, reset (fast, no errors, fit 
 - **E. One set of numbers + wording (P2):** consistent counts across pages, client wording, missing labels.
 - **F. Night noise (P2):** one "views too dark tonight" item instead of 5 per hour; System Health once per night.
 - **G. Old report content + polish (P2/P3):** republish 2–4 Nov actions, empty states, titles, phone menu, billing date.
+
+## Re-audit after #180 went live (6 Nov 2026, afternoon)
+
+Checked live pages, the database and the camera views behind every open incident.
+
+| Finding | Evidence | Fix |
+|---|---|---|
+| Insights crashed on load | `ReferenceError: configured is not defined` | #181 (hotfix), also in 0205 branch |
+| "Critical" on items the review rated medium | 7 open incidents 5 Nov 19:07–19:31, all `review_attention: medium`; Armory Gate one showed Critical | 0205: severity follows the review (high = critical, medium = attention) |
+| Each case listed twice in Attention | incident + the review's own item for the same moment | 0205: one item per case, with the review's title and note |
+| After-hours counts were raw alerts | 6 Nov: 74 "after hours", every one glare / black view; review saw 0 people | 0205: alerts from camera-hours the review saw empty are left out (6 Nov 74→0, 5 Nov 255→205) |
+| Reports listed system-closed duplicates | 5 Nov "20 items need review", "Someone in a restricted area · seen 20 times" (all closed by 0197) | 0205: reports list rule incidents except those duplicates + review-rated detection incidents; last 10 days recomputed (5 Nov → 7 items, the real after-closing people) |
+| Incidents page: 211 closed alerts listed as "Someone in a restricted area" | review had resolved/dismissed them | folded under "Show N alerts WatchLog checked and closed", each says what the review found |
+| Saved notes said "configured", "PKT", "view labelled", "Camera 01 (ch 4)" | Attention bodies, HASCO notes | 0205: rewritten on save (trigger) and once over saved rows |
+| "+1359" deltas | Home/Insights compare rows | "1,444 (was 85)"; per-day sentence when observed days differ |
+| Closing check "has not been completed" for 5 Nov | 0196 went live 01:26 PKT 6 Nov, after that hour's review | says no check was saved for that day; first real check tonight 19:30 |
+| "People entered/left the office: Not confirmed" rows of dashes | metric never confirmed | hidden until a value is confirmed (Home, Reports) |
+| Saved video failures showed internal reason / raw status | "requires future agent release" | owner wording, plain reason |
+| Billing "renews 5/10/2026" (past) | active plan, period end 5 Oct | "Plan active — WatchLog will confirm the next billing date" |
+
+Night incidents verified by eye: 5 Nov 19:31 Armory Gate — a real person at the desk (review: worth a look). Night alerts 22:00–07:00 were doorway glare at Armory Gate and a black Admin Entrance view; the review confirmed nobody. Site follow-ups: shield/re-angle the Armory Gate light; fix Admin Entrance night vision.
+
+Note: server CI runs on the production box; while it runs (load ~25 on 8 cores) portal pages take 20 s+ to load. Do not run CI during a demo.
