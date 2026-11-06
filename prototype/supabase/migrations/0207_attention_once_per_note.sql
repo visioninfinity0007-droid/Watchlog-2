@@ -207,3 +207,68 @@ update public.event_review_moments
                '(;|,|\mand\M)\s*[^.;,]*\m(mapping|attribution|physical (area|camera)|camera-area|area assignment)\M[^.;]*\m(unconfirmed|not (yet )?confirmed|provisional)\M[^.;]*', '', 'gi'),
                '(^|(?<=[.!?])\s+)[^.!?]*\m(mapping|attribution|camera-area|area assignment|physical (area|camera))\M[^.!?]*\m(unconfirmed|not (yet )?confirmed|provisional|not established)\M[^.!?]*[.!?]', '\1', 'gi'))
  where note ~* '\m(mapping|attribution|camera-area|area assignment|physical (area|camera))\M.*\m(unconfirmed|not (yet )?confirmed|provisional|not established)\M';
+
+-- Camera evidence (audit 6 Nov): a third of person alerts arrive without their own camera view, so the list
+-- showed "No image" although the same camera sent a view seconds earlier or later (every such alert in the
+-- last day had one within 60 s). The list now offers that nearest view (same camera, within 60 seconds) and
+-- says it is the nearest one; cameras that share a recorder name are named by their label (0200).
+CREATE OR REPLACE FUNCTION public.wl_incidents(p_days integer DEFAULT 7, p_site uuid DEFAULT NULL::uuid, p_type text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_tenant uuid := wl_my_tenant();
+  v_days int := least(greatest(coalesce(p_days,7),1),90);
+begin
+  if v_tenant is null then return '[]'::jsonb; end if;
+  return coalesce((
+    select jsonb_agg(x) from (
+      select jsonb_build_object(
+        'event_id',e.id,'site',s.name,'site_id',e.site_id,
+        'camera',case when c.id is not null then public.wl_camera_label(c.id) end,'camera_id',e.camera_id,
+        'event_type',e.event_type,'device_ts',e.device_ts,
+        'has_snapshot',exists(select 1 from public.snapshots sn where sn.event_id=e.id)
+                       or (e.camera_id is not null and exists(select 1 from public.snapshots sn
+                            where sn.camera_id=e.camera_id
+                              and sn.captured_at between e.device_ts-interval '60 seconds' and e.device_ts+interval '60 seconds')),
+        'own_snapshot',exists(select 1 from public.snapshots sn where sn.event_id=e.id),
+        'event_source',coalesce(e.payload->>'source','recorder_event'),
+        'native_ai',coalesce((e.payload->>'native_ai')::boolean,false),
+        'clip_status',(select case when r.expires_at<=now() and r.status='ready' then 'expired' else r.status end
+                       from public.incident_clip_requests r where r.event_id=e.id
+                       order by r.requested_at desc limit 1)
+      ) as x
+      from public.events e
+      join public.sites s on s.id=e.site_id
+      left join public.cameras c on c.id=e.camera_id
+      where e.tenant_id=v_tenant
+        and e.device_ts>now()-make_interval(days=>v_days)
+        and (p_site is null or e.site_id=p_site)
+        and (p_type is null or e.event_type=p_type)
+      order by e.device_ts desc limit 300
+    ) q
+  ),'[]'::jsonb);
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION public.wl_portal_snapshot(p_event_id bigint)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(
+    (select jsonb_build_object('event_id', s.event_id, 'content_type', s.content_type,
+                               'image_b64', encode(s.image, 'base64'), 'captured_at', s.captured_at, 'nearby', false)
+       from snapshots s
+      where s.event_id = p_event_id and s.tenant_id = wl_my_tenant()),
+    (select jsonb_build_object('event_id', s.event_id, 'content_type', s.content_type,
+                               'image_b64', encode(s.image, 'base64'), 'captured_at', s.captured_at, 'nearby', true)
+       from events e
+       join snapshots s on s.camera_id = e.camera_id
+                       and s.captured_at between e.device_ts - interval '60 seconds' and e.device_ts + interval '60 seconds'
+      where e.id = p_event_id and e.tenant_id = wl_my_tenant() and s.tenant_id = e.tenant_id
+      order by abs(extract(epoch from (s.captured_at - e.device_ts))) limit 1))
+$function$;

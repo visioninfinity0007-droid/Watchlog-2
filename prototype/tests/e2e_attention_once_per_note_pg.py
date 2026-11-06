@@ -2,7 +2,8 @@
 """Attention shows one item per review note; old notes lose the camera-mapping caveat (0207): real Postgres.
 
 Self-contained and rolled back. Proves two incidents carrying the same review note are one Attention item
-(the latest), a different note stays separate, and the data step removes the mapping caveat from a saved note.
+(the latest), a different note stays separate, the data step removes the mapping caveat from a saved note, and
+an alert without its own camera view offers the nearest view of the same camera.
 """
 from __future__ import annotations
 
@@ -89,6 +90,18 @@ def run() -> int:
             ids = sorted(int(x["id"]) for x in feed)
             step(ids == sorted([i2, i3]), "incidents carrying the same review note are one item (the latest); another note stays",
                  json.dumps([ids, [i1, i2, i3]]))
+            # Camera evidence: an alert without its own view offers the nearest view of the same camera (60 s).
+            cur.execute("""insert into snapshots (tenant_id,event_id,site_id,camera_id,image,bytes,content_type,captured_at)
+                           select %s,%s,%s,%s,'\xffd8ffd9'::bytea,4,'image/jpeg',device_ts from events where id=%s""", (ten, e1, site, cam, e1))
+            e4 = one("""insert into events (tenant_id,site_id,camera_id,event_type,device_ts,agent_ts,received_at,dedupe_key,payload)
+                        select tenant_id,site_id,camera_id,'person',device_ts+interval '30 seconds',now(),now(),gen_random_uuid()::text,'{}'::jsonb
+                          from events where id=%s returning id""", e1)[0]
+            shot = as_auth(uid, "select wl_portal_snapshot(%s)", e4)[0]
+            far = as_auth(uid, "select wl_portal_snapshot(%s)", e3)[0]
+            rows = {r["event_id"]: r for r in as_auth(uid, "select wl_incidents(1,%s,'person')", site)[0]}
+            step(shot and shot["nearby"] is True and shot["event_id"] == e1 and far is None
+                 and rows[e4]["has_snapshot"] is True and rows[e4]["own_snapshot"] is False and rows[e3]["has_snapshot"] is False,
+                 "an alert without its own view offers the nearest view of the same camera within 60 s", json.dumps([shot and {k: shot[k] for k in ("nearby", "event_id")}, far]))
             m = one("""insert into event_review_moments (tenant_id,site_id,camera_id,started_at,ended_at,event_ids,verdict,people,attention,title,note)
                        values (%s,%s,%s,now(),now(),%s,'real',1,'medium','Person present after office closing',
                                'One person stood beside the counter after closing; the physical camera-area assignment is not confirmed. Check the access log.') returning id""",
