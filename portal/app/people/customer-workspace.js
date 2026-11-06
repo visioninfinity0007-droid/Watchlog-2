@@ -99,6 +99,29 @@ function CheckList({title,note,rows,render,first,ctx}){
   </Section>;
 }
 
+export const MAX_PHOTOS=8;
+export function photoCountLabel(n){return n?(n+(n===1?" photo chosen":" photos chosen")+(n<3?" — 3 to 5 work best":"")):"No photos chosen yet"}
+// Face photos chosen in the Add a person form, with a preview of each.
+function PhotoPicker({files,onChange,disabled}){
+  const urls=useMemo(()=>files.map(f=>{try{return URL.createObjectURL(f)}catch{return""}}),[files]);
+  useEffect(()=>()=>urls.forEach(u=>{try{URL.revokeObjectURL(u)}catch{}}),[urls]);
+  return <div style={{display:"grid",gap:8}}>
+    <span style={{fontWeight:600}}>Face photos</span>
+    <span className="ow-muted" style={{fontSize:13}}>Clear photos of the person's face: looking towards the camera, in good light, one person in each photo. A phone photo is fine. 3 to 5 photos from slightly different angles work best.</span>
+    <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center"}}>
+      <label className="ow-btn small" style={{cursor:disabled?"default":"pointer"}}>Choose face photos
+        <input id="person-photos" type="file" accept="image/*" multiple hidden disabled={disabled}
+          onChange={e=>{onChange([...files,...e.target.files].slice(0,MAX_PHOTOS));e.target.value=""}}/></label>
+      <span className="ow-muted" style={{fontSize:13}}>{photoCountLabel(files.length)}</span>
+    </div>
+    {files.length>0&&<div style={{display:"flex",gap:8,flexWrap:"wrap"}}>{files.map((f,i)=><span key={i} style={{position:"relative",display:"inline-block"}}>
+      <img src={urls[i]} alt={"Face photo "+(i+1)} style={{width:72,height:72,objectFit:"cover",borderRadius:8,display:"block"}}/>
+      <button type="button" aria-label={"Remove photo "+(i+1)} disabled={disabled} onClick={()=>onChange(files.filter((_,j)=>j!==i))}
+        style={{position:"absolute",top:2,right:2,width:22,height:22,borderRadius:11,border:0,background:"rgba(0,0,0,.6)",color:"#fff",cursor:"pointer",lineHeight:"22px",padding:0}}>×</button>
+    </span>)}</div>}
+  </div>;
+}
+
 // Phone photos are shrunk in the browser to at most 1280 px before upload (the limit is 3 MB).
 function fileToJpegB64(file){
   return new Promise((resolve,reject)=>{
@@ -134,7 +157,8 @@ export default function CustomerPeople(){
   const[period,setPeriod]=useState(7);
   const[productivity,setProductivity]=useState(null);
   const[signage,setSignage]=useState(false);
-  const[form,setForm]=useState({name:"",role:"staff",ref:"",cams:[],consent:false,note:""});
+  const EMPTY_FORM={name:"",role:"staff",ref:"",cams:[],consent:false,note:"",photos:[]};
+  const[form,setForm]=useState(EMPTY_FORM);
   const[busy,setBusy]=useState("");
   const[error,setError]=useState("");
   const[note,setNote]=useState("");
@@ -216,11 +240,25 @@ export default function CustomerPeople(){
     on?"People recognition is on for this site.":"People recognition is off for this site.");
   async function addPerson(e){
     e.preventDefault();
+    if(!form.photos.length){setError("Add at least one clear photo of "+(form.name||"the person")+"'s face.");return}
     if(!form.consent){setError("Record the person's consent before adding them.");return}
-    await act("add",()=>supabase().rpc("wl_add_person",{p_display_name:form.name,p_role:form.role,p_employee_ref:form.ref||null,
-      p_site_ids:null,p_work_camera_ids:form.cams,p_consent:true,p_consent_note:form.note||null}),
-      form.name+" added. Now add 3 to 5 clear photos of their face.");
-    setForm({name:"",role:"staff",ref:"",cams:[],consent:false,note:""});
+    const name=form.name,photos=form.photos;let created=false,added=0,failed="";
+    await act("add",async()=>{
+      const r=await supabase().rpc("wl_add_person",{p_display_name:name,p_role:form.role,p_employee_ref:form.ref||null,
+        p_site_ids:null,p_work_camera_ids:form.cams,p_consent:true,p_consent_note:form.note||null});
+      if(r.error)return r;
+      created=true;
+      for(const f of photos){
+        try{const b64=await fileToJpegB64(f);const u=await supabase().rpc("wl_add_person_photo",{p_person_id:r.data,p_image_b64:b64});
+          if(u.error){failed=say(u.error);break}added++}
+        catch(err){failed=err.message||"A photo could not be read.";break}
+      }
+      setForm(EMPTY_FORM);
+      return null;
+    },null);
+    if(!created)return;
+    if(failed)setError(name+" was added with "+added+(added===1?" photo":" photos")+". "+failed+" Add the other photos from their row below.");
+    else setNote(name+" added with "+added+(added===1?" photo":" photos")+". WatchLog checks each photo within a minute; "+name+" then shows as ready to be recognised.");
   }
   async function addPhotos(person,files){
     const list=[...(files||[])].slice(0,8);if(!list.length)return;
@@ -259,7 +297,14 @@ export default function CustomerPeople(){
     {!settings?<Loading label="Loading people"/>:!enabled?<>
       <Lead tone="unknown" title="Recognise your staff, count visitors and see attendance"
         body="WatchLog recognises the people you add, from your cameras. You get attendance, headcount and time in work areas. Everyone not on your list is counted as a visitor and never named."/>
-      <Section first title="Turn on people recognition for this site">
+      <Section first title="How it works">
+        <ol style={{margin:0,paddingLeft:20,display:"grid",gap:6,maxWidth:640}}>
+          <li>Put up the sign at each entrance and turn people recognition on below.</li>
+          <li>Add each person: their name, 3 to 5 clear photos of their face, and their written consent.</li>
+          <li>WatchLog recognises them on your cameras and fills in attendance, headcount and productivity. Everyone else is counted as a visitor and never named.</li>
+        </ol>
+      </Section>
+      <Section title="Turn on people recognition for this site">
         <div style={{display:"grid",gap:10,maxWidth:640}}>
           <p className="ow-muted" style={{margin:0}}>Before you turn it on, tell people at each entrance that WatchLog recognises staff (a sign at the door is enough). Only people who have given their written consent are added.</p>
           <p style={{margin:0,fontWeight:600}}>Text for the sign at each entrance</p>
@@ -273,7 +318,7 @@ export default function CustomerPeople(){
       <div className="ow-tabs" role="tablist" aria-label="People views">{TABS.map(([k,l])=><button key={k} type="button" role="tab" aria-selected={tab===k} className="ow-tab" onClick={()=>setTab(k)}>{l}</button>)}</div>
 
       {tab==="people"&&<>
-        <Section first title="Add a person" note="Staff and regular visitors. Only with their written consent.">
+        <Section first title="Add a person" note="Name, face photos and their written consent. Staff and regular visitors.">
           <form onSubmit={addPerson} style={{display:"grid",gap:10,maxWidth:640}}>
             <label>Name<input id="person-name" required maxLength={80} value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label>
             <div style={{display:"flex",gap:12,flexWrap:"wrap"}}>
@@ -282,21 +327,22 @@ export default function CustomerPeople(){
             </div>
             {form.role==="staff"&&cameras.length>0&&<fieldset style={{border:0,padding:0,margin:0}}><legend className="ow-muted" style={{fontSize:13}}>Work area — the cameras that show their desk, counter or workplace</legend>
               <div style={{display:"flex",gap:"6px 14px",flexWrap:"wrap"}}>{cameras.map(c=><label key={c.id} style={{display:"flex",gap:6}}><input type="checkbox" checked={form.cams.includes(c.id)} onChange={e=>setForm({...form,cams:e.target.checked?[...form.cams,c.id]:form.cams.filter(x=>x!==c.id)})}/>{c.name}</label>)}</div></fieldset>}
+            <PhotoPicker files={form.photos} disabled={!canManage||busy==="add"} onChange={photos=>setForm(f=>({...f,photos}))}/>
             <label style={{display:"flex",gap:8,alignItems:"flex-start"}}><input id="person-consent" type="checkbox" checked={form.consent} onChange={e=>setForm({...form,consent:e.target.checked})}/>
               <span>This person has given written consent to be recognised by WatchLog.</span></label>
             <label>Consent note (optional)<input id="person-note" maxLength={300} placeholder="For example: signed form on file, 6 Nov" value={form.note} onChange={e=>setForm({...form,note:e.target.value})}/></label>
-            <div><button type="submit" className="ow-btn" disabled={!canManage||busy==="add"} aria-busy={busy==="add"}>Add person</button></div>
+            <div><button type="submit" className="ow-btn" disabled={!canManage||busy==="add"} aria-busy={busy==="add"}>{busy==="add"?"Adding…":"Add person"}</button></div>
           </form>
         </Section>
-        <Section title="People on the list" count={(people||[]).length||null} note="Each person needs at least one clear photo of their face before WatchLog can recognise them. No good photo? Add the person, then pick them from the day's visitors on Check names.">
-          {!(people||[]).length?<Empty title="Nobody is on the list yet.">Add your staff above, then add 3 to 5 clear photos of each face, or pick them from the day's visitors on Check names.</Empty>
+        <Section title="People on the list" count={(people||[]).length||null} note="Each person needs at least one clear photo of their face before WatchLog can recognise them. Add more photos any time from their row; a person seen as a visitor can also be named on Check names.">
+          {!(people||[]).length?<Empty title="Nobody is on the list yet.">Add your staff above with 3 to 5 clear photos of each face.</Empty>
           :<div className="ow-rows">{people.map(p=><Row key={p.id} tone={Number(p.templates)>0?"ok":"warn"} title={p.name}
               body={[p.role==="staff"?"Staff":"Regular visitor",p.employee_ref?("ID "+p.employee_ref):null,
                      Number(p.templates)>0?"Ready to be recognised":"Needs a clear photo",photoProblem(p)].filter(Boolean).join(" · ")}
               meta={[p.photos+(Number(p.photos)===1?" photo":" photos"),p.last_seen?("Last seen "+new Date(p.last_seen).toLocaleString("en-PK",{timeZone:tz,day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})):"Not seen yet",
                      (p.work_camera_ids||[]).length?("Work area: "+p.work_camera_ids.map(cameraName).join(", ")):null].filter(Boolean)}
               action={canManage?<span style={{display:"inline-flex",gap:8,flexWrap:"wrap"}}>
-                <label className="ow-btn quiet small" style={{cursor:"pointer"}}>{busy==="photos:"+p.id?"Adding…":"Add photos"}<input type="file" accept="image/*" multiple hidden onChange={e=>{addPhotos(p,e.target.files);e.target.value=""}}/></label>
+                <label className={Number(p.templates)>0?"ow-btn quiet small":"ow-btn small"} style={{cursor:"pointer"}}>{busy==="photos:"+p.id?"Adding…":"Add face photos"}<input type="file" accept="image/*" multiple hidden onChange={e=>{addPhotos(p,e.target.files);e.target.value=""}}/></label>
                 {p.role==="staff"&&cameras.length>0&&<button type="button" className="ow-btn quiet small" onClick={()=>setArea(area?.id===p.id?null:{id:p.id,cams:[...(p.work_camera_ids||[])]})}>Work area</button>}
                 <button type="button" className="ow-btn quiet small danger" disabled={busy==="remove:"+p.id} onClick={()=>removePerson(p)}>Remove</button></span>:null}/>)}</div>}
           {area&&<fieldset style={{border:0,padding:"10px 0 0",margin:0,display:"grid",gap:8}}>
