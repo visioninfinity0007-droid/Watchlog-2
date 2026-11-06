@@ -366,11 +366,35 @@ begin
 end
 $function$;
 
+-- Cameras that share a recorder name are told apart by their label (0200: "Camera 4", not "Camera 01 (ch 4)").
+create or replace function public.wl_owner_camera_words(p_site_id uuid, p_camera_id uuid, t text) returns text
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare v text := t; c record;
+begin
+  if v is null then return null; end if;
+  for c in select cm.name, cm.channel, public.wl_camera_label(cm.id) lbl from cameras cm
+            where cm.site_id = p_site_id and coalesce(cm.is_canonical, true) and cm.channel is not null
+              and coalesce(cm.name, '') <> ''
+  loop
+    if c.lbl is distinct from c.name then
+      v := regexp_replace(v, '\m' || regexp_replace(c.name, '([^A-Za-z0-9 ])', '\\\1', 'g') || '\s*\(ch\s*' || c.channel || '\)', c.lbl, 'gi');
+    end if;
+  end loop;
+  if p_camera_id is not null then
+    select cm.name, public.wl_camera_label(cm.id) lbl into c from cameras cm where cm.id = p_camera_id;
+    if c.lbl is distinct from c.name and coalesce(c.name, '') <> '' then
+      v := regexp_replace(v, '\m' || regexp_replace(c.name, '([^A-Za-z0-9 ])', '\\\1', 'g') || '\M(?!\s*\(ch)', c.lbl, 'gi');
+    end if;
+  end if;
+  return v;
+end $$;
+revoke all on function public.wl_owner_camera_words(uuid, uuid, text) from public, anon, authenticated;
+
 create or replace function public.wl_owner_words_moment() returns trigger
 language plpgsql set search_path = public, pg_temp as $$
 begin
-  new.title := wl_owner_words(new.title);
-  new.note := wl_owner_words(new.note);
+  new.title := wl_owner_camera_words(new.site_id, new.camera_id, wl_owner_words(new.title));
+  new.note := wl_owner_camera_words(new.site_id, new.camera_id, wl_owner_words(new.note));
   return new;
 end $$;
 drop trigger if exists wl_owner_words_moment on public.event_review_moments;
@@ -380,7 +404,7 @@ create trigger wl_owner_words_moment before insert or update of title, note on p
 create or replace function public.wl_owner_words_hour() returns trigger
 language plpgsql set search_path = public, pg_temp as $$
 begin
-  new.summary := wl_owner_words(new.summary);
+  new.summary := wl_owner_camera_words(new.site_id, null, wl_owner_words(new.summary));
   if new.review is not null then
     new.review := wl_owner_words(new.review::text)::jsonb;
   end if;
@@ -545,14 +569,15 @@ update public.operations_incidents
    and detail->>'review_attention' = 'medium'
    and severity = 'critical';
 
-update public.event_review_moments
-   set title = wl_owner_words(title), note = wl_owner_words(note)
- where coalesce(title,'') || ' ' || coalesce(note,'') ~* '\m(labell?ed|configured)\M|PKT';
+update public.event_review_moments m
+   set title = title, note = note
+ where coalesce(title,'') || ' ' || coalesce(note,'') ~* '\m(labell?ed|configured)\M|PKT|\(ch\s*\d+\)'
+    or exists (select 1 from public.cameras c where c.id = m.camera_id and public.wl_camera_label(c.id) is distinct from c.name);
 
 update public.chatgpt_hourly_reviews
    set summary = summary
  where hour_start > now() - interval '45 days'
-   and (coalesce(summary,'') || ' ' || coalesce(review::text,'')) ~* '\m(labell?ed|configured)\M|PKT';
+   and (coalesce(summary,'') || ' ' || coalesce(review::text,'')) ~* '\m(labell?ed|configured)\M|PKT|\(ch\s*\d+\)';
 
 -- Saved reports of the last 10 days at sites whose incidents the review settles: the fact sections are
 -- recomputed (incidents, attention, restricted, after hours, day facts); the written summary is kept.

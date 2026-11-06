@@ -132,6 +132,15 @@ def run() -> int:
             step(("restricted_area_activity", "warning") in sev and ("restricted_area_activity", "critical") not in sev
                  and rep["attention"]["critical"] == 0,
                  "the report lists the reviewed incident as warning and leaves out the system-closed duplicate", json.dumps([sev, rep["attention"]]))
+            c7 = one("""insert into cameras (tenant_id,site_id,channel,name,purpose,is_configured)
+                        values (%s,%s,'7','Camera 01','custom',true) returning id""", ten, site)[0]
+            one("""insert into cameras (tenant_id,site_id,channel,name,purpose,is_configured)
+                   values (%s,%s,'8','Camera 01','custom',true)""", ten, site)
+            m7 = one("""insert into event_review_moments (tenant_id,site_id,camera_id,started_at,ended_at,event_ids,verdict,people,attention,title,note)
+                        values (%s,%s,%s,now(),now(),%s,'real',1,'medium','Person near Camera 01','At 19:12 PKT one person passed Camera 01; Camera 01 (ch 8) was quiet.')
+                        returning title, note""", ten, site, c7, [g1])
+            step(m7 == ("Person near Camera 7", "At 19:12 one person passed Camera 7; Camera 8 was quiet."),
+                 "cameras that share a recorder name are named by their label in saved notes", json.dumps(m7))
             step(one("select wl_owner_words('The camera is not configured properly.')")[0] == "The camera is not configured properly.",
                  "other uses of 'configured' are left alone")
         finally:
