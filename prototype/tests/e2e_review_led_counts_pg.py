@@ -127,7 +127,9 @@ def run() -> int:
                            values (%s,%s,%s,'restricted_area_activity','critical',%s,'event',gen_random_uuid(),'resolved',
                                    '{"resolved_by_migration":"0197","resolved_reason":"superseded_by_reviewed_detection_incidents"}'::jsonb)""",
                         (ten, site, gate, hs))
-            rep = as_auth(uid, "select wl_daily_intelligence(%s,%s,false)", site, local_today)[0]
+            # The day's figures read as the owner's account (as the 0205 data step does), by the admin role.
+            cur.execute("select set_config('request.jwt.claims', %s, true)", (json.dumps({"sub": str(uid), "role": "authenticated"}),))
+            rep = one("select wl_daily_intelligence(%s,%s,false)", site, local_today)[0]
             sev = sorted((x["type"], x["severity"]) for x in rep["incidents"])
             step(("restricted_area_activity", "warning") in sev and ("restricted_area_activity", "critical") not in sev
                  and rep["attention"]["critical"] == 0,
