@@ -240,7 +240,7 @@ test("People figures as planned: month attendance, staffed hours, time away, wor
   assert.match(src, /In working hours/);
   assert.match(src, /This month/);
   assert.match(src, /Copy sign text/);
-  assert.match(src, /pick them from the day's visitors on Check names/);
+  assert.match(src, /a person seen as a visitor can also be named on Check names/);
   const { staffedLine, monthLine } = await pick("people/customer-workspace.js", ["staffedLine", "monthLine"]);
   const SIGN_TEXT = src.match(/export const SIGN_TEXT="([^"]+)"/)[1];
   assert.deepEqual(staffedLine({ working_hours: 9, staffed_hours: 5 }),
@@ -250,4 +250,20 @@ test("People figures as planned: month attendance, staffed hours, time away, wor
   assert.equal(monthLine({}, { month_working_days: 15 }), "—");
   assert.match(SIGN_TEXT, /Visitors are not identified/);
   assert.doesNotMatch(SIGN_TEXT, /AI|ChatGPT|WatchLog/);
+});
+
+test("Add a person takes face photos in the same form, with previews, and uploads them after adding", async () => {
+  const src = read("people/customer-workspace.js");
+  assert.match(src, /<PhotoPicker files=\{form\.photos\}/);
+  assert.match(src, /Choose face photos/);
+  assert.match(src, /Add at least one clear photo of /);
+  assert.match(src, /Add face photos/);
+  assert.match(src, /3 to 5 clear photos of their face, and their written consent/);
+  const add = src.slice(src.indexOf("async function addPerson"), src.indexOf("async function addPhotos"));
+  assert.ok(add.indexOf('rpc("wl_add_person"') < add.indexOf('rpc("wl_add_person_photo"'), "the person is added first, then each photo");
+  assert.match(add, /p_person_id:r\.data/);
+  const { photoCountLabel } = await pick("people/customer-workspace.js", ["photoCountLabel"]);
+  assert.equal(photoCountLabel(0), "No photos chosen yet");
+  assert.equal(photoCountLabel(1), "1 photo chosen — 3 to 5 work best");
+  assert.equal(photoCountLabel(4), "4 photos chosen");
 });
