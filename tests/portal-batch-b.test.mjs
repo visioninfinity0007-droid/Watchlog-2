@@ -164,3 +164,15 @@ test("0205 audit: alerts the review closed are folded away and say what the revi
   assert.doesNotMatch(read("owner/closing-check.js"), /has not been completed/);
   assert.match(read("owner/room-occupancy.js"), /allMetrics\.filter\(\(m\) => typeof m\.total === "number"\)/);
 });
+
+test("0207 audit: System Health lists camera views the review asked the owner to improve", async () => {
+  const { cameraViewIssues } = await pick("site-health/health-workspace.js", ["dayName", "cameraViewIssues"], ["VIEW_WORDS"]);
+  const items = [
+    { id: "glare", title: "Reduce glare at Armory Gate", body: "Bright doorway glare obscured part of the view." },
+    { id: "night", title: "Improve nighttime camera visibility", body: "Reception was too dark after dark." },
+    { id: "staff", title: "Check after-hours office presence", body: "People appeared after closing." },
+  ];
+  const v = cameraViewIssues(items, "2026-11-05");
+  assert.deepEqual(v.map(x => x.key), ["glare", "night"]);
+  assert.equal(v[0].date, "5 Nov");
+});
