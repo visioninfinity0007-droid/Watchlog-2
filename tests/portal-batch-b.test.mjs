@@ -176,3 +176,22 @@ test("0207 audit: System Health lists camera views the review asked the owner to
   assert.deepEqual(v.map(x => x.key), ["glare", "night"]);
   assert.equal(v[0].date, "5 Nov");
 });
+
+test("People module page: consent first, owner words, the right figures", async () => {
+  const src = read("people/customer-workspace.js");
+  for (const fn of ["wl_add_person", "wl_add_person_photo", "wl_remove_person", "wl_set_people_module", "wl_my_attendance",
+                    "wl_my_headcount", "wl_my_people_productivity", "wl_confirm_face_sighting", "wl_my_face_sightings"]) {
+    assert.ok(src.includes(`rpc("${fn}"`), fn);
+  }
+  assert.match(src, /p_consent:true/);
+  assert.match(src, /Record the person's consent before adding them\./);
+  assert.match(src, /never named/);
+  assert.doesNotMatch(src, /detection|ChatGPT|SFace|YuNet|embedding/i);
+  assert.match(read("nav-config.js"), /\["People","\/people\/","People"\]/);
+  const { minutesLabel, attendanceNote, photoProblem } = await pick("people/customer-workspace.js", ["minutesLabel", "attendanceNote", "photoProblem"]);
+  assert.equal(minutesLabel(80), "1 h 20 min");
+  assert.equal(minutesLabel(0), "—");
+  assert.equal(attendanceNote({ present: true, late: true, left_early: false }), "Late");
+  assert.equal(attendanceNote({ present: false }), "Not seen");
+  assert.equal(photoProblem({ photos_problem: 2 }), "2 photos had no clear single face — add others");
+});

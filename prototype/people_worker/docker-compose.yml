@@ -1,0 +1,15 @@
+# WatchLog people worker (People module, 0211). Deployed at /opt/watchlog-local/people-worker on the
+# WatchLog server. secrets/people.env holds DATABASE_URL (the local database, on its Docker network).
+name: watchlog-people-worker
+services:
+  worker:
+    container_name: watchlog-people-worker
+    build: ./app
+    restart: unless-stopped
+    env_file: ./secrets/people.env
+    networks: [watchlog_local_supabase]
+    mem_limit: 1g
+    cpus: 1.5
+networks:
+  watchlog_local_supabase:
+    external: true

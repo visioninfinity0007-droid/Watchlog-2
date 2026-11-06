@@ -7,6 +7,7 @@ export const MAIN_TABS=[
 ];
 export const MORE_TABS=[
   ["Cameras & Evidence","/control-room/","Control Room"],
+  ["People","/people/","People"],
   ["System Health","/site-health/","Site Health"],
   ["Saved Video","/archive/","Archive"],
   ["Team","/team/","Team"],
@@ -28,5 +29,6 @@ export const ACTIVE_ROUTE={
   Archive:"/archive/",
   Settings:"/settings/",
   "Site Control":"/site-control/",
-  Team:"/team/"
+  Team:"/team/",
+  People:"/people/"
 };
