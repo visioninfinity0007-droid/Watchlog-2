@@ -1,4 +1,4 @@
-# Sharper camera views and the Known people add-on
+# Sharper camera views and the People module
 
 Plan, 6 November 2026. Product-wide: both parts are part of the WatchLog solution for every tenant, current and future; Al-Khalid and HASCO are only where they are measured and piloted first. Two parts: first get better camera views from the cameras sites already have (settings and agent change, no new hardware), then build the opt-in Known people add-on on top of them.
 
@@ -81,70 +81,66 @@ At full HD each view is ~200–250 KB, about 1 GB a day per site if every view w
 Expectation: sharp views should lower HASCO's daytime "unclear" and help Al-Khalid by day. Al-Khalid's night
 problem is darkness and doorway glare; that needs the lighting / night-vision fixes, not more pixels.
 
-## Part B — Known people (opt-in add-on)
+## Part B — People module: identification, attendance, headcount, productivity
 
-Offered to any tenant as an opt-in add-on (any site type), switched on per site once its entrance camera is in place.
+**Goal:** add four product features for every WatchLog tenant (current and future), switched on per site:
 
-### What the owner gets
-
-| Insight | Example |
+| Feature | What the owner sees |
 |---|---|
-| Attendance | "Ahmed arrived 08:07, left 18:52" |
-| Who is on site now | "6 staff, 2 visitors" |
-| Unknown person after hours | "Someone not on your staff list at Armory Gate, 01:24" (a stronger alert than "a person") |
-| Real visitor count | Staff are taken out, so visitors are counted properly |
-| Ask WatchLog | "When did Ahmed leave yesterday?" |
+| **Identifying people** | Each person the cameras see is named when they are on the site's people list ("Ahmed, Reception, 08:07"); everyone else is "Visitor". |
+| **Attendance** | Per person per day: arrived, left, time on site, late arrival / early leave against working hours, days present this month. |
+| **Headcount** | Staff on site now and per hour; visitors per hour and per day (unique faces, not "times seen"). |
+| **Productivity** | Per person: hours on site in working hours, hours seen in their work area (desk / office / counter cameras), longest absence from the work area, after-hours presence; per site: staffed hours vs working hours. |
 
-Not offered: productivity or desk-time scores per person, naming customers or visitors.
+Part A (sharper views) is the groundwork: faces need sharp alarm views.
 
 ### How identification works
 
-- **Not ChatGPT.** OpenAI does not allow its models to identify real people from their faces, and our own review rules say "never identify anyone". The review keeps its job: deciding what happened. Names come from a separate matching step.
-- **Our own face matching service** on the WatchLog server (an open-source face model run by us; neither current recorder has a face library: the DS-7608NI-Q1 and XVR1B08-I do not support face recognition). It takes the sharp views from Part A, finds faces, compares them with the people the owner enrolled, and stores a match with a confidence.
-- Recorders that do have face libraries (some Hikvision and Dahua models) can be used instead at other sites: WatchLog would read their "known person" events.
+- **Our own face recognition on the WatchLog server**, a new `people-worker` service. ChatGPT is not used to identify anyone (OpenAI does not allow it); the hourly review keeps judging what happened.
+- Models: OpenCV **YuNet** face detector (MIT licence) and **SFace** face embedding (Apache-2.0), both from OpenCV Zoo, CPU only, commercially usable.
+- The worker reads each new view from a site that has the People module on, finds faces, turns each into a 128-number face template, and compares it with that tenant's enrolled people only (never across tenants).
+  - similarity >= match threshold: **match** (named);
+  - between possible and match threshold: **possible match**, shown to the owner as "Possibly Ahmed" to confirm or correct;
+  - below: **visitor** (an anonymous visitor template is kept for the day only, to count unique visitors, then deleted).
+- Owner confirmations and corrections are stored and improve that person's templates.
 
-### Camera requirement
+### Cameras
 
-Wide ceiling cameras rarely show a usable face. Each site needs **one camera at face height at the main entrance**, facing people as they come in, at least 2 MP, with faces at least ~80 px wide in the view and steady light.
+- Works on any camera that shows faces large enough (about 60–80 px wide); best at **one face-height camera at each entrance**.
+- Every other camera adds sightings when a face is visible; productivity "in work area" uses sightings at cameras the owner marks as work areas.
 
-- Al-Khalid: at Reception Main Entrance.
-- HASCO: at the Glass Door Entrance.
+### Enrolment (owner's People page)
 
-### Enrolment (owner's view)
+1. Add person: name, role (staff / regular visitor), optional employee ID, sites, work-area cameras.
+2. Upload 3–5 clear photos (or pick the person from recent camera views).
+3. Record consent: tick "This person has given written consent", with date and who recorded it. No consent, no face template.
+4. Remove person: their photos, templates and sightings are deleted at once.
 
-1. Add person: name, role (staff / regular visitor), 3–5 clear photos.
-2. Tick: "This person has given written consent", upload or record the consent.
-3. Person appears in Attendance, Attention, reports and Ask WatchLog by name.
-4. Remove person: their photos and face data are deleted at once.
+### Privacy and consent (built in)
 
-### Privacy and consent (built in, not optional)
-
-- Only enrolled people with recorded consent are ever named; everyone else is "visitor".
-- Entrance signage that face recognition is in use.
-- Face data stored encrypted, per tenant, never shared or used to train anything.
-- Only owners and admins see names; every name lookup is logged.
-- Retention: matches kept for the attendance period the owner chooses (default 90 days).
-- Pakistan has no enacted data protection law yet (the Personal Data Protection Bill is pending), but face data is sensitive everywhere; this design is also what GDPR-style rules require, so it travels to other countries.
+- Opt-in per site; off by default. Only owners and admins see names and people figures.
+- Face data per tenant, never shared or used to train anything; anonymous visitor templates deleted daily.
+- Signage text supplied to the tenant for each entrance.
+- Every enrolment, removal and correction is logged.
 
 ### Accuracy gate
 
-- Two-week pilot at Al-Khalid (security company, consent straightforward), with the entrance camera and 5–10 enrolled staff.
-- Measure: correct names, wrong names, missed people. Launch only if wrong names are rare (target under 1 in 200 matches); low-confidence matches show as "possibly Ahmed" for the owner to confirm, never as fact.
+- Pilot at Al-Khalid and HASCO after 5.1.12 is installed; measure correct names, wrong names and missed people per day.
+- Wrong names must stay rare (target under 1 in 200 matches); thresholds are per site and tuned from owner confirmations.
 
-### Build outline
+### Build order
 
-| Step | What | Effort |
-|---|---|---|
-| B1 | Data: people, consent records, face templates, matches (tenant-isolated, encrypted) | 2 days |
-| B2 | Face matching service on the server, fed by entrance-camera views | 4–5 days |
-| B3 | Portal: People page (enrol, consent, remove), Attendance, "who is on site" | 4 days |
-| B4 | Attention and reports: unknown person after hours, named arrivals, visitor count | 2 days |
-| B5 | Ask WatchLog: questions about named people (owners/admins only) | 1–2 days |
-| B6 | Pilot and accuracy report | 2 weeks |
+| Step | What |
+|---|---|
+| B1 | Database: people, consent, photos, face templates, sightings, per-site switch (tenant-isolated) |
+| B2 | `people-worker` service on the server: detect, embed, match, write sightings |
+| B3 | Figures: attendance, headcount, productivity (database functions the portal and reports read) |
+| B4 | Portal: People page (enrol, consent, remove), Attendance, Headcount, Productivity; "Possibly X" confirmations |
+| B5 | Reports and Ask WatchLog: daily attendance and headcount lines; "When did Ahmed arrive?" |
+| B6 | Pilot and accuracy report, then offered to all tenants |
 
-## Decisions needed
+## Decisions
 
-1. Go ahead with Part A (probe, then Sharp views) at both sites.
-2. Owner OK to change recorder snapshot settings at Al-Khalid and HASCO (A3).
-3. Al-Khalid to install one face-height camera at Reception Main Entrance for the pilot.
-4. Confirm the add-on offer: attendance, who is on site, unknown after hours, visitor count; no productivity scores.
+1. Part A: approved; 5.1.12 to be installed at each site.
+2. People module: approved as a product feature for all tenants (identification, attendance, headcount, productivity).
+3. Pilot entrance cameras at Al-Khalid (Reception Main Entrance) and HASCO (Glass Door Entrance) when available; the module also runs on existing cameras meanwhile.
