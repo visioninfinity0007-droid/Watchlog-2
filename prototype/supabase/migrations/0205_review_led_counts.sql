@@ -6,6 +6,11 @@
 --     alerts. Now wl_site_working_day_facts leaves out person alerts from any camera-hour where the hourly
 --     review saw no one at that camera (people_max 0). Hours with no review keep their alerts. (6 Nov after
 --     hours 74 -> 0; 5 Nov 255 -> 205, people staying after 19:00.) The period cache is cleared.
+--   * Reports listed every rule incident of the day, including the duplicates the system closed when reviewed
+--     detection incidents took over ("20 items need review", "Someone in a restricted area - seen 20 times",
+--     all doorway glare). The report now lists rule incidents except those duplicates, plus the detection
+--     incidents the review rated medium/high; restricted-area counts skip camera-hours the review saw empty.
+--     Saved reports of the last 10 days at those sites get their fact sections recomputed (text kept).
 --   * "Critical - Someone in a restricted area" for a person the review rated medium ("worth a look"). The
 --     severity now follows the review: high = critical, medium = attention. Data: open detection incidents
 --     the review rated medium are set to attention.
@@ -27,6 +32,21 @@ begin
   v := regexp_replace(v, '\s{2,}', ' ', 'g');
   return v;
 end $$;
+
+-- 0205: true when the hourly review of that hour saw nobody at the camera on that channel.
+create or replace function public.wl_review_saw_nobody(p_site_id uuid, p_channel text, p_at timestamptz)
+returns boolean language sql stable security definer set search_path = public, pg_temp as $$
+  select p_channel is not null and exists (
+    select 1 from chatgpt_hourly_reviews r
+     cross join lateral jsonb_array_elements(
+       case when jsonb_typeof(r.review->'occupancy') = 'array' then r.review->'occupancy' else '[]'::jsonb end) o
+     where r.site_id = p_site_id
+       and r.hour_start <= p_at and p_at < r.hour_start + interval '1 hour'
+       and r.hour_start > p_at - interval '1 hour'
+       and substring(o->>'camera' from '\(ch\s*(\d+)\)\s*$') = p_channel
+       and jsonb_typeof(o->'people_max') = 'number' and (o->>'people_max')::numeric = 0)
+$$;
+revoke all on function public.wl_review_saw_nobody(uuid, text, timestamptz) from public, anon, authenticated;
 
 create or replace function public.wl_site_working_day_facts(p_site_id uuid, p_date date)
 returns jsonb
@@ -370,6 +390,151 @@ drop trigger if exists wl_owner_words_hour on public.chatgpt_hourly_reviews;
 create trigger wl_owner_words_hour before insert or update of summary, review on public.chatgpt_hourly_reviews
   for each row execute function public.wl_owner_words_hour();
 
+create or replace function public.wl_daily_intelligence(
+  p_site_id uuid, p_date date default null, p_derive boolean default true
+) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  v_site sites; v_date date; v_start timestamptz; v_end timestamptz; v_to timestamptz; v_tz text; v_partial boolean;
+  v_office jsonb; v_coverage jsonb; v_episodes jsonb; v_incidents jsonb; v_attn jsonb;
+  v_people jsonb; v_bounds jsonb; v_facts jsonb; v_restricted jsonb; v_restr text[]; v_ratio numeric; v_open time;
+begin
+  select * into v_site from sites where id = p_site_id;
+  if v_site.id is null then raise exception 'no such site' using errcode = '22023'; end if;
+  v_tz := v_site.timezone;
+  v_date := coalesce(p_date, (now() at time zone v_tz)::date);
+  v_start := (v_date::text||' 00:00:00')::timestamp at time zone v_tz;
+  v_end := v_start + interval '1 day';
+  v_partial := v_end > now();
+  v_to := least(v_end, greatest(v_start, now()));
+  select coalesce(restricted_purposes,'{armory,restricted,vault,strongroom,safe}'), open_time
+    into v_restr, v_open from site_business_context where site_id = p_site_id;
+  if v_restr is null then v_restr := '{armory,restricted,vault,strongroom,safe}'; end if;
+
+  if p_derive then
+    perform wl_derive_activities(p_site_id, v_start, v_end);
+    perform wl_derive_episodes(p_site_id, v_start, v_end);
+    perform wl_derive_journeys(p_site_id, v_start, v_end);
+    perform wl_promote_incidents(p_site_id, v_start, v_end);
+    perform wl_derive_entity_inferences(p_site_id, v_start - interval '13 days', v_end);
+  end if;
+
+  v_office := wl_office_brief(p_site_id, v_date);
+  v_coverage := wl_site_coverage_report_classes(p_site_id, v_start, v_to);   -- 3-class / camera-time coverage
+  v_ratio := (v_coverage->>'coverage_ratio')::numeric;                        -- null = UNKNOWN, never 1
+  v_people := wl_site_entity_inferences(p_site_id, v_start, v_end);
+  v_bounds := wl_site_day_state(p_site_id, v_date);
+
+  -- 0191: with business hours, the day's facts come from person detections within working hours.
+  v_facts := wl_site_working_day_facts(p_site_id, v_date);
+  if coalesce((v_facts->>'hours_set')::boolean, false) then
+    v_bounds := (coalesce(v_bounds, '{}'::jsonb) - 'notes' - 'low_confidence') || jsonb_build_object(
+      'opening_at', v_facts->>'first_in_hours',
+      'closing_at', v_facts->>'last_in_hours',
+      'model', 'working_hours_detections',
+      'opening_basis', 'first person detection within working hours',
+      'low_confidence', false,
+      'notes', '[]'::jsonb,
+      'after_hours', jsonb_build_object(
+        'count', (v_facts->>'after_hours_detections')::int,
+        'verified', coalesce((v_facts->>'working_hours_coverage_ratio')::numeric, v_ratio, 0) >= 0.99,
+        'basis', 'person detections outside working hours'));
+    if v_facts->>'working_hours_coverage_ratio' is not null then
+      v_coverage := v_coverage || jsonb_build_object(
+        'day_coverage_ratio', v_coverage->'coverage_ratio',
+        'coverage_ratio', (v_facts->>'working_hours_coverage_ratio')::numeric,
+        'basis', 'working_hours');
+      v_ratio := (v_facts->>'working_hours_coverage_ratio')::numeric;
+    end if;
+    if v_facts->'peak_in_hours' is not null and jsonb_typeof(v_facts->'peak_in_hours') = 'object' then
+      v_office := coalesce(v_office, '{}'::jsonb) || jsonb_build_object('peak_hour', v_facts->'peak_in_hours');
+    end if;
+  end if;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'camera', coalesce(c.name,'unassigned'), 'purpose', c.purpose, 'type', ep.episode_type,
+           'object_class', ep.object_class,
+           'start', to_char(ep.started_at at time zone v_tz,'HH24:MI'),
+           'end', to_char(ep.ended_at at time zone v_tz,'HH24:MI'),
+           'dwell_seconds', ep.dwell_seconds, 'detections', ep.detection_count) order by ep.started_at), '[]'::jsonb)
+    into v_episodes from episodes ep left join cameras c on c.id = ep.camera_id
+   where ep.site_id = p_site_id and ep.started_at >= v_start and ep.started_at < v_end;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'camera', coalesce(c.name,'unassigned'), 'purpose', c.purpose, 'episodes', cnt,
+           'last', to_char(last_at at time zone v_tz, 'HH24:MI')) order by c.name), '[]'::jsonb)
+    into v_restricted from (
+      select ep.camera_id, count(*) cnt, max(ep.ended_at) last_at from episodes ep
+        left join cameras c on c.id = ep.camera_id
+       where ep.site_id = p_site_id and ep.started_at >= v_start and ep.started_at < v_end
+         and exists (select 1 from unnest(v_restr) term
+                      where coalesce(c.purpose,'') ilike '%'||term||'%' or coalesce(c.name,'') ilike '%'||term||'%')
+         -- 0205: not when the hourly review saw nobody at that camera then.
+         and not public.wl_review_saw_nobody(p_site_id, c.channel, ep.started_at)
+       group by ep.camera_id) z left join cameras c on c.id = z.camera_id;
+
+  -- 0205: the report lists what is still an incident after the review: rule incidents except the duplicates
+  -- the system closed when reviewed detection incidents took over, and the detection incidents the review
+  -- rated medium (warning) or high (critical) and nobody dismissed.
+  with inc as (
+    select ii.incident_type typ, ii.severity sev, ii.camera_id cam_id, ii.occurred_at at_, ii.status st,
+           ii.detail_json->>'policy' pol, ii.detail_json det
+      from intel_incidents ii
+     where ii.site_id = p_site_id and ii.occurred_at >= v_start and ii.occurred_at < v_end
+       and not (ii.status = 'resolved'
+                and (ii.detail_json ? 'resolved_by_migration'
+                     or ii.detail_json->>'resolved_reason' = 'superseded_by_reviewed_detection_incidents'))
+    union all
+    select oi.incident_type, case when oi.detail->>'review_attention' = 'high' then 'critical' else 'warning' end,
+           oi.camera_id, coalesce(oi.incident_started_at, oi.opened_at), oi.status, null::text,
+           jsonb_build_object('source', 'review', 'review_attention', oi.detail->>'review_attention')
+      from operations_incidents oi
+     where oi.site_id = p_site_id
+       and coalesce(oi.incident_started_at, oi.opened_at) >= v_start and coalesce(oi.incident_started_at, oi.opened_at) < v_end
+       and oi.detail->>'source' = 'detection_rules' and oi.detail->>'review_attention' in ('medium','high')
+       and oi.status <> 'dismissed'
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'type', inc.typ, 'severity', inc.sev,
+           'camera', coalesce(case when c.id is not null then public.wl_camera_label(c.id) end, 'unassigned'),
+           'purpose', c.purpose, 'time', to_char(inc.at_ at time zone v_tz,'HH24:MI'),
+           'status', inc.st, 'policy', inc.pol, 'detail', inc.det)
+           order by case inc.sev when 'critical' then 0 when 'warning' then 1 else 2 end, inc.at_), '[]'::jsonb),
+         jsonb_build_object('incidents_total', count(*),
+           'critical', count(*) filter (where inc.sev='critical'),
+           'warning', count(*) filter (where inc.sev='warning'),
+           'info', count(*) filter (where inc.sev='info'))
+    into v_incidents, v_attn
+    from inc left join cameras c on c.id = inc.cam_id;
+
+  return jsonb_build_object(
+    'schema', 'daily_intelligence.v4',
+    'meta', jsonb_build_object('site', v_site.name, 'site_id', v_site.id, 'site_type', v_site.site_type,
+       'date', v_date, 'timezone', v_tz, 'generated_at', now(), 'partial_day', v_partial),
+    'day_boundaries', v_bounds,
+    'office', v_office,
+    'coverage', v_coverage,
+    'access_windows', v_episodes,
+    'restricted', case when coalesce((v_facts->>'restricted_configured')::boolean, true) then v_restricted
+                       else '[]'::jsonb end,
+    'day_facts', v_facts,
+    'after_hours', v_bounds->'after_hours',
+    'incidents', v_incidents,
+    'attention', v_attn,
+    'people', v_people,
+    'honesty', (select coalesce(jsonb_agg(to_jsonb(x)), '[]'::jsonb) from (
+        select 'Counts are camera detections, not a headcount of distinct people.'::text as x
+        union all select case when v_partial then 'Partial day: figures cover midnight to report time only.' end
+        union all select case when v_ratio is null then 'Monitoring coverage could not be confirmed for this window, so it is not counted as fully monitored; some activity may be unobserved.' end
+        union all select case when v_ratio < 1 then 'Monitoring had gaps in this window; some activity may be unobserved.' end
+        union all select case when coalesce((v_coverage#>>'{classes,recovered_seconds}')::numeric,
+                                            (v_coverage->>'recovered_camera_seconds')::numeric,0) > 0
+                    then 'Coverage separates LIVE monitored, RECOVERED from the recorder, and UNVERIFIED time — never blended.' end
+        union all select case when v_open is null then 'Business hours are not configured, so after-hours is not asserted.' end
+        union all select 'Visitor/staff labels are estimated behavioral classifications from movement patterns, not identities.'
+      ) z where x is not null));
+end $$;
+
 -- Data.
 truncate public.daily_intelligence_cache;
 
@@ -388,3 +553,33 @@ update public.chatgpt_hourly_reviews
    set summary = summary
  where hour_start > now() - interval '45 days'
    and (coalesce(summary,'') || ' ' || coalesce(review::text,'')) ~* '\m(labell?ed|configured)\M|PKT';
+
+-- Saved reports of the last 10 days at sites whose incidents the review settles: the fact sections are
+-- recomputed (incidents, attention, restricted, after hours, day facts); the written summary is kept.
+do $$
+declare r record; v jsonb; v_claims text := current_setting('request.jwt.claims', true);
+begin
+  for r in select s.id snap, s.site_id, s.report_date,
+                  (select m.user_id from public.memberships m where m.tenant_id = s.tenant_id
+                    order by (m.role = 'owner') desc, m.created_at limit 1) owner_id
+             from public.report_snapshots s
+             join public.site_business_context b on b.site_id = s.site_id
+            where s.report_date >= current_date - 10 and s.report_date < current_date
+              and b.notification_prefs->>'detection_incidents' = 'on'
+              and s.payload_schema = 'daily_intelligence.v4'
+  loop
+    begin
+      -- the day's figures are read as the site's owner (some parts check the caller's account)
+      perform set_config('request.jwt.claims', json_build_object('sub', r.owner_id, 'role', 'authenticated')::text, true);
+      v := public.wl_daily_intelligence(r.site_id, r.report_date, false);
+      update public.report_snapshots
+         set payload = payload || jsonb_build_object(
+               'incidents', v->'incidents', 'attention', v->'attention', 'restricted', v->'restricted',
+               'after_hours', v->'after_hours', 'day_facts', v->'day_facts', 'day_boundaries', v->'day_boundaries')
+       where id = r.snap;
+    exception when others then
+      raise notice '0205: report % (%) kept: %', r.snap, r.report_date, sqlerrm;
+    end;
+  end loop;
+  perform set_config('request.jwt.claims', coalesce(v_claims, ''), true);
+end $$;

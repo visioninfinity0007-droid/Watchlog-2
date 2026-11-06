@@ -4,7 +4,8 @@
 Self-contained and rolled back. Proves person alerts from a camera-hour the hourly review saw empty leave the
 after-hours count (an unreviewed camera keeps its alerts); a medium review opens an incident as attention, not
 critical; Attention shows the incident once with the review's title and note; "configured", "PKT" and
-"view labelled" are rewritten on save; the data step lowers medium-reviewed critical incidents.
+"view labelled" are rewritten on save; the data step lowers medium-reviewed critical incidents; the daily report
+lists the reviewed incident and leaves out rule incidents the system closed as duplicates.
 """
 from __future__ import annotations
 
@@ -122,6 +123,15 @@ def run() -> int:
             cur.execute(data_sql)
             step(one("select severity from operations_incidents where id=%s", gi[0])[0] == "attention",
                  "the data step lowers a medium-reviewed critical incident to attention")
+            cur.execute("""insert into intel_incidents (tenant_id,site_id,camera_id,incident_type,severity,occurred_at,source_kind,source_id,status,detail_json)
+                           values (%s,%s,%s,'restricted_area_activity','critical',%s,'event',gen_random_uuid(),'resolved',
+                                   '{"resolved_by_migration":"0197","resolved_reason":"superseded_by_reviewed_detection_incidents"}'::jsonb)""",
+                        (ten, site, gate, hs))
+            rep = as_auth(uid, "select wl_daily_intelligence(%s,%s,false)", site, local_today)[0]
+            sev = sorted((x["type"], x["severity"]) for x in rep["incidents"])
+            step(("restricted_area_activity", "warning") in sev and ("restricted_area_activity", "critical") not in sev
+                 and rep["attention"]["critical"] == 0,
+                 "the report lists the reviewed incident as warning and leaves out the system-closed duplicate", json.dumps([sev, rep["attention"]]))
             step(one("select wl_owner_words('The camera is not configured properly.')")[0] == "The camera is not configured properly.",
                  "other uses of 'configured' are left alone")
         finally:
