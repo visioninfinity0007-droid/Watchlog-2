@@ -64,8 +64,9 @@ def run() -> int:
 
             def view(days, source):
                 ev = one("""insert into events (tenant_id,site_id,camera_id,event_type,device_ts,agent_ts,received_at,dedupe_key,payload)
-                            values (%s,%s,%s,'person',now()-make_interval(days=>%s),now(),now(),gen_random_uuid()::text,'{}'::jsonb)
-                            returning id""", ten, site, cam, days)[0]
+                            values (%s,%s,%s,'person',now()-make_interval(days=>%s),now(),now(),gen_random_uuid()::text,%s::jsonb)
+                            returning id""", ten, site, cam, days,
+                     json.dumps({"source": "periodic_snapshot"} if source == "periodic" else {}))[0]
                 return one("""insert into snapshots (tenant_id,event_id,site_id,camera_id,image,bytes,content_type,captured_at,capture_source)
                               values (%s,%s,%s,%s,decode('ffd8ffd9','hex'),4,'image/jpeg',now()-make_interval(days=>%s),%s)
                               returning id""", ten, ev, site, cam, days, source)[0]
@@ -73,7 +74,7 @@ def run() -> int:
             old_check = view(10, "periodic")
             new_check = view(3, "periodic")
             old_alarm = view(10, "live_after_event")
-            very_old_alarm = view(31, "event_time")
+            very_old_alarm = view(31, "event_time")   # the provenance trigger types views from the event
             report = one("select wl_enforce_retention()")[0]
             left = {r[0] for r in cur.execute("select id from snapshots where tenant_id=%s", (ten,)).fetchall()}
             step(old_check not in left and new_check in left, "five-minute checks keep the plan's 7 days", str(left))
