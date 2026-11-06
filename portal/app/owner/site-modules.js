@@ -160,7 +160,9 @@ export function SiteRailFacts({ profile, day, label }) {
   if (!day) return null;
   const top = day.zones.filter(z => z.episodes > 0).sort((a, b) => b.activeMinutes - a.activeMinutes)[0];
   const facts = [];
-  if (day.opening?.at || day.firstActivity) facts.push(<Stat key="first" label={day.opening?.verified ? (profile.key === "factory" ? "Shift activity began" : "Activity began") : "First observed activity"} value={day.opening?.at || day.firstActivity} note={day.opening?.configured ? "configured " + day.opening.configured : null} />);
+  // 6 Nov 2026: night guards made "first observed activity" read 00:00; with working hours, show when the working day began.
+  if (day.openTime && !day.opening?.at) facts.push(<Stat key="first" label={profile.key === "factory" ? "Shift activity began" : "Activity began"} value="Not yet" note={"opens " + day.openTime} />);
+  else if (day.opening?.at || day.firstActivity) facts.push(<Stat key="first" label={day.opening?.verified ? (profile.key === "factory" ? "Shift activity began" : "Activity began") : "First observed activity"} value={day.opening?.at || day.firstActivity} note={day.opening?.configured ? "opens " + day.opening.configured : null} />);
   if (top) facts.push(<Stat key="top" label="Most active area" value={top.label} note={minutesLabel(top.activeMinutes) + " active"} />);
   if (profile.key === "retail" && day.peakHour !== null) facts.push(<Stat key="peak" label="Peak hour" value={hourRange(day.peakHour)} />);
   if ((profile.gapZones || []).length && day.gaps.length) facts.push(<Stat key="gap" label="Longest quiet period" value={minutesLabel(day.gaps[0].minutes)} note={day.gaps[0].label} />);

@@ -326,6 +326,7 @@ export function deriveSiteDay({ profile, daily, cameras, hours, coverage, gapThr
   out.firstActivity = starts.length ? hhmm(Math.min(...starts)) : (officeBrief.coverage?.first || null);
   out.lastActivity = ends.length ? hhmm(Math.max(...ends)) : (officeBrief.coverage?.last || null);
   const b = daily.day_boundaries || {};
+  out.openTime = hours?.open_time ? String(hours.open_time).slice(0, 5) : null;
   out.opening = b.opening_at ? { at: b.opening_at, confidence: b.confidence, low: !!b.low_confidence, configured: hours?.open_time ? String(hours.open_time).slice(0, 5) : null } : null;
   // "Activity began at X" is only a conclusion when the time before X was verified. Otherwise X is just the
   // first OBSERVED activity: full day coverage, or partial coverage whose known gaps all start after X.

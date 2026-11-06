@@ -7,6 +7,7 @@ import {clearRememberedSite,rememberSite,selectedSiteId} from "../site-context";
 export default function useCustomerSettings(){
   const[email,setEmail]=useState("");
   const[sites,setSites]=useState([]);
+  const[sitesLoaded,setSitesLoaded]=useState(false);
   const[siteId,setSiteId]=useState("");
   const[error,setError]=useState("");
   const[role,setRole]=useState("viewer");
@@ -17,9 +18,9 @@ export default function useCustomerSettings(){
 
   const loadSites=useCallback(async(preferred="")=>{
     const r=await supabase().rpc("wl_sites");
-    if(r.error){setError(say(r.error));return []}
+    if(r.error){setError(say(r.error));setSitesLoaded(true);return []}
     const list=r.data||[];
-    setSites(list);
+    setSites(list);setSitesLoaded(true);
     const requested=preferred||new URLSearchParams(location.search).get("site")||selectedSiteId()||"";
     const valid=list.some(s=>String(s.id)===String(requested));
     const next=valid?requested:(list[0]?.id||"");
@@ -91,7 +92,7 @@ export default function useCustomerSettings(){
     return r.data||{ok:true};
   }
 
-  return{
+  return{sitesLoaded,
     email,sites,siteId,current:sites.find(s=>s.id===siteId),
     error,setError,role,canManage:role==="owner"||role==="admin",
     privacy,privacyBusy,privacyNote,setPrivacyPermission,
