@@ -131,3 +131,16 @@ test("camera evidence: people and movement by default, views load as rows come i
   assert.match(src, /IntersectionObserver/);
   assert.doesNotMatch(src, /slice\(0,24\)/);
 });
+
+test("the same note on several cameras is shown once, listing them", async () => {
+  const { groupSame } = await pick("owner/hour-highlights.js", ["groupSame"]);
+  const g = groupSame([{ area: "A", note: "Too dark.", severity: "low" }, { area: "B", note: "Too dark.", severity: "low" },
+                       { area: "C", note: "Too dark.", severity: "low" }, { area: "A", note: "Door open.", severity: "medium" }]);
+  assert.equal(g.length, 2);
+  assert.equal(g[0].area, "3 cameras");
+  assert.equal(g[0].cameras, "A, B, C");
+  const { groupFaults } = await pick("site-health/health-workspace.js", ["groupFaults", "faultView"]);
+  const f = groupFaults([{ camera: "A", reason: "tamper" }, { camera: "B", reason: "tamper" }]);
+  assert.equal(f.length, 1);
+  assert.deepEqual(f[0].cameras, ["A", "B"]);
+});

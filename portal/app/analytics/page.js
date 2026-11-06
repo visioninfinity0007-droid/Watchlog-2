@@ -186,10 +186,11 @@ function GenericInsights({siteId,data,period,days,profile,siteDay,dayDate,failed
         :<Empty title="No activity insights yet.">Add an Activity Rule when you want WatchLog to measure a specific pattern.</Empty>}
     </Section>}
 
-    <Section title="Exceptions" count={after||null}>
-      {after?<div className="ow-rows"><Row tone="warn" title={"Seen "+after+" "+(after===1?"time":"times")+" after working hours"} body="Outside the site's working hours." meta={[range]} action={<a href={withSite("/notifications/",siteId)}>Review</a>}/></div>
-        :<Empty title="No after-hours activity was recorded in this period.">Only time with monitoring coverage is counted.</Empty>}
-    </Section>
+    {/* 6 Nov 2026 audit: this counts only the site's own activity rules; without rules it contradicted the after-hours figures. */}
+    {configured&&<Section title="Exceptions from your activity rules" count={after||null}>
+      {after?<div className="ow-rows"><Row tone="warn" title={"Your rules saw activity "+after+" "+(after===1?"time":"times")+" after working hours"} body="Outside the site's working hours." meta={[range]} action={<a href={withSite("/notifications/",siteId)}>Review</a>}/></div>
+        :<Empty title="Your activity rules saw nothing after working hours in this period.">Only time with monitoring coverage is counted.</Empty>}
+    </Section>}
   </>;
 }
 
@@ -303,7 +304,7 @@ export default function Analytics(){
 
   const rail=busy?null:<>
     <RailSection label="Monitoring coverage" action={<a href={withSite("/site-health/",siteId)}>Health</a>}>
-      {coverage===null?<Figure value="—" unit="not verified for this period"/>:<Figure value={coverage+"%"} unit={officePeriod?"of working hours, period average":"period average"}/>}
+      {coverage===null?<Figure value="—" unit="not verified for this period"/>:<Figure value={coverage+"%"} unit={(officePeriod?"of working hours watched, ":"")+(days===1?"last 24 hours":"average of the last "+days+" days")}/>}
       <div style={{marginTop:10}}><Ledger ratio={coverage===null?null:coverage/100}/></div>
       {(period||op)&&<p className="ow-rail-note">{period?period.observed+" of "+period.expected+" service days observed.":op.observed+" of "+op.days+" days observed."}</p>}
     </RailSection>

@@ -48,6 +48,18 @@ function recordingView(state){
   }
 }
 // Customer wording for a reported fault, and whether the owner (rather than WatchLog) needs to act.
+// 6 Nov 2026 audit: the same fault on several cameras is one card listing the cameras.
+export function groupFaults(faults){
+  const groups=new Map();
+  for(const f of faults||[]){
+    const v=faultView(f),key=v.label+"|"+v.action;
+    const g=groups.get(key)||{key,view:v,cameras:[]};
+    if(f?.camera&&!g.cameras.includes(f.camera))g.cameras.push(f.camera);
+    groups.set(key,g);
+  }
+  return [...groups.values()];
+}
+
 function faultView(f){
   const key=String(f?.reason||f?.reason_code||f?.type||f?.fault_type||"").toLowerCase();
   const views={
@@ -291,7 +303,9 @@ export default function HealthWorkspace(){
         :<div className="ow-rows">
           {!online&&<Row tone="bad" title="WatchLog connection lost" body="Check that the WatchLog computer at the site is switched on and online." meta={["Since "+(siteTime(lastSeen,tz,true)||"unknown")+" · site time","Owner action required"]}/>}
           {recorderIssues.map(r=>{const v=recorderView(r);return <Row key={"rec-"+r.id} tone={v.tone} title={r.name+" · "+v.label} body={v.action} meta={[impact.camerasAffectedBy(r)+" camera"+(impact.camerasAffectedBy(r)===1?"":"s")+" affected","Owner action required"]}/>})}
-          {cameraFaults.slice(0,8).map((f,i)=>{const v=faultView(f);return <Row key={f.id||i} tone="warn" title={f.camera?f.camera+" · "+v.label:v.label} body={v.action} meta={[f.camera?"Camera":"Camera system",v.owner?"Owner action required":"WatchLog is checking"]}/>})}
+          {groupFaults(cameraFaults).slice(0,8).map((g,i)=><Row key={g.key||i} tone="warn"
+            title={g.cameras.length>1?g.cameras.length+" cameras · "+g.view.label:(g.cameras[0]?g.cameras[0]+" · "+g.view.label:g.view.label)}
+            body={g.view.action} meta={[g.cameras.length>1?g.cameras.join(", "):(g.cameras[0]?"Camera":"Camera system"),g.view.owner?"Owner action required":"WatchLog is checking"]}/>)}
           {unreported.map(c=><Row key={"cam-"+c.key} tone="warn" title={c.name+" · "+(c.health.tone==="ok"?"Recording needs attention":c.health.label)} body={c.action} meta={["Camera","Owner action required"]}/>)}
           {online&&noSignal.map(c=><Row key={"input-"+c.id} tone="unknown"
             title={"No camera connected to input "+c.channel}
@@ -322,7 +336,7 @@ export default function HealthWorkspace(){
             <td><b>{c.name}</b></td>
             {multiRecorder&&<td>{c.recorder||"Not verified"}</td>}
             <td className={c.area==="Purpose not set"?"ow-muted":""}>{c.area}</td>
-            <td><Status tone={c.health.tone}>{c.health.label}</Status>{c.health.note&&<small>{c.health.note}</small>}</td>
+            <td>{c.attention&&c.health.tone==="ok"?<Status tone="warn">Needs a look</Status>:<Status tone={c.health.tone}>{c.health.label}</Status>}{c.health.note&&<small>{c.health.note}</small>}</td>
             <td><Status tone={c.recording.tone}>{c.recording.label}</Status>{c.recording.note&&<small>{c.recording.note}</small>}</td>
             <td className={c.attention?"":"ow-muted"}>{c.action}</td>
           </tr>)}</tbody>

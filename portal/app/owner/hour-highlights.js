@@ -20,6 +20,21 @@ export function checkTone(severity) {
 
 const SHOWN = 3;
 
+// 6 Nov 2026 audit: the same note on several cameras (night: "view too dark" x5) is one line listing them.
+export function groupSame(items, key = "note") {
+  const out = [];
+  const byNote = new Map();
+  for (const it of items || []) {
+    const k = String(it?.[key] || "") + "|" + String(it?.severity || "");
+    const g = byNote.get(k);
+    if (g) { if (it.area && !g.areas.includes(it.area)) g.areas.push(it.area); continue; }
+    const n = { ...it, areas: it.area ? [it.area] : [] };
+    byNote.set(k, n); out.push(n);
+  }
+  return out.map((g) => ({ ...g, area: g.areas.length > 2 ? g.areas.length + " cameras" : g.areas.join(" and ") || g.area,
+                           cameras: g.areas.length > 2 ? g.areas.join(", ") : null }));
+}
+
 export default function HourHighlights({ siteId, date, title }) {
   const [data, setData] = useState(undefined);
   const [all, setAll] = useState(false);
@@ -50,11 +65,11 @@ export default function HourHighlights({ siteId, date, title }) {
         <h3 style={{ fontSize: 15, margin: "0 0 4px" }}>{hourRangeLabel(h.hour)}</h3>
         {h.summary && <p style={{ margin: "0 0 8px" }}>{h.summary}</p>}
         {(h.to_check || []).length > 0 && <div className="ow-rows">
-          {h.to_check.map((c, i) => <Row key={"c" + i} compact tone={checkTone(c.severity)} title={c.area}
-            body={c.note} meta={[c.time, c.severity === "high" ? "Check now" : c.severity === "medium" ? "Check today" : null]} />)}
+          {groupSame(h.to_check).map((c, i) => <Row key={"c" + i} compact tone={checkTone(c.severity)} title={c.area}
+            body={c.note} meta={[c.cameras, c.time, c.severity === "high" ? "Check now" : c.severity === "medium" ? "Check today" : null]} />)}
         </div>}
         {(h.seen || []).length > 0 && <ul style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 14 }}>
-          {h.seen.map((s, i) => <li key={"s" + i}><b>{s.area}</b>{s.time ? <span className="ow-muted"> · {s.time}</span> : null} — {s.note}</li>)}
+          {groupSame(h.seen).map((s, i) => <li key={"s" + i} title={s.cameras || undefined}><b>{s.area}</b>{s.time ? <span className="ow-muted"> · {s.time}</span> : null} — {s.note}</li>)}
         </ul>}
       </article>)}
     </div>

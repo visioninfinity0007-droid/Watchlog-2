@@ -215,7 +215,7 @@ export default function CustomerHome(){
   const currentCoverage=coverageTruth(daily&&daily.coverage).pct;
   const completedCoverage=ratioPct(latestReport&&latestReport.payload&&latestReport.payload.coverage&&latestReport.payload.coverage.coverage_ratio);
   const coverage=currentCoverage!==null?currentCoverage:completedCoverage;
-  const coverageScope=currentCoverage!==null?"current reporting period":completedCoverage!==null?"latest completed service day":"current reporting period";
+  const coverageScope=currentCoverage!==null?"today, since midnight":completedCoverage!==null?"latest completed day":"today, since midnight";
   const completedMetrics=((latestReport&&latestReport.payload&&latestReport.payload.metrics)||[]).slice(0,4);
   const completedHighlights=((latestReport&&latestReport.payload&&latestReport.payload.highlights)||[]).slice(0,3);
   // Phase 28: one registry selects the profile and its composer for every site type, restaurant included.
