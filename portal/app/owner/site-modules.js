@@ -71,7 +71,7 @@ export function SiteTimeline({ profile, day, first }) {
   // were active; offices and stores show activity episodes per hour.
   const op = (profile.gapZones || []).length > 0 && day.timeline.some(t => t.operationalShare !== null);
   const peak = day.peakHour;
-  return <Section first={first} title={profile.operationsTitle || "Activity through the day"} note={op ? "Share of each hour that operational areas were active, averaged across areas" : "Activity episodes per hour from configured cameras · not unique people"}>
+  return <Section first={first} title={profile.operationsTitle || "Activity through the day"} note={op ? "Share of each hour that operational areas were active, averaged across areas" : "Busy periods each hour · a busy period can include several people"}>
     <Bars question={op ? "When were operational areas active?" : "When was " + (profile.activityNoun || "activity") + " highest?"} height={110}
       series={day.timeline.map(t => ({ label: hourLabel(t.hour).replace(" ", ""), value: op ? t.operationalShare || 0 : t.episodes, display: op ? (t.operationalShare || 0) + "%" : undefined, peak: !op && t.hour === peak, title: hourRange(t.hour) + ": " + (op ? (t.operationalShare || 0) + "% of the hour active" : t.episodes + " episodes") }))}
       legend={<span>{op ? "Share of the hour the work areas were busy" : "Busy periods"}</span>} />
@@ -104,7 +104,7 @@ const VEHICLE_SCOPE = { warehouse: "gate, yard and dock cameras", factory: "gate
 export function SiteVehicles({ profile, day }) {
   if (!day.vehicles) return null;
   const v = day.vehicles;
-  return <Section title="Vehicle movement" note={"Vehicle episodes at " + (VEHICLE_SCOPE[profile?.key] || "configured vehicle cameras") + " · not separate vehicles, not time on site"}>
+  return <Section title="Vehicle movement" note={"Vehicle visits at " + (VEHICLE_SCOPE[profile?.key] || "the vehicle cameras") + " · not separate vehicles, not time on site"}>
     <Metrics items={[
       { value: String(v.episodes), label: "Vehicle visits", primary: true },
       { value: v.medianDwellMinutes === null ? null : minutesLabel(v.medianDwellMinutes), label: "Median time at a camera", unknown: "Not available" },

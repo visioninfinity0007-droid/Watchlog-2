@@ -265,7 +265,7 @@ export default function CustomerIncidents(){
     </>}>
     {error&&<Notice tone="bad">{error}</Notice>}
     {note&&<Notice>{note}</Notice>}
-    {rows===null?<Loading label="Checking recent incidents"/>:rows.length===0?<Empty title={"No incident episodes in the "+periodLabel+"."} action={<a className="ow-btn quiet small" href={withSite("/site-health/",siteId)}>Check monitoring coverage</a>}>Check monitoring coverage before treating this as a complete security picture.</Empty>:<>
+    {rows===null?<Loading label="Checking recent incidents"/>:rows.length===0?<Empty title={"No incidents in the "+periodLabel+"."} action={<a className="ow-btn quiet small" href={withSite("/site-health/",siteId)}>Check monitoring coverage</a>}>Check monitoring coverage before treating this as a complete security picture.</Empty>:<>
       {lead&&<Lead tone={lead.tone} title={lead.title} body={lead.body}/>}
       <section className={styles.layout}>
         <div className={styles.queue}>

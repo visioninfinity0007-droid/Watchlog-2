@@ -401,7 +401,7 @@ export default function CustomerReports(){
     monthly:`Explain the last 30 service days for ${restaurantName}. Identify weekly, weekday and hourly demand, covers and party-size patterns, table use, service-responsiveness trends and practical improvements only where the represented days are sufficient.`
   };
   const officePrompts={
-    daily:"Explain today's office report in natural management language. Lead with what needs attention, monitoring confidence and practical improvements. Do not call activity detections unique people.",
+    daily:"Explain today's office report in natural management language. Lead with what needs attention, monitoring confidence and practical improvements. Do not call sightings unique people.",
     yesterday:"Explain the last completed working-day office report. Lead with security attention, office activity, after-hours exceptions, coverage and practical improvements.",
     week:"Explain the last 7 completed working days for this office. Identify repeated security/activity/coverage patterns and practical improvements.",
     monthly:"Explain the last 30 completed calendar days for this office, separating working and non-working patterns and surfacing repeated improvements."
