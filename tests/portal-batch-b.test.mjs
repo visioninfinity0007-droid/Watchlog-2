@@ -144,3 +144,9 @@ test("the same note on several cameras is shown once, listing them", async () =>
   assert.equal(f.length, 1);
   assert.deepEqual(f[0].cameras, ["A", "B"]);
 });
+
+test("Insights page defines every value it renders (6 Nov crash: configured is not defined)", () => {
+  const src = read("analytics/page.js");
+  const page = src.slice(src.indexOf("export default function"));
+  assert.match(page, /const configured=\(data\?\.by_rule\|\|\[\]\)\.length>0;/);
+});
