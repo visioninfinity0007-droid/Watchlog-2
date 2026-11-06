@@ -48,6 +48,16 @@ function recordingView(state){
   }
 }
 // Customer wording for a reported fault, and whether the owner (rather than WatchLog) needs to act.
+// 0207 audit: report actions about what a camera can see (glare, darkness, angle, lens) belong on System Health.
+const VIEW_WORDS=/glare|too dark|dark view|darkness|night ?time|night visib|night vision|visibility|black (view|recording)|obscur|blurr|lens|camera angle|illumination|lighting/i;
+export function cameraViewIssues(items,date){
+  return (Array.isArray(items)?items:[]).filter(a=>a&&VIEW_WORDS.test(String(a.title||"")+" "+String(a.body||""))).slice(0,4)
+    .map((a,i)=>({key:a.id||String(i),title:String(a.title||"Check a camera view"),body:String(a.body||""),date:dayName(date)}));
+}
+function dayName(d){
+  try{return new Intl.DateTimeFormat("en-PK",{day:"numeric",month:"short",timeZone:"UTC"}).format(new Date(d+"T00:00:00Z"))}catch{return String(d||"")}
+}
+
 // 6 Nov 2026 audit: the same fault on several cameras is one card listing the cameras.
 export function groupFaults(faults){
   const groups=new Map();
@@ -104,6 +114,7 @@ export default function HealthWorkspace(){
   const[error,setError]=useState("");
   const[loading,setLoading]=useState(true);
   const[inputBusy,setInputBusy]=useState("");
+  const[viewIssues,setViewIssues]=useState([]);
 
   const load=useCallback(async()=>{
     const g=await requireTenant();if(!g)return;
@@ -136,6 +147,21 @@ export default function HealthWorkspace(){
 
   useEffect(()=>{load()},[load]);
   useEffect(()=>{if(siteId)refresh(siteId)},[siteId,refresh]);
+  // 0207 audit: camera views the review flagged (glare, too dark at night) are owner actions here too, not only in the report.
+  useEffect(()=>{
+    let live=true;setViewIssues([]);
+    if(!siteId)return undefined;
+    (async()=>{
+      const sb=supabase();
+      const w=await sb.rpc("wl_my_report_window",{p_site_id:siteId,p_days:7,p_end_date:null});
+      const date=(w.data?.saved_reports||[]).map(x=>x?.service_date).filter(Boolean).sort().pop();
+      if(!live||!date)return;
+      const snap=await sb.rpc("wl_my_report_snapshot",{p_site_id:siteId,p_date:date});
+      if(!live||snap.error)return;
+      setViewIssues(cameraViewIssues(snap.data?.payload?.action_items,date));
+    })();
+    return()=>{live=false};
+  },[siteId]);
   useEffect(()=>{if(!siteId)return;const t=setInterval(()=>refresh(siteId),15000);return()=>clearInterval(t)},[siteId,refresh]);
 
   async function choose(id){
@@ -258,7 +284,7 @@ export default function HealthWorkspace(){
   }).sort((a,b)=>Number(b.attention)-Number(a.attention));
   // Cameras whose own state needs checking but which have no reported fault row.
   const unreported=online?ledger.filter(c=>c.attention&&!c.reported&&!recorderIssueCameraIds.has(String(c.key))):[];
-  const ownerActions=recorderIssues.length+cameraFaults.map(faultView).filter(v=>v.owner).length+unreported.length+(online?noSignal.length:0)+(!online&&ever?1:0);
+  const ownerActions=viewIssues.length+recorderIssues.length+cameraFaults.map(faultView).filter(v=>v.owner).length+unreported.length+(online?noSignal.length:0)+(!online&&ever?1:0);
 
   const rail=ctx?<>
     <RailSection label="Coverage today">
@@ -316,9 +342,13 @@ export default function HealthWorkspace(){
               <button type="button" className="ow-btn quiet small" disabled={Boolean(inputBusy)} onClick={()=>answerInput(c,"camera_expected")}>A camera should be here</button>
             </span>:null}/>)}
           {online&&!recorderIssues.length&&!cameraFaults.length&&!unreported.length&&!noSignal.length&&(stats.healthUnknown||stats.recordingUnknown)?<Row tone="unknown" title="Some camera states are Not verified" body="No current fault is reported, but some health or recording states are still unverified. Check the cameras below before treating the picture as complete." meta={["No owner action yet"]}/>:null}
-          {online&&!recorderIssues.length&&!cameraFaults.length&&!unreported.length&&!noSignal.length&&!stats.healthUnknown&&!stats.recordingUnknown&&<Row tone="ok" title="No current monitoring fault is reported" meta={["No owner action required"]}/>}
+          {online&&!recorderIssues.length&&!cameraFaults.length&&!unreported.length&&!noSignal.length&&!stats.healthUnknown&&!stats.recordingUnknown&&<Row tone="ok" title="No current monitoring fault is reported" meta={[viewIssues.length?"Camera views to improve are listed below":"No owner action required"]}/>}
         </div>}
       </Section>
+
+      {viewIssues.length>0&&<Section title="Camera views to improve" count={viewIssues.length} note="From WatchLog's review of the cameras">
+        <div className="ow-rows">{viewIssues.map(v=><Row key={v.key} tone="warn" title={v.title} body={v.body} meta={["Seen in the review of "+v.date,"Owner action required"]}/>)}</div>
+      </Section>}
 
       <Section title="What could not be verified today" note={"Since midnight · site time"+(coveragePct!==null?" · "+coveragePct+"% verified":"")}>
         {coveragePct===null?<Empty title="Today's coverage is not verified yet.">Unverified time is not treated as quiet time.</Empty>

@@ -32,7 +32,7 @@ export default function SiteList({settings}){
           <i className={"ow-row-tick "+t} aria-hidden="true"/>
           <div className="ow-row-main">
             <h3>{s.name}</h3>
-            <div className="ow-row-meta"><span>{s.cameras==null?"Cameras not counted yet":s.cameras+" camera"+(s.cameras===1?"":"s")}</span><span>{s.timezone||"Timezone not set"}</span><span>Last activity {fmt(s.last_event,s.timezone)}</span></div>
+            <div className="ow-row-meta"><span>{(()=>{const n=s.monitored_cameras??s.cameras;return n==null?"Cameras not counted yet":n+" camera"+(n===1?"":"s")})()}</span><span>{s.timezone||"Timezone not set"}</span><span>Last activity {fmt(s.last_event,s.timezone)}</span></div>
           </div>
           <div className="ow-row-act"><Status tone={t}>{label}</Status></div>
         </article>
@@ -54,7 +54,7 @@ export default function SiteList({settings}){
       <Section title="Ask WatchLog privacy" note="Controlled per site and off by default. These permissions only affect how Ask WatchLog may process information when answering questions." action={!settings.canManage?<span className="ow-pill">View only</span>:null}>
         <div className="ow-rows" aria-busy={!settings.privacy.loaded||Boolean(settings.privacyBusy)}>
           <Row tone={settings.privacy.loaded?"neutral":"unknown"} title="Written site information"
-            body="Allows approved online AI processing to use text such as site status, reports and your questions. Camera images are not included by this permission."
+            body="Allows approved online AI processing to use text such as site status, reports and your questions. Camera views are not included by this permission."
             meta={[settings.privacy.loaded?(settings.privacy.text?"Allowed":"Off"):"Checking…"]}
             action={settings.canManage?<button type="button" aria-pressed={settings.privacy.text} className="ow-btn quiet small" disabled={!settings.privacy.loaded||Boolean(settings.privacyBusy)||settings.privacy.evidence} onClick={()=>settings.setPrivacyPermission("text",!settings.privacy.text)}>{settings.privacyBusy==="text"?"Saving…":settings.privacy.text?"Turn off":"Allow text only"}</button>:null}/>
           <Row tone={settings.privacy.loaded?"neutral":"unknown"} title="Camera evidence"

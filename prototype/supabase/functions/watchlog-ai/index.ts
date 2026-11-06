@@ -4,6 +4,7 @@ import { applyCustomerVocabulary, customerCardData, harnessMessage, harnessTenan
 import { groundRecorderCards, recorderCardData, verifiedOnThisRecorder } from "./recorder_card.ts";
 import { siteControlTarget, targetSiteControlActions } from "./site_control_target.ts";
 import { reviewRequestAck, reviewRequestRefused, visualReviewIntent } from "./review_request.ts";
+import { closingQuestionUsesLastDay, localClock } from "./closing_window.ts";
 import { buildProvider, legacyEnvProvider } from "./providers/registry.ts";
 import type { ChatMessage } from "./providers/types.ts";
 import {
@@ -359,7 +360,11 @@ async function gatherTools(sb: any, prompt: string, siteId: string, ctx: Json) {
     overnightIntent &&
     siteType === "restaurant" &&
     ctx?.business_context?.overnight === true;
-  const serviceDayIntent = yesterdayIntent || overnightServiceDayIntent;
+  const bcx = ctx?.business_context || {};
+  const clock = localClock(tz);
+  const workingToday = Array.isArray(bcx.working_days) ? bcx.working_days.map(Number).includes(clock.isoWeekday) : true;
+  const lastNightIntent = closingQuestionUsesLastDay(p, clock.hhmm, bcx.close_time, workingToday);
+  const serviceDayIntent = yesterdayIntent || overnightServiceDayIntent || lastNightIntent;
   const out: Json = {
     site_local_date: today,
     last_completed_business_date: lastCompletedBusinessDate,
