@@ -62,6 +62,25 @@ At full HD each view is ~200–250 KB, about 1 GB a day per site if every view w
 
 **Effort:** A1–A2 about 3–4 days including tests and an agent release; A3 per site with the owner; A4 about 2 days (database job and retention).
 
+### Part A progress (6 Nov 2026)
+
+| Step | State |
+|---|---|
+| A1 probe + A2 sharp views | Built and tested; in Agent **5.1.12** (website `latest`). Live only after it is installed at each site (Repair-Upgrade, ~5 min per site). |
+| A3 recorder settings | Waiting for the probe results from 5.1.12, then the owners' OK. |
+| A4 storage rule | Built (migration 0210, PR): alarm views kept at least 30 days, five-minute checks the plan's period. 5.1.12 never enlarges five-minute checks, so no shrinking is needed. Not applied yet. |
+| A5 measure | Baseline below; re-measure one week after sharp views are on. |
+
+**Baseline, 7 days to 6 Nov 2026** (before sharp views):
+
+| | Al-Khalid | HASCO |
+|---|---|---|
+| Hours whose review mentions dark, glare or unclear views | 99% | 30% |
+| Alert reviews rated "unclear" | 26% (day 4%, night 61%) | 13% (day 15%, night 8%) |
+
+Expectation: sharp views should lower HASCO's daytime "unclear" and help Al-Khalid by day. Al-Khalid's night
+problem is darkness and doorway glare; that needs the lighting / night-vision fixes, not more pixels.
+
 ## Part B — Known people (opt-in add-on)
 
 ### What the owner gets
