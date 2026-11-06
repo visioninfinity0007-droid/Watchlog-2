@@ -674,6 +674,8 @@ jobs:
         run: python prototype/tests/e2e_review_counts_no_person_alerts_pg.py
       - name: Attention shows one item per review note (0207)
         run: python prototype/tests/e2e_attention_once_per_note_pg.py
+      - name: Site list counts monitored cameras, fast (0208)
+        run: python prototype/tests/e2e_site_list_pg.py
       - name: Multi-recorder capabilities — recorder-scoped overlay and site truth (0149)
         run: python prototype/tests/e2e_multi_recorder_capabilities_pg.py
       - name: Multi-recorder camera jobs — deterministic recorder routing (0150)
