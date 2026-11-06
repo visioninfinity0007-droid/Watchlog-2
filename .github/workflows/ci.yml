@@ -680,6 +680,8 @@ jobs:
         run: python prototype/tests/e2e_alarm_view_retention_pg.py
       - name: People module - identification, attendance, headcount, productivity (0211)
         run: python prototype/tests/e2e_people_module_pg.py
+      - name: People module in the day facts and daily report (0212)
+        run: python prototype/tests/e2e_people_in_reports_pg.py
       - name: Multi-recorder capabilities — recorder-scoped overlay and site truth (0149)
         run: python prototype/tests/e2e_multi_recorder_capabilities_pg.py
       - name: Multi-recorder camera jobs — deterministic recorder routing (0150)
