@@ -139,6 +139,13 @@ Part A (sharper views) is the groundwork: faces need sharp alarm views.
 | B5 | Reports and Ask WatchLog: daily attendance and headcount lines; "When did Ahmed arrive?" |
 | B6 | Pilot and accuracy report, then offered to all tenants |
 
+### Part B progress (6 Nov 2026)
+
+**Live for every tenant** (PR #189, migration 0211, portal 43e65cde, `watchlog-people-worker` on the server):
+B1 database, B2 people worker (YuNet + SFace), B3 attendance / headcount / productivity, B4 People page
+(More -> People). Off at every site until an owner turns it on (with the entrance-signage confirmation) and
+adds people with recorded consent. Still to do: B5 (daily report and Ask WatchLog lines), B6 pilot.
+
 ## Decisions
 
 1. Part A: approved; 5.1.12 to be installed at each site.
