@@ -1,6 +1,6 @@
 # Sharper camera views and the Known people add-on
 
-Plan, 6 November 2026. Two parts: first get better camera views from the cameras sites already have (settings and agent change, no new hardware), then build the opt-in Known people add-on on top of them.
+Plan, 6 November 2026. Product-wide: both parts are part of the WatchLog solution for every tenant, current and future; Al-Khalid and HASCO are only where they are measured and piloted first. Two parts: first get better camera views from the cameras sites already have (settings and agent change, no new hardware), then build the opt-in Known people add-on on top of them.
 
 ## What we found
 
@@ -68,7 +68,7 @@ At full HD each view is ~200–250 KB, about 1 GB a day per site if every view w
 |---|---|
 | A1 probe + A2 sharp views | Built and tested; in Agent **5.1.12** (website `latest`). Live only after it is installed at each site (Repair-Upgrade, ~5 min per site). |
 | A3 recorder settings | Waiting for the probe results from 5.1.12, then the owners' OK. |
-| A4 storage rule | Built (migration 0210, PR): alarm views kept at least 30 days, five-minute checks the plan's period. 5.1.12 never enlarges five-minute checks, so no shrinking is needed. Not applied yet. |
+| A4 storage rule | **Live** (migration 0210, PR #188, every tenant): alarm views kept at least 30 days, five-minute checks the plan's period. 5.1.12 never enlarges five-minute checks, so no shrinking is needed. |
 | A5 measure | Baseline below; re-measure one week after sharp views are on. |
 
 **Baseline, 7 days to 6 Nov 2026** (before sharp views):
@@ -82,6 +82,8 @@ Expectation: sharp views should lower HASCO's daytime "unclear" and help Al-Khal
 problem is darkness and doorway glare; that needs the lighting / night-vision fixes, not more pixels.
 
 ## Part B — Known people (opt-in add-on)
+
+Offered to any tenant as an opt-in add-on (any site type), switched on per site once its entrance camera is in place.
 
 ### What the owner gets
 
