@@ -66,7 +66,7 @@ def run() -> int:
                        "highlights": ["Channel 5 (ch 5) repeatedly showed black views.", "Busy around noon."],
                        "action_items": [{"id": "black", "title": "Restore black camera views", "body": "Channel 5 (ch 5), Channel7 (ch 7) and Channel8 (ch 8) repeatedly showed black views."},
                                         {"id": "dark", "title": "Improve the dark view", "body": "Armory (ch 6) showed a dark view in the morning."}]}
-            sid = one("""insert into report_snapshots (tenant_id,site_id,report_date,payload) values (%s,%s,current_date-1,%s::jsonb) returning id""",
+            sid = one("""insert into report_snapshots (tenant_id,site_id,report_date,payload,payload_schema) values (%s,%s,current_date-1,%s::jsonb,'daily_intelligence.v4') returning id""",
                       ten, site, json.dumps(payload))[0]
             cur.execute(sql)
             summ, rv = one("select summary, review from chatgpt_hourly_reviews where id=%s", rid)
