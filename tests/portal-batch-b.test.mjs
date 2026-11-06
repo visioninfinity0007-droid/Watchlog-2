@@ -48,7 +48,7 @@ test("incidents: customer titles, text and the review's verdict in plain words",
   assert.equal(m.incidentText({ incident_type: "restricted_area_activity", camera: "Armory Gate" }), "Seen at Armory Gate, a restricted area, after working hours.");
   assert.equal(m.settledLine({ settled: "normal", moments: [{}] }).title, "Checked: normal activity");
   assert.equal(m.settledLine({ settled: "high", moments: [{}] }).tone, "bad");
-  assert.equal(m.settledLine({ moments: [] }).title, "Waiting for review");
+  assert.equal(m.settledLine({ moments: [] }).title, "Being checked");
   assert.equal(m.momentTitle({ verdict: "real", attention: "low" }), "Normal activity");
   assert.equal(m.momentTitle({ verdict: "real", attention: "medium", title: "Person at gate after closing" }), "Person at gate after closing");
   assert.equal(m.momentText({ verdict: "real", people: 2 }), "2 people were seen.");
@@ -109,4 +109,12 @@ test("customer pages keep internal camera rows and developer notes out", async (
   assert.deepEqual(customerStudio({ sites: [{ cameras: [{ name: "Reception", channel: "1" }, { name: "MediaProfile_Channel1_MainStream" }] }] }).sites[0].cameras.map((c) => c.name), ["Reception"]);
   for (const f of ["control-room/legacy.js", "control-room/reports/page.js", "analytics/studio/page.js"]) assert.match(read(f), /customer-cameras/, f);
   assert.doesNotMatch(read("site-control/recorder-control.js"), /note:cap\.constraints/);
+});
+
+test("0202: incidents being checked are not urgent and not counted as needing review", () => {
+  const src = read("incidents/customer-workspace.js");
+  assert.match(src, /function isChecking\(r\)/);
+  assert.match(src, /x==="candidate"\?"Being checked"/);
+  assert.match(src, /!isChecking\(selected\)&&<Status tone=\{severityTone/);
+  assert.match(src, /return !isChecking\(r\)&&/);
 });

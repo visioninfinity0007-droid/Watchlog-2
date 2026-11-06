@@ -30,7 +30,7 @@ export function settledLine(review){
   if(review.settled==="medium")return{tone:"warn",title:"Worth a look",body:"WatchLog's review found something you should check."};
   if(review.settled==="false_alarm")return{tone:"unknown",title:"False alarm",body:"WatchLog's review found nothing there."};
   if(review.settled==="normal")return{tone:"ok",title:"Checked: normal activity",body:"WatchLog's review found nothing that needs your action."};
-  if(!n)return{tone:"unknown",title:"Waiting for review",body:"WatchLog checks new activity within about 15 minutes."};
+  if(!n)return{tone:"unknown",title:"Being checked",body:"WatchLog checks new activity within about 15 minutes and tells you only if it needs your attention."};
   return null;
 }
 export function momentTitle(m){
@@ -52,8 +52,11 @@ function momentTone(m){return m?.attention==="high"?"bad":m?.attention==="medium
 function when(v,timeZone){if(!v)return"Not recorded";try{return new Intl.DateTimeFormat("en-PK",{timeZone:timeZone||"Asia/Karachi",day:"numeric",month:"short",hour:"numeric",minute:"2-digit",hour12:true}).format(new Date(v))+" · site time"}catch{return String(v)}}
 function duration(v){const n=Math.max(0,Math.round(Number(v||0)));if(!n)return"—";if(n<60)return n+"s";const m=Math.floor(n/60),s=n%60;return s?m+"m "+s+"s":m+"m"}
 function severityTone(v){const x=String(v||"").toLowerCase();return x==="critical"?"bad":x==="warning"||x==="high"?"warn":"info"}
-function reviewTone(v){const x=String(v||"open").toLowerCase();return x==="resolved"?"ok":x==="dismissed"?"unknown":"warn"}
-function needsReview(r){return Boolean(r?.review_required)||["candidate","open","acknowledged"].includes(String(r?.review_status||"").toLowerCase())}
+function reviewTone(v){const x=String(v||"open").toLowerCase();return x==="resolved"?"ok":x==="dismissed"||x==="candidate"?"unknown":"warn"}
+// 0202: a new incident is "being checked" until WatchLog's review has looked at it; it is not counted as needing review.
+function isChecking(r){return String(r?.review_status||"").toLowerCase()==="candidate"}
+function statusLabel(v){const x=String(v||"open").toLowerCase();return x==="candidate"?"Being checked":human(x)}
+function needsReview(r){return !isChecking(r)&&(Boolean(r?.review_required)||["open","acknowledged"].includes(String(r?.review_status||"").toLowerCase()))}
 function summaryText(r){const s=r?.summary||{};return s.headline||s.summary||s.description||r?.detail?.summary||r?.detail?.description||incidentText(r)}
 function evidenceLabel(r){
   const s=r?.summary||{},footage=String(s.footage_status||"").toLowerCase();
@@ -240,7 +243,7 @@ export default function CustomerIncidents(){
   // Exception queue first, already-handled incidents after it.
   const ordered=useMemo(()=>{
     const list=[...(rows||[])];
-    return list.sort((a,b)=>(needsReview(a)?0:1)-(needsReview(b)?0:1));
+    return list.sort((a,b)=>(needsReview(a)?0:isChecking(a)?1:2)-(needsReview(b)?0:isChecking(b)?1:2));
   },[rows]);
 
   let lead=null;
@@ -274,7 +277,7 @@ export default function CustomerIncidents(){
               <span className={styles.itemMeta}><span>{r.camera||"Site"}</span><span>{when(r.started_at||r.opened_at,tz)}</span></span>
               <span className={styles.itemSummary}>{summaryText(r)}</span>
             </span>
-            <span className={styles.itemSide}><Status tone={reviewTone(r.review_status)}>{human(r.review_status||"Open")}</Status></span>
+            <span className={styles.itemSide}><Status tone={reviewTone(r.review_status)}>{statusLabel(r.review_status||"Open")}</Status></span>
           </button>})}</div>
         </div>
 
@@ -282,8 +285,8 @@ export default function CustomerIncidents(){
           <div className={styles.detailHead}>
             <h2>{incidentTitle(selected.incident_type)}</h2>
             <div className={styles.badges}>
-              <Status tone={severityTone(selected.severity)}>{human(selected.severity||"Recorded")}</Status>
-              <Status tone={reviewTone(selected.review_status)}>{human(selected.review_status||"Open")}</Status>
+              {!isChecking(selected)&&<Status tone={severityTone(selected.severity)}>{human(selected.severity||"Recorded")}</Status>}
+              <Status tone={reviewTone(selected.review_status)}>{statusLabel(selected.review_status||"Open")}</Status>
               <Status tone={evidenceLabelTone(selected)}>{evidenceLabel(selected)}</Status>
             </div>
           </div>
@@ -324,7 +327,7 @@ export default function CustomerIncidents(){
                 </div>
                 <div className="ow-row-act">{clip.status==="ready"&&<button type="button" className="ow-btn small quiet" disabled={busy==="clip:"+clip.request_id} aria-busy={busy==="clip:"+clip.request_id} onClick={()=>downloadClip(clip)}>{busy==="clip:"+clip.request_id?"Preparing…":"Download "+(bytesLabel(clip.bytes)||"footage")}</button>}</div>
               </div>)}
-            </div>:<p className="ow-muted">No recording has been requested for this incident. The camera view WatchLog checked is shown above.</p>}
+            </div>:<p className="ow-muted">{(review?.moments||[]).some(m=>m.has_view)?"No recording has been requested for this incident. The camera view WatchLog checked is shown above.":"No recording has been requested for this incident."}</p>}
           </section>
 
           <details className="ow-details" style={{marginTop:20}}>

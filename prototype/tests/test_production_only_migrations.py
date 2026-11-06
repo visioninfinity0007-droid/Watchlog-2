@@ -193,8 +193,9 @@ def _live_functions(conn) -> dict:
 REDEFINED_LATER = {
     # 0180: camera notifications per fault type; 0181: answered review requests; 0184: reviewed moments
     # needing attention; 0198: only open incidents; 0199: links to the exact item, customer titles;
-    # 0200: cameras with the same name told apart. Same grants and search_path.
-    "wl_notifications(uuid,integer)": ("0200_camera_labels_crowd.sql", "d4012830ba4eb60e58ce0da4c02902ce"),
+    # 0200: cameras with the same name told apart; 0202: only incidents the review opened.
+    # Same grants and search_path.
+    "wl_notifications(uuid,integer)": ("0202_review_before_owner.sql", "1847e72fc3657c2207fded3f3595081b"),
 }
 
 
