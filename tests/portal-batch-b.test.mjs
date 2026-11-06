@@ -232,3 +232,22 @@ test("B6: Check names shows the camera view, measures accuracy and sets strictne
   assert.equal(nextLevel("strictest", "stricter"), "strictest");
   assert.equal(nextLevel(undefined, "looser"), "looser");
 });
+
+test("People figures as planned: month attendance, staffed hours, time away, work area edit, sign text", async () => {
+  const src = read("people/customer-workspace.js");
+  assert.ok(src.includes('rpc("wl_update_person"'), "work area can be changed for a person already on the list");
+  assert.match(src, /Longest away from work area/);
+  assert.match(src, /In working hours/);
+  assert.match(src, /This month/);
+  assert.match(src, /Copy sign text/);
+  assert.match(src, /pick them from the day's visitors on Check names/);
+  const { staffedLine, monthLine } = await pick("people/customer-workspace.js", ["staffedLine", "monthLine"]);
+  const SIGN_TEXT = src.match(/export const SIGN_TEXT="([^"]+)"/)[1];
+  assert.deepEqual(staffedLine({ working_hours: 9, staffed_hours: 5 }),
+    { value: "5.0 of 9 h", label: "Staffed during working hours", note: "56% of working hours had staff on site" });
+  assert.equal(staffedLine({ working_hours: null, staffed_hours: null }), null);
+  assert.equal(monthLine({ days_present_month: 12 }, { month_working_days: 15 }), "12 of 15 days");
+  assert.equal(monthLine({}, { month_working_days: 15 }), "—");
+  assert.match(SIGN_TEXT, /Visitors are not identified/);
+  assert.doesNotMatch(SIGN_TEXT, /AI|ChatGPT|WatchLog/);
+});

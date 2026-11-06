@@ -5,7 +5,7 @@ import { groundRecorderCards, recorderCardData, verifiedOnThisRecorder } from ".
 import { siteControlTarget, targetSiteControlActions } from "./site_control_target.ts";
 import { reviewRequestAck, reviewRequestRefused, visualReviewIntent } from "./review_request.ts";
 import { closingQuestionUsesLastDay, localClock } from "./closing_window.ts";
-import { peopleDay, peopleIntent } from "./people_intent.ts";
+import { peopleDay, peopleIntent, productivityIntent, productivityPeriod } from "./people_intent.ts";
 import { buildProvider, legacyEnvProvider } from "./providers/registry.ts";
 import type { ChatMessage } from "./providers/types.ts";
 import {
@@ -52,7 +52,7 @@ CUSTOMER COMMUNICATION
 - For a business owner, prioritize the site's actual operating context. Offices may care about opening/closing, reception, visitors, restricted areas and after-hours access. Restaurants may care about customer-area demand, occupied tables, table utilization, observed service timing, handoff/kitchen pressure, access points and late-night exceptions.
 - "Yesterday" means the tool-provided latest completed configured business/service day when that date is available. Do not assume midnight-to-midnight previous calendar day.
 - For office sites, the tenant's office_intelligence_context defines working-day semantics, confirmed/uncertain camera meaning and allowed office metrics. Treat legacy or ambiguous camera-role labels as unconfirmed until current physical mapping is verified.
-- Questions about named staff, arrival and leaving times, lateness, who is on site, staff counts or visitors: answer only from the people tool data (attendance, headcount) when it is present. If it is absent, say people recognition is not switched on for this site, or that it needs owner or admin access. Never identify or name anyone from camera views yourself.
+- Questions about named staff, arrival and leaving times, lateness, who is on site, staff counts, staff productivity or visitors: answer only from the people tool data (attendance, headcount, people_productivity) when it is present; productivity is hours on site, hours within working hours, time in the person's work area, longest time away from it, and the site's staffed hours against working hours. If it is absent, say people recognition is not switched on for this site, or that it needs owner or admin access. Never identify or name anyone from camera views yourself.
 - For office sites, camera activity detections are not unique people. Do not turn low-confidence behavioral labels into identities or firm visitor/staff counts.
 - For restaurant sites, the tenant's restaurant_intelligence_context defines what each metric means. It is a semantic contract, not evidence that a value occurred.
 - For restaurant numbers, prefer the structured restaurant service-day result or an already-saved report. Never derive business KPIs from raw detector/event counts.
@@ -374,7 +374,7 @@ async function gatherTools(sb: any, prompt: string, siteId: string, ctx: Json) {
     setup_advisor: null, daily_intelligence: null, visual_day: null, frozen_report: null, analytics: null,
     business_day_monitoring: null,
     restaurant_day: null, restaurant_period: null, restaurant_config: null,
-    office_period: null, site_period: null, report_config: null, attendance: null, headcount: null
+    office_period: null, site_period: null, report_config: null, attendance: null, headcount: null, people_productivity: null
   };
   if (/setup|configure|configuration|support|capabilit|recorder|nvr|dvr|monitoring rule|what can/.test(p)) out.setup_advisor = deterministicSetupAdvice(ctx);
   if (serviceDayIntent) {
@@ -394,6 +394,10 @@ async function gatherTools(sb: any, prompt: string, siteId: string, ctx: Json) {
     const day = peopleDay(p, today, calendarYesterday);
     out.attendance = await rpcOptional(sb, "wl_my_attendance", { p_site_id: siteId, p_date: day });
     out.headcount = await rpcOptional(sb, "wl_my_headcount", { p_site_id: siteId, p_date: day });
+    if (productivityIntent(p)) {
+      const period = productivityPeriod(p, today);
+      out.people_productivity = await rpcOptional(sb, "wl_my_people_productivity", { p_site_id: siteId, p_from: period.from, p_to: period.to });
+    }
   }
   const reportIntent = /report|management brief|daily brief|pdf|executive summary/.test(p);
   if (reportIntent || serviceDayIntent || /7 day|30 day|week|month/.test(p)) {
