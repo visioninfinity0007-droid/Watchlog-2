@@ -180,7 +180,8 @@ def run() -> int:
                  "a moment rated high makes its incident critical")
             feed = as_auth(owner, "select wl_notifications(%s)", site)[0]
             titles = sorted(x["title"] for x in feed if x["kind"] == "incident")
-            step(titles == ["An item was removed"], "the review opens it into the owner's Attention feed", json.dumps([titles, {k: v[:3] for k, v in incidents().items()}]))
+            # 0205: the incident carries the review's own title.
+            step(titles == ["Item taken from reception"], "the review opens it into the owner's Attention feed, in the review's words", json.dumps([titles, {k: v[:3] for k, v in incidents().items()}]))
             c1 = ev("person", 0.2, "2")
             # 0200: a crowd is an incident only when the review rates it medium or high.
             one("select wl_review_save_moment(%s,%s,'real',6,'medium','Crowd at reception','Six people gathered at reception.','{}')", site, [c1])

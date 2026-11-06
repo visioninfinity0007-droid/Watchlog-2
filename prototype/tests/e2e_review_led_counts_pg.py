@@ -85,6 +85,7 @@ def run() -> int:
             def after_hours():
                 return int(one("select wl_site_working_day_facts(%s,%s)->>'after_hours_detections'", site, local_today)[0])
 
+            one("select wl_raise_detection_incidents(%s)", site)   # a new site starts from now
             g1 = person(gate)
             person(recep)
             step(after_hours() == 2, "without a review every person alert counts", str(after_hours()))
