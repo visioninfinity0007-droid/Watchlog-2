@@ -2,7 +2,7 @@
 // answered from WatchLog's people recognition (wl_my_attendance / wl_my_headcount /
 // wl_my_people_productivity, owners and admins only), never by identifying anyone from camera views.
 const PEOPLE = /\b(arriv\w*|came in|reached|left the office|went home|leave|left|late|early|attendance|present|absent|on time|who (is|was|came)|staff|employee|headcount|head count|how many (people|staff|visitors)|visitors?|on site now)\b/;
-const PRODUCTIVITY = /\b(productiv\w*|work area|at (his|her|their) desk|desk|hours (worked|on site)|worked|working hours|time away|away from|staffed|after.?hours)\b/;
+const PRODUCTIVITY = /\b(productiv\w*|work area|at (his|her|their) desk|desk|hours (worked|on site)|hours did \w+ work|worked|working hours|time away|away from|staffed|after.?hours)\b/;
 
 export function peopleIntent(prompt: string): boolean {
   const p = String(prompt || "").toLowerCase();
