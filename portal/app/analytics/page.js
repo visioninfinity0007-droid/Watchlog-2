@@ -6,7 +6,7 @@ import {requireTenant} from "../shell";
 import {rememberSite,selectedSiteId,withSite} from "../site-context";
 import {selectSiteProfile,deriveSiteDay,eligible,askQuestions,acceptPeriod,periodMeasure,periodAreas} from "../owner/site-profiles";
 import {SiteOperations,SiteRailFacts,operationalLead} from "../owner/site-modules";
-import {coverageTruth,OwnerPage,SiteSelect,Lead,Section,Row,Metrics,Ledger,RailSection,Stat,Figure,Summary,Bars,HBars,Compare,Delta,Empty,Loading,Notice,afterHoursSentence,wasLabel} from "../owner/ui";
+import {coverageTruth,OwnerPage,SiteSelect,Lead,Section,Row,Metrics,Ledger,RailSection,Stat,Figure,Summary,Bars,HBars,Compare,Delta,Empty,Loading,Notice,afterHoursSentence,wasLabel,wasPct} from "../owner/ui";
 
 function n(v){return Number(v||0).toLocaleString()}
 function label(v){return String(v||"Activity").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase())}
@@ -127,12 +127,12 @@ function officePeriodView(period,profile){
   const minimum=Math.min(4,days);
   const daily=(period.daily||[]).map(d=>{const seen=Number(d.coverage_ratio||0)>0;return{date:d.date,seen,working:d.working_day!==false,value:seen?Number(d[m.key]||0):null,after:Number(d.after_hours_count||0)}});
   const rows=[
-    {label:m.label,note:m.note,current:s[m.key],previous:p[m.key],delta:c[m.delta],deltaLabel:signed(c[m.delta])},
-    {label:"After-hours activity",current:s.after_hours_total,previous:p.after_hours_total,delta:c.after_hours_delta,deltaLabel:signed(c.after_hours_delta)},
-    {label:"Attention items",current:s.incidents_total,previous:p.incidents_total,delta:c.incidents_delta,deltaLabel:signed(c.incidents_delta)},
+    {label:m.label,note:m.note,current:s[m.key],previous:p[m.key],delta:c[m.delta],deltaLabel:wasLabel(s[m.key],c[m.delta])},
+    {label:"Seen after hours",note:"times people were seen outside working hours",current:s.after_hours_total,previous:p.after_hours_total,delta:c.after_hours_delta,deltaLabel:wasLabel(s.after_hours_total,c.after_hours_delta)},
+    {label:"Attention items",current:s.incidents_total,previous:p.incidents_total,delta:c.incidents_delta,deltaLabel:wasLabel(s.incidents_total,c.incidents_delta)},
   ];
-  if(numeric(s.avg_coverage_ratio)!==null&&numeric(p.avg_coverage_ratio)!==null)rows.push({label:"Monitoring coverage",note:"period average",current:s.avg_coverage_ratio,previous:p.avg_coverage_ratio,delta:c.coverage_delta_points,deltaLabel:signed(c.coverage_delta_points," pts")});
-  const areas=periodAreas(profile,period).map(a=>({label:a.label,note:"busy periods",current:a.current,previous:a.previous,delta:a.delta,deltaLabel:signed(a.delta)}));
+  if(numeric(s.avg_coverage_ratio)!==null&&numeric(p.avg_coverage_ratio)!==null)rows.push({label:"Monitoring coverage",note:"period average",current:s.avg_coverage_ratio,previous:p.avg_coverage_ratio,delta:c.coverage_delta_points,deltaLabel:wasPct(s.avg_coverage_ratio,p.avg_coverage_ratio)});
+  const areas=periodAreas(profile,period).map(a=>({label:a.label,note:"busy periods",current:a.current,previous:a.previous,delta:a.delta,deltaLabel:wasLabel(a.current,a.delta)}));
   return{m,s,p,c,days,observed,prevObserved,prevDays:Number(p.days||days),ready:observed>=minimum&&prevObserved>=minimum,daily,rows,areas,coverage:pct(s.avg_coverage_ratio)};
 }
 
@@ -158,7 +158,7 @@ function GenericInsights({siteId,data,period,days,profile,siteDay,dayDate,failed
   if(after)leadTitle+=" · "+after+" after hours";
   const opLead=hasDay?operationalLead(profile,siteDay,can):null;
   if(opLead)leadTitle=opLead+(after?" · "+after+" after hours (rule entries, "+range+")":"");
-  let leadBody=op&&op.ready&&numeric(op.c.after_hours_delta)?afterHoursSentence(op.s?.after_hours_total,op.c.after_hours_delta,op.days):"Entries are counted by your activity rules; they are not unique people.";
+  let leadBody=op&&op.ready&&numeric(op.c.after_hours_delta)?afterHoursSentence(op.s?.after_hours_total,op.c.after_hours_delta,op.days,undefined,op.observed,op.prevObserved):"Entries are counted by your activity rules; they are not unique people.";
   return <>
     <Lead tone={after?"warn":measured?"info":"unknown"} title={leadTitle} body={opLead&&!(op&&op.ready)?"From the last full "+profile.dayNoun+".":leadBody} action={after?<a className="ow-btn quiet" href={withSite("/notifications/",siteId)}>Review after-hours</a>:null}/>
 
@@ -320,9 +320,9 @@ export default function Analytics(){
     </RailSection>}
     {business&&siteDay&&<SiteRailFacts profile={profile} label={profile.label+" · latest "+profile.dayNoun} day={siteDay}/>}
     {op&&op.ready&&<RailSection label="Compared with the period before">
-      <Stat label={op.m.label} note="this period (last period)" value={<Delta value={op.c[op.m.delta]} label={wasLabel(op.s[op.m.key],op.c[op.m.delta])}/>}/>
-      <Stat label="Seen after hours" note="this period (last period)" value={<Delta value={op.c.after_hours_delta} label={wasLabel(op.s.after_hours_total,op.c.after_hours_delta)}/>}/>
-      <Stat label="Hours watched" note="change in points" value={<Delta value={op.c.coverage_delta_points} label={signed(op.c.coverage_delta_points," pts")}/>}/>
+      <Stat label={op.m.label} note="this period, and the one before" value={<Delta value={op.c[op.m.delta]} label={wasLabel(op.s[op.m.key],op.c[op.m.delta])}/>}/>
+      <Stat label="Seen after hours" note="this period, and the one before" value={<Delta value={op.c.after_hours_delta} label={wasLabel(op.s.after_hours_total,op.c.after_hours_delta)}/>}/>
+      <Stat label="Hours watched" note="this period, and the one before" value={<Delta value={op.c.coverage_delta_points} label={wasPct(op.s.avg_coverage_ratio,op.p.avg_coverage_ratio)}/>}/>
     </RailSection>}
     {restaurantComposer&&(windowData?.saved_reports||[]).length>0&&<RailSection label="Completed service days">
       {(windowData.saved_reports||[]).slice(0,4).map((r,i)=>{const d=String(r.service_date||"");return <a className="ow-rail-link" key={r.report_id||d||i} href={withSite("/reports/?view=yesterday&date="+encodeURIComponent(d),siteId)}><span>{dateLabel(d)}</span><i>Open</i></a>})}

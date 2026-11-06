@@ -50,13 +50,22 @@ export function momentText(m){
 }
 function momentTone(m){return m?.attention==="high"?"bad":m?.attention==="medium"?"warn":m?.verdict==="false_alarm"||m?.verdict==="unclear"?"unknown":"ok"}
 function when(v,timeZone){if(!v)return"Not recorded";try{return new Intl.DateTimeFormat("en-PK",{timeZone:timeZone||"Asia/Karachi",day:"numeric",month:"short",hour:"numeric",minute:"2-digit",hour12:true}).format(new Date(v))+" · site time"}catch{return String(v)}}
-function duration(v){const n=Math.max(0,Math.round(Number(v||0)));if(!n)return"—";if(n<60)return n+"s";const m=Math.floor(n/60),s=n%60;return s?m+"m "+s+"s":m+"m"}
+function duration(v){const n=Math.max(0,Math.round(Number(v||0)));if(!n)return"Under a minute";if(n<60)return n+"s";const m=Math.floor(n/60),s=n%60;return s?m+"m "+s+"s":m+"m"}
 function severityTone(v){const x=String(v||"").toLowerCase();return x==="critical"?"bad":x==="warning"||x==="high"?"warn":"info"}
 function reviewTone(v){const x=String(v||"open").toLowerCase();return x==="resolved"?"ok":x==="dismissed"||x==="candidate"?"unknown":"warn"}
 // 0202: a new incident is "being checked" until WatchLog's review has looked at it; it is not counted as needing review.
 function isChecking(r){return String(r?.review_status||"").toLowerCase()==="candidate"}
 function statusLabel(v){const x=String(v||"open").toLowerCase();return x==="candidate"?"Being checked":human(x)}
 function needsReview(r){return !isChecking(r)&&(Boolean(r?.review_required)||["open","acknowledged"].includes(String(r?.review_status||"").toLowerCase()))}
+// 0205 audit: alerts WatchLog's review already closed say what the review found, not "Seen at ...".
+export function isClosed(r){return !needsReview(r)&&!isChecking(r)}
+export function closedTitle(r){return String(r?.review_status||"").toLowerCase()==="dismissed"?"False alarm":incidentTitle(r?.incident_type)}
+export function closedText(r){
+  const x=String(r?.review_status||"").toLowerCase(),cam=r?.camera||"this site";
+  if(x==="dismissed")return"Checked at "+cam+": nobody there. A light change or movement set off the alert.";
+  if(x==="resolved")return"Checked at "+cam+": nothing that needs your action.";
+  return"Checked at "+cam+".";
+}
 function summaryText(r){const s=r?.summary||{};return s.headline||s.summary||s.description||r?.detail?.summary||r?.detail?.description||incidentText(r)}
 function evidenceLabel(r){
   const s=r?.summary||{},footage=String(s.footage_status||"").toLowerCase();
@@ -106,6 +115,7 @@ export default function CustomerIncidents(){
   const[role,setRole]=useState("viewer");
   const[days,setDays]=useState(7);
   const[rows,setRows]=useState(null);
+  const[showClosed,setShowClosed]=useState(false);
   const[selected,setSelected]=useState(null);
   const[detail,setDetail]=useState(null);
   const[images,setImages]=useState({});
@@ -240,11 +250,24 @@ export default function CustomerIncidents(){
   const canAcknowledge=selected&&["candidate","open"].includes(String(selected.review_status||"").toLowerCase());
   const periodLabel=days===1?"last 24 hours":"last "+days+" days";
 
-  // Exception queue first, already-handled incidents after it.
-  const ordered=useMemo(()=>{
-    const list=[...(rows||[])];
-    return list.sort((a,b)=>(needsReview(a)?0:isChecking(a)?1:2)-(needsReview(b)?0:isChecking(b)?1:2));
-  },[rows]);
+  // Exception queue first, then what is being checked; what the review closed is folded away.
+  const ordered=useMemo(()=>(rows||[]).filter(r=>!isClosed(r)).sort((a,b)=>(needsReview(a)?0:1)-(needsReview(b)?0:1)),[rows]);
+  const closed=useMemo(()=>(rows||[]).filter(isClosed),[rows]);
+  const checkingCount=useMemo(()=>(rows||[]).filter(isChecking).length,[rows]);
+  const closedOpen=showClosed||closed.some(r=>r.id===selected?.id);
+
+  function item(r,done){
+    const isSel=selected?.id===r.id;
+    return <button type="button" key={r.id} className={styles.item+(done?" "+styles.done:"")} aria-pressed={isSel} onClick={()=>{setSelected(r);showDetail()}}>
+      <i className={styles.tick+" "+(styles[needsReview(r)?severityTone(r.severity):"unknown"]||"")} aria-hidden="true"/>
+      <span className={styles.itemMain}>
+        <span className={styles.itemTitle}>{done?closedTitle(r):incidentTitle(r.incident_type)}</span>
+        <span className={styles.itemMeta}><span>{r.camera||"Site"}</span><span>{when(r.started_at||r.opened_at,tz)}</span></span>
+        <span className={styles.itemSummary}>{done?closedText(r):summaryText(r)}</span>
+      </span>
+      <span className={styles.itemSide}><Status tone={reviewTone(r.review_status)}>{done&&String(r.review_status).toLowerCase()==="resolved"?"Checked":statusLabel(r.review_status||"Open")}</Status></span>
+    </button>;
+  }
 
   let lead=null;
   if(rows&&rows.length){
@@ -252,7 +275,7 @@ export default function CustomerIncidents(){
       const first=queue[0];
       lead={tone:urgentCount?"bad":"warn",title:reviewCount+" incident"+(reviewCount===1?" needs":"s need")+" review",body:"Start with "+incidentTitle(first.incident_type)+" at "+(first.camera||"this site")+" · "+when(first.started_at||first.opened_at,tz)};
     }else{
-      lead={tone:"ok",title:"No incident needs review",body:rows.length+" incident"+(rows.length===1?"":"s")+" in the "+periodLabel+", all handled."};
+      lead={tone:"ok",title:"No incident needs review",body:"WatchLog checked "+closed.length+" alert"+(closed.length===1?"":"s")+" in the "+periodLabel+(checkingCount?" and is checking "+checkingCount+" more":"")+". None needs your action."};
     }
   }
 
@@ -269,23 +292,21 @@ export default function CustomerIncidents(){
       {lead&&<Lead tone={lead.tone} title={lead.title} body={lead.body}/>}
       <section className={styles.layout}>
         <div className={styles.queue}>
-          <div className="ow-sec-head"><div><h2>Needs review<em>{reviewCount}</em></h2><p>{rows.length} incident{rows.length===1?"":"s"} in the {periodLabel}</p></div></div>
-          <div className={styles.list}>{ordered.map(r=>{const isSel=selected?.id===r.id;return <button type="button" className={styles.item} key={r.id} aria-pressed={isSel} onClick={()=>{setSelected(r);showDetail()}}>
-            <i className={styles.tick+" "+(styles[needsReview(r)?severityTone(r.severity):"unknown"]||"")} aria-hidden="true"/>
-            <span className={styles.itemMain}>
-              <span className={styles.itemTitle}>{incidentTitle(r.incident_type)}</span>
-              <span className={styles.itemMeta}><span>{r.camera||"Site"}</span><span>{when(r.started_at||r.opened_at,tz)}</span></span>
-              <span className={styles.itemSummary}>{summaryText(r)}</span>
-            </span>
-            <span className={styles.itemSide}><Status tone={reviewTone(r.review_status)}>{statusLabel(r.review_status||"Open")}</Status></span>
-          </button>})}</div>
+          <div className="ow-sec-head"><div><h2>Needs review<em>{reviewCount}</em></h2><p>{[checkingCount?checkingCount+" being checked":null,closed.length+" checked and closed by WatchLog"].filter(Boolean).join(" · ")} · {periodLabel}</p></div></div>
+          {ordered.length?<div className={styles.list}>{ordered.map(r=>item(r,false))}</div>:<p className="ow-muted" style={{padding:"10px 0"}}>Nothing waiting for you.</p>}
+          {closed.length>0&&<div className={styles.closedWrap}>
+            <button type="button" className={styles.closedToggle} aria-expanded={closedOpen} onClick={()=>setShowClosed(!closedOpen)}>
+              {closedOpen?"Hide":"Show"} {closed.length} alert{closed.length===1?"":"s"} WatchLog checked and closed
+            </button>
+            {closedOpen&&<div className={styles.list}>{closed.map(r=>item(r,true))}</div>}
+          </div>}
         </div>
 
         <article className={styles.detail} id="incident-detail" aria-live="polite">{selected?<>
           <div className={styles.detailHead}>
-            <h2>{incidentTitle(selected.incident_type)}</h2>
+            <h2>{isClosed(selected)?closedTitle(selected):incidentTitle(selected.incident_type)}</h2>
             <div className={styles.badges}>
-              {!isChecking(selected)&&<Status tone={severityTone(selected.severity)}>{human(selected.severity||"Recorded")}</Status>}
+              {needsReview(selected)&&<Status tone={severityTone(selected.severity)}>{human(selected.severity||"Recorded")}</Status>}
               <Status tone={reviewTone(selected.review_status)}>{statusLabel(selected.review_status||"Open")}</Status>
               <Status tone={evidenceLabelTone(selected)}>{evidenceLabel(selected)}</Status>
             </div>
@@ -295,7 +316,7 @@ export default function CustomerIncidents(){
             <div><dt>Started</dt><dd>{when(selected.started_at||selected.opened_at,tz)}</dd></div>
             <div><dt>Duration</dt><dd>{duration(selected.duration_seconds)}</dd></div>
           </dl>
-          <p className={styles.summary}>{summaryText(selected)}</p>
+          <p className={styles.summary}>{isClosed(selected)?closedText(selected):summaryText(selected)}</p>
           <ReviewBlock review={review} views={views} loadView={loadView} tz={tz}/>
 
           {actionable&&<section className={styles.block} aria-label="Management action">

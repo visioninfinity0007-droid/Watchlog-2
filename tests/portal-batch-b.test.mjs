@@ -64,7 +64,9 @@ test("Insights/Home: counts are said with what they compare to, not as +1359", a
   const { afterHoursSentence, wasLabel } = await pick("owner/ui.js", ["afterHoursSentence", "wasLabel"]);
   assert.equal(afterHoursSentence(1444, 1359, 7),
     "People were seen after working hours 1,444 times in the last 7 working days, compared with 85 in the 7 working days before.");
-  assert.equal(wasLabel(4800, 2885), "4,800 (1,915)");
+  assert.equal(wasLabel(4800, 2885), "4,800 (was 1,915)");
+  assert.equal(afterHoursSentence(1444, 1359, 7, undefined, 6, 4),
+    "People were seen after working hours about 241 times a day on the 6 working days observed, compared with about 21 a day on the 4 observed before.");
   for (const f of ["analytics/page.js", "home/customer-workspace.js"]) {
     assert.doesNotMatch(read(f), /"rose by "|"fell by "/, f);
   }
@@ -115,7 +117,7 @@ test("0202: incidents being checked are not urgent and not counted as needing re
   const src = read("incidents/customer-workspace.js");
   assert.match(src, /function isChecking\(r\)/);
   assert.match(src, /x==="candidate"\?"Being checked"/);
-  assert.match(src, /!isChecking\(selected\)&&<Status tone=\{severityTone/);
+  assert.match(src, /needsReview\(selected\)&&<Status tone=\{severityTone/);
   assert.match(src, /return !isChecking\(r\)&&/);
 });
 
@@ -149,4 +151,16 @@ test("Insights page defines every value it renders (6 Nov crash: configured is n
   const src = read("analytics/page.js");
   const page = src.slice(src.indexOf("export default function"));
   assert.match(page, /const configured=\(data\?\.by_rule\|\|\[\]\)\.length>0;/);
+});
+
+test("0205 audit: alerts the review closed are folded away and say what the review found", async () => {
+  const src = read("incidents/customer-workspace.js");
+  assert.match(src, /checked and closed by WatchLog/);
+  assert.match(src, /alert\{closed\.length===1\?"":"s"\} WatchLog checked and closed/);
+  assert.doesNotMatch(src, /incident\{rows\.length===1\?"":"s"\} in the \{periodLabel\}/);
+  const { closedTitle, closedText } = await pick("incidents/customer-workspace.js", ["human", "incidentTitle", "closedTitle", "closedText"], ["TITLES"]);
+  assert.equal(closedTitle({ review_status: "dismissed", incident_type: "restricted_area_activity" }), "False alarm");
+  assert.equal(closedText({ review_status: "resolved", camera: "Armory Gate" }), "Checked at Armory Gate: nothing that needs your action.");
+  assert.doesNotMatch(read("owner/closing-check.js"), /has not been completed/);
+  assert.match(read("owner/room-occupancy.js"), /allMetrics\.filter\(\(m\) => typeof m\.total === "number"\)/);
 });

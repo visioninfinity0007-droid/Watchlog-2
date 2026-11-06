@@ -290,7 +290,9 @@ function MonitoringDetail({coverage,cameras,restaurant}){
 // daily review from the cameras the site named. Shown only when the site has any.
 function CustomMetrics({items}){
   // 0192: value null = the count could not be confirmed; show a dash, never a false zero.
-  const rows=(items||[]).filter(x=>x&&x.label&&(typeof x.value==="number"||x.value===null));
+  const rows=(items||[]).filter(x=>x&&x.label&&(typeof x.value==="number"||x.value===null))
+    // 0205 audit: a count the review could not confirm on this day is left out, not shown as a dash with an apology.
+    .filter(x=>typeof x.value==="number");
   if(!rows.length)return null;
   return <Section title="Your custom analytics" count={rows.length>1?rows.length:null}>
     <div className="ow-rows">{rows.map(x=><Row key={x.key||x.label} compact tone="info" title={x.label}
