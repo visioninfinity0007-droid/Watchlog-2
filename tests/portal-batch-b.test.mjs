@@ -195,3 +195,15 @@ test("People module page: consent first, owner words, the right figures", async 
   assert.equal(attendanceNote({ present: false }), "Not seen");
   assert.equal(photoProblem({ photos_problem: 2 }), "2 photos had no clear single face — add others");
 });
+
+test("B5: the daily report carries staff and visitor counts, never names", async () => {
+  const src = read("reports/customer-workspace.js");
+  assert.match(src, /<StaffDay staff=\{p\.staff\} siteId=\{siteId\}\/>/);
+  assert.match(src, /<StaffDay staff=\{r\.officeDay\?\.staff\} siteId=\{r\.siteId\}\/>/);
+  const { staffLines } = await pick("reports/customer-workspace.js", ["staffLines"]);
+  assert.deepEqual(staffLines(null), []);
+  const lines = staffLines({ on_list: 5, present: 4, late: 1, left_early: null, visitors: 3, to_confirm: 0 });
+  assert.deepEqual(lines.map((l) => [l.label, l.value]),
+    [["Staff present", "4 of 5"], ["Arrived late", "1"], ["Visitors", "3"]]);
+  assert.doesNotMatch(JSON.stringify(lines), /name/i);
+});
