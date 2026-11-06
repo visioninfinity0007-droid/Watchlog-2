@@ -684,6 +684,8 @@ jobs:
         run: python prototype/tests/e2e_people_in_reports_pg.py
       - name: People module accuracy gate — checks, camera views, strictness (0213)
         run: python prototype/tests/e2e_people_accuracy_pg.py
+      - name: People module figures as planned — month attendance, staffed hours, time away (0214)
+        run: python prototype/tests/e2e_people_figures_pg.py
       - name: Multi-recorder capabilities — recorder-scoped overlay and site truth (0149)
         run: python prototype/tests/e2e_multi_recorder_capabilities_pg.py
       - name: Multi-recorder camera jobs — deterministic recorder routing (0150)

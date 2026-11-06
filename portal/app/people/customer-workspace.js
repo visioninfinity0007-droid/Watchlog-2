@@ -29,6 +29,17 @@ export function nextLevel(current,direction){
   const order=["looser","standard","stricter","strictest"],i=Math.max(0,order.indexOf(current||"standard"));
   return order[Math.max(0,Math.min(order.length-1,i+(direction==="stricter"?1:-1)))];
 }
+// Text for the sign at each entrance (the plan: signage text supplied to the tenant).
+export const SIGN_TEXT="This site uses CCTV with staff recognition. Our cameras recognise members of staff who have agreed to it, to record attendance. Visitors are not identified. Please ask at reception if you have any questions.";
+export function staffedLine(pr){
+  if(!pr||pr.working_hours==null||pr.staffed_hours==null)return null;
+  const w=Number(pr.working_hours),st=Number(pr.staffed_hours);if(!w)return null;
+  return{value:st.toFixed(1)+" of "+w.toFixed(0)+" h",label:"Staffed during working hours",note:Math.round(st/w*100)+"% of working hours had staff on site"};
+}
+export function monthLine(p,att){
+  if(p?.days_present_month==null||att?.month_working_days==null)return"—";
+  return p.days_present_month+" of "+att.month_working_days+(Number(att.month_working_days)===1?" day":" days");
+}
 export function photoProblem(p){
   const n=Number(p.photos_problem||0);if(!n)return null;
   return n===1?"1 photo had no clear single face — add another":n+" photos had no clear single face — add others";
@@ -119,6 +130,7 @@ export default function CustomerPeople(){
   const[checks,setChecks]=useState(null);
   const[accuracy,setAccuracy]=useState(null);
   const[views,setViews]=useState({});
+  const[area,setArea]=useState(null);
   const[period,setPeriod]=useState(7);
   const[productivity,setProductivity]=useState(null);
   const[signage,setSignage]=useState(false);
@@ -217,6 +229,12 @@ export default function CustomerPeople(){
       return null;
     },list.length+(list.length===1?" photo":" photos")+" added for "+person.name+". WatchLog checks each one within a minute.");
   }
+  const saveArea=()=>act("area:"+area.id,()=>supabase().rpc("wl_update_person",{p_person_id:area.id,p_work_camera_ids:area.cams}),
+    "Work area saved.").then(()=>setArea(null));
+  async function copySign(){try{await navigator.clipboard.writeText(SIGN_TEXT);setNote("Sign text copied.")}catch{setNote("Select the text and copy it.")}}
+  const signBlock=<div style={{display:"grid",gap:8}}>
+    <blockquote style={{margin:0,padding:"10px 14px",borderLeft:"3px solid currentColor",opacity:.9}}>{SIGN_TEXT}</blockquote>
+    <div><button type="button" className="ow-btn quiet small" onClick={copySign}>Copy sign text</button></div></div>;
   const removePerson=p=>{if(window.confirm("Remove "+p.name+"? Their photos, face data and sightings are deleted."))act("remove:"+p.id,()=>supabase().rpc("wl_remove_person",{p_person_id:p.id}),p.name+" removed.")};
 
   const others=(people||[]).filter(p=>Number(p.templates)>0||p.role==="staff");
@@ -244,6 +262,8 @@ export default function CustomerPeople(){
       <Section first title="Turn on people recognition for this site">
         <div style={{display:"grid",gap:10,maxWidth:640}}>
           <p className="ow-muted" style={{margin:0}}>Before you turn it on, tell people at each entrance that WatchLog recognises staff (a sign at the door is enough). Only people who have given their written consent are added.</p>
+          <p style={{margin:0,fontWeight:600}}>Text for the sign at each entrance</p>
+          {signBlock}
           <label style={{display:"flex",gap:8,alignItems:"flex-start"}}><input id="people-signage" type="checkbox" checked={signage} onChange={e=>setSignage(e.target.checked)}/>
             <span>People are told at each entrance that WatchLog recognises staff.</span></label>
           <div><button type="button" className="ow-btn" disabled={!canManage||!signage||busy==="module"} aria-busy={busy==="module"} onClick={()=>setModule(true)}>Turn on</button></div>
@@ -268,8 +288,8 @@ export default function CustomerPeople(){
             <div><button type="submit" className="ow-btn" disabled={!canManage||busy==="add"} aria-busy={busy==="add"}>Add person</button></div>
           </form>
         </Section>
-        <Section title="People on the list" count={(people||[]).length||null} note="Each person needs at least one clear photo of their face before WatchLog can recognise them.">
-          {!(people||[]).length?<Empty title="Nobody is on the list yet.">Add your staff above, then add 3 to 5 clear photos of each face.</Empty>
+        <Section title="People on the list" count={(people||[]).length||null} note="Each person needs at least one clear photo of their face before WatchLog can recognise them. No good photo? Add the person, then pick them from the day's visitors on Check names.">
+          {!(people||[]).length?<Empty title="Nobody is on the list yet.">Add your staff above, then add 3 to 5 clear photos of each face, or pick them from the day's visitors on Check names.</Empty>
           :<div className="ow-rows">{people.map(p=><Row key={p.id} tone={Number(p.templates)>0?"ok":"warn"} title={p.name}
               body={[p.role==="staff"?"Staff":"Regular visitor",p.employee_ref?("ID "+p.employee_ref):null,
                      Number(p.templates)>0?"Ready to be recognised":"Needs a clear photo",photoProblem(p)].filter(Boolean).join(" · ")}
@@ -277,11 +297,18 @@ export default function CustomerPeople(){
                      (p.work_camera_ids||[]).length?("Work area: "+p.work_camera_ids.map(cameraName).join(", ")):null].filter(Boolean)}
               action={canManage?<span style={{display:"inline-flex",gap:8,flexWrap:"wrap"}}>
                 <label className="ow-btn quiet small" style={{cursor:"pointer"}}>{busy==="photos:"+p.id?"Adding…":"Add photos"}<input type="file" accept="image/*" multiple hidden onChange={e=>{addPhotos(p,e.target.files);e.target.value=""}}/></label>
+                {p.role==="staff"&&cameras.length>0&&<button type="button" className="ow-btn quiet small" onClick={()=>setArea(area?.id===p.id?null:{id:p.id,cams:[...(p.work_camera_ids||[])]})}>Work area</button>}
                 <button type="button" className="ow-btn quiet small danger" disabled={busy==="remove:"+p.id} onClick={()=>removePerson(p)}>Remove</button></span>:null}/>)}</div>}
+          {area&&<fieldset style={{border:0,padding:"10px 0 0",margin:0,display:"grid",gap:8}}>
+            <legend className="ow-muted" style={{fontSize:13}}>{"Work area for "+((people||[]).find(x=>x.id===area.id)?.name||"this person")+" — the cameras that show their desk, counter or workplace"}</legend>
+            <div style={{display:"flex",gap:"6px 14px",flexWrap:"wrap"}}>{cameras.map(c=><label key={c.id} style={{display:"flex",gap:6}}><input type="checkbox" checked={area.cams.includes(c.id)} onChange={e=>setArea({...area,cams:e.target.checked?[...area.cams,c.id]:area.cams.filter(x=>x!==c.id)})}/>{c.name}</label>)}</div>
+            <div style={{display:"flex",gap:8}}><button type="button" className="ow-btn small" disabled={busy==="area:"+area.id} onClick={saveArea}>Save work area</button>
+              <button type="button" className="ow-btn quiet small" onClick={()=>setArea(null)}>Cancel</button></div></fieldset>}
         </Section>
         <Section title="People recognition" note={site?.name}>
           <div className="ow-rows"><Row compact tone="ok" title="On for this site" body="Faces are matched only against your own list. Everyone else is counted as a visitor and never named."
             action={canManage?<button type="button" className="ow-btn quiet small" disabled={busy==="module"} onClick={()=>setModule(false)}>Turn off</button>:null}/></div>
+          <div style={{marginTop:12,maxWidth:640}}><p style={{margin:"0 0 8px",fontWeight:600}}>Text for the sign at each entrance</p>{signBlock}</div>
         </Section>
       </>}
 
@@ -301,8 +328,8 @@ export default function CustomerPeople(){
           <Section first={!possible.length} title="Attendance" note={(attendance.working_day?"Working day":"Not a working day")+" · times are site time"}>
             {!(attendance.people||[]).length?<Empty title="No staff on the list yet.">Add staff on the People tab.</Empty>
             :<div className="ow-scroll-x" role="region" aria-label="Attendance" tabIndex={0}><table className="ow-table">
-              <thead><tr><th>Name</th><th>Arrived</th><th>Left</th><th>Time on site</th><th></th></tr></thead>
-              <tbody>{attendance.people.map(p=><tr key={p.person_id}><td><b>{p.name}</b></td><td>{p.arrived||"—"}</td><td>{p.left||"—"}</td><td>{minutesLabel(p.minutes_on_site)}</td>
+              <thead><tr><th>Name</th><th>Arrived</th><th>Left</th><th>Time on site</th><th>This month</th><th></th></tr></thead>
+              <tbody>{attendance.people.map(p=><tr key={p.person_id}><td><b>{p.name}</b></td><td>{p.arrived||"—"}</td><td>{p.left||"—"}</td><td>{minutesLabel(p.minutes_on_site)}</td><td>{monthLine(p,attendance)}</td>
                 <td><Status tone={!p.present?"unknown":p.late||p.left_early?"warn":"ok"}>{attendanceNote(p)}</Status></td></tr>)}</tbody></table></div>}
           </Section>
           <Section title="Headcount by hour" note="Staff and visitors seen in each hour · a visitor is counted once a day">
@@ -314,15 +341,18 @@ export default function CustomerPeople(){
 
       {tab==="productivity"&&<>
         <div style={{display:"flex",gap:10,alignItems:"end",margin:"4px 0 14px"}}><label>Period<select id="people-period" value={period} onChange={e=>setPeriod(Number(e.target.value))}><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option></select></label></div>
-        {!productivity?<Loading label="Loading productivity"/>:
+        {!productivity?<Loading label="Loading productivity"/>:<>
+        {staffedLine(productivity)&&<Summary items={[staffedLine(productivity),{value:String(productivity.working_days),label:"Working days"}]}/>}
         <Section first title="Time on site and in work areas" note={productivity.working_days+" working days · time in work area counts the quarter-hours a person was seen at their work-area cameras"}>
           {!(productivity.people||[]).length?<Empty title="No staff on the list yet."/>
           :<div className="ow-scroll-x" role="region" aria-label="Productivity" tabIndex={0}><table className="ow-table">
-            <thead><tr><th>Name</th><th>Days present</th><th>Hours on site</th><th>Hours in work area</th><th>After hours</th></tr></thead>
+            <thead><tr><th>Name</th><th>Days present</th><th>Hours on site</th><th>In working hours</th><th>In work area</th><th>Longest away from work area</th><th>After hours</th></tr></thead>
             <tbody>{productivity.people.map(p=><tr key={p.person_id}><td><b>{p.name}</b></td><td>{p.days_present} of {productivity.working_days}</td>
-              <td>{Number(p.hours_on_site).toFixed(1)}</td><td>{p.work_area_set?Number(p.hours_in_work_area).toFixed(1):<span className="ow-muted">Set a work area</span>}</td>
+              <td>{Number(p.hours_on_site).toFixed(1)}</td><td>{p.hours_in_working_hours==null?"—":Number(p.hours_in_working_hours).toFixed(1)}</td>
+              <td>{p.work_area_set?Number(p.hours_in_work_area).toFixed(1):<span className="ow-muted">Set a work area</span>}</td>
+              <td>{p.work_area_set?minutesLabel(p.longest_away_minutes):"—"}</td>
               <td>{minutesLabel(p.after_hours_minutes)}</td></tr>)}</tbody></table></div>}
-        </Section>}
+        </Section></>}
       </>}
 
       {tab==="checks"&&<>
