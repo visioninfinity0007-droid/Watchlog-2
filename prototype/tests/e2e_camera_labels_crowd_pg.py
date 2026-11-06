@@ -84,7 +84,8 @@ def run() -> int:
                            values (%s,%s,%s,'Busy morning.',%s::jsonb,'{}')""",
                         (ten, site, hs, json.dumps({"occupancy": occ, "observations": [
                             {"camera": "Camera 01 (ch 2)", "time": "05:10", "note": "Five people at desks."}], "attention": []})))
-            cur.execute("""insert into camera_health (camera_id, last_ok_at) select id, now() from cameras where site_id=%s and is_configured
+            cur.execute("""insert into camera_health (camera_id, tenant_id, site_id, last_ok_at)
+                           select id, tenant_id, site_id, now() from cameras where site_id=%s and is_configured
                            on conflict do nothing""", (site,))
             rooms = as_auth(uid, "select wl_my_room_occupancy(%s,%s)", site, day)[0]["rooms"]
             names = sorted(r["room"] for r in rooms)
