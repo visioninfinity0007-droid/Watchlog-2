@@ -66,6 +66,8 @@ def run() -> int:
             owner = user("snap-owner@watchlog.test")
             ten = as_auth(owner, "select wl_bootstrap_tenant(%s,%s)", "Snap Co", "Snap Site")[0]["tenant_id"]
             site = one("select id from sites where tenant_id=%s order by created_at limit 1", ten)[0]
+            cur.execute("""insert into recorders(tenant_id,site_id,local_key,display_name,is_configured,vendor,model)
+                           values (%s,%s,gen_random_uuid(),'XVR',true,'dahua','DH-XVR1B08-I')""", (ten, site))
             viewer, admin, staff_admin, outsider = (user("snap-viewer@watchlog.test"), user("snap-admin@watchlog.test"),
                                                     user("snap-platform@watchlog.test"), user("snap-other@watchlog.test"))
             cur.execute("insert into memberships(user_id,tenant_id,role) values (%s,%s,'viewer'),(%s,%s,'admin')",
