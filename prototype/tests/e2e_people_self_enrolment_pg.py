@@ -114,14 +114,14 @@ def run() -> int:
             step(r[0] == "ERROR" and "at most 5" in r[1], "at most five photos", str(r))
 
             ok = as_anon(submit, tok, "Ahmed  Khan", [JPEG, PNG], True, "ahmed khan", "E-7", "0300 1234567")[0]
-            step(ok["ok"] is True and ok["company"] == "Self Co", "a complete submission is accepted", json.dumps(ok))
+            step(ok["ok"] is True and ok["name"] == "Ahmed Khan" and ok["company"] == "Self Co", "a complete submission is accepted", json.dumps(ok))
             r = as_anon(submit, tok, "Ahmed  Khan", [JPEG], True, "Ahmed Khan", None, None)
             step(r[0] == "ERROR" and "already sent" in r[1], "the same person cannot send twice while waiting", str(r))
 
-            p = one("""select id, tenant_id, active, enrol_status, employee_ref, phone, site_ids, consent_recorded_by, consent_note
-                         from people where invite_id=%s""", inv["id"])
+            p = one("""select id, tenant_id, active, enrol_status, employee_ref, phone, site_ids, consent_recorded_by, consent_note,
+                              display_name from people where invite_id=%s""", inv["id"])
             ahmed = p[0]
-            step(p[1] == ten and p[2] is False and p[3] == "pending" and p[4] == "E-7" and p[5] == "0300 1234567"
+            step(str(p[1]) == str(ten) and p[9] == "Ahmed Khan" and p[2] is False and p[3] == "pending" and p[4] == "E-7" and p[5] == "0300 1234567"
                  and p[6] == [site] and p[7] is None and "signed" in p[8],
                  "it lands in this tenant's list, inactive and waiting for approval, with the consent note",
                  json.dumps([str(x) for x in p]))

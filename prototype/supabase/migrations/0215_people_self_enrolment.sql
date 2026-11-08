@@ -108,7 +108,7 @@ create or replace function public.wl_people_invite_submit(
   p_token text, p_name text, p_photos text[], p_consent boolean, p_signed_name text,
   p_employee_ref text default null, p_phone text default null)
 returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
-declare i people_invites; v_name text := btrim(coalesce(p_name, '')); v_id uuid; v_img bytea; v_b64 text; v_type text;
+declare i people_invites; v_name text := regexp_replace(btrim(coalesce(p_name, '')), '\s+', ' ', 'g'); v_id uuid; v_img bytea; v_b64 text; v_type text;
 begin
   if p_token is null or p_token !~ '^[0-9a-f]{64}$' then raise exception 'this link is not valid' using errcode = '22023'; end if;
   select * into i from people_invites where token = p_token for update;
