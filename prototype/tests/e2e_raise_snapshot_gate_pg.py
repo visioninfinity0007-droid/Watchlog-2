@@ -70,7 +70,7 @@ def run() -> int:
                                                     user("snap-platform@watchlog.test"), user("snap-other@watchlog.test"))
             cur.execute("insert into memberships(user_id,tenant_id,role) values (%s,%s,'viewer'),(%s,%s,'admin')",
                         (viewer, ten, admin, ten))
-            cur.execute("insert into platform_admins(user_id,role) values (%s,'owner')", (staff_admin,))
+            cur.execute("insert into platform_admins(user_id,role) values (%s,'platform_admin')", (staff_admin,))
             as_auth(outsider, "select wl_bootstrap_tenant(%s,%s)", "Other Co", "Other Site")
 
             q = "select wl_site_command_enqueue(%s,'probe_view_quality',%s::jsonb,'read','test')"
