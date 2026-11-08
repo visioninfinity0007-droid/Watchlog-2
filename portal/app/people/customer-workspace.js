@@ -7,10 +7,10 @@ import {supabase,say} from "../../lib/supabase";
 import {requireTenant} from "../shell";
 import {rememberSite,selectedSiteId} from "../site-context";
 import {OwnerPage,SiteSelect,Lead,Section,Row,Status,Empty,Loading,Notice,Summary,Bars} from "../owner/ui";
+import {fileToJpegB64} from "../../lib/face-photo";
 
 const TABS=[["people","People"],["today","Attendance & headcount"],["productivity","Productivity"],["checks","Check names"]];
 const LEVELS=[["looser","Looser"],["standard","Standard"],["stricter","Stricter"],["strictest","Strictest"]];
-const MAX_SIDE=1280;
 
 export function localDate(timeZone,offsetDays=0){
   const d=new Date(Date.now()+offsetDays*86400000);
@@ -39,6 +39,16 @@ export function staffedLine(pr){
 export function monthLine(p,att){
   if(p?.days_present_month==null||att?.month_working_days==null)return"—";
   return p.days_present_month+" of "+att.month_working_days+(Number(att.month_working_days)===1?" day":" days");
+}
+// Self-enrolment (0215): the link staff open, and the WhatsApp message that carries it.
+export function joinUrl(token,origin){return (origin||"")+"/join/?t="+token}
+export function whatsappHref(url,company){
+  return "https://wa.me/?text="+encodeURIComponent("Please add your details and photos to "+(company||"our")+" staff list: "+url);
+}
+export function waitingLine(p){
+  const n=Number(p.photos||0),ok=Number(p.photos_enrolled||0),checking=Number(p.photos_checking||0);
+  const photos=checking?(n+(n===1?" photo":" photos")+", being checked"):ok?(ok+" of "+n+(n===1?" photo shows":" photos show")+" a clear face"):"No photo shows a clear face — ask for others";
+  return [p.role==="staff"?"Staff":"Regular visitor",p.employee_ref?("ID "+p.employee_ref):null,p.phone||null,photos].filter(Boolean).join(" · ");
 }
 export function photoProblem(p){
   const n=Number(p.photos_problem||0);if(!n)return null;
@@ -122,21 +132,6 @@ function PhotoPicker({files,onChange,disabled}){
   </div>;
 }
 
-// Phone photos are shrunk in the browser to at most 1280 px before upload (the limit is 3 MB).
-function fileToJpegB64(file){
-  return new Promise((resolve,reject)=>{
-    const url=URL.createObjectURL(file),img=new Image();
-    img.onload=()=>{
-      const k=Math.min(1,MAX_SIDE/Math.max(img.width,img.height));
-      const c=document.createElement("canvas");c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
-      c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);
-      resolve(c.toDataURL("image/jpeg",0.9).split(",")[1]);
-    };
-    img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("That file is not a photo WatchLog can read."))};
-    img.src=url;
-  });
-}
-
 export default function CustomerPeople(){
   const[email,setEmail]=useState("");
   const[sites,setSites]=useState([]);
@@ -154,6 +149,9 @@ export default function CustomerPeople(){
   const[accuracy,setAccuracy]=useState(null);
   const[views,setViews]=useState({});
   const[area,setArea]=useState(null);
+  const[invites,setInvites]=useState([]);
+  const[inviteForm,setInviteForm]=useState({role:"staff",days:14});
+  const[sentPhotos,setSentPhotos]=useState({});
   const[period,setPeriod]=useState(7);
   const[productivity,setProductivity]=useState(null);
   const[signage,setSignage]=useState(false);
@@ -185,6 +183,7 @@ export default function CustomerPeople(){
     const [st,pp,ctx]=await Promise.all([sb.rpc("wl_my_people_settings",{p_site_id:id}),sb.rpc("wl_my_people",{p_site_id:id}),sb.rpc("wl_ai_context",{p_site_id:id})]);
     if(st.error){setError(say(st.error));return}
     setSettings(st.data);setPeople(pp.error?[]:(pp.data||[]));
+    if(st.data?.enabled){const iv=await sb.rpc("wl_my_people_invites",{p_site_id:id});setInvites(iv.error?[]:(iv.data||[]))}else setInvites([]);
     setCameras(((ctx.data?.cameras)||[]).filter(c=>c.monitor!==false&&c.id).map(c=>({id:c.id,name:c.name||("Camera "+c.channel)})));
     if(pp.error)setError(say(pp.error));
   },[]);
@@ -267,6 +266,19 @@ export default function CustomerPeople(){
       return null;
     },list.length+(list.length===1?" photo":" photos")+" added for "+person.name+". WatchLog checks each one within a minute.");
   }
+  const createInvite=()=>act("invite",()=>supabase().rpc("wl_create_people_invite",{p_site_id:siteId,p_role:inviteForm.role,p_days:Number(inviteForm.days),p_label:null}),
+    "Invite link ready. Copy it or share it on WhatsApp below.");
+  const revokeInvite=i=>{if(window.confirm("Close this link? Anyone who has not used it yet will need a new one."))act("revoke:"+i.id,()=>supabase().rpc("wl_revoke_people_invite",{p_invite_id:i.id}),"Link closed.")};
+  async function copyInvite(i){const url=joinUrl(i.token,location.origin);try{await navigator.clipboard.writeText(url);setNote("Link copied.")}catch{setNote(url)}}
+  async function showSent(p){
+    if(sentPhotos[p.id])return;
+    setSentPhotos(x=>({...x,[p.id]:"loading"}));
+    const r=await supabase().rpc("wl_my_person_photos",{p_person_id:p.id});
+    setSentPhotos(x=>({...x,[p.id]:r.error?"none":(r.data||[]).map(f=>({id:f.id,status:f.status,src:"data:"+(f.content_type||"image/jpeg")+";base64,"+f.image_b64}))}));
+  }
+  const approve=p=>act("review:"+p.id,()=>supabase().rpc("wl_review_self_enrolment",{p_person_id:p.id,p_approve:true,p_work_camera_ids:null}),
+    p.name+" approved. WatchLog recognises them from now; set their work area from their row.");
+  const reject=p=>{if(window.confirm("Reject "+p.name+"? What they sent, photos included, is deleted."))act("review:"+p.id,()=>supabase().rpc("wl_review_self_enrolment",{p_person_id:p.id,p_approve:false,p_work_camera_ids:null}),p.name+" rejected and deleted.")};
   const saveArea=()=>act("area:"+area.id,()=>supabase().rpc("wl_update_person",{p_person_id:area.id,p_work_camera_ids:area.cams}),
     "Work area saved.").then(()=>setArea(null));
   async function copySign(){try{await navigator.clipboard.writeText(SIGN_TEXT);setNote("Sign text copied.")}catch{setNote("Select the text and copy it.")}}
@@ -275,14 +287,16 @@ export default function CustomerPeople(){
     <div><button type="button" className="ow-btn quiet small" onClick={copySign}>Copy sign text</button></div></div>;
   const removePerson=p=>{if(window.confirm("Remove "+p.name+"? Their photos, face data and sightings are deleted."))act("remove:"+p.id,()=>supabase().rpc("wl_remove_person",{p_person_id:p.id}),p.name+" removed.")};
 
-  const others=(people||[]).filter(p=>Number(p.templates)>0||p.role==="staff");
+  const waiting=(people||[]).filter(p=>p.enrol_status==="pending");
+  const listed=(people||[]).filter(p=>p.enrol_status!=="pending");
+  const others=listed.filter(p=>Number(p.templates)>0||p.role==="staff");
   const ctx={views,showView,checkSighting,others,busy,canManage,tz};
   const enabled=Boolean(settings?.enabled);
-  const staff=(people||[]).filter(p=>p.role==="staff");
-  const ready=(people||[]).filter(p=>Number(p.templates)>0).length;
+  const staff=listed.filter(p=>p.role==="staff");
+  const ready=listed.filter(p=>Number(p.templates)>0).length;
 
   const summary=enabled&&people?<Summary items={[
-    {value:String((people||[]).length),label:"People on the list"},
+    {value:String(listed.length),label:"People on the list"},
     {value:String(ready),label:"Ready to be recognised"},
     {value:headcount?String(headcount.staff_on_site_now??"—"):"—",label:"Staff on site now"},
   ]}/>:null;
@@ -318,7 +332,37 @@ export default function CustomerPeople(){
       <div className="ow-tabs" role="tablist" aria-label="People views">{TABS.map(([k,l])=><button key={k} type="button" role="tab" aria-selected={tab===k} className="ow-tab" onClick={()=>setTab(k)}>{l}</button>)}</div>
 
       {tab==="people"&&<>
-        <Section first title="Add a person" note="Name, face photos and their written consent. Staff and regular visitors.">
+        {waiting.length>0&&<Section first title="Waiting for your approval" count={waiting.length} note="Sent by your staff through an invite link. Check the photos are really them, then approve or reject.">
+          <div className="ow-rows">{waiting.map(p=><div key={p.id} style={{display:"grid",gap:8}}>
+            <Row tone="warn" title={p.name} body={waitingLine(p)}
+              meta={["Sent "+new Date(p.created_at).toLocaleString("en-PK",{timeZone:tz,day:"numeric",month:"short",hour:"numeric",minute:"2-digit"}),"Consent given on the link"]}
+              action={canManage?<span style={{display:"inline-flex",gap:8,flexWrap:"wrap"}}>
+                {!sentPhotos[p.id]&&<button type="button" className="ow-btn quiet small" onClick={()=>showSent(p)}>Show photos</button>}
+                <button type="button" className="ow-btn small" disabled={busy==="review:"+p.id} onClick={()=>approve(p)}>Approve</button>
+                <button type="button" className="ow-btn quiet small danger" disabled={busy==="review:"+p.id} onClick={()=>reject(p)}>Reject</button></span>:null}/>
+            {sentPhotos[p.id]==="loading"?<span className="ow-muted">Loading photos…</span>:sentPhotos[p.id]==="none"?<span className="ow-muted">The photos could not be loaded.</span>
+              :Array.isArray(sentPhotos[p.id])&&<div style={{display:"flex",gap:8,flexWrap:"wrap"}}>{sentPhotos[p.id].map(f=><img key={f.id} src={f.src} alt={"Photo sent by "+p.name}
+                title={f.status==="enrolled"?"Clear face":f.status==="pending"?"Being checked":"No clear single face"}
+                style={{width:96,height:96,objectFit:"cover",borderRadius:8,outline:f.status==="enrolled"?"2px solid #1f9d55":f.status==="pending"?"none":"2px solid #d64545"}}/>)}</div>}
+          </div>)}</div>
+        </Section>}
+        <Section first={!waiting.length} title="Invite your staff to add themselves" note="Send a link on WhatsApp or by email. Each person adds their name, face photos and consent on their phone; you approve them here.">
+          <div style={{display:"grid",gap:10,maxWidth:640}}>
+            <div style={{display:"flex",gap:12,flexWrap:"wrap",alignItems:"end"}}>
+              <label>For<select id="invite-role" value={inviteForm.role} onChange={e=>setInviteForm({...inviteForm,role:e.target.value})}><option value="staff">Staff</option><option value="regular_visitor">Regular visitors</option></select></label>
+              <label>Open for<select id="invite-days" value={inviteForm.days} onChange={e=>setInviteForm({...inviteForm,days:Number(e.target.value)})}><option value={7}>7 days</option><option value={14}>14 days</option><option value={30}>30 days</option></select></label>
+              <button type="button" className="ow-btn" disabled={!canManage||busy==="invite"} aria-busy={busy==="invite"} onClick={createInvite}>Create invite link</button>
+            </div>
+            {invites.filter(i=>i.active).length>0&&<div className="ow-rows">{invites.filter(i=>i.active).map(i=><Row key={i.id} compact tone="ok"
+              title={(i.role==="staff"?"Staff":"Regular visitors")+" link"}
+              body={"Open until "+new Date(i.expires_at).toLocaleDateString("en-PK",{timeZone:tz,day:"numeric",month:"short"})+" · "+i.submitted+(Number(i.submitted)===1?" person sent":" people sent")+" their details"+(Number(i.waiting)?" · "+i.waiting+" waiting for you":"")}
+              action={canManage?<span style={{display:"inline-flex",gap:8,flexWrap:"wrap"}}>
+                <button type="button" className="ow-btn small" onClick={()=>copyInvite(i)}>Copy link</button>
+                <a className="ow-btn quiet small" href={whatsappHref(joinUrl(i.token,typeof location!=="undefined"?location.origin:""),site?.tenant_name||null)} target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>
+                <button type="button" className="ow-btn quiet small danger" disabled={busy==="revoke:"+i.id} onClick={()=>revokeInvite(i)}>Close link</button></span>:null}/>)}</div>}
+          </div>
+        </Section>
+        <Section title="Add a person" note="Name, face photos and their written consent. Staff and regular visitors.">
           <form onSubmit={addPerson} style={{display:"grid",gap:10,maxWidth:640}}>
             <label>Name<input id="person-name" required maxLength={80} value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label>
             <div style={{display:"flex",gap:12,flexWrap:"wrap"}}>
@@ -334,9 +378,9 @@ export default function CustomerPeople(){
             <div><button type="submit" className="ow-btn" disabled={!canManage||busy==="add"} aria-busy={busy==="add"}>{busy==="add"?"Adding…":"Add person"}</button></div>
           </form>
         </Section>
-        <Section title="People on the list" count={(people||[]).length||null} note="Each person needs at least one clear photo of their face before WatchLog can recognise them. Add more photos any time from their row; a person seen as a visitor can also be named on Check names.">
-          {!(people||[]).length?<Empty title="Nobody is on the list yet.">Add your staff above with 3 to 5 clear photos of each face.</Empty>
-          :<div className="ow-rows">{people.map(p=><Row key={p.id} tone={Number(p.templates)>0?"ok":"warn"} title={p.name}
+        <Section title="People on the list" count={listed.length||null} note="Each person needs at least one clear photo of their face before WatchLog can recognise them. Add more photos any time from their row; a person seen as a visitor can also be named on Check names.">
+          {!listed.length?<Empty title="Nobody is on the list yet.">Add your staff above with 3 to 5 clear photos of each face.</Empty>
+          :<div className="ow-rows">{listed.map(p=><Row key={p.id} tone={Number(p.templates)>0?"ok":"warn"} title={p.name}
               body={[p.role==="staff"?"Staff":"Regular visitor",p.employee_ref?("ID "+p.employee_ref):null,
                      Number(p.templates)>0?"Ready to be recognised":"Needs a clear photo",photoProblem(p)].filter(Boolean).join(" · ")}
               meta={[p.photos+(Number(p.photos)===1?" photo":" photos"),p.last_seen?("Last seen "+new Date(p.last_seen).toLocaleString("en-PK",{timeZone:tz,day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})):"Not seen yet",

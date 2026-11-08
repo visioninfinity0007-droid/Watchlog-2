@@ -267,3 +267,40 @@ test("Add a person takes face photos in the same form, with previews, and upload
   assert.equal(photoCountLabel(1), "1 photo chosen — 3 to 5 work best");
   assert.equal(photoCountLabel(4), "4 photos chosen");
 });
+
+test("Staff join page: details, face photos and consent through the employer's link, waiting for approval", async () => {
+  const src = read("join/join-form.js");
+  assert.ok(src.includes('rpc("wl_people_invite_info"') && src.includes('rpc("wl_people_invite_submit"'));
+  assert.doesNotMatch(src, /requireTenant|OwnerPage/, "the join page needs no account");
+  assert.match(src, /I agree that \{company\} may use these photos/);
+  assert.match(src, /Type your full name to sign/);
+  assert.doesNotMatch(src, /ChatGPT|AI\b|embedding|template|snapshot|picture/i);
+  const { joinProblem, normaliseName, closedText } =
+    await pick("join/join-form.js", ["joinProblem", "normaliseName", "closedText"], ["MAX_JOIN_PHOTOS"]);
+  {
+    const f = { name: "Ahmed  Khan", photos: [{}], consent: true, signed: "ahmed khan" };
+    assert.equal(joinProblem(f), null);
+    assert.equal(joinProblem({ ...f, photos: [] }), "Add at least one photo of your face.");
+    assert.equal(joinProblem({ ...f, consent: false }), "Tick the consent statement to continue.");
+    assert.equal(joinProblem({ ...f, signed: "Someone" }), "Type your full name exactly as above to sign.");
+    assert.equal(normaliseName("  Ahmed   Khan "), "Ahmed Khan");
+    assert.match(closedText("expired"), /expired/);
+  }
+});
+
+test("People page: invite links, waiting list with photos, approve or reject", async () => {
+  const src = read("people/customer-workspace.js");
+  for (const fn of ["wl_create_people_invite", "wl_my_people_invites", "wl_revoke_people_invite", "wl_my_person_photos", "wl_review_self_enrolment"]) {
+    assert.ok(src.includes(`rpc("${fn}"`), fn);
+  }
+  assert.match(src, /Invite your staff to add themselves/);
+  assert.match(src, /Waiting for your approval/);
+  assert.match(src, /Share on WhatsApp/);
+  assert.ok(src.includes('from "../../lib/face-photo"'), "one shared photo helper");
+  const { joinUrl, whatsappHref, waitingLine } = await pick("people/customer-workspace.js", ["joinUrl", "whatsappHref", "waitingLine"]);
+  assert.equal(joinUrl("ab12", "https://portal.example"), "https://portal.example/join/?t=ab12");
+  assert.match(whatsappHref("https://p/join/?t=1", null), /^https:\/\/wa\.me\/\?text=Please%20add%20your%20details/);
+  assert.equal(waitingLine({ role: "staff", employee_ref: "E-7", phone: "0300", photos: 3, photos_enrolled: 2, photos_checking: 0 }),
+    "Staff · ID E-7 · 0300 · 2 of 3 photos show a clear face");
+  assert.equal(waitingLine({ role: "staff", photos: 2, photos_checking: 1 }), "Staff · 2 photos, being checked");
+});
