@@ -92,3 +92,28 @@ test("compact Home: room table starts at the first counted hour; one hour of hig
   assert.match(read("home/customer-workspace.js"), /<SiteOperations profile=\{profile\} day=\{day\} siteId=\{siteId\} compact\/>/);
   assert.match(read("owner/hour-highlights.js"), /const limit = shownCount \|\| SHOWN;/);
 });
+
+test("What changed: the chart and first row answer the headline's question", () => {
+  const src = read("home/customer-workspace.js");
+  assert.match(src, /rows=\[afterRow,activityRow\];/);
+  assert.match(src, /chart_="Times seen after hours by "/);
+  assert.match(src, /value:seen\?Number\(d\.after_hours_count\|\|0\):0/);
+  assert.match(src, /return\{ready:true,kind:"office",chart:chart_,headline,qualifier,days:days_,rows\};/);
+});
+
+test("Home asks the owner to name cameras that still have the recorder's name", async () => {
+  const { unnamedCameras } = await pick("home/customer-workspace.js", ["unnamedCameras"], ["DEFAULT_CAMERA_NAME"]);
+  const cams = [{ name: "Reception Main Entrance" }, { name: "Channel6" }, { name: "CH 7" }, { name: "Camera 3" },
+                { name: "" }, { name: "Armory" }, { name: "Channel Room" }];
+  assert.deepEqual(unnamedCameras(cams).map((c) => c.name), ["Channel6", "CH 7", "Camera 3", ""]);
+  const src = read("home/customer-workspace.js");
+  assert.match(src, /title="Finish setting up"/);
+  assert.match(src, /withSite\("\/analytics\/studio\/"\+\(nameless\[0\]&&nameless\[0\]\.id\?"\?camera="/);
+  assert.match(read("analytics/studio/page.js"), /cams\.some\(\(x\)=>x\.id===wantCam\)\?wantCam/);
+});
+
+test("staff facts also reach the rail and the phone summary", () => {
+  const src = read("home/customer-workspace.js");
+  assert.match(src, /<RailSection label="Staff today"/);
+  assert.match(src, /label:"Staff seen today"/);
+});

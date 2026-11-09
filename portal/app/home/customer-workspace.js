@@ -8,7 +8,7 @@ import {rememberSite,selectedSiteId,withSite} from "../site-context";
 import {selectSiteProfile,deriveSiteDay,eligible,askQuestions,acceptPeriod,periodMeasure} from "../owner/site-profiles";
 import {SiteOperations,SiteRailFacts,operationalLead} from "../owner/site-modules";
 import RestaurantIntelligence from "./restaurant-intelligence-v4";
-import StaffToday from "../owner/staff-today";
+import StaffToday,{staffToday} from "../owner/staff-today";
 import {coverageTruth,OwnerPage,AskBar,SiteSelect,Lead,Section,Row,Status,Ledger,RailSection,Stat,Figure,Summary,Bars,HBars,Compare,Empty,Loading,Notice,AskLinks,Timeline,ratioPct,num,fmt,tone,afterHoursSentence,wasLabel,wasPct} from "../owner/ui";
 
 function sev(v){return String(v||"info").toLowerCase()}
@@ -116,16 +116,31 @@ function officeChange(period,profile){
   });
   const chart=m.label+" by "+((profile&&profile.dayNoun)||"working day");
   if(observed<minimum||prevObserved<minimum)return{ready:false,kind:"office",chart,qualifier,days:series,rows:[]};
-  const rows=[
-    {label:m.label,note:m.note,current:s[m.key],previous:p[m.key],delta:c[m.delta],deltaLabel:wasLabel(s[m.key],c[m.delta])},
-    {label:"Seen after hours",note:"times people were seen outside working hours",current:s.after_hours_total,previous:p.after_hours_total,delta:c.after_hours_delta,deltaLabel:wasLabel(s.after_hours_total,c.after_hours_delta)},
-  ];
-  if(num(s.avg_coverage_ratio)!==null&&num(p.avg_coverage_ratio)!==null)rows.push({label:"Monitoring coverage",note:"average of the period",current:s.avg_coverage_ratio,previous:p.avg_coverage_ratio,delta:c.coverage_delta_points,deltaLabel:wasPct(s.avg_coverage_ratio,p.avg_coverage_ratio)});
+  const activityRow={label:m.label,note:m.note,current:s[m.key],previous:p[m.key],delta:c[m.delta],deltaLabel:wasLabel(s[m.key],c[m.delta])};
+  const afterRow={label:"Seen after hours",note:"times people were seen outside working hours",current:s.after_hours_total,previous:p.after_hours_total,delta:c.after_hours_delta,deltaLabel:wasLabel(s.after_hours_total,c.after_hours_delta)};
   const after=num(c.after_hours_delta),act=num(c[m.delta]);
   let headline="No material change stands out in the supported comparison.";
-  if(after!==null&&after!==0)headline=afterHoursSentence(s.after_hours_total,after,days,dn,observed,prevObserved);
+  // The chart and the first comparison row answer the same question as the headline.
+  let rows=[activityRow,afterRow],days_=series,chart_=chart;
+  if(after!==null&&after!==0){
+    headline=afterHoursSentence(s.after_hours_total,after,days,dn,observed,prevObserved);
+    rows=[afterRow,activityRow];
+    chart_="Times seen after hours by "+((profile&&profile.dayNoun)||"working day");
+    days_=(period.daily||[]).map(d=>{
+      const seen=Number(d.coverage_ratio||0)>0;
+      return{label:dayLabel(d.date),value:seen?Number(d.after_hours_count||0):0,gap:!seen,title:d.date+": "+(seen?fmt(d.after_hours_count)+" times seen after hours":"not observed")};
+    });
+  }
   else if(act!==null&&num(p[m.key])&&Math.abs(act)/Number(p[m.key])>=0.1)headline="Activity was "+(act>0?"higher":"lower")+" than the previous "+days+" "+dn+".";
-  return{ready:true,kind:"office",chart,headline,qualifier,days:series,rows};
+  if(num(s.avg_coverage_ratio)!==null&&num(p.avg_coverage_ratio)!==null)rows.push({label:"Monitoring coverage",note:"average of the period",current:s.avg_coverage_ratio,previous:p.avg_coverage_ratio,delta:c.coverage_delta_points,deltaLabel:wasPct(s.avg_coverage_ratio,p.avg_coverage_ratio)});
+  return{ready:true,kind:"office",chart:chart_,headline,qualifier,days:days_,rows};
+}
+
+// Cameras still carrying the recorder's default name ("Channel6", "CH 7", "Camera 3"): reports and
+// hourly notes then read "Channel6 — the Armory Room was empty". Home asks the owner to name them.
+const DEFAULT_CAMERA_NAME=/^\s*(channel|camera|cam|ch|ipc|ip camera|d)\s*[-_ ]?\s*\d+\s*$/i;
+export function unnamedCameras(cams){
+  return (cams||[]).filter(c=>!String(c&&c.name||"").trim()||DEFAULT_CAMERA_NAME.test(String(c.name)));
 }
 
 export default function CustomerHome(){
@@ -317,6 +332,8 @@ export default function CustomerHome(){
   const ticks=[0,6,12,18,24].map(h=>{const at=new Date(dayAgo.getTime()+h*3600*1000);return{at,label:h===24?"Now":hourLabel(at,tz)}});
 
   const reportHref=withSite("/reports/?view=yesterday"+(latestReportDate?"&date="+encodeURIComponent(latestReportDate):""),siteId);
+  const staffFacts=staff?staffToday(staff.attendance,staff.headcount):null;
+  const nameless=unnamedCameras(cams);
   const rail=<>
     <RailSection label="Monitoring coverage" action={<a href={withSite("/site-health/",siteId)}>Health</a>}>
       {coverage===null?<Figure value="—" unit="not verified yet"/>:<Figure value={coverage+"%"} unit={"verified · "+coverageScope}/>}
@@ -327,6 +344,10 @@ export default function CustomerHome(){
       </div>
     </RailSection>
     {businessProfile&&<SiteRailFacts profile={profile} day={day}/>}
+    {staffFacts&&staffFacts.total>0&&<RailSection label="Staff today" action={<a href={withSite("/people/",siteId)}>People</a>}>
+      <Stat label="Seen today" value={staffFacts.seen.length+" of "+staffFacts.total}/>
+      <Stat label="On site now" value={String(staffFacts.onSiteNow)}/>
+    </RailSection>}
     <RailSection label="Attention" action={<a href={withSite("/notifications/",siteId)}>Open</a>}>
       <Stat label="Needs review" value={String(attention.length)}/>
       <Stat label="Urgent" value={String(urgent.length)}/>
@@ -344,6 +365,7 @@ export default function CustomerHome(){
     {value:String(attention.length),label:"Need review"},
     {value:coverage===null?"Not verified":coverage+"%",label:"Monitoring coverage",muted:coverage===null,ledger:coverage===null?null:coverage/100,classes:currentCoverage!==null?daily?.coverage?.classes:null},
     {value:camRatio||"—",label:"Cameras working",muted:!camRatio},
+    staffFacts&&staffFacts.total>0?{value:staffFacts.seen.length+" of "+staffFacts.total,label:"Staff seen today"}:
     restaurantComposer&&completedMetrics.length?{value:String(completedMetrics[0].value??"—"),label:completedMetrics[0].label||"Latest business figure"}:day&&!day.opening&&day.openTime?{value:"Not yet",label:"Activity began · opens "+day.openTime}:day&&(day.opening||day.firstActivity)?{value:(day.opening&&day.opening.at)||day.firstActivity,label:day.opening&&day.opening.verified?"Activity began today":"First observed activity"}:analyticsReady?{value:fmt(activity),label:"Activity · 24 hours"}:null,
   ]}/>;
 
@@ -404,6 +426,14 @@ export default function CustomerHome(){
             :<div className="ow-metrics">{[["Visitor entries",summary.visitor_in],["Vehicle entries",summary.vehicles_in],["Area entries",summary.zone_entries],["After-hours activity",afterHours]].map(([l,v])=><div className="ow-metric" key={l}><b>{fmt(v)}</b><span>{l}</span></div>)}</div>}
           <p className="ow-muted" style={{fontSize:12,marginTop:10}}>Entries are counted at your counting lines; one person can be counted more than once.</p>
         </>:<Empty title="Business activity insights are not ready yet." action={<a className="ow-btn quiet small" href={restaurantComposer?reportHref:withSite("/analytics/studio/",siteId)}>{restaurantComposer?"Open latest report":"Choose what to measure"}</a>}>Measured patterns appear here once this site has supported activity insights.</Empty>}
+      </Section>}
+
+      {nameless.length>0&&<Section title="Finish setting up">
+        <div className="ow-rows">
+          <Row compact tone="unknown" title={nameless.length+" "+(nameless.length===1?"camera still has":"cameras still have")+" the recorder's name"}
+            body={nameless.map(c=>c.name||"Unnamed").join(", ")+". Name "+(nameless.length===1?"it":"them")+" after the room so reports say where things happened."}
+            action={<a href={withSite("/analytics/studio/"+(nameless[0]&&nameless[0].id?"?camera="+encodeURIComponent(nameless[0].id):""),siteId)}>Name cameras</a>}/>
+        </div>
       </Section>}
 
       <Section title="Ask WatchLog" className="ow-narrow-only">
