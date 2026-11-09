@@ -70,6 +70,17 @@ def test_enrolment_photo_needs_one_clear_face():
     assert pl.pick_enrolment_face([(0, 0, 40, 40, 0.9), (0, 0, 160, 160, 0.95)]) == ("ok", 1)
 
 
+def test_big_enrolment_photos_are_shrunk_before_face_detection():
+    assert pl.enrolment_scale(960, 1280) == 0.5            # phone portrait close-up
+    assert pl.enrolment_scale(4000, 3000) == 0.16
+    assert pl.enrolment_scale(640, 480) == 1.0             # already small: untouched
+    assert pl.enrolment_scale(300, 400) == 1.0
+    src = (Path(__file__).resolve().parents[1] / "people_worker" / "people_worker.py").read_text(encoding="utf-8")
+    photo = src[src.index("def do_photo("):src.index("def do_view(")]
+    assert "enrolment_scale(" in photo and "cv2.resize(" in photo
+    assert photo.index("cv2.resize(") < photo.index("faces.detect(")
+
+
 def test_worker_only_uses_the_worker_functions():
     src = (Path(__file__).resolve().parents[1] / "people_worker" / "people_worker.py").read_text(encoding="utf-8")
     calls = {w for w in __import__("re").findall(r"select (wl_\w+)\(", src)}
