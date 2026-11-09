@@ -504,19 +504,31 @@ def run_intelligence(send: bool, only_site: str | None, on: str | None) -> int:
     transport = _EvolutionTransport()
     print(f"  whatsapp {'ready' if transport.configured else 'UNAVAILABLE (enqueue only)'}\n")
     total_sent = total_enq = 0
+    failed_sites = 0
     with connect() as conn:
         with conn.cursor() as cur:
+            # One site's report may never hold the whole run hostage (8 Nov 2026: a runaway
+            # query for one site filled the disk and every later site lost its report).
+            cur.execute("set statement_timeout = %s", (f"{SITE_STATEMENT_TIMEOUT_S}s",))
+            conn.commit()
             sites = cur.execute("select id, tenant_id, name, timezone from sites"
                                 + (" where id = %s" if only_site else "") + " order by name",
                                 (only_site,) if only_site else ()).fetchall()
             for site_id, tenant_id, name, tz in sites:
-                day = on or cur.execute("select ((now() at time zone %s)::date - 1)::text", (tz,)).fetchone()[0]
-                enq = deliv.enqueue_site_day(cur, site_id, tenant_id, day)
-                conn.commit()
-                total_enq += enq["enqueued"]
-                print(f"  === {name} — {day} — report {str(enq['report_id'])[:8]} — "
-                      f"{enq['enqueued']} recipient(s){' — PDF saved' if enq['pdf_saved'] else ''}"
-                      f"{' — REPORTING DISABLED' if enq['skipped'] else ''} ===")
+                for day in _days_to_build(cur, site_id, tz, on):
+                    try:
+                        enq = deliv.enqueue_site_day(cur, site_id, tenant_id, day)
+                        conn.commit()
+                    except psycopg.Error as e:
+                        conn.rollback()
+                        failed_sites += 1
+                        print(f"  === {name} — {day} — FAILED: {type(e).__name__}: "
+                              f"{str(e).splitlines()[0][:200]} ===")
+                        continue
+                    total_enq += enq["enqueued"]
+                    print(f"  === {name} — {day} — report {str(enq['report_id'])[:8]} — "
+                          f"{enq['enqueued']} recipient(s){' — PDF saved' if enq['pdf_saved'] else ''}"
+                          f"{' — REPORTING DISABLED' if enq['skipped'] else ''} ===")
             if send and transport.configured:
                 drained = deliv.drain_outbox(cur, "whatsapp", transport)
                 conn.commit()
@@ -524,8 +536,32 @@ def run_intelligence(send: bool, only_site: str | None, on: str | None) -> int:
                 print(f"\n  delivered {drained['sent']} / {drained['attempted']} attempted, {drained['failed']} failed")
             else:
                 print("\n  (dry run / transport not configured — reports generated + enqueued, not sent)")
-    print(f"  {total_enq} enqueued, {total_sent} sent")
-    return 0
+    print(f"  {total_enq} enqueued, {total_sent} sent"
+          + (f", {failed_sites} site-day(s) failed" if failed_sites else ""))
+    return 1 if failed_sites else 0
+
+
+SITE_STATEMENT_TIMEOUT_S = 300
+CATCH_UP_DAYS = 3
+
+
+def _days_to_build(cur, site_id, tz, on: str | None) -> list[str]:
+    """`on` if given; otherwise yesterday plus any of the CATCH_UP_DAYS before it that has no
+    saved report yet, oldest first, so a missed day is filled on the next run."""
+    if on:
+        return [on]
+    rows = cur.execute(
+        """select d::date::text
+             from generate_series((now() at time zone %s)::date - %s,
+                                  (now() at time zone %s)::date - 1, interval '1 day') d
+            where d::date = (now() at time zone %s)::date - 1
+               or (not exists (select 1 from report_snapshots r
+                                where r.site_id = %s and r.report_date = d::date)
+                   and d::date >= (select (s.created_at at time zone %s)::date
+                                     from sites s where s.id = %s))
+            order by d""",
+        (tz, CATCH_UP_DAYS + 1, tz, tz, site_id, tz, site_id)).fetchall()
+    return [r[0] for r in rows]
 
 
 def run(send: bool, only_site: str | None, on: str | None, legacy: bool = False) -> int:
