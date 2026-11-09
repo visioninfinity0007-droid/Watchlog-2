@@ -81,6 +81,16 @@ def run() -> int:
 
             got = daily_report._days_to_build(cur, gap, tz, "2026-11-07")
             step(got == ["2026-11-07"], "a chosen date builds exactly that date", str(got))
+
+            cur.execute("savepoint lim")
+            try:
+                daily_report._limit_statements(cur)
+                val = cur.execute("show statement_timeout").fetchone()[0]
+                err = None
+            except psycopg.Error as e:
+                val, err = None, str(e).splitlines()[0]
+            cur.execute("rollback to savepoint lim")
+            step(err is None and val == "5min", "the per-statement time limit really applies", err or str(val))
         finally:
             conn.rollback()
 
@@ -88,7 +98,7 @@ def run() -> int:
     body = src[src.index("def run_intelligence("):src.index("def run(")]
     step("except psycopg.Error" in body and "conn.rollback()" in body and "continue" in body,
          "a failing site-day is rolled back and the run continues")
-    step("set statement_timeout" in body, "each statement has a time limit")
+    step("_limit_statements(cur)" in body, "the run sets the time limit before building")
     ok = all(STEPS) and bool(STEPS)
     print(f"\n{sum(STEPS)}/{len(STEPS)} steps passed")
     return 0 if ok else 1

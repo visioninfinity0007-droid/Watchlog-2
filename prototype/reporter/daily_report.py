@@ -509,7 +509,7 @@ def run_intelligence(send: bool, only_site: str | None, on: str | None) -> int:
         with conn.cursor() as cur:
             # One site's report may never hold the whole run hostage (8 Nov 2026: a runaway
             # query for one site filled the disk and every later site lost its report).
-            cur.execute("set statement_timeout = %s", (f"{SITE_STATEMENT_TIMEOUT_S}s",))
+            _limit_statements(cur)
             conn.commit()
             sites = cur.execute("select id, tenant_id, name, timezone from sites"
                                 + (" where id = %s" if only_site else "") + " order by name",
@@ -543,6 +543,11 @@ def run_intelligence(send: bool, only_site: str | None, on: str | None) -> int:
 
 SITE_STATEMENT_TIMEOUT_S = 300
 CATCH_UP_DAYS = 3
+
+
+def _limit_statements(cur) -> None:
+    """Session-wide time limit per statement (SET cannot take a bind parameter)."""
+    cur.execute("select set_config('statement_timeout', %s, false)", (f"{SITE_STATEMENT_TIMEOUT_S}s",))
 
 
 def _days_to_build(cur, site_id, tz, on: str | None) -> list[str]:
