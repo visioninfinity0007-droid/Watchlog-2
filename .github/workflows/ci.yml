@@ -690,6 +690,8 @@ jobs:
         run: python prototype/tests/e2e_people_figures_pg.py
       - name: People module self-enrolment by invite link — consent, approval, tenant isolation (0215)
         run: python prototype/tests/e2e_people_self_enrolment_pg.py
+      - name: People module follow the visit - glimpses, visit naming, basis shown to owners (0218)
+        run: python prototype/tests/e2e_people_follow_visit_pg.py
       - name: Who may ask the Agent to raise the recorder snapshot size (0216)
         run: python prototype/tests/e2e_raise_snapshot_gate_pg.py
       - name: Journeys can no longer loop forever (0217)
