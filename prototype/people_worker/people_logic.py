@@ -66,6 +66,19 @@ def classify(embedding, site: SiteTemplates, match_threshold: float, possible_th
     return {"status": "visitor", "visitor_key": key, "similarity": round(max(score, 0.0), 4), "new_visitor": True}
 
 
+ENROL_MAX_SIDE = 640
+
+
+def enrolment_scale(width: int, height: int, max_side: int = ENROL_MAX_SIDE) -> float:
+    """How much to shrink an enrolment photo before looking for the face (1.0 = leave it).
+
+    The face detector is trained on modest face sizes: a phone close-up whose face fills
+    ~450 px scored 0.79 and was refused as "no face", the same photo at 640 px scored 0.94.
+    """
+    longest = max(int(width), int(height))
+    return 1.0 if longest <= max_side else max_side / longest
+
+
 def pick_enrolment_face(faces: list[tuple[int, int, int, int, float]], min_face_px: int = 40) -> tuple[str, int | None]:
     """For an enrolment photo: ('ok', index) for one clear face, else ('no_face'|'many_faces'|'too_small', None).
     faces: (x, y, w, h, score). Several faces are fine when one is at least twice as large as the next."""

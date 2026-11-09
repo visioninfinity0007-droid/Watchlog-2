@@ -64,6 +64,9 @@ def do_photo(cur, faces: Faces, job: dict) -> None:
     if img is None:
         cur.execute("select wl_people_worker_save_photo(%s,'failed','not a readable image',null)", (job["id"],))
         return
+    scale = people_logic.enrolment_scale(img.shape[1], img.shape[0])
+    if scale < 1.0:
+        img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     found = faces.detect(img)
     boxes = [(int(r[0]), int(r[1]), int(r[2]), int(r[3]), float(r[14])) for r in found]
     verdict, idx = people_logic.pick_enrolment_face(boxes)
