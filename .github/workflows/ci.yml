@@ -690,6 +690,10 @@ jobs:
         run: python prototype/tests/e2e_people_self_enrolment_pg.py
       - name: Who may ask the Agent to raise the recorder snapshot size (0216)
         run: python prototype/tests/e2e_raise_snapshot_gate_pg.py
+      - name: Journeys can no longer loop forever (0217)
+        run: python prototype/tests/e2e_journeys_no_loop_pg.py
+      - name: Report runner fills missed days and survives one bad site
+        run: python prototype/tests/e2e_report_runner_catch_up_pg.py
       - name: Multi-recorder capabilities — recorder-scoped overlay and site truth (0149)
         run: python prototype/tests/e2e_multi_recorder_capabilities_pg.py
       - name: Multi-recorder camera jobs — deterministic recorder routing (0150)
