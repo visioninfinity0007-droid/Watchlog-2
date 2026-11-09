@@ -293,6 +293,8 @@ jobs:
         run: node --test tests/portal-batch-b.test.mjs
       - name: Setup site details save keeps camera roles
         run: node --test tests/site-details.test.mjs
+      - name: Owner Home - urgent first, staff today, compact hourly views
+        run: node --test tests/home-refresh.test.mjs
 
   setup-ui-build:
     runs-on: windows-latest

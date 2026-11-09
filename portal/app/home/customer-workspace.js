@@ -8,11 +8,30 @@ import {rememberSite,selectedSiteId,withSite} from "../site-context";
 import {selectSiteProfile,deriveSiteDay,eligible,askQuestions,acceptPeriod,periodMeasure} from "../owner/site-profiles";
 import {SiteOperations,SiteRailFacts,operationalLead} from "../owner/site-modules";
 import RestaurantIntelligence from "./restaurant-intelligence-v4";
+import StaffToday from "../owner/staff-today";
 import {coverageTruth,OwnerPage,AskBar,SiteSelect,Lead,Section,Row,Status,Ledger,RailSection,Stat,Figure,Summary,Bars,HBars,Compare,Empty,Loading,Notice,AskLinks,Timeline,ratioPct,num,fmt,tone,afterHoursSentence,wasLabel,wasPct} from "../owner/ui";
 
 function sev(v){return String(v||"info").toLowerCase()}
 // 0180: an input with no camera is an info item the owner must answer, so it is listed too.
 function needsAttention(x){return ["critical","warning","attention"].includes(sev(x&&x.severity))||(x&&x.kind==="health"&&sev(x.severity)==="info")}
+// Urgent first, then attention, then answers needed; newest first within each. The lead counts
+// urgent items, so the list under it must show them before older routine ones.
+const SEV_ORDER={critical:0,warning:1,attention:1,info:2};
+export function byUrgency(list){
+  return [...(list||[])].sort((a,b)=>{
+    const d=(SEV_ORDER[sev(a&&a.severity)]??3)-(SEV_ORDER[sev(b&&b.severity)]??3);
+    return d||String((b&&b.created_at)||"").localeCompare(String((a&&a.created_at)||""));
+  });
+}
+// "Sun 8 Nov" for a completed business day (a plain date, no time zone shift).
+export function reportDayLabel(d){
+  try{return new Intl.DateTimeFormat("en-GB",{timeZone:"UTC",weekday:"short",day:"numeric",month:"short"}).format(new Date(String(d)+"T00:00:00Z"))}
+  catch{return String(d||"")}
+}
+function dayOnly(ts,timeZone){
+  try{return new Intl.DateTimeFormat("en-GB",{timeZone:timeZone||"Asia/Karachi",day:"numeric",month:"short"}).format(new Date(ts))}
+  catch{return ""}
+}
 function when(ts,timeZone){
   if(!ts)return "";
   try{return new Intl.DateTimeFormat("en-PK",{timeZone:timeZone||"Asia/Karachi",day:"numeric",month:"short",hour:"numeric",minute:"2-digit",hour12:true}).format(new Date(ts))+" · site time"}
@@ -122,6 +141,7 @@ export default function CustomerHome(){
   const[latestReportDate,setLatestReportDate]=useState("");
   const[reportWindow,setReportWindow]=useState(null);
   const[officePeriod,setOfficePeriod]=useState(null);
+  const[staff,setStaff]=useState(null);
   const[busy,setBusy]=useState(true);
   const[partial,setPartial]=useState(false);
   const[error,setError]=useState("");
@@ -130,7 +150,7 @@ export default function CustomerHome(){
     if(!id)return;
     setBusy(true);setPartial(false);setError("");
     const sb=supabase();
-    setRestaurantConfig(null);setLatestReport(null);setLatestReportDate("");setReportWindow(null);setOfficePeriod(null);
+    setRestaurantConfig(null);setLatestReport(null);setLatestReportDate("");setReportWindow(null);setOfficePeriod(null);setStaff(null);
     const results=await Promise.all([
       sb.rpc("wl_ai_context",{p_site_id:id}),
       sb.rpc("wl_notifications",{p_site_id:id,p_limit:20}),
@@ -147,6 +167,16 @@ export default function CustomerHome(){
     setRestaurantConfig(isRestaurant?(rc.data||null):null);
     if(c.error||q.error||d.error||a.error||rc.error)setPartial(true);
     setBusy(false);
+    // Staff today (People module): owners/admins of a site with the module on. Anyone else gets an
+    // error from the settings call and the section simply stays hidden.
+    sb.rpc("wl_my_people_settings",{p_site_id:id}).then(async ps=>{
+      if(ps.error||!ps.data||ps.data.enabled!==true)return;
+      const[att,hc]=await Promise.all([
+        sb.rpc("wl_my_attendance",{p_site_id:id,p_date:null}),
+        sb.rpc("wl_my_headcount",{p_site_id:id,p_date:null})
+      ]);
+      if(!att.error&&att.data)setStaff({attendance:att.data,headcount:hc.error?null:(hc.data||null)});
+    });
     // Secondary, slower governed context loads after the first read is on screen.
     const resolved=await sb.rpc("wl_my_last_completed_business_date",{p_site_id:id});
     const reportDate=!resolved.error&&resolved.data?String(resolved.data):"";
@@ -210,7 +240,7 @@ export default function CustomerHome(){
   const seen=Boolean(ctx&&ctx.connectivity&&ctx.connectivity.last_seen);
   const faults=(ctx&&ctx.faults)||[];
   const unread=items.filter(function(x){return !x.read});
-  const attention=unread.filter(needsAttention);
+  const attention=byUrgency(unread.filter(needsAttention));
   const urgent=attention.filter(function(x){return sev(x.severity)==="critical"});
   const currentCoverage=coverageTruth(daily&&daily.coverage).pct;
   const completedCoverage=ratioPct(latestReport&&latestReport.payload&&latestReport.payload.coverage&&latestReport.payload.coverage.coverage_ratio);
@@ -252,7 +282,7 @@ export default function CustomerHome(){
     cta=<a className="ow-btn" href={withSite("/site-health/",siteId)}>Check monitoring</a>;
   }else if(urgent.length){
     title=urgent.length+" urgent "+(urgent.length===1?"item needs":"items need")+" review · "+coverageText;
-    body=urgent[0].title||"";
+    body=(urgent[0].title||"")+(urgent[0].created_at?" · "+dayOnly(urgent[0].created_at,tz):"");
     leadTone="bad";
     cta=<a className="ow-btn" href={withSite("/notifications/",siteId)}>Review now</a>;
   }else if(attention.length){
@@ -303,7 +333,7 @@ export default function CustomerHome(){
       <Stat label="Monitoring issues" value={String(faults.length)}/>
     </RailSection>
     <RailSection label="Latest report">
-      {latestReportDate?<a className="ow-rail-link" href={reportHref}><span>{restaurantComposer?"Completed service day":"Completed day"}<br/><small>{latestReportDate}</small></span><i>Open</i></a>:<p className="ow-rail-note">No completed report is available yet.</p>}
+      {latestReportDate?<a className="ow-rail-link" href={reportHref}><span>{restaurantComposer?"Completed service day":"Completed day"}<br/><small>{reportDayLabel(latestReportDate)}</small></span><i>Open</i></a>:<p className="ow-rail-note">No completed report is available yet.</p>}
     </RailSection>
     <RailSection label="Ask WatchLog">
       <AskLinks siteId={siteId} prompts={askList.slice(0,4)}/>
@@ -348,6 +378,8 @@ export default function CustomerHome(){
         :<Empty title="Nothing needs your attention right now.">Anything WatchLog cannot verify stays marked as not verified.</Empty>}
       </Section>
 
+      {staff&&<StaffToday attendance={staff.attendance} headcount={staff.headcount} coverage={currentCoverage} siteId={siteId}/>}
+
       {change&&<Section title="What changed" note={(change.kind==="restaurant"?"Last 7 service days vs the previous 7":"Last 7 "+profile.dayNoun+"s vs the previous 7")} action={<a href={withSite("/analytics/",siteId)}>Insights</a>}>
         {change.ready?<>
           <p style={{fontSize:15,fontWeight:600,color:"var(--ow-ink)",marginBottom:14}}>{change.headline}</p>
@@ -360,7 +392,7 @@ export default function CustomerHome(){
         <p className="ow-muted" style={{fontSize:12,marginTop:10}}>{change.qualifier}</p>
       </Section>}
 
-      {businessProfile&&day&&(can.timeline||can.zones)&&<SiteOperations profile={profile} day={day} siteId={siteId}/>}
+      {businessProfile&&day&&(can.timeline||can.zones)&&<SiteOperations profile={profile} day={day} siteId={siteId} compact/>}
 
       {!(businessProfile&&day&&(can.timeline||can.zones)&&!rules.length)&&<Section title={restaurantComposer&&completedMetrics.length?"Latest completed service day":businessProfile&&day&&(can.timeline||can.zones)?"Activity rules · last 24 hours":"Activity · last 24 hours"} action={<a href={withSite("/analytics/",siteId)}>Open insights</a>}>
         {restaurantComposer&&completedMetrics.length?<>

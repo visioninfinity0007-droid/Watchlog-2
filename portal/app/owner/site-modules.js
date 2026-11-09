@@ -138,13 +138,14 @@ export function SiteAfterHours({ day, siteId }) {
 // The owner's operating story for a site type, in decision order.
 // 0181: the hour-by-hour view is people in each room (counted by the hourly review), not activity
 // episodes; it replaces the episode timeline and the episode-based area bars.
-export function SiteOperations({ profile, day, siteId, first, include, date }) {
+export function SiteOperations({ profile, day, siteId, first, include, date, compact }) {
   if (!day) return null;
   const want = k => !include || include.includes(k);
+  // compact (Home): only the hours that have counts, and the latest hour of highlights.
   return <>
-    {(want("timeline") || want("zones")) && <RoomOccupancy siteId={siteId} date={date} first={first} />}
+    {(want("timeline") || want("zones")) && <RoomOccupancy siteId={siteId} date={date} first={first} trim={compact} />}
     {/* 0195 (Phase 3): the hourly highlights, alongside the room counts, for every site type here. */}
-    {(want("timeline") || want("zones")) && <HourHighlights siteId={siteId} date={date} />}
+    {(want("timeline") || want("zones")) && <HourHighlights siteId={siteId} date={date} shown={compact ? 1 : undefined} />}
     {/* 0196 (general analytics): doors, lights and people 30 minutes after closing. */}
     {(want("timeline") || want("zones")) && <ClosingCheck siteId={siteId} date={date} />}
     {want("gaps") && <SiteGaps profile={profile} day={day} siteId={siteId} />}

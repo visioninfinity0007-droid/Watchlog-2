@@ -35,7 +35,7 @@ export function groupSame(items, key = "note") {
                            cameras: g.areas.length > 2 ? g.areas.join(", ") : null }));
 }
 
-export default function HourHighlights({ siteId, date, title }) {
+export default function HourHighlights({ siteId, date, title, shown: shownCount }) {
   const [data, setData] = useState(undefined);
   const [all, setAll] = useState(false);
   useEffect(() => {
@@ -56,7 +56,8 @@ export default function HourHighlights({ siteId, date, title }) {
       <Empty title="Hourly highlights appear after the first hour of this day has been checked." />
     </Section>;
   }
-  const shown = all ? hours : hours.slice(0, SHOWN);
+  const limit = shownCount || SHOWN;
+  const shown = all ? hours : hours.slice(0, limit);
   const checks = hours.reduce((n, h) => n + (h.to_check || []).length, 0);
   return <Section title={heading} count={checks || null}
     note="What was seen in each area and what to check, hour by hour · site time · latest first">
@@ -73,7 +74,7 @@ export default function HourHighlights({ siteId, date, title }) {
         </ul>}
       </article>)}
     </div>
-    {hours.length > SHOWN && <button type="button" className="ow-link" onClick={() => setAll(!all)}
+    {hours.length > limit && <button type="button" className="ow-link" onClick={() => setAll(!all)}
       style={{ marginTop: 8, background: "none", border: 0, padding: 0, cursor: "pointer", textDecoration: "underline" }}>
       {all ? "Show fewer hours" : `Show all ${hours.length} hours`}
     </button>}
