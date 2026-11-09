@@ -161,7 +161,9 @@ def run() -> int:
             att = as_auth(owner, "select wl_my_attendance(%s,null)", site)[0]
             att_rows = att if isinstance(att, list) else att.get("people", att.get("staff", []))
             mine = [x for x in att_rows if x.get("person_id") == str(haris)]
-            step(bool(mine) and mine[0].get("first_seen") is not None, "followed names count in attendance", str(mine)[:160])
+            last = one("select to_char(%s::timestamptz at time zone 'Asia/Karachi','HH24:MI')", t2)[0]
+            step(bool(mine) and mine[0].get("left") == last and mine[0].get("arrived") != last,
+                 "followed names count in attendance (the stay runs to the last named glimpse)", str(mine)[:160])
 
             fid = one("select id from face_sightings where site_id=%s and basis='followed'", site)[0]
             r = as_auth(owner, "select wl_confirm_face_sighting(%s, null)", fid)
