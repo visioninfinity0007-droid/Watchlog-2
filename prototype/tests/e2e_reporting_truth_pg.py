@@ -45,8 +45,8 @@ def run() -> int:
 
             ten = one("insert into tenants (name) values ('truth co') returning id")[0]
             site = one("insert into sites (tenant_id,name,timezone) values (%s,'truth site','Asia/Karachi') returning id", ten)[0]
-            agent = one("""insert into agents (tenant_id, site_id, name, enrolled_at, last_seen_at)
-                           values (%s,%s,'pc', now() - interval '10 days', now()) returning id""", ten, site)[0]
+            agent = one("""insert into agents (tenant_id, site_id, agent_key_hash, enrolled_at, last_seen_at)
+                           values (%s,%s,md5(random()::text), now() - interval '10 days', now()) returning id""", ten, site)[0]
             base = one("select date_trunc('hour', now()) - interval '30 hours'")[0]
 
             def cov(hours_from, hours_to):
