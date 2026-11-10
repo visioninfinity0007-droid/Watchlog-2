@@ -70,7 +70,7 @@ def run() -> int:
             step(abs(c2 - 0.5) < 0.001, "an open fault counts until now", str(c2))
 
             # missing hours for the review routines
-            cur.execute("insert into ai_site_egress_policy (tenant_id, site_id, external_egress_allowed) values (%s,%s,true) on conflict do nothing", (ten, site))
+            cur.execute("insert into ai_site_egress_policy (site_id, external_egress_allowed) values (%s,true) on conflict do nothing", (site,))
             cam = one("insert into cameras (tenant_id,site_id,channel,name,purpose,is_configured) values (%s,%s,'1','Door','entrance',true) returning id", ten, site)[0]
             for h in (3, 4, 5):
                 ev = one("""insert into events (tenant_id,site_id,camera_id,event_type,device_ts,agent_ts,received_at,dedupe_key,payload)
