@@ -55,7 +55,7 @@ def run() -> int:
 
             step(cov(0, 10) == 1.0, "no outage: fully covered")
             cur.execute("""insert into operational_faults (tenant_id, site_id, agent_id, fault_domain, fault_type, severity, state, opened_at, resolved_at, dedupe_key)
-                           values (%s,%s,%s,'recorder','nvr_unreachable','critical','resolved',
+                           values (%s,%s,%s,'nvr_connectivity','nvr_unreachable','critical','resolved',
                                    %s::timestamptz + interval '2 hours', %s::timestamptz + interval '6 hours', 'truth-nvr-1')""",
                         (ten, site, agent, base, base))
             c = cov(0, 10)
@@ -64,7 +64,7 @@ def run() -> int:
             step(any(g["cause"] == "recorder_unreachable" for g in gaps), "the gap says why: recorder_unreachable", json.dumps(gaps)[:160])
             step(cov(6, 10) == 1.0, "after the fault was resolved, coverage is full again")
             cur.execute("""insert into operational_faults (tenant_id, site_id, agent_id, fault_domain, fault_type, severity, state, opened_at, dedupe_key)
-                           values (%s,%s,%s,'recorder','nvr_unreachable','critical','open', %s::timestamptz + interval '8 hours', 'truth-nvr-2')""",
+                           values (%s,%s,%s,'nvr_connectivity','nvr_unreachable','critical','open', %s::timestamptz + interval '8 hours', 'truth-nvr-2')""",
                         (ten, site, agent, base))
             c2 = cov(6, 10)
             step(abs(c2 - 0.5) < 0.001, "an open fault counts until now", str(c2))
