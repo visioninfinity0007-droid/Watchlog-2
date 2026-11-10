@@ -42,6 +42,17 @@ export function occupancyColumns(data, now = new Date()) {
   return Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
 }
 
+// Home (compact): drop leading and trailing hours in which no room or count has a number, so the
+// table starts at the first counted hour. Hours in between keep their dashes.
+export function trimEmptyColumns(cols, data) {
+  const has = (h) => (data?.rooms || []).some((r) => typeof r.hours?.[String(h)]?.max === "number")
+    || (data?.metrics || []).some((m) => typeof m.hours?.[String(h)] === "number" || typeof m.hours?.[String(h)]?.value === "number");
+  let a = 0, b = cols.length - 1;
+  while (a <= b && !has(cols[a])) a++;
+  while (b >= a && !has(cols[b])) b--;
+  return a > b ? cols : cols.slice(a, b + 1);
+}
+
 export function busiestRoom(data) {
   let best = null;
   for (const r of data?.rooms || []) {
@@ -56,7 +67,7 @@ export function metricTotal(m) {
   return typeof m?.total === "number" ? m.total : "not confirmed";
 }
 
-export default function RoomOccupancy({ siteId, date, title, first }) {
+export default function RoomOccupancy({ siteId, date, title, first, trim }) {
   const [data, setData] = useState(undefined);
   useEffect(() => {
     let live = true;
@@ -74,7 +85,7 @@ export default function RoomOccupancy({ siteId, date, title, first }) {
   const allMetrics = (data?.metrics || []).filter((m) => typeof m.total === "number" || m.total === null);
   // 0205 audit: a count no hour could confirm is left out instead of a row of dashes.
   const metrics = allMetrics.filter((m) => typeof m.total === "number");
-  const cols = occupancyColumns(data);
+  const cols = trim ? trimEmptyColumns(occupancyColumns(data), data) : occupancyColumns(data);
   if (!data || (!rooms.length && !metrics.length) || !cols.length) {
     return <Section first={first} title={heading}>
       <Empty title="Room counts appear after the first hourly review of this day." />

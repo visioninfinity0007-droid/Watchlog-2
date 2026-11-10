@@ -67,7 +67,7 @@ jobs:
       - name: Multi-recorder failure isolation (bounded spool stamp, per-recorder footage workers, sampler backoff, recorder recording proof, credential reload, channel-level sampler backoff, footage claim behind a backlog, busy registry write, busy registry during binding, address-swap identity refusal, channel-keyed analytics profile)
         run: python -m pytest prototype/tests/test_multi_recorder_spool_stamp_bounded.py prototype/tests/test_incident_footage_recorder_isolation.py prototype/tests/test_analytics_sampler_backoff.py prototype/tests/test_recording_current_multi_recorder.py prototype/tests/test_worker_credential_reload.py prototype/tests/test_analytics_sampler_channel_isolation.py prototype/tests/test_incident_footage_claim_backlog.py prototype/tests/test_multi_recorder_identity_write_race.py prototype/tests/test_recorder_identity_address_swap.py prototype/tests/test_analytics_bootstrap_multi_recorder.py prototype/tests/test_registry_busy_during_binding.py -q
       - name: Recorder push per recorder, Agent/bridge alarm parity, Site Control recorder routing and read catalog
-        run: python -m pytest prototype/tests/test_recorder_push_scoped.py prototype/tests/test_recorder_push_setup.py prototype/tests/test_push_bridge.py prototype/tests/test_push_bridge_dahua.py prototype/tests/test_site_control.py prototype/tests/test_site_control_recorder_routing.py prototype/tests/test_view_quality.py prototype/tests/test_people_worker_logic.py -q
+        run: python -m pytest prototype/tests/test_recorder_push_scoped.py prototype/tests/test_recorder_push_setup.py prototype/tests/test_push_bridge.py prototype/tests/test_push_bridge_dahua.py prototype/tests/test_site_control.py prototype/tests/test_site_control_recorder_routing.py prototype/tests/test_view_quality.py prototype/tests/test_people_worker_logic.py prototype/tests/test_review_connector_gender.py -q
       - name: Agent 5.0.28 live-site gates (ONVIF driver, incident evidence, event streams, recovery wiring)
         run: |
           python -m pytest prototype/tests/test_onvif_*.py prototype/tests/test_incident_*.py -q
@@ -293,6 +293,12 @@ jobs:
         run: node --test tests/portal-batch-b.test.mjs
       - name: Setup site details save keeps camera roles
         run: node --test tests/site-details.test.mjs
+      - name: Owner Home - urgent first, staff today, compact hourly views
+        run: node --test tests/home-refresh.test.mjs
+      - name: Owner Home - interactive attention timeline
+        run: node --test tests/attention-panel.test.mjs
+      - name: Owner Home - What changed with real people figures, compact closing check
+        run: node --test tests/people-change.test.mjs
 
   setup-ui-build:
     runs-on: windows-latest
@@ -692,6 +698,10 @@ jobs:
         run: python prototype/tests/e2e_people_self_enrolment_pg.py
       - name: People module follow the visit - glimpses, visit naming, basis shown to owners (0218)
         run: python prototype/tests/e2e_people_follow_visit_pg.py
+      - name: Home people figures per day - busiest moment, men/women, staff, while closed (0219)
+        run: python prototype/tests/e2e_people_period_pg.py
+      - name: Reporting truth - recorder outages are unverified; routines see missed hours (0220)
+        run: python prototype/tests/e2e_reporting_truth_pg.py
       - name: Who may ask the Agent to raise the recorder snapshot size (0216)
         run: python prototype/tests/e2e_raise_snapshot_gate_pg.py
       - name: Journeys can no longer loop forever (0217)

@@ -32,7 +32,11 @@ in the vision workers' prompts, and by a database rewrite on every report save. 
 - Missing coverage is unknown, not zero activity.
 - Detections are not unique people.
 - A single image is an observation, not a trend.
-- Never infer identity, demographics, intent, employment status, health diagnosis or wrongdoing from appearance.
+- Never infer identity, age, ethnicity, religion, intent, employment status, health diagnosis or wrongdoing from appearance.
+- Gender is the one exception (owner decision, 10 Nov 2026): report it only as an estimated count of men and
+  women seen in a camera view ("about 6 men and 2 women at reception around 1 PM"), always labelled as an
+  estimate. Never attach a gender to a named or described individual, never use it to judge anyone, and leave
+  out anyone whose appearance is unclear rather than guessing.
 
 ## Recommendations
 

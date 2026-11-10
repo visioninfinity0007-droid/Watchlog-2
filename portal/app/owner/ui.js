@@ -52,10 +52,10 @@ export function SiteSelect({sites,value,onChange}){
   return <select aria-label="Choose site" value={value} onChange={e=>onChange(e.target.value)}>{sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select>;
 }
 
-export function Lead({tone:t="unknown",title,body,action}){
+export function Lead({tone:t="unknown",title,body,action,meta}){
   return <section className="ow-lead" aria-live="polite">
     <i className={"ow-lead-mark "+t} aria-hidden="true"/>
-    <div><h2>{title}</h2>{body&&<p>{body}</p>}</div>
+    <div><h2>{title}</h2>{meta?<div className="ow-lead-meta">{body&&<p>{body}</p>}{meta}</div>:body&&<p>{body}</p>}</div>
     {action||null}
   </section>;
 }

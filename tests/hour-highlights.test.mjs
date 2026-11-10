@@ -17,5 +17,6 @@ test("the hourly highlights read the owner function and show summary, items to c
 test("Home, Insights and Reports show the hourly highlights next to the room counts", () => {
   const mod = read("owner/site-modules.js");
   assert.match(mod, /import HourHighlights from "\.\/hour-highlights";/);
-  assert.match(mod, /\(want\("timeline"\) \|\| want\("zones"\)\) && <HourHighlights siteId=\{siteId\} date=\{date\} \/>/);
+  // Home passes shown={1} (compact); Insights and Reports show the default number of hours.
+  assert.match(mod, /\(want\("timeline"\) \|\| want\("zones"\)\) && <HourHighlights siteId=\{siteId\} date=\{date\} shown=\{compact \? 1 : undefined\} \/>/);
 });

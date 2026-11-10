@@ -258,7 +258,10 @@ def _brief(tenant: str, site: str) -> str | None:
 @mcp.tool(annotations=READ)
 async def list_sites() -> list[dict]:
     """Sites your routines may review (their tenant allowed external image review and their site PC checked in
-    within 14 days), with hours, last check-in, recent still counts and the last hour already reviewed."""
+    within 14 days), with hours, last check-in, recent still counts, the last hour already reviewed, and
+    missing_hours: completed hours of the last 48 that have camera stills but no saved review (a run that never
+    fired). After reviewing the current hour, review the missing hours too, oldest first, with get_hour and
+    save_hour_review exactly as for any hour."""
     return await _call("select public.wl_review_sites()")
 
 
@@ -331,6 +334,23 @@ async def get_stills(event_ids: list[int]) -> list:
     return out
 
 
+def _count(v):
+    return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0 else None
+
+
+def _room(o: dict) -> dict:
+    """One room's counts for the hour. men/women are estimates of the busiest moment, capped so they never add
+    up to more than the people counted there; unknown stays null."""
+    room = {"camera": str(o.get("camera")), "people_max": o.get("people_max"), "people_avg": o.get("people_avg")}
+    men, women = _count(o.get("men")), _count(o.get("women"))
+    cap = int(o.get("people_max") or 0)
+    if men is not None or women is not None:
+        men = min(men or 0, cap)
+        women = min(women or 0, cap - men)
+        room.update(men=men, women=women)
+    return room
+
+
 @mcp.tool(annotations=WRITE)
 async def save_hour_review(site_id: str, hour_start_utc: str, summary: str, observations: list[dict] | None = None,
                            attention: list[dict] | None = None, quality_notes: str | None = None,
@@ -344,8 +364,11 @@ async def save_hour_review(site_id: str, hour_start_utc: str, summary: str, obse
     metrics: this hour's value for each custom metric from get_rules [{key, value, note}]. value is the count you
     confirmed (0 only when the view was clear and nobody did it); value null when it cannot be confirmed (for
     example the direction through a door is not visible) - never 0 for an unconfirmed count; say why in note.
-    occupancy: people visible in each camera's room this hour [{camera, people_max, people_avg}] - people_max is
-    the most people seen at once in any still you opened, people_avg the average over those stills.
+    occupancy: people visible in each camera's room this hour [{camera, people_max, people_avg, men, women}] -
+    people_max is the most people seen at once in any still you opened, people_avg the average over those stills;
+    men and women: of the people_max people in that busiest still, how many look like men and how many like women
+    (an estimate from appearance; anyone you cannot tell leave out of both, so men + women <= people_max; null
+    when you cannot tell anyone). Counts only - never describe or name a person by gender.
     closing_check: only when get_hour returned closing_check - {summary: one sentence, cameras: [{camera (as
     get_hour names it, with its ch), doors: closed|open|none|not_visible (none when the view has no door),
     lights: off|on|not_visible, people: how many inside or null when it cannot be told, note}]}.
@@ -355,8 +378,7 @@ async def save_hour_review(site_id: str, hour_start_utc: str, summary: str, obse
              for m in (metrics or []) if isinstance(m, dict) and m.get("key")
              and (m.get("value") is None or (isinstance(m.get("value"), (int, float))
                                              and not isinstance(m.get("value"), bool)))]
-    rooms = [{"camera": str(o.get("camera")), "people_max": o.get("people_max"), "people_avg": o.get("people_avg")}
-             for o in (occupancy or []) if isinstance(o, dict) and o.get("camera")
+    rooms = [_room(o) for o in (occupancy or []) if isinstance(o, dict) and o.get("camera")
              and isinstance(o.get("people_max"), (int, float))
              and isinstance(o.get("people_avg", 0), (int, float))]
     review = {"observations": observations or [], "attention": attention or [], "quality_notes": quality_notes or "",

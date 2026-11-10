@@ -9,7 +9,8 @@ test("the closing check reads the owner function and shows each area's doors, li
   const src = read("owner/closing-check.js");
   assert.match(src, /rpc\("wl_my_closing_check", \{ p_site_id: siteId, p_date: date \|\| null \}\)/);
   assert.match(src, /Closing check/);
-  assert.match(src, /data\.cameras \|\| \[\]\)\.map/);
+  // 10 Nov: Home (compact) lists the areas that need a look first; other pages list every area.
+  assert.match(src, /shownCameras\(data\.cameras \|\| \[\], compact && !all\)\.map/);
   assert.match(src, /status === "no_check"\) return null/);
   assert.doesNotMatch(src, /picture|image|still|snapshot|ChatGPT|review(er)? /i);
 });
@@ -31,5 +32,5 @@ test("each area reads as plain doors, lights and people; the headline follows th
 test("Home, Insights and Reports show the closing check after the hourly highlights", () => {
   const mod = read("owner/site-modules.js");
   assert.match(mod, /import ClosingCheck from "\.\/closing-check";/);
-  assert.match(mod, /\(want\("timeline"\) \|\| want\("zones"\)\) && <ClosingCheck siteId=\{siteId\} date=\{date\} \/>/);
+  assert.match(mod, /\(want\("timeline"\) \|\| want\("zones"\)\) && <ClosingCheck siteId=\{siteId\} date=\{date\} compact=\{compact\} \/>/);
 });
