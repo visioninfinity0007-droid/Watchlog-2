@@ -130,7 +130,7 @@ export function SiteAfterHours({ day, siteId }) {
   if (!day.afterHours) return null;
   const n = day.afterHours.count;
   return <Section title="After-hours activity" count={n || null}>
-    {n ? <div className="ow-rows"><Row tone="warn" title={"Activity seen " + n + " " + (n === 1 ? "time" : "times") + " outside working hours"} body="Check whether each was expected." action={<a href={withSite("/notifications/", siteId)}>Review</a>} /></div>
+    {n ? <div className="ow-rows"><Row tone="warn" title="People were on site outside working hours today" body={n + " " + (n === 1 ? "sighting" : "separate sightings") + " (one person can be seen more than once). Check whether this was expected."} action={<a href={withSite("/notifications/", siteId)}>Review</a>} /></div>
       : <Empty title="No after-hours activity was observed.">Only time with monitoring coverage is counted.</Empty>}
   </Section>;
 }
@@ -139,6 +139,7 @@ export function SiteAfterHours({ day, siteId }) {
 // 0181: the hour-by-hour view is people in each room (counted by the hourly review), not activity
 // episodes; it replaces the episode timeline and the episode-based area bars.
 export function SiteOperations({ profile, day, siteId, first, include, date, compact }) {
+  // compact (Home) also trims the closing check to the areas that need a look.
   if (!day) return null;
   const want = k => !include || include.includes(k);
   // compact (Home): only the hours that have counts, and the latest hour of highlights.
@@ -147,7 +148,7 @@ export function SiteOperations({ profile, day, siteId, first, include, date, com
     {/* 0195 (Phase 3): the hourly highlights, alongside the room counts, for every site type here. */}
     {(want("timeline") || want("zones")) && <HourHighlights siteId={siteId} date={date} shown={compact ? 1 : undefined} />}
     {/* 0196 (general analytics): doors, lights and people 30 minutes after closing. */}
-    {(want("timeline") || want("zones")) && <ClosingCheck siteId={siteId} date={date} />}
+    {(want("timeline") || want("zones")) && <ClosingCheck siteId={siteId} date={date} compact={compact} />}
     {want("gaps") && <SiteGaps profile={profile} day={day} siteId={siteId} />}
     {want("logistics") && profile.key === "factory" && <SiteZones profile={profile} day={day} filter={z => z.logistics} title="Material movement" question="When did material stores and dispatch see activity?" />}
     {want("vehicles") && (profile.key === "warehouse" || profile.key === "factory") && <SiteVehicles profile={profile} day={day} />}
@@ -168,7 +169,7 @@ export function SiteRailFacts({ profile, day, label }) {
   if (profile.key === "retail" && day.peakHour !== null) facts.push(<Stat key="peak" label="Peak hour" value={hourRange(day.peakHour)} />);
   if ((profile.gapZones || []).length && day.gaps.length) facts.push(<Stat key="gap" label="Longest quiet period" value={minutesLabel(day.gaps[0].minutes)} note={day.gaps[0].label} />);
   if (day.vehicles) facts.push(<Stat key="veh" label="Vehicle visits" value={String(day.vehicles.episodes)} />);
-  if (day.afterHours) facts.push(<Stat key="ah" label="Seen after hours" value={String(day.afterHours.count)} />);
+  if (day.afterHours) facts.push(<Stat key="ah" label="After-hours sightings" value={String(day.afterHours.count)} note={day.afterHours.count ? "one person can be seen more than once" : null} />);
   if (!facts.length) return null;
   return <RailSection label={label || profile.label + " · today"}>{facts}</RailSection>;
 }

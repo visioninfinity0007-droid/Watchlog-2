@@ -81,5 +81,6 @@ test("empty recorder inputs count as owner actions on every page", () => {
   assert.match(read("site-health/health-workspace.js"), /!noSignal\.length&&!stats\.healthUnknown&&!stats\.recordingUnknown&&<Row tone="ok"/);
   assert.match(read("control-room/customer-workspace.js"), /needsAttention = offline\.length \+ attention\.length \+ faultCameras\.length \+ \(ctx\?\.connectivity\?\.agent_online \? noSignal\.length : 0\)/);
   // Home shows a camera item's own sentence rather than a generic label.
-  assert.match(read("home/customer-workspace.js"), /item\.kind==="health"&&!sentence\?faultLabel/);
+  // (10 Nov: the rule moved into Home's describe() helper for the attention panel; same behaviour)
+  assert.match(read("home/customer-workspace.js"), /item\.kind==="health"&&!\/\\\.\\s\*\$\/\.test\(s\)\?faultLabel/);
 });

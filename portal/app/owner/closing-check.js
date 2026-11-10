@@ -29,8 +29,16 @@ function dayLabel(d) {
   catch { return String(d); }
 }
 
-export default function ClosingCheck({ siteId, date, title }) {
+// Home (compact): areas with people inside or an open door first, at most three; the rest behind a toggle.
+export function shownCameras(cameras, compact) {
+  if (!compact) return cameras;
+  const rank = (c) => (Number(c.people) > 0 ? 0 : /open/i.test(String(c.doors || "")) ? 1 : c.problem ? 2 : 3);
+  return [...cameras].sort((a, b) => rank(a) - rank(b)).slice(0, 3);
+}
+
+export default function ClosingCheck({ siteId, date, title, compact }) {
   const [data, setData] = useState(undefined);
+  const [all, setAll] = useState(false);
   useEffect(() => {
     let live = true;
     setData(undefined);
@@ -49,6 +57,7 @@ export default function ClosingCheck({ siteId, date, title }) {
       <Empty title={`The closing check runs at ${data.check_at_local}, 30 minutes after closing.`} />
     </Section>;
   }
+  if (compact && (data.status === "later" || data.status === "not_checked")) return null;   // Home: no filler
   if (data.status === "not_checked") {
     return <Section title={heading} note={"Doors, lights and people after closing" + at}>
       <Empty title={"No closing check was saved for " + dayLabel(data.date) + "."}>WatchLog checks doors, lights and people at {data.check_at_local || "30 minutes after closing"} on each working day.</Empty>
@@ -58,8 +67,10 @@ export default function ClosingCheck({ siteId, date, title }) {
   return <Section title={heading} count={data.problems || null} note={"Doors, lights and people after closing" + at}>
     <div className="ow-rows">
       {head && <Row tone={head.tone} title={head.title} body={data.summary || head.body} />}
-      {(data.cameras || []).map((c, i) => <Row key={i} compact tone={c.problem ? "warn" : "ok"} title={c.area}
+      {shownCameras(data.cameras || [], compact && !all).map((c, i) => <Row key={i} compact tone={c.problem ? "warn" : "ok"} title={c.area}
         body={c.note || null} meta={[closingLine(c)]} />)}
     </div>
+    {compact && (data.cameras || []).length > shownCameras(data.cameras || [], true).length && <button type="button" className="ow-link"
+      style={{ marginTop: 8 }} onClick={() => setAll(!all)}>{all ? "Show fewer areas" : `Show all ${(data.cameras || []).length} areas`}</button>}
   </Section>;
 }

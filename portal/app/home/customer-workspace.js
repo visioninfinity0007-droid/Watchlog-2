@@ -7,9 +7,14 @@ import {requireTenant} from "../shell";
 import {rememberSite,selectedSiteId,withSite} from "../site-context";
 import {selectSiteProfile,deriveSiteDay,eligible,askQuestions,acceptPeriod,periodMeasure} from "../owner/site-profiles";
 import {SiteOperations,SiteRailFacts,operationalLead} from "../owner/site-modules";
+import RoomOccupancy from "../owner/room-occupancy";
+import HourHighlights from "../owner/hour-highlights";
+import ClosingCheck from "../owner/closing-check";
 import RestaurantIntelligence from "./restaurant-intelligence-v4";
 import StaffToday,{staffToday} from "../owner/staff-today";
-import {coverageTruth,OwnerPage,AskBar,SiteSelect,Lead,Section,Row,Status,Ledger,RailSection,Stat,Figure,Summary,Bars,HBars,Compare,Empty,Loading,Notice,AskLinks,Timeline,ratioPct,num,fmt,tone,afterHoursSentence,wasLabel,wasPct} from "../owner/ui";
+import AttentionPanel,{itemWhen} from "../owner/attention-panel";
+import PeopleChange from "../owner/people-change";
+import {coverageTruth,OwnerPage,AskBar,SiteSelect,Lead,Section,Row,Status,Ledger,RailSection,Stat,Figure,Summary,Bars,HBars,Compare,Empty,Loading,Notice,AskLinks,ratioPct,num,fmt,afterHoursSentence,wasLabel,wasPct} from "../owner/ui";
 
 function sev(v){return String(v||"info").toLowerCase()}
 // 0180: an input with no camera is an info item the owner must answer, so it is listed too.
@@ -28,18 +33,11 @@ export function reportDayLabel(d){
   try{return new Intl.DateTimeFormat("en-GB",{timeZone:"UTC",weekday:"short",day:"numeric",month:"short"}).format(new Date(String(d)+"T00:00:00Z"))}
   catch{return String(d||"")}
 }
-function dayOnly(ts,timeZone){
-  try{return new Intl.DateTimeFormat("en-GB",{timeZone:timeZone||"Asia/Karachi",day:"numeric",month:"short"}).format(new Date(ts))}
-  catch{return ""}
-}
-function when(ts,timeZone){
-  if(!ts)return "";
-  try{return new Intl.DateTimeFormat("en-PK",{timeZone:timeZone||"Asia/Karachi",day:"numeric",month:"short",hour:"numeric",minute:"2-digit",hour12:true}).format(new Date(ts))+" · site time"}
-  catch{return String(ts)}
-}
-function hourLabel(ts,timeZone){
-  try{return new Intl.DateTimeFormat("en-PK",{timeZone:timeZone||"Asia/Karachi",hour:"numeric",hour12:true}).format(new Date(ts))}
-  catch{return ""}
+// The lead's time, in site time and saying so (Design Standards: every timestamp shows the site's
+// local time, and says so). The attention list below shares the same wording.
+function siteWhen(item,timeZone){
+  const opts={timeZone:timeZone||"Asia/Karachi"};
+  return itemWhen(item,opts.timeZone)+" · site time";
 }
 function dayLabel(d){
   try{return new Intl.DateTimeFormat("en-PK",{timeZone:"UTC",weekday:"short"}).format(new Date(String(d)+"T00:00:00Z"))}
@@ -139,6 +137,12 @@ function officeChange(period,profile){
 // Cameras still carrying the recorder's default name ("Channel6", "CH 7", "Camera 3"): reports and
 // hourly notes then read "Channel6 — the Armory Room was empty". Home asks the owner to name them.
 const DEFAULT_CAMERA_NAME=/^\s*(channel|camera|cam|ch|ipc|ip camera|d)\s*[-_ ]?\s*\d+\s*$/i;
+// "Camera 01 (ch 1), Camera 01 (ch 2)" would read as one camera twice: list each by its channel.
+export function cameraList(cams){
+  const names=(cams||[]).map(c=>String(c.name||"").trim()||"Unnamed");
+  const dup=n=>names.filter(x=>x===n).length>1;
+  return (cams||[]).map((c,i)=>names[i]===""||dup(names[i])||!names[i]?"Channel "+(c.channel||"?"):names[i]).join(", ");
+}
 export function unnamedCameras(cams){
   return (cams||[]).filter(c=>!String(c&&c.name||"").trim()||DEFAULT_CAMERA_NAME.test(String(c.name)));
 }
@@ -156,6 +160,7 @@ export default function CustomerHome(){
   const[latestReportDate,setLatestReportDate]=useState("");
   const[reportWindow,setReportWindow]=useState(null);
   const[officePeriod,setOfficePeriod]=useState(null);
+  const[peoplePeriod,setPeoplePeriod]=useState(null);
   const[staff,setStaff]=useState(null);
   const[busy,setBusy]=useState(true);
   const[partial,setPartial]=useState(false);
@@ -165,7 +170,7 @@ export default function CustomerHome(){
     if(!id)return;
     setBusy(true);setPartial(false);setError("");
     const sb=supabase();
-    setRestaurantConfig(null);setLatestReport(null);setLatestReportDate("");setReportWindow(null);setOfficePeriod(null);setStaff(null);
+    setRestaurantConfig(null);setLatestReport(null);setLatestReportDate("");setReportWindow(null);setOfficePeriod(null);setPeoplePeriod(null);setStaff(null);
     const results=await Promise.all([
       sb.rpc("wl_ai_context",{p_site_id:id}),
       sb.rpc("wl_notifications",{p_site_id:id,p_limit:20}),
@@ -213,8 +218,17 @@ export default function CustomerHome(){
     }
     const loaded=selectSiteProfile({restaurantConfig:isRestaurant?rc.data:null,contextType:c.data?.business_context?.site_type,studioType});
     if(loaded.composer==="business"&&loaded.period){
-      const op=await sb.rpc(loaded.period.rpc,{p_site_id:id,p_days:7,p_working_only:true});
+      const[op,pp]=await Promise.all([
+        sb.rpc(loaded.period.rpc,{p_site_id:id,p_days:7,p_working_only:true}),
+        // 0219: real people figures for "What changed" (staff present, most at once, after closing, men/women).
+        sb.rpc("wl_my_people_period",{p_site_id:id,p_days:7})
+      ]);
       if(!op.error)setOfficePeriod(op.data||null);
+      if(!pp.error&&pp.data&&pp.data.schema==="people-period-v1")setPeoplePeriod(pp.data);
+    }else if(loaded.composer==="restaurant"){
+      // Restaurants get the same people figures (most people at once, after closing, men/women).
+      const pp=await sb.rpc("wl_my_people_period",{p_site_id:id,p_days:7});
+      if(!pp.error&&pp.data&&pp.data.schema==="people-period-v1")setPeoplePeriod(pp.data);
     }
   },[]);
 
@@ -280,7 +294,6 @@ export default function CustomerHome(){
   const analyticsReady=rules.length>0||activity>0||afterHours>0;
 
   // One decisive owner statement, driven only by governed facts.
-  const coverageText=coverage===null?"monitoring not verified yet":"monitoring "+coverage+"% verified";
   let title="Nothing needs your attention right now.";
   let body="";
   let leadTone=coverage===null?"unknown":"ok";
@@ -296,22 +309,22 @@ export default function CustomerHome(){
     leadTone="bad";
     cta=<a className="ow-btn" href={withSite("/site-health/",siteId)}>Check monitoring</a>;
   }else if(urgent.length){
-    title=urgent.length+" urgent "+(urgent.length===1?"item needs":"items need")+" review · "+coverageText;
-    body=(urgent[0].title||"")+(urgent[0].created_at?" · "+dayOnly(urgent[0].created_at,tz):"");
+    title=urgent.length+" urgent "+(urgent.length===1?"item needs":"items need")+" review";
+    body=(urgent[0].title||"")+(urgent[0].created_at?" · "+siteWhen(urgent[0],tz):"");
     leadTone="bad";
     cta=<a className="ow-btn" href={withSite("/notifications/",siteId)}>Review now</a>;
   }else if(attention.length){
-    title=attention.length+" "+(attention.length===1?"item needs":"items need")+" review · "+coverageText;
-    body=attention.map(x=>x.title).filter(Boolean).slice(0,2).join(" · ");
+    title=attention.length+" "+(attention.length===1?"item needs":"items need")+" review";
+    body=(attention[0].title||"")+(attention[0].created_at?" · "+siteWhen(attention[0],tz):"");
     leadTone="warn";
     cta=<a className="ow-btn" href={withSite("/notifications/",siteId)}>Review attention</a>;
   }else if(faults.length){
-    title="Monitoring needs attention · "+coverageText;
+    title="Monitoring needs attention";
     body=faults.length+" monitoring "+(faults.length===1?"item needs":"items need")+" checking.";
     leadTone="warn";
     cta=<a className="ow-btn" href={withSite("/site-health/",siteId)}>Check monitoring</a>;
   }else if(coverage!==null&&coverage<100){
-    title="Nothing needs review · monitoring "+coverage+"% verified";
+    title="Nothing needs review";
     body="Unverified time is not treated as quiet time.";
     leadTone="warn";
   }else if(coverage!==null){
@@ -323,13 +336,14 @@ export default function CustomerHome(){
 
   // Lead with the site's operating story when no urgent or connection issue takes precedence.
   if(opLead&&connected&&!urgent.length){
-    title=opLead+(attention.length?" · "+attention.length+" "+(attention.length===1?"item needs":"items need")+" review":" · "+coverageText);
+    title=opLead+(attention.length?" · "+attention.length+" "+(attention.length===1?"item needs":"items need")+" review":"");
   }
 
+  // Coverage sits beside the conclusion as its own status, instead of inside the sentence.
+  const coverageStatus=connected||seen?<Status tone={coverage===null?"unknown":coverage<100?"warn":"ok"}>{coverage===null?"Monitoring not verified yet":"Monitoring "+coverage+"% verified"}</Status>:null;
   const now=new Date();
-  const dayAgo=new Date(now.getTime()-24*3600*1000);
-  const recent=unread.filter(x=>x.created_at&&new Date(x.created_at)>=dayAgo);
-  const ticks=[0,6,12,18,24].map(h=>{const at=new Date(dayAgo.getTime()+h*3600*1000);return{at,label:h===24?"Now":hourLabel(at,tz)}});
+  const bh=(ctx&&ctx.business_context)||{};
+  const describe=item=>{const s=String(item.body||"");return item.kind==="health"&&!/\.\s*$/.test(s)?faultLabel({reason:s.trim().toLowerCase().replace(/\s+/g,"_")}):s};
 
   const reportHref=withSite("/reports/?view=yesterday"+(latestReportDate?"&date="+encodeURIComponent(latestReportDate):""),siteId);
   const staffFacts=staff?staffToday(staff.attendance,staff.headcount):null;
@@ -369,9 +383,11 @@ export default function CustomerHome(){
     restaurantComposer&&completedMetrics.length?{value:String(completedMetrics[0].value??"—"),label:completedMetrics[0].label||"Latest business figure"}:day&&!day.opening&&day.openTime?{value:"Not yet",label:"Activity began · opens "+day.openTime}:day&&(day.opening||day.firstActivity)?{value:(day.opening&&day.opening.at)||day.firstActivity,label:day.opening&&day.opening.verified?"Activity began today":"First observed activity"}:analyticsReady?{value:fmt(activity),label:"Activity · 24 hours"}:null,
   ]}/>;
 
-  // Scoped Chai Wala pilot; other sites retain the current owner workspace.
+  // The detailed restaurant view (Chai Wala pilot) is one click away (?view=restaurant); Home itself
+  // is the shared owner Home so a restaurant also leads with attention, connection and real counts.
   // Tenant access and evidence reads remain authorized in database RPCs.
-  if (restaurantComposer && String(siteId)==="1a1fab32-10b3-4082-b61c-180ec04c758c") {
+  const restaurantView=restaurantComposer&&String(siteId)==="1a1fab32-10b3-4082-b61c-180ec04c758c";
+  if (restaurantView && typeof location!=="undefined" && new URLSearchParams(location.search).get("view")==="restaurant") {
     return <RestaurantIntelligence site={site} siteId={siteId} email={email}
       sites={sites} onSelect={choose} ctx={ctx} daily={daily}
       latestReport={latestReport} latestReportDate={latestReportDate}
@@ -387,22 +403,23 @@ export default function CustomerHome(){
     {error&&<Notice tone="bad">{error}</Notice>}
     {partial&&<Notice>Some parts of this overview could not be refreshed. Available information is shown.</Notice>}
     {busy?<Loading label="Loading WatchLog overview"/>:<>
-      <Lead tone={leadTone} title={title} body={body} action={cta}/>
+      <Lead tone={leadTone} title={title} body={body} action={cta} meta={coverageStatus}/>
 
       <Section first title="Needs attention" count={attention.length||null} action={<a href={withSite("/notifications/",siteId)}>View all</a>}>
-        {recent.length>0&&<Timeline from={dayAgo} to={now} ticks={ticks} items={recent.map(x=>({at:x.created_at,tone:tone(x.severity)==="unknown"?"info":tone(x.severity),label:(x.title||"Item")+" · "+when(x.created_at,tz),href:x.href||withSite("/notifications/",siteId)}))}/>}
-        {attention.length?<div className="ow-rows">{attention.slice(0,3).map(function(item){
-          const s=sev(item.severity);
-          const sentence=/\.\s*$/.test(String(item.body||""));
-          return <Row key={String(item.kind)+":"+String(item.id)} tone={s==="critical"?"bad":s==="info"?"unknown":"warn"} title={item.title} body={item.kind==="health"&&!sentence?faultLabel({reason:String(item.body||"").trim().toLowerCase().replace(/\s+/g,"_")}):item.body} meta={[s==="critical"?"Urgent":s==="info"?"Your answer needed":"Attention",when(item.created_at,tz)]}
-            action={<a href={item.href||withSite("/notifications/",siteId)}>{item.kind==="health"?"Check monitoring":item.kind==="report"?"Open report":"Review"}</a>}/>;
-        })}</div>:faults.length?<div className="ow-rows">{faults.slice(0,3).map(function(f,i){return <Row key={f.id||i} tone="warn" title={f.camera||"Site monitoring"} body={faultLabel(f)} action={<a href={withSite("/site-health/",siteId)}>Check monitoring</a>}/>})}</div>
+        {attention.length?<AttentionPanel items={attention} now={now} tz={tz}
+          hours={{open:bh.open_time,close:bh.close_time,days:bh.working_days}} describe={describe}
+          actionFor={item=>item.kind==="health"?"Check monitoring":item.kind==="report"?"Open report":"Review"}
+          hrefFor={item=>item.href||withSite("/notifications/",siteId)} viewAllHref={withSite("/notifications/",siteId)}/>
+        :faults.length?<div className="ow-rows">{faults.slice(0,3).map(function(f,i){return <Row key={f.id||i} tone="warn" title={f.camera||"Site monitoring"} body={faultLabel(f)} action={<a href={withSite("/site-health/",siteId)}>Check monitoring</a>}/>})}</div>
         :<Empty title="Nothing needs your attention right now.">Anything WatchLog cannot verify stays marked as not verified.</Empty>}
       </Section>
 
       {staff&&<StaffToday attendance={staff.attendance} headcount={staff.headcount} coverage={currentCoverage} siteId={siteId}/>}
 
-      {change&&<Section title="What changed" note={(change.kind==="restaurant"?"Last 7 service days vs the previous 7":"Last 7 "+profile.dayNoun+"s vs the previous 7")} action={<a href={withSite("/analytics/",siteId)}>Insights</a>}>
+      {peoplePeriod&&(businessProfile||restaurantComposer)?<Section title="What changed" note={"Last 7 days vs the 7 before · site time"}
+        action={restaurantView?<a href={withSite("/home/?view=restaurant",siteId)}>Restaurant view</a>:<a href={withSite("/analytics/",siteId)}>Insights</a>}>
+        <PeopleChange period={peoplePeriod}/>
+      </Section>:change&&<Section title="What changed" note={(change.kind==="restaurant"?"Last 7 service days vs the previous 7":"Last 7 "+profile.dayNoun+"s vs the previous 7")} action={<a href={withSite("/analytics/",siteId)}>Insights</a>}>
         {change.ready?<>
           <p style={{fontSize:15,fontWeight:600,color:"var(--ow-ink)",marginBottom:14}}>{change.headline}</p>
           <div className="ow-grid2">
@@ -415,8 +432,14 @@ export default function CustomerHome(){
       </Section>}
 
       {businessProfile&&day&&(can.timeline||can.zones)&&<SiteOperations profile={profile} day={day} siteId={siteId} compact/>}
+      {restaurantComposer&&<>
+        <RoomOccupancy siteId={siteId} trim/>
+        <HourHighlights siteId={siteId} shown={1}/>
+        <ClosingCheck siteId={siteId} compact/>
+      </>}
 
-      {!(businessProfile&&day&&(can.timeline||can.zones)&&!rules.length)&&<Section title={restaurantComposer&&completedMetrics.length?"Latest completed service day":businessProfile&&day&&(can.timeline||can.zones)?"Activity rules · last 24 hours":"Activity · last 24 hours"} action={<a href={withSite("/analytics/",siteId)}>Open insights</a>}>
+      {/* a restaurant Home skips the empty activity box: its real counts are in What changed */}
+      {!(businessProfile&&day&&(can.timeline||can.zones)&&!rules.length)&&!(restaurantComposer&&!completedMetrics.length&&!analyticsReady)&&<Section title={restaurantComposer&&completedMetrics.length?"Latest completed service day":businessProfile&&day&&(can.timeline||can.zones)?"Activity rules · last 24 hours":"Activity · last 24 hours"} action={<a href={withSite("/analytics/",siteId)}>Open insights</a>}>
         {restaurantComposer&&completedMetrics.length?<>
           {completedHighlights.length>0&&<p style={{fontSize:14,color:"var(--ow-ink)",marginBottom:12}}>{typeof completedHighlights[0]==="string"?completedHighlights[0]:(completedHighlights[0].title||"")}</p>}
           <div className="ow-metrics">{completedMetrics.map(function(m,i){return <div className={"ow-metric"+(i===0?" primary":"")} key={(m.label||i)+"-"+i}><b className={m.value==null?"unknown":""}>{m.value==null?"Not available":String(m.value)}</b><span>{m.label||"Business metric"}</span></div>})}</div>
@@ -431,7 +454,7 @@ export default function CustomerHome(){
       {nameless.length>0&&<Section title="Finish setting up">
         <div className="ow-rows">
           <Row compact tone="unknown" title={nameless.length+" "+(nameless.length===1?"camera still has":"cameras still have")+" the recorder's name"}
-            body={nameless.map(c=>c.name||"Unnamed").join(", ")+". Name "+(nameless.length===1?"it":"them")+" after the room so reports say where things happened."}
+            body={cameraList(nameless)+". Name "+(nameless.length===1?"it":"them")+" after the room so reports say where things happened."}
             action={<a href={withSite("/analytics/studio/"+(nameless[0]&&nameless[0].id?"?camera="+encodeURIComponent(nameless[0].id):""),siteId)}>Name cameras</a>}/>
         </div>
       </Section>}

@@ -18,6 +18,7 @@ Internal method. Customer wording is in the last section and in `core/customer-v
 | Area occupancy | People inside a **confirmed** zone at one observed moment | cameras with owner/installer-confirmed zones |
 | Presence rate + longest empty stretch | Share of observed moments with at least one person in a zone, and the longest run without anyone | counters, reception, guard posts, doors |
 | Busy hours | Average and peak people-in-view per hour | any camera, per camera |
+| Men / women (estimate) | Of the people at the busiest moment of an hour in a room, how many look like men and how many like women; unclear people are left out of both | any camera; counts only, never per person |
 | Visible diners | Concurrent customers on dining-floor cameras | restaurant dining floors (see `site-types/restaurant.yaml`) |
 | Vehicles in view | Vehicles visible at one observed moment | frontage, parking |
 
@@ -75,6 +76,7 @@ Detector shoot-out on 13 real frames from 2 sites, 8 of them hand-counted:
 
 - "People seen" or "people on the floor", with the time: never "visitors" or "footfall".
 - "Busiest around 9 to 10:30 PM", as a relative trend.
+- "About 6 men and 2 women at the busiest moment (estimate)" - gender only as estimated counts, never for one person.
 - "Someone was at the counter most of the evening; the longest time it was empty was about 20
   minutes, just after opening."
 - Always say which hours were covered, and that uncovered time is unknown.
