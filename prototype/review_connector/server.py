@@ -258,7 +258,10 @@ def _brief(tenant: str, site: str) -> str | None:
 @mcp.tool(annotations=READ)
 async def list_sites() -> list[dict]:
     """Sites your routines may review (their tenant allowed external image review and their site PC checked in
-    within 14 days), with hours, last check-in, recent still counts and the last hour already reviewed."""
+    within 14 days), with hours, last check-in, recent still counts, the last hour already reviewed, and
+    missing_hours: completed hours of the last 48 that have camera stills but no saved review (a run that never
+    fired). After reviewing the current hour, review the missing hours too, oldest first, with get_hour and
+    save_hour_review exactly as for any hour."""
     return await _call("select public.wl_review_sites()")
 
 

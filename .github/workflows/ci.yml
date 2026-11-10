@@ -700,6 +700,8 @@ jobs:
         run: python prototype/tests/e2e_people_follow_visit_pg.py
       - name: Home people figures per day - busiest moment, men/women, staff, while closed (0219)
         run: python prototype/tests/e2e_people_period_pg.py
+      - name: Reporting truth - recorder outages are unverified; routines see missed hours (0220)
+        run: python prototype/tests/e2e_reporting_truth_pg.py
       - name: Who may ask the Agent to raise the recorder snapshot size (0216)
         run: python prototype/tests/e2e_raise_snapshot_gate_pg.py
       - name: Journeys can no longer loop forever (0217)
