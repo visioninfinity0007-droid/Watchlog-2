@@ -143,7 +143,7 @@ export default function PeopleChange({period,siteHref}){
           <span className="ow-pc-col"><i style={{height:b.gap?"100%":(Math.max(4,b.value/max*100))+"%"}}/></span>
           <span className="ow-pc-day">{dayShort(b.d.date)}</span>
         </button>)}
-        {hover!==null&&bars[hover]&&<div className="ow-pc-tip" style={{left:((hover+0.5)/bars.length*100)+"%"}}>
+        {hover!==null&&bars[hover]&&<div className={"ow-pc-tip"+(hover>=bars.length-2?" end":hover<=1?" start":"")} style={{left:((hover+0.5)/bars.length*100)+"%"}}>
           <b>{dayLong(bars[hover].d.date)}</b><span>{bars[hover].tip}</span>
         </div>}
       </div>
