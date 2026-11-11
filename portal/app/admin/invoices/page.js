@@ -4,10 +4,11 @@ import { useEffect, useState } from "react";
 import Mark from "../../mark";
 import { supabase, say } from "../../../lib/supabase";
 import { AdminNav, canOperate, requirePlatformAdmin } from "../admin-shell";
+import { calendarDate } from "../../time";
 import styles from "../admin.module.css";
 
-const money=(n,c="PKR")=>n==null?"-":`${c} ${(Number(n)/100).toLocaleString()}`;
-const dateOnly=(v)=>v?new Date(`${v}T00:00:00`).toLocaleDateString():"-";
+const money=(n,c="PKR")=>n==null?"-":`${c} ${(Number(n)/100).toLocaleString("en-PK")}`;
+const dateOnly=v=>calendarDate(v);
 
 export default function InvoiceWorkspace(){
   const[admin,setAdmin]=useState(null),[data,setData]=useState(null),[error,setError]=useState(""),[reason,setReason]=useState("Invoice status updated"),[busy,setBusy]=useState(false);
@@ -16,9 +17,9 @@ export default function InvoiceWorkspace(){
   useEffect(()=>{(async()=>{const guard=await requirePlatformAdmin();if(!guard)return;setAdmin(guard.admin);await load();})();},[]); // eslint-disable-line react-hooks/exhaustive-deps
   async function setStatus(status){if(!id)return;setBusy(true);const{error}=await supabase().rpc("wl_platform_set_invoice_status",{p_invoice_id:Number(id),p_status:status,p_reason:reason.trim()});setBusy(false);if(error){setError(say(error));return;}await load();}
   const invoice=data?.invoice||{},tenant=data?.tenant||{},profile=data?.billing_profile||{},items=data?.items||[],payments=data?.payments||[];
-  return <div className="shell"><div className="no-print"><AdminNav active="Commercial" admin={admin}/></div><main className="main">
+  return <div className="ow ow-admin"><div className="no-print"><AdminNav active="Commercial" admin={admin}/></div><main id="main" className="ow-main">
     {error&&<div className="err no-print">{error}</div>}
-    {!data?<div className={styles.card}>Loading invoice...</div>:<>
+    {!data?<div className={styles.card}>Loading invoice…</div>:<>
       <div className="no-print" style={{display:"flex",justifyContent:"space-between",gap:16,alignItems:"center",marginBottom:18}}><div><a className={styles.link} href={`/admin/tenants/?tenant=${tenant.id}`}>← Back to {tenant.name}</a></div><div className={styles.actions}><input aria-label="Audit reason" value={reason} onChange={e=>setReason(e.target.value)} style={{width:260}}/><button className="ghost small" onClick={()=>window.print()}>Print / Save PDF</button>{canOperate(admin?.role)&&invoice.status!=="sent"&&invoice.status!=="paid"&&<button className="small" disabled={busy||reason.trim().length<4} onClick={()=>setStatus("sent")}>Mark sent</button>}{canOperate(admin?.role)&&invoice.status!=="paid"&&invoice.status!=="void"&&<button className="small" disabled={busy||reason.trim().length<4} onClick={()=>setStatus("paid")}>Mark paid</button>}{canOperate(admin?.role)&&invoice.status!=="void"&&<button className="btn-danger" disabled={busy||reason.trim().length<4} onClick={()=>setStatus("void")}>Void</button>}</div></div>
       <article className={styles.card} style={{maxWidth:900,margin:"0 auto",background:"#fff",color:"#162033",padding:42}}>
         <header style={{display:"flex",justifyContent:"space-between",gap:32,alignItems:"flex-start",borderBottom:"1px solid #dfe5ee",paddingBottom:24,marginBottom:28}}><div style={{display:"flex",gap:12,alignItems:"center"}}><Mark size={34}/><div><strong style={{fontSize:24}}>WatchLog</strong><div style={{fontSize:12,color:"#657083"}}>Video Analytics & CCTV Intelligence</div></div></div><div style={{textAlign:"right"}}><div style={{fontSize:13,color:"#657083",textTransform:"uppercase",letterSpacing:".08em"}}>Invoice</div><div style={{fontSize:24,fontWeight:800}}>{invoice.invoice_number}</div><div style={{marginTop:6,textTransform:"capitalize"}}>{invoice.status}</div></div></header>

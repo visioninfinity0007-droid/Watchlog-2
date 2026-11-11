@@ -240,8 +240,17 @@ if "could not be verified today" not in health or "Exact times are not available
 for phrase in ('rpc("wl_my_report_window"', "What changed", "A reliable comparison is not ready yet", "Missing periods are not treated as zero activity"):
     if phrase not in home:
         problems.append(f"owner Home governed-comparison contract missing: {phrase}")
-for surface_name, source in (("Home", home), ("Attention", attention)):
-    for phrase in ('Intl.DateTimeFormat("en-PK"', 'timeZone:timeZone||"Asia/Karachi"', "· site time"):
+# 2026-11-11: Attention formats through the shared site-time helper (portal/app/time.js), which defaults
+# to the site zone (Asia/Karachi); Home keeps its own formatter. Both must say "· site time".
+time_helper = (APP / "time.js").read_text(encoding="utf-8")
+for phrase in ('timeZone: tz || DEFAULT_TZ', 'DEFAULT_TZ = "Asia/Karachi"'):
+    if phrase not in time_helper:
+        problems.append(f"shared site-time helper missing: {phrase}")
+for surface_name, source, phrases in (
+    ("Home", home, ('Intl.DateTimeFormat("en-PK"', 'timeZone:timeZone||"Asia/Karachi"', "· site time")),
+    ("Attention", attention, ('from "../time"', "siteDateTime(ts,timeZone", "· site time")),
+):
+    for phrase in phrases:
         if phrase not in source:
             problems.append(f"{surface_name} site-local timestamp contract missing: {phrase}")
 if 'estimated_covers_pct' not in home or 'median_time_to_food_delta_minutes' not in home:

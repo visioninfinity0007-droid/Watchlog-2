@@ -31,13 +31,12 @@
 /* Recent searches */
 .history{display:grid}
 .history .historyItem{
-  display:grid;grid-template-columns:3px minmax(0,1fr) auto;align-items:center;gap:14px;
+  display:grid;grid-template-columns:8px minmax(0,1fr) auto;align-items:center;gap:14px;
   padding:11px 0;border-bottom:1px solid var(--ow-line);
 }
 .history .historyItem:first-child{border-top:1px solid var(--ow-line)}
-.tick{align-self:stretch;width:3px;border-radius:2px;background:var(--ow-hatch)}
-.tick.verified{background:var(--ow-verified)}
-.tick.bad{background:var(--ow-bad)}
+.tick{align-self:start;width:8px;height:8px;margin-top:6px;border-radius:50%;background:transparent;box-shadow:inset 0 0 0 1.5px var(--ow-line-strong)}
+.tick.bad{background:var(--ow-bad);box-shadow:none}
 .historyMain{min-width:0}
 .historyTop{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
 .historyTop b{font-size:13.5px;font-weight:600}
@@ -71,7 +70,7 @@
   .checks{grid-template-columns:minmax(0,1fr)}
   .checks label{min-height:44px}
   .form button.searchButton{justify-self:stretch;min-height:44px}
-  .history .historyItem{grid-template-columns:3px minmax(0,1fr)}
+  .history .historyItem{grid-template-columns:8px minmax(0,1fr)}
   .history .historyItem>button{grid-column:2;justify-self:start;min-height:44px}
   .detail button.close{min-height:44px}
 }

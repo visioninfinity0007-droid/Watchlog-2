@@ -9,6 +9,7 @@ import HourHighlights from "./hour-highlights";
 import ClosingCheck from "./closing-check";
 import { withSite } from "../site-context";
 import { minutesLabel } from "./site-profiles";
+import { clock12 } from "../time";
 
 function hourLabel(h) {
   const v = ((h % 24) + 24) % 24;
@@ -36,12 +37,12 @@ export function operationalLead(profile, day, can) {
     const o = startStatement(profile, day);
     if (!o) return null;
     const late = day.opening?.verified && day.opening.configured && toMin(day.opening.at) - toMin(day.opening.configured) > 15;
-    return o + (late ? ", later than the usual " + day.opening.configured + " opening" : "");
+    return o + (late ? ", later than the usual " + clock12(day.opening.configured) + " opening" : "");
   }
   if (profile.key === "warehouse" || profile.key === "factory") {
     if (day.gaps.length) {
       const g = day.gaps[0];
-      return "Notable quiet period at " + g.label.toLowerCase() + ": " + minutesLabel(g.minutes) + " with no observed activity (" + g.start + "–" + g.end + ")";
+      return "Notable quiet period at " + g.label.toLowerCase() + ": " + minutesLabel(g.minutes) + " with no observed activity (" + clock12(g.start) + "–" + clock12(g.end) + ")";
     }
     const op = day.zones.filter(z => (z.operational || z.logistics) && z.episodes > 0).sort((a, b) => b.activeMinutes - a.activeMinutes)[0];
     if (op && profile.key === "warehouse") return "Loading and dispatch activity was concentrated at " + op.label.toLowerCase();
@@ -75,7 +76,7 @@ export function SiteTimeline({ profile, day, first }) {
     <Bars question={op ? "When were operational areas active?" : "When was " + (profile.activityNoun || "activity") + " highest?"} height={110}
       series={day.timeline.map(t => ({ label: hourLabel(t.hour).replace(" ", ""), value: op ? t.operationalShare || 0 : t.episodes, display: op ? (t.operationalShare || 0) + "%" : undefined, peak: !op && t.hour === peak, title: hourRange(t.hour) + ": " + (op ? (t.operationalShare || 0) + "% of the hour active" : t.episodes + " episodes") }))}
       legend={<span>{op ? "Share of the hour the work areas were busy" : "Busy periods"}</span>} />
-    {peak !== null && <p className="ow-muted" style={{ fontSize: 12.5, marginTop: 8 }}>{op ? "Busiest hour" : "Busiest hour"}: <b style={{ color: "var(--ow-ink)" }}>{hourRange(peak)}</b>{day.firstActivity ? " · first observed " + day.firstActivity : ""}{day.lastActivity ? " · last " + day.lastActivity : ""}</p>}
+    {peak !== null && <p className="ow-muted" style={{ fontSize: 12.5, marginTop: 8 }}>{op ? "Busiest hour" : "Busiest hour"}: <b style={{ color: "var(--ow-ink)" }}>{hourRange(peak)}</b>{day.firstActivity ? " · first observed " + clock12(day.firstActivity) : ""}{day.lastActivity ? " · last " + clock12(day.lastActivity) : ""}</p>}
   </Section>;
 }
 
@@ -85,7 +86,7 @@ export function SiteZones({ profile, day, filter, title, question }) {
   if (!zones.some(z => z.episodes > 0)) return null;
   const quiet = zones.filter(z => z.episodes === 0);
   return <Section title={title || ZONE_TITLE[profile.key] || "Area activity"} note="How long each area was busy">
-    <HBars question={question || ZONE_QUESTION[profile.key]} items={zones.filter(z => z.episodes > 0).sort((a, b) => b.activeMinutes - a.activeMinutes).map(z => ({ key: z.key, label: z.label, note: (z.first && z.last ? z.first + "–" + z.last + " · " : "") + episodesLabel(z.episodes) + (z.vehicles ? " (" + z.vehicles + " vehicle)" : ""), value: z.activeMinutes }))} />
+    <HBars question={question || ZONE_QUESTION[profile.key]} items={zones.filter(z => z.episodes > 0).sort((a, b) => b.activeMinutes - a.activeMinutes).map(z => ({ key: z.key, label: z.label, note: (z.first && z.last ? clock12(z.first) + "–" + clock12(z.last) + " · " : "") + episodesLabel(z.episodes) + (z.vehicles ? " (" + z.vehicles + " vehicle)" : ""), value: z.activeMinutes }))} />
     <p className="ow-muted" style={{ fontSize: 12, marginTop: 8 }}>Bars show active minutes.{quiet.length ? " No activity observed at: " + quiet.map(z => z.label).join(", ") + "." : ""}</p>
   </Section>;
 }
@@ -95,7 +96,7 @@ export function SiteGaps({ profile, day, siteId }) {
   if (!day.gaps.length && !day.gapsBlocked) return null;
   const threshold = day.quietMinutes || profile.quietPeriod?.minutes || 45;
   return <Section title="Notable quiet periods" count={day.gaps.length || null} note={"No observed activity for " + threshold + " min or longer within working hours · an observation, not a finding of downtime or delay"}>
-    {day.gaps.length ? <div className="ow-rows">{day.gaps.slice(0, 4).map(g => <Row key={g.zone + g.start} tone="warn" title={g.label + " · " + minutesLabel(g.minutes) + " with no observed activity"} body={(profile.key === "warehouse" && GAP_ACTION_ZONE[g.zone]) || GAP_ACTION[profile.key] || "Check whether this was expected."} meta={[g.start + "–" + g.end + " · site time", "Cause not known"]} action={<a href={withSite("/ai/?prompt=" + encodeURIComponent("What happened around the " + g.label.toLowerCase() + " between " + g.start + " and " + g.end + "?"), siteId)}>Ask WatchLog</a>} />)}</div>
+    {day.gaps.length ? <div className="ow-rows">{day.gaps.slice(0, 4).map(g => <Row key={g.zone + g.start} tone="warn" title={g.label + " · " + minutesLabel(g.minutes) + " with no observed activity"} body={(profile.key === "warehouse" && GAP_ACTION_ZONE[g.zone]) || GAP_ACTION[profile.key] || "Check whether this was expected."} meta={[clock12(g.start) + "–" + clock12(g.end) + " · site time", "Cause not known"]} action={<a href={withSite("/ai/?prompt=" + encodeURIComponent("What happened around the " + g.label.toLowerCase() + " between " + clock12(g.start) + " and " + clock12(g.end) + "?"), siteId)}>Ask WatchLog</a>} />)}</div>
       : <Empty title="Quiet periods can't be confirmed for this day.">{day.gapsBlocked?.reason === "overlap" ? "The quiet period overlaps time WatchLog could not verify." : "Part of the day could not be verified, so a quiet period may be unverified time."}</Empty>}
   </Section>;
 }
@@ -119,7 +120,7 @@ export function SiteCheckout({ day }) {
   if (!checkout) return null;
   return <Section title="Checkout activity" note="Observed activity only · no sales, transactions or conversion are inferred">
     <Metrics items={[
-      { value: checkout.episodes ? minutesLabel(checkout.activeMinutes) : null, label: "Checkout active time", note: checkout.first ? checkout.first + "–" + checkout.last : undefined, primary: true, unknown: "No activity observed" },
+      { value: checkout.episodes ? minutesLabel(checkout.activeMinutes) : null, label: "Checkout active time", note: checkout.first ? clock12(checkout.first) + "–" + clock12(checkout.last) : undefined, primary: true, unknown: "No activity observed" },
       { value: String(checkout.episodes), label: "Checkout busy periods" },
       ...(entrance ? [{ value: String(entrance.episodes), label: "Entrance busy periods", note: "for comparison with checkout" }] : []),
     ]} />
@@ -164,7 +165,7 @@ export function SiteRailFacts({ profile, day, label }) {
   const facts = [];
   // 6 Nov 2026: night guards made "first observed activity" read 00:00; with working hours, show when the working day began.
   if (day.openTime && !day.opening?.at) facts.push(<Stat key="first" label={profile.key === "factory" ? "Shift activity began" : "Activity began"} value="Not yet" note={"opens " + day.openTime} />);
-  else if (day.opening?.at || day.firstActivity) facts.push(<Stat key="first" label={day.opening?.verified ? (profile.key === "factory" ? "Shift activity began" : "Activity began") : "First observed activity"} value={day.opening?.at || day.firstActivity} note={day.opening?.configured ? "opens " + day.opening.configured : null} />);
+  else if (day.opening?.at || day.firstActivity) facts.push(<Stat key="first" label={day.opening?.verified ? (profile.key === "factory" ? "Shift activity began" : "Activity began") : "First observed activity"} value={clock12(day.opening?.at || day.firstActivity)} note={day.opening?.configured ? "opens " + day.opening.configured : null} />);
   if (top) facts.push(<Stat key="top" label="Most active area" value={top.label} note={minutesLabel(top.activeMinutes) + " active"} />);
   if (profile.key === "retail" && day.peakHour !== null) facts.push(<Stat key="peak" label="Peak hour" value={hourRange(day.peakHour)} />);
   if ((profile.gapZones || []).length && day.gaps.length) facts.push(<Stat key="gap" label="Longest quiet period" value={minutesLabel(day.gaps[0].minutes)} note={day.gaps[0].label} />);

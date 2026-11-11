@@ -4,14 +4,15 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase, say } from "../../lib/supabase";
 import { requireTenant, setupPill } from "../shell";
 import { OwnerPage, Lead, Section, Row, Status, RailSection, Stat, Summary, Empty, Loading, Notice } from "../owner/ui";
+import { siteDateTime, siteDate, calendarDate } from "../time";
 
 const INSTALLER_URL=process.env.NEXT_PUBLIC_INSTALLER_URL||"";
 const BILLING_URL=process.env.NEXT_PUBLIC_BILLING_URL||"";
 const BILLING_PROVIDER=process.env.NEXT_PUBLIC_BILLING_PROVIDER||"";
 const MARKETING_URL=process.env.NEXT_PUBLIC_MARKETING_URL||"";
-function fmt(ts){return ts?new Date(ts).toLocaleString():"No activity reported";}
-function money(minor,cur){return minor==null?"Not available":`${cur||"PKR"} ${(minor/100).toLocaleString()}`;}
-function day(d){return new Date(`${d}T00:00:00`).toLocaleDateString();}
+function fmt(ts){return siteDateTime(ts,undefined,"No activity reported");}
+function money(minor,cur){return minor==null?"Not available":`${cur||"PKR"} ${(minor/100).toLocaleString("en-PK")}`;}
+function day(d){return calendarDate(d);}
 function cap(v){return v?String(v).charAt(0).toUpperCase()+String(v).slice(1).replaceAll("_"," "):"";}
 // Setup state classes from the shared setupPill map onto Signal Ledger tones.
 function pillTone(cls){return cls==="s-ok"?"ok":cls==="s-warn"?"warn":cls==="s-bad"?"bad":"unknown";}
@@ -44,7 +45,7 @@ export default function Settings(){
   const connected=siteList.filter(s=>s.setup_state==="ready"&&s.online).length;
 
   let lead={tone:statusTone,title:`${planName} plan · ${statusLabel.toLowerCase()}`,body:""};
-  if(t.status==="trialing")lead={tone:"warn",title:trialDays!=null?`Trial · ${trialDays} day${trialDays==="1"?"":"s"} left`:"Trial in progress",body:t.trial_ends_at?`Trial ends ${new Date(t.trial_ends_at).toLocaleDateString()}.`:""};
+  if(t.status==="trialing")lead={tone:"warn",title:trialDays!=null?`Trial · ${trialDays} day${trialDays==="1"?"":"s"} left`:"Trial in progress",body:t.trial_ends_at?`Trial ends ${siteDate(t.trial_ends_at)}.`:""};
   else if(t.status==="past_due")lead={tone:"bad",title:"Payment is overdue",body:canBill?"Contact WatchLog Support about the outstanding payment.":"The account Owner manages billing."};
   else if(t.status==="active")lead={tone:reporting===false?"warn":"ok",title:`${planName} plan is active`,body:reporting===false?"Daily reporting is paused.":""};
   else if(!t.status)lead={tone:"unknown",title:"Account status could not be confirmed",body:"Contact WatchLog Support if this continues."};
@@ -104,7 +105,7 @@ export default function Settings(){
       </Section>
 
       {canBill&&<Section title="Payment history" count={(billing?.transactions||[]).length||null}>
-        {(billing?.transactions||[]).length?<table className="ow-table"><thead><tr><th>Date</th><th>Plan</th><th>Amount</th><th>Status</th></tr></thead><tbody>{billing.transactions.map((x,i)=><tr key={i}><td className="ow-mono">{new Date(x.created_at).toLocaleDateString()}</td><td>{cap(x.plan)||"Not recorded"}</td><td className="ow-mono">{money(x.amount_minor,x.currency)}</td><td><Status tone={x.status==="succeeded"?"ok":x.status==="failed"?"bad":"unknown"}>{cap(x.status)||"Not confirmed"}</Status></td></tr>)}</tbody></table>:<Empty title="No payment history yet."/>}
+        {(billing?.transactions||[]).length?<table className="ow-table"><thead><tr><th>Date</th><th>Plan</th><th>Amount</th><th>Status</th></tr></thead><tbody>{billing.transactions.map((x,i)=><tr key={i}><td className="ow-mono">{siteDate(x.created_at)}</td><td>{cap(x.plan)||"Not recorded"}</td><td className="ow-mono">{money(x.amount_minor,x.currency)}</td><td><Status tone={x.status==="succeeded"?"ok":x.status==="failed"?"bad":"unknown"}>{cap(x.status)||"Not confirmed"}</Status></td></tr>)}</tbody></table>:<Empty title="No payment history yet."/>}
       </Section>}
 
       {canBill&&documents&&<Section title={<>Invoices &amp; agreements</>}>
@@ -124,7 +125,7 @@ export default function Settings(){
 
       <Section first title="Your sites" count={sites===null?null:siteList.length}>
         {sites===null?<Loading label="Loading sites"/>:sites.length===0?<Empty title="No sites yet."/>:<table className="ow-table"><thead><tr><th>Site</th><th>Setup</th><th>Cameras</th><th>Last activity</th><th>Setup code</th></tr></thead><tbody>{sites.map((s)=>{const[slabel,scls]=setupPill(s.setup_state,s.online);return <tr key={s.id}><td><b>{s.name}</b><small>{s.timezone}</small></td><td><Status tone={pillTone(scls)}>{slabel}</Status></td><td className="ow-mono">{s.cameras??"Not reported"}</td><td className="ow-muted">{fmt(s.last_event)}</td><td><div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:8}}>{canOperate&&s.open_code?<><span className="ow-mono">{s.open_code}</span><button type="button" className="ow-btn small quiet" onClick={()=>copyCode(s.open_code)}>Copy</button></>:s.has_open_code?<span className="ow-muted">Code ready</span>:<span className="ow-muted">No active code</span>}{canOperate&&<button type="button" className="ow-linkbtn" onClick={()=>issueCode(s.id)}>New code</button>}</div></td></tr>;})}</tbody></table>}
-        {canOperate?<form onSubmit={addSite} style={{display:"flex",flexWrap:"wrap",alignItems:"flex-end",gap:10,marginTop:16}}><label className="ow-field" style={{flex:"1 1 240px"}}>Add a site<input required placeholder="Warehouse, Head Office, Branch 2" value={newSite} onChange={(e)=>setNewSite(e.target.value)}/></label><button type="submit" className="ow-btn" disabled={busy} aria-busy={busy}>{busy?"Adding...":"Add site"}</button></form>
+        {canOperate?<form onSubmit={addSite} style={{display:"flex",flexWrap:"wrap",alignItems:"flex-end",gap:10,marginTop:16}}><label className="ow-field" style={{flex:"1 1 240px"}}>Add a site<input required placeholder="Warehouse, Head Office, Branch 2" value={newSite} onChange={(e)=>setNewSite(e.target.value)}/></label><button type="submit" className="ow-btn" disabled={busy} aria-busy={busy}>{busy?"Adding…":"Add site"}</button></form>
           :<div style={{marginTop:14}}><Notice><span><strong>Read-only site access.</strong> Owners and Admins manage sites and setup codes.</span></Notice></div>}
       </Section>
 

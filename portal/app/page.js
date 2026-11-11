@@ -13,7 +13,7 @@ async function accountState(sb) {
 
 // Owner-first entry point. Authorization remains server-enforced by RPC/RLS.
 export default function Home() {
-  const [note, setNote] = useState("Opening WatchLog...");
+  const [note, setNote] = useState("Opening WatchLog…");
 
   useEffect(() => {
     let cancelled = false;

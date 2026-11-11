@@ -35,8 +35,12 @@ function Shell({ children, busy }) {
   return <div className="wl-auth">
     <header className="wl-auth-brand">
       <a className="wl-auth-logo" href="/"><Mark size={20} /><span>WatchLog</span></a>
+      <div className="wl-auth-pitch">
+        <p>Add yourself to your workplace's staff list.</p>
+        <ul><li>Your name and a few face photos</li><li>Used only to record attendance at work</li><li>Your employer approves it first</li></ul>
+      </div>
     </header>
-    <main className="wl-auth-main"><div className="wl-auth-panel" aria-busy={busy}>{children}</div></main>
+    <main id="main" className="wl-auth-main"><div className="wl-auth-panel" aria-busy={busy}>{children}</div></main>
   </div>;
 }
 
@@ -77,7 +81,8 @@ export default function JoinStaffList() {
 
   if (!info) return <Shell busy><p className="wl-auth-status" role="status">Opening your invitation…</p></Shell>;
   if (!info.valid) return <Shell><div className="wl-auth-head"><div className="wl-auth-kicker">Staff list</div>
-    <h1>This link is not open</h1><p className="wl-auth-lede">{closedText(info.reason)}</p></div></Shell>;
+    <h1>This link is not open</h1><p className="wl-auth-lede">{closedText(info.reason)}</p></div>
+    <div className="wl-auth-steps"><h2>What to do</h2><ol><li>Open the link again from the original WhatsApp message or email, so none of it is cut off.</li><li>If it still does not open, ask your manager to send you a new link from WatchLog.</li></ol></div></Shell>;
   if (sent) return <Shell><div className="wl-auth-head"><div className="wl-auth-kicker">{info.company}</div>
     <h1>Thank you, {sent.name}</h1>
     <p className="wl-auth-lede">Your details and photos were sent to {info.company}. They will check them; nothing more is needed from you. You can close this page.</p></div></Shell>;
@@ -100,7 +105,7 @@ export default function JoinStaffList() {
           <input id="join-photos" type="file" accept="image/*" multiple hidden disabled={busy}
             onChange={e => { setForm({ ...form, photos: [...form.photos, ...e.target.files].slice(0, MAX_JOIN_PHOTOS) }); e.target.value = ""; }} /></label>
         {form.photos.length > 0 && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{form.photos.map((f, i) => <span key={i} style={{ position: "relative" }}>
-          <img src={urls[i]} alt={"Photo " + (i + 1)} style={{ width: 76, height: 76, objectFit: "cover", borderRadius: 8, display: "block" }} />
+          <img width={76} height={76} src={urls[i]} alt={"Photo " + (i + 1)} style={{ width: 76, height: 76, objectFit: "cover", borderRadius: 8, display: "block" }} />
           <button type="button" aria-label={"Remove photo " + (i + 1)} disabled={busy} onClick={() => setForm({ ...form, photos: form.photos.filter((_, j) => j !== i) })}
             style={{ position: "absolute", top: 2, right: 2, width: 22, height: 22, borderRadius: 11, border: 0, background: "rgba(0,0,0,.6)", color: "#fff", cursor: "pointer", padding: 0, lineHeight: "22px" }}>×</button>
         </span>)}</div>}

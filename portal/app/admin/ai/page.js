@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase, say } from "../../../lib/supabase";
 import { AdminNav, requirePlatformAdmin } from "../admin-shell";
+import { adminDateTime } from "../../time";
 import styles from "../admin.module.css";
 
 const PROVIDER_TYPES = [
@@ -15,14 +16,14 @@ const PROVIDER_TYPES = [
 const COST_CLASSES = ["free", "local", "standard", "premium"];
 const MODES = ["instant", "thinking", "hive"];
 const MODE_LABEL = { instant: "WatchLog Instant", thinking: "WatchLog Thinking", hive: "WatchLog Hive" };
-const fmt = (v) => (v ? new Date(v).toLocaleString() : "Never");
+const fmt=v=>adminDateTime(v,"Never");
 const blankProvider = () => ({
   id: null, name: "", type: "ollama", endpoint: "", default_model: "",
   supports_text: true, supports_vision: false, supports_tools: false, supports_json: true,
   privacy: "LOCAL", external_egress: false, timeout_ms: 90000, max_output: 900, priority: 100,
   cost_class: "local", api_key: "", reason: "",
 });
-const box = { border: "1px solid var(--color-line-dark)", borderRadius: 10, padding: 14, background: "var(--color-canvas)" };
+const box = { border: "1px solid var(--ow-line)", borderRadius: 8, padding: 14, background: "var(--ow-raised)" };
 
 export default function AiModelsAdmin() {
   const [admin, setAdmin] = useState(null);
@@ -130,9 +131,9 @@ export default function AiModelsAdmin() {
     setBusy(false);
   }
 
-  if (!admin) return <div className="shell"><main className="main"><p className="muted">Loading…</p></main></div>;
+  if (!admin) return <div className="ow ow-admin"><AdminNav active="AI & Models" admin={null} /><main id="main" className="ow-main"><p className="muted">Loading…</p></main></div>;
 
-  return <div className="shell"><AdminNav active="AI & Models" admin={admin} /><main className="main">
+  return <div className="ow ow-admin"><AdminNav active="AI & Models" admin={admin} /><main id="main" className="ow-main">
     <div className={styles.head}><div>
       <h1>AI &amp; Models</h1>
       <p>Configure AI providers and the WatchLog modes they power. Changes take effect with no deployment. Provider keys live server-side in Vault — they are never shown here and never sent to a customer.</p>
@@ -166,20 +167,20 @@ export default function AiModelsAdmin() {
     <section className={styles.card}>
       <h2>{form.id ? "Edit provider" : "Add provider"}</h2>
       <form className={styles.form} onSubmit={saveProvider}>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-          <div><label>Name</label><input required value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="VI Ollama" /></div>
-          <div><label>Type</label><select value={form.type} onChange={(e) => set("type", e.target.value)}>{PROVIDER_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select></div>
+        <div className={styles.formGrid}>
+          <div><label className={styles.field}><span>Name</span><input required value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="VI Ollama" /></label></div>
+          <div><label className={styles.field}><span>Type</span><select value={form.type} onChange={(e) => set("type", e.target.value)}>{PROVIDER_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select></label></div>
         </div>
-        <div><label>Endpoint</label><input required value={form.endpoint} onChange={(e) => set("endpoint", e.target.value)} placeholder="http://host:11434  or  https://api.host/v1" /></div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-          <div><label>Default model</label><input value={form.default_model} onChange={(e) => set("default_model", e.target.value)} placeholder="qwen3:8b" /></div>
-          <div><label>Privacy</label><select value={form.privacy} onChange={(e) => set("privacy", e.target.value)}><option value="LOCAL">LOCAL (on our infrastructure)</option><option value="EXTERNAL">EXTERNAL (prompt leaves our control)</option></select></div>
+        <div><label className={styles.field}><span>Endpoint</span><input required value={form.endpoint} onChange={(e) => set("endpoint", e.target.value)} placeholder="http://host:11434  or  https://api.host/v1" /></label></div>
+        <div className={styles.formGrid}>
+          <div><label className={styles.field}><span>Default model</span><input value={form.default_model} onChange={(e) => set("default_model", e.target.value)} placeholder="qwen3:8b" /></label></div>
+          <div><label className={styles.field}><span>Privacy</span><select value={form.privacy} onChange={(e) => set("privacy", e.target.value)}><option value="LOCAL">LOCAL (on our infrastructure)</option><option value="EXTERNAL">EXTERNAL (prompt leaves our control)</option></select></label></div>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: 14 }}>
-          <div><label>Timeout (ms)</label><input type="number" value={form.timeout_ms} onChange={(e) => set("timeout_ms", e.target.value)} /></div>
-          <div><label>Max output</label><input type="number" value={form.max_output} onChange={(e) => set("max_output", e.target.value)} /></div>
-          <div><label>Priority</label><input type="number" value={form.priority} onChange={(e) => set("priority", e.target.value)} /></div>
-          <div><label>Cost class</label><select value={form.cost_class} onChange={(e) => set("cost_class", e.target.value)}>{COST_CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
+        <div className={styles.formGrid4}>
+          <div><label className={styles.field}><span>Timeout (ms)</span><input type="number" value={form.timeout_ms} onChange={(e) => set("timeout_ms", e.target.value)} /></label></div>
+          <div><label className={styles.field}><span>Max output</span><input type="number" value={form.max_output} onChange={(e) => set("max_output", e.target.value)} /></label></div>
+          <div><label className={styles.field}><span>Priority</span><input type="number" value={form.priority} onChange={(e) => set("priority", e.target.value)} /></label></div>
+          <div><label className={styles.field}><span>Cost class</span><select value={form.cost_class} onChange={(e) => set("cost_class", e.target.value)}>{COST_CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}</select></label></div>
         </div>
         <div style={{ display: "flex", gap: 18, flexWrap: "wrap", alignItems: "center" }}>
           <label style={{ display: "flex", gap: 7, alignItems: "center", textTransform: "none" }}><input type="checkbox" checked={form.external_egress} onChange={(e) => set("external_egress", e.target.checked)} style={{ width: "auto" }} /> External egress</label>
@@ -187,8 +188,8 @@ export default function AiModelsAdmin() {
           <label style={{ display: "flex", gap: 7, alignItems: "center", textTransform: "none" }}><input type="checkbox" checked={form.supports_tools} onChange={(e) => set("supports_tools", e.target.checked)} style={{ width: "auto" }} /> Tools</label>
           <label style={{ display: "flex", gap: 7, alignItems: "center", textTransform: "none" }}><input type="checkbox" checked={form.supports_json} onChange={(e) => set("supports_json", e.target.checked)} style={{ width: "auto" }} /> JSON</label>
         </div>
-        <div><label>API key {form.id ? "(leave blank to keep the current key)" : "(optional; blank for a local no-auth endpoint)"}</label><input type="password" autoComplete="new-password" value={form.api_key} onChange={(e) => set("api_key", e.target.value)} placeholder={cfg?.vault_available ? "stored in Vault, never shown again" : "Vault unavailable"} /></div>
-        <div><label>Reason (audited)</label><input required minLength="4" value={form.reason} onChange={(e) => set("reason", e.target.value)} placeholder="Why this change?" /></div>
+        <div><label className={styles.field}><span>API key {form.id ? "(leave blank to keep the current key)" : "(optional; blank for a local no-auth endpoint)"}</span><input type="password" autoComplete="new-password" value={form.api_key} onChange={(e) => set("api_key", e.target.value)} placeholder={cfg?.vault_available ? "stored in Vault, never shown again" : "Vault unavailable"} /></label></div>
+        <div><label className={styles.field}><span>Reason (audited)</span><input required minLength="4" value={form.reason} onChange={(e) => set("reason", e.target.value)} placeholder="Why this change?" /></label></div>
         <div style={{ display: "flex", gap: 10 }}>
           <button disabled={busy}>{busy ? "Saving…" : form.id ? "Update provider" : "Add provider"}</button>
           {form.id && <button type="button" className="ghost" onClick={() => setForm(blankProvider())}>Cancel edit</button>}

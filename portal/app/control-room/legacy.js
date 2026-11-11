@@ -559,7 +559,7 @@ export default function ControlRoom() {
           return <a className={styles.activity} href="/incidents/" key={event.event_id || `${event.device_ts}-${index}`}>
             <i className={`${styles.tick} ${event.has_snapshot && shot ? styles.verified : ""}`} aria-hidden="true" />
             {event.has_snapshot && shot
-              ? <img className={styles.thumb} src={shot} alt={`Evidence from ${event.camera || "camera"}`} />
+              ? <img width={640} height={360} className={styles.thumb} src={shot} alt={`Evidence from ${event.camera || "camera"}`} />
               : <span className={styles.thumb}>{event.has_snapshot ? (shot === false ? "No image" : "Loading") : "No image"}</span>}
             <div>
               <h3>{humanType(event.event_type)}</h3>
@@ -620,7 +620,7 @@ export default function ControlRoom() {
             </label>
             <div className={styles.buttons}>
               {layouts.can_manage ? <>
-                <button type="button" className="ow-btn" disabled={layoutBusy || !layoutName.trim()} onClick={saveLayout}>{layoutBusy ? "Saving..." : "Save layout"}</button>
+                <button type="button" className="ow-btn" disabled={layoutBusy || !layoutName.trim()} onClick={saveLayout}>{layoutBusy ? "Saving…" : "Save layout"}</button>
                 {selectedLayoutId && <button type="button" className="ow-btn danger" disabled={layoutBusy} onClick={deleteLayout}>Delete</button>}
               </> : <span className="ow-muted">Read-only</span>}
             </div>
@@ -637,7 +637,7 @@ export default function ControlRoom() {
                 return <article key={index} className={styles.tile}>
                   {camera ? <>
                     <div className={styles.view}>
-                      {shot?.image ? <img src={shot.image} alt={`Requested view from ${camera.name || "camera"}`} /> : <span>{shot?.loading ? "Waiting for the requested view..." : "No requested view available"}</span>}
+                      {shot?.image ? <img width={640} height={360} src={shot.image} alt={`Requested view from ${camera.name || "camera"}`} /> : <span>{shot?.loading ? "Waiting for the requested view…" : "No requested view available"}</span>}
                     </div>
                     <div className={styles.tileBody}>
                       <div className={styles.tileHead}>
@@ -651,13 +651,13 @@ export default function ControlRoom() {
                           <option value="">Empty slot</option>
                           {cameraOptions}
                         </select>
-                        {studio?.can_manage !== false && <button type="button" className="ow-btn small quiet" disabled={shot?.loading} onClick={() => requestFreshStill(camera)}>{shot?.loading ? "Requesting..." : "Request fresh still"}</button>}
+                        {studio?.can_manage !== false && <button type="button" className="ow-btn small quiet" disabled={shot?.loading} onClick={() => requestFreshStill(camera)}>{shot?.loading ? "Requesting…" : "Request fresh still"}</button>}
                       </div>
                     </div>
                   </> : <div className={styles.empty}>
                     <span>Empty camera slot</span>
                     <select aria-label={`Camera for slot ${index + 1}`} value="" disabled={!layouts.can_manage} onChange={(event) => setLayoutSlot(index, event.target.value)}>
-                      <option value="">Choose camera...</option>
+                      <option value="">Choose camera…</option>
                       {cameraOptions}
                     </select>
                   </div>}

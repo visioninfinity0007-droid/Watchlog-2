@@ -42,7 +42,7 @@ export default function ForgotPassword() {
           <ul><li>What happened</li><li>What needs attention</li><li>What WatchLog can verify</li></ul>
         </div>
       </header>
-      <main className="wl-auth-main">
+      <main id="main" className="wl-auth-main">
         <form className="wl-auth-panel" onSubmit={onSubmit} aria-busy={busy}>
           <div className="wl-auth-head">
             <h1>Reset password</h1>
@@ -61,7 +61,7 @@ export default function ForgotPassword() {
 
           <div className="wl-auth-actions">
             <button className="wl-auth-btn" type="submit" disabled={busy}>
-              {busy ? "Sending..." : "Send recovery link"}
+              {busy ? "Sending…" : "Send recovery link"}
             </button>
           </div>
 

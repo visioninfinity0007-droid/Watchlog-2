@@ -1,13 +1,12 @@
 /* Control Room (multi-site) - small page-local patterns on top of owner.css. Tokens only. */
 
 /* Recent activity: a ledger row with an optional evidence thumbnail. */
-.activity{display:grid;grid-template-columns:3px 88px minmax(0,1fr) auto;gap:14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--ow-line);color:inherit!important;text-decoration:none!important}
+.activity{display:grid;grid-template-columns:8px 88px minmax(0,1fr) auto;gap:14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--ow-line);color:inherit!important;text-decoration:none!important}
 .activity:first-child{border-top:1px solid var(--ow-line)}
 .activity:hover h3{color:var(--ow-violet)}
 .activity h3{font-size:14px;font-weight:600;color:var(--ow-ink);line-height:1.4}
 .activity p{margin-top:2px;color:var(--ow-muted);font-size:12px}
-.tick{align-self:stretch;width:3px;border-radius:2px;background:var(--ow-line-strong)}
-.tick.verified{background:var(--ow-verified)}
+.tick{align-self:start;width:8px;height:8px;margin-top:6px;border-radius:50%;background:transparent;box-shadow:inset 0 0 0 1.5px var(--ow-line-strong)}
 .thumb{width:88px;height:56px;border-radius:var(--ow-r-control);border:1px solid var(--ow-line);background:var(--ow-line);object-fit:cover;display:grid;place-items:center;color:var(--ow-muted);font-size:11px;text-align:center;overflow:hidden}
 .go{color:var(--ow-violet);font-size:12.5px;font-weight:500;white-space:nowrap}
 
@@ -41,7 +40,7 @@
 }
 @media(max-width:560px){
   .tiles{grid-template-columns:minmax(0,1fr)}
-  .activity{grid-template-columns:3px 72px minmax(0,1fr)}
+  .activity{grid-template-columns:8px 72px minmax(0,1fr)}
   .thumb{width:72px;height:46px}
   .go{display:none}
 }

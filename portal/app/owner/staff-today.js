@@ -6,6 +6,7 @@
 // fully verified, the section says someone may have been missed.
 import {Section,Row,Status,Empty} from "./ui";
 import {withSite} from "../site-context";
+import { clock12 } from "../time";
 
 export function minutesLabel(m){
   const n=Number(m)||0;
@@ -34,8 +35,8 @@ export function staffToday(attendance,headcount){
 
 export function staffLead(s){
   if(!s.total)return null;
-  const parts=[s.seen.length+" of "+s.total+" staff seen today"];
-  if(s.onSiteNow)parts.push(s.onSiteNow+" on site now");
+  const parts=[s.seen.length+" of "+s.total+" staff recognised today"];
+  if(s.onSiteNow)parts.push(s.onSiteNow+" recognised in the last hour");
   if(s.visitors)parts.push(s.visitors+" "+(s.visitors===1?"visitor":"visitors"));
   return parts.join(" · ");
 }
@@ -57,11 +58,11 @@ export default function StaffToday({attendance,headcount,coverage,siteId}){
     {s.seen.length>0?<div className="ow-rows">{s.seen.map(p=>{
       const on=minutesLabel(p.minutes_on_site);
       return <Row key={p.person_id} compact tone="unknown" title={p.name}
-        body={"Arrived "+(p.arrived||"—")+(p.left?" · last seen "+p.left:"")+(on?" · "+on+" on site":"")}
-        action={<Status tone={p.late||p.left_early?"warn":"ok"}>{staffNote(p)}</Status>}/>;
-    })}</div>:<Empty title="No staff have been seen today yet."/>}
+        body={"First recognised "+(clock12(p.arrived)||"—")+(p.left&&p.left!==p.arrived?" · last recognised "+clock12(p.left):"")+(on?" · "+on+" on site":"")}
+        action={p.late_stay?<Status tone="warn">{"Stayed late"+(Number(p.minutes_after_close)>0?" · "+minutesLabel(p.minutes_after_close)+" after closing":"")}</Status>:<Status tone="ok">Recognised</Status>}/>;
+    })}</div>:<Empty title="No staff have been recognised today yet.">A person is named when a camera sees their face clearly enough to recognise them.</Empty>}
     {s.unseen.length>0&&<p className="ow-muted" style={{fontSize:13,marginTop:10}}>
-      Not seen today: {s.unseen.join(", ")}.
+      Not recognised today: {s.unseen.join(", ")}. Someone can be on site without a camera seeing their face clearly enough to recognise them.
     </p>}
     {partly&&<p className="ow-muted" style={{fontSize:12,marginTop:6}}>
       Monitoring covered {coverage}% of today, so someone may have been missed.

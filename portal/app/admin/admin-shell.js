@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Mark from "../mark";
 import { supabase } from "../../lib/supabase";
 
@@ -41,24 +42,41 @@ export function roleLabel(role) {
   })[role] || "Platform user";
 }
 
+// Admin uses the same Signal Ledger frame as the owner portal: ink side navigation on desktop,
+// a top bar with a menu button on phones. Pages render inside <div className="ow ow-admin">.
 export function AdminNav({ active, admin }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const close = e => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [open]);
   async function signOut() {
     await supabase().auth.signOut();
     location.replace("/login/");
   }
-  return <header className="topbar">
-    <a href="/admin/" className="brandlink">
-      <Mark size={26} />
-      <b>WatchLog</b>
-      <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".08em", color: "var(--color-violet-bright)" }}>OPERATIONS</span>
-    </a>
-    <nav className="nav">
-      {TABS.filter(([label]) => !OWNER_ONLY_TABS.has(label) || admin?.role === "platform_owner").map(([label, href]) =>
-        <a key={href} href={href} className={"navlink" + (active === label ? " active" : "")}>{label}</a>)}
-    </nav>
-    <span className="spacer" />
-    {admin?.has_tenant && <a href="/dashboard/" className="navlink hide-sm">My customer account</a>}
-    <span className="muted hide-sm" style={{ fontSize: "var(--font-size-xs)" }}>{admin?.email}</span>
-    <button className="ghost small" onClick={signOut}>Sign out</button>
-  </header>;
+  const tabs = TABS.filter(([label]) => !OWNER_ONLY_TABS.has(label) || admin?.role === "platform_owner");
+  return <>
+    <div className="ow-topbar">
+      <a href="/admin/" aria-label="WatchLog Admin"><Mark size={20} /><b>WatchLog</b></a>
+      <button type="button" className="ow-admin-menu" onClick={() => setOpen(true)} aria-expanded={open} aria-controls="ow-admin-nav">Menu</button>
+    </div>
+    {open && <button type="button" className="ow-scrim" onClick={() => setOpen(false)} aria-label="Close navigation" />}
+    <aside id="ow-admin-nav" className={"ow-nav" + (open ? " open" : "")} aria-label="WatchLog Admin">
+      <div className="ow-nav-top">
+        <a href="/admin/" className="ow-nav-brand"><Mark size={20} /><span>WatchLog</span></a>
+        <button type="button" className="ow-nav-close" onClick={() => setOpen(false)} aria-label="Close navigation">×</button>
+      </div>
+      <div className="ow-nav-label">Admin{admin?.role ? " · " + roleLabel(admin.role) : ""}</div>
+      <nav className="ow-nav-links" aria-label="Admin navigation">
+        {tabs.map(([label, href]) => <a key={href} href={href} aria-current={active === label ? "page" : undefined} className={"ow-nav-link ow-nav-link-plain" + (active === label ? " active" : "")}><span>{label}</span></a>)}
+      </nav>
+      <div className="ow-nav-foot">
+        {admin?.email && <div className="ow-nav-user" title={admin.email}>{admin.email}</div>}
+        {admin?.has_tenant && <a href="/home/">My customer account</a>}
+        <button type="button" onClick={signOut}>Sign out</button>
+      </div>
+    </aside>
+  </>;
 }

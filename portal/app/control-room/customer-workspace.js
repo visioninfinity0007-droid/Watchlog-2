@@ -25,6 +25,7 @@ import {
 } from "../owner/ui";
 import styles from "./cameras.module.css";
 import { currentRecorderRows, recorderImpact, recorderSummaryFrom } from "../site-health/recorder-impact";
+import { ZoomImage } from "../owner/evidence";
 
 function human(v) {
   return String(v || "Not verified")
@@ -542,15 +543,17 @@ export default function CustomerCameraView() {
     const health = cameraStatusView(c);
     const recordingState = cameraRecordingView(c);
     const role = roleByCamera.get(String(c.id));
-    const purpose = role ? human(role) : c.purpose ? human(c.purpose) : "Purpose not set";
+    const named = v => v && String(v).toLowerCase() !== "custom";
+    const purpose = named(role) ? human(role) : named(c.purpose) ? human(c.purpose) : "Purpose not set";
     return (
       <article className={styles.cam} key={c.id} aria-label={cameraName(c)}>
         <i className={`${styles.tick} ${styles[cameraTone(c)] || ""}`} aria-hidden="true" />
         <div className={`${styles.thumb} ${shot?.image ? "" : styles.none}`}>
           {shot?.image ? (
-            <img
+            <ZoomImage
               src={shot.image}
               alt={`Recent view from ${c.name || `camera ${c.channel}`}`}
+              caption={cameraName(c)}
             />
           ) : (
             <span>
@@ -562,7 +565,7 @@ export default function CustomerCameraView() {
         </div>
         <div className={styles.main}>
           <h3>{cameraName(c)}</h3>
-          <p className={`${styles.purpose} ${role || c.purpose ? "" : styles.unset}`}>{purpose}</p>
+          <p className={`${styles.purpose} ${named(role) || named(c.purpose) ? "" : styles.unset}`}>{purpose}</p>
           <div className={styles.states}>
             <Status tone={health.tone}>{health.label}</Status>
             <Status tone={recordingState.tone}>{recordingState.label}</Status>

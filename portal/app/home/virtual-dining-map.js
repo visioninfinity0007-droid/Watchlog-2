@@ -71,7 +71,7 @@ export default function VirtualDiningMap({siteId}){
     <div className="cwi-map-body">
       <div className="cwi-map-display">
         <div className="cwi-map-image-frame">
-          {frame?<img className="cwi-map-photo" src={`data:${frame.mime};base64,${frame.image}`} alt={`${source.camera} view of the outdoor seating area`}/>
+          {frame?<img width={640} height={360} className="cwi-map-photo" src={`data:${frame.mime};base64,${frame.image}`} alt={`${source.camera} view of the outdoor seating area`}/>
             :<div className="cwi-map-not-ready" role="status">{state==="loading"?"Loading seating view…":"Seating image unavailable; area layout may be incomplete."}</div>}
           <svg className="cwi-map-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label="Virtual seating area boundaries">
             {areaSet.map(z=><polygon key={z.key} points={z.poly.map(([x,y])=>`${Math.round(x*1000)},${Math.round(y*1000)}`).join(" ")}

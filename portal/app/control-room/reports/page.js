@@ -5,6 +5,7 @@ import { supabase, say } from "../../../lib/supabase";
 import { requireTenant } from "../../shell";
 import { OwnerPage, Lead, Section, Metrics, Status, RailSection, Stat, Summary, HBars, AskLinks, Empty, Loading, Notice } from "../../owner/ui";
 import { customerOverview, customerStudio, customerHealth } from "../../owner/customer-cameras";
+import { siteDateTime } from "../../time";
 
 const WINDOWS = [1, 7, 30];
 const GOAL_LABEL = {
@@ -18,7 +19,7 @@ const GOAL_LABEL = {
 };
 
 function number(value) {
-  return Number(value || 0).toLocaleString();
+  return Number(value || 0).toLocaleString("en-PK");
 }
 
 // Unknown stays unknown: a missing aggregate is "Not available", never 0.
@@ -103,7 +104,7 @@ export default function ControlRoomReports() {
     setHealth(customerHealth(healthResponse.data || { cameras: [], faults: [] }));
     setAnalytics(analyticsResponse.data || { summary: {}, by_rule: [], daily: [] });
     setError("");
-    setStamp(new Date().toLocaleString());
+    setStamp(siteDateTime(new Date()));
   }, [days, siteId]);
 
   useEffect(() => { load(); }, [load]);

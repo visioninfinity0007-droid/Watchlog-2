@@ -60,16 +60,17 @@ test("staff today: who was seen, earliest first; nobody is called absent", async
   assert.equal(s.total, 3, "regular visitors are not staff");
   assert.deepEqual(s.seen.map((p) => p.name), ["Kashif", "Haris"]);
   assert.deepEqual(s.unseen, ["Ramzan"]);
-  assert.equal(staffLead(s), "2 of 3 staff seen today · 1 on site now · 2 visitors");
+  assert.equal(staffLead(s), "2 of 3 staff recognised today · 1 recognised in the last hour · 2 visitors");
   assert.equal(staffNote(s.seen[1]), "Late");
   assert.equal(staffNote(s.seen[0]), "On time");
   assert.equal(minutesLabel(206), "3h 26m");
   assert.equal(minutesLabel(60), "1h");
   assert.equal(minutesLabel(0), null);
   const src = read("owner/staff-today.js").split(/\r?\n/).filter((l) => !l.trim().startsWith("//")).join("\n");
-  assert.match(src, /Not seen today: /);
+  assert.match(src, /Not recognised today: /);
   assert.match(src, /so someone may have been missed/);
-  assert.doesNotMatch(src, /absent|Absent|face|recogni/i, "customer wording: seen / not seen only");
+  // 2026-11-11: face recognition is a WatchLog feature; "recognised" wording is allowed on Home.
+  assert.doesNotMatch(src, /absent/i, "not recognised is never reported as absent");
 });
 
 test("Home shows staff today only for a site with the People module on", () => {

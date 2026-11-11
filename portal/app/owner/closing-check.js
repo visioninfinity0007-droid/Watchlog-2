@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { Section, Row, Empty, Loading } from "./ui";
+import { clock12 } from "../time";
 
 const DOORS = { closed: "Doors closed", open: "Door open", none: null, not_visible: "Doors not visible" };
 const LIGHTS = { off: "Lights off", on: "Lights on", not_visible: "Lights not visible" };
@@ -51,16 +52,16 @@ export default function ClosingCheck({ siteId, date, title, compact }) {
   const heading = title || "Closing check";
   if (data === undefined) return <Section title={heading}><Loading label="Loading the closing check" /></Section>;
   if (!data || data.status === "no_check") return null;   // no working hours set, or the site does not work that day
-  const at = data.check_at_local ? ` · ${data.check_at_local} site time` : "";
+  const at = data.check_at_local ? ` · ${clock12(data.check_at_local)} site time` : "";
   if (data.status === "later") {
     return <Section title={heading} note={"Doors, lights and people after closing" + at}>
-      <Empty title={`The closing check runs at ${data.check_at_local}, 30 minutes after closing.`} />
+      <Empty title={`The closing check runs at ${clock12(data.check_at_local)}, 30 minutes after closing.`} />
     </Section>;
   }
   if (compact && (data.status === "later" || data.status === "not_checked")) return null;   // Home: no filler
   if (data.status === "not_checked") {
     return <Section title={heading} note={"Doors, lights and people after closing" + at}>
-      <Empty title={"No closing check was saved for " + dayLabel(data.date) + "."}>WatchLog checks doors, lights and people at {data.check_at_local || "30 minutes after closing"} on each working day.</Empty>
+      <Empty title={"No closing check was saved for " + dayLabel(data.date) + "."}>WatchLog checks doors, lights and people at {clock12(data.check_at_local) || "30 minutes after closing"} on each working day.</Empty>
     </Section>;
   }
   const head = closingHeadline(data);

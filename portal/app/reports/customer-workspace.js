@@ -8,6 +8,7 @@ import UnifiedRestaurantReport from "./unified-restaurant-report";
 import {deriveSiteDay,eligible,askQuestions,acceptPeriod,periodMeasure,periodAreas} from "../owner/site-profiles";
 import {SiteOperations,SiteRailFacts,operationalLead} from "../owner/site-modules";
 import {coverageTruth,OwnerPage,Lead,Section,Row,Metrics,Status,Ledger,RailSection,Stat,Figure,Summary,Bars,HBars,Compare,Delta,Empty,Loading,Notice,fmt as fmtN,wasLabel,wasPct} from "../owner/ui";
+import {clock12} from "../time";
 
 const VIEWS=[["daily","Today"],["yesterday","Yesterday"],["monthly","30 days"],["executive","Executive"]];
 const RESTAURANT_VIEWS=[["daily","Today"],["yesterday","Yesterday"],["week","Last 7 days"],["monthly","Last 30 days"]];
@@ -293,9 +294,11 @@ function MonitoringDetail({coverage,cameras,restaurant}){
 // People module (0212): the day's staff and visitors in counts. Names stay on the People page.
 export function staffLines(st){
   if(!st)return [];
-  const out=[{value:(st.present??0)+" of "+(st.on_list??0),label:"Staff present"}];
+  const out=[Number(st.on_list)>0?{value:(st.present??0)+" of "+st.on_list,label:"Staff present"}:{value:null,unknown:"No staff list yet",label:"Staff present",note:"add staff on the People page"}];
   if(st.late!=null)out.push({value:String(st.late),label:"Arrived late",note:"more than 15 minutes after opening"});
   if(st.left_early!=null)out.push({value:String(st.left_early),label:"Left early",note:"more than 15 minutes before closing"});
+  const late=Array.isArray(st.stayed_late)?st.stayed_late:[];
+  if(late.length)out.push({value:String(late.length),label:late.length===1?"Stayed late":"Staff stayed late",note:late.map(l=>l.name+" until "+clock12(l.until)).join(", ")});
   out.push({value:String(st.visitors??0),label:"Visitors",note:"each counted once a day"});
   return out;
 }

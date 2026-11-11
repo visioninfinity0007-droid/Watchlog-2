@@ -14,9 +14,10 @@ function hourLabel(h) {
 
 function shade(value, max) {
   if (value === null || value === undefined) return "transparent";
-  if (!max) return "var(--ow-paper, #f6f4ee)";
-  const a = 0.12 + 0.6 * Math.min(1, value / max);
-  return `rgba(84, 72, 214, ${a.toFixed(2)})`;
+  // Zero is a real, quiet value: no tint. Only counts above zero are shaded, in the one brand violet.
+  if (!max || !Number(value)) return "transparent";
+  const a = 14 + 66 * Math.min(1, value / max);
+  return `color-mix(in srgb, var(--ow-violet) ${a.toFixed(0)}%, transparent)`;
 }
 
 // The current hour in the site's time zone when `data` is today's, otherwise null.
@@ -113,7 +114,7 @@ export default function RoomOccupancy({ siteId, date, title, first, trim }) {
               const v = r.hours?.[String(h)];
               const n = typeof v?.max === "number" ? v.max : null;
               return <td key={h} title={n === null ? "Not reviewed" : `${n} at most · ${Number(v.avg ?? n).toFixed(1)} on average`}
-                style={{ ...cell, background: shade(n, max), color: n !== null && n / max > 0.6 ? "#fff" : undefined }}>
+                style={{ ...cell, background: shade(n, max), color: n !== null && n / max > 0.6 ? "#fff" : !Number(n) ? "var(--ow-muted)" : undefined }}>
                 {n === null ? (reviewed.has(h) ? "0" : "—") : n}
               </td>;
             })}
