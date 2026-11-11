@@ -208,3 +208,98 @@ def name_visits(named: list[Seen], glimpses: list[Seen], people: dict[str, list[
             out.append({"glimpse_id": g.id, "person_id": pid, "basis": "visit", "anchor_id": None,
                         "similarity": round(score, 4)})
     return out
+
+
+# ---------------------------------------------------------------------------------------------
+# Same-day follow-on by how a person looks (0222, owner decision 11 Nov 2026). Most cameras never see a
+# clear face, but they see the person. The worker describes each person box with OpenCV Zoo's person
+# re-identification model (768 numbers, L2-normalised; compared by cosine like faces). A face
+# recognition gives that person's look for the day. A person box with no clear face, the same day at the
+# same site, takes a name only when:
+#   * it looks like that person (>= BODY_MATCH) and clearly more than like anyone else recognised that
+#     day (by BODY_MARGIN);
+#   * it looks like that person clearly more than like the people who CANNOT be them: anyone seen while
+#     that person was known to be elsewhere (one place at a time, BODY_SAME_MOMENT seconds) — this is
+#     what keeps a guard in uniform from taking a staff member's name;
+#   * it was not itself seen while that person was known to be on another camera;
+#   * it does not look like any of that day's visitors as much.
+# "Known to be" = a face recognition, plus person boxes on a camera where that person was recognised by
+# face that day that look like them very strongly (>= BODY_SEED) and clearly more than like anyone else. Two boxes in one view never take the same
+# name. Visitors are never named; looks never carry over to another day.
+# ---------------------------------------------------------------------------------------------
+BODY_DIM = 768
+BODY_MATCH = 0.45
+BODY_MARGIN = 0.06
+BODY_NOT_THEM_MARGIN = 0.05
+BODY_SAME_MOMENT = 90.0
+BODY_SEED = 0.65
+
+
+@dataclass
+class Body:
+    """A person box with no clear face (a body glimpse), or an anchor: a face recognition's body.
+    look: the person's look (768 re-identification numbers)."""
+    id: object
+    snapshot_id: object
+    t: float
+    look: list[float] | None
+    person_id: str | None = None
+    camera_id: str | None = None
+
+
+def _sim(a, b) -> float:
+    if not a or not b or len(a) != len(b):
+        return -1.0
+    return cosine(a, b)
+
+
+def name_people(anchors: list[Body], visitors: list[Body], bodies: list[Body], match: float = BODY_MATCH,
+                margin: float = BODY_MARGIN, not_them: float = BODY_NOT_THEM_MARGIN,
+                same_moment: float = BODY_SAME_MOMENT, seed: float = BODY_SEED) -> list[dict]:
+    """[{"glimpse_id", "person_id", "basis": "body", "anchor_id", "similarity"}] for the boxes the rules
+    above name; everything else stays unnamed."""
+    anchors = [a for a in anchors if a.look and a.person_id]
+    bodies = [b for b in bodies if b.look]
+    visitors = [v for v in visitors if v.look]
+    if not anchors or not bodies:
+        return []
+    people = sorted({a.person_id for a in anchors})
+    known = {p: [a for a in anchors if a.person_id == p] for p in people}       # where each person was
+    rooms = {p: {a.camera_id for a in known[p]} for p in people}
+    seeds = {p: [] for p in people}
+    for b in bodies:                       # very strong look-alike in a room where they were recognised
+        sims = {p: max(_sim(b.look, a.look) for a in known[p]) for p in people}
+        p = max(sims, key=sims.get)
+        rest = [v for q, v in sims.items() if q != p]
+        if b.camera_id in rooms[p] and sims[p] >= seed and (not rest or sims[p] - max(rest) >= margin):
+            seeds[p].append(Body(id=None, snapshot_id=b.snapshot_id, t=b.t, look=b.look, person_id=p,
+                                 camera_id=b.camera_id))
+    known = {p: known[p] + seeds[p] for p in people}
+
+    def elsewhere(p, b) -> bool:
+        return any(k.camera_id != b.camera_id and abs(k.t - b.t) <= same_moment for k in known[p])
+
+    not_p = {p: [b.look for b in bodies if elsewhere(p, b)] for p in people}
+    picks: dict[object, tuple[float, dict]] = {}
+    for b in bodies:
+        score = {}
+        for p in people:
+            best = max(known[p], key=lambda k: _sim(b.look, k.look))
+            score[p] = (_sim(b.look, best.look), best)
+        ranked = sorted(score.items(), key=lambda kv: -kv[1][0])
+        p, (s, best) = ranked[0]
+        if s < match or elsewhere(p, b):
+            continue
+        if len(ranked) > 1 and s - ranked[1][1][0] < margin:
+            continue
+        rivals = [_sim(b.look, o) for o in not_p[p] if o is not b.look]
+        rivals += [_sim(b.look, v.look) for v in visitors]
+        if rivals and s - max(rivals) < not_them:
+            continue
+        anchor = best if best.id is not None else max((a for a in anchors if a.person_id == p),
+                                                      key=lambda a: _sim(b.look, a.look))
+        item = {"glimpse_id": b.id, "person_id": p, "basis": "body", "anchor_id": anchor.id, "similarity": round(s, 4)}
+        key = (b.snapshot_id, p)
+        if key not in picks or s > picks[key][0]:
+            picks[key] = (s, item)
+    return [item for _, item in picks.values()]

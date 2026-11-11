@@ -86,7 +86,8 @@ def test_worker_only_uses_the_worker_functions():
     calls = {w for w in __import__("re").findall(r"select (wl_\w+)\(", src)}
     assert calls == {"wl_people_worker_jobs", "wl_people_worker_save_photo", "wl_people_worker_save_view",
                      "wl_people_worker_templates", "wl_people_worker_visit_window", "wl_people_worker_view_image",
-                     "wl_people_worker_set_clothes", "wl_people_worker_save_visits"}, calls
+                     "wl_people_worker_set_clothes", "wl_people_worker_save_visits",
+                     "wl_people_worker_look_window"}, calls
     assert 'set role service_role' in src
 
 
@@ -156,3 +157,75 @@ def test_a_stay_whose_faces_also_look_like_someone_else_is_not_named():
     both = pl.normalise([a + b for a, b in zip(vec(3), vec(7))])               # half Haris, half Bilal
     gl = [seen(70 + k, k * 2, emb=both) for k in range(4)]
     assert pl.name_visits([], gl, PEOPLE, 0.42, 0.33) == []
+
+
+# ---- same-day follow-on by look (0222) ----
+def look(seed, cos=None, toward=None):
+    """A 768-number look; with toward + cos, a look whose similarity to look(toward) is exactly cos."""
+    v = pl.normalise([math.sin(seed * (i + 1) * 0.37) for i in range(pl.BODY_DIM)])
+    if toward is None:
+        return v
+    b = look(toward)
+    d = pl.cosine(v, b)
+    orth = pl.normalise([vi - d * bi for vi, bi in zip(v, b)])
+    k = math.sqrt(1 - cos * cos)
+    return pl.normalise([cos * bi + k * oi for bi, oi in zip(b, orth)])
+
+
+HARIS, SALMAN, GUARD = 1, 2, 3
+
+
+def pb(i, lk, t, cam, person=None, snap=None):
+    return pl.Body(id=i, snapshot_id=snap if snap is not None else i, t=float(t), look=lk, person_id=person, camera_id=cam)
+
+
+def test_a_person_box_that_looks_like_the_days_face_recognition_takes_the_name():
+    anchors = [pb("a1", look(HARIS), 1000, "office", "haris"), pb("a2", look(SALMAN), 1000, "office", "salman")]
+    late = pb(10, look(11, 0.6, HARIS), 9000, "gate")                     # 9:14 pm at the gate
+    out = pl.name_people(anchors, [], [late])
+    assert out == [{"glimpse_id": 10, "person_id": "haris", "basis": "body", "anchor_id": "a1", "similarity": 0.6}]
+
+
+def test_no_name_without_a_face_recognition_or_when_the_look_is_weak():
+    assert pl.name_people([], [], [pb(10, look(HARIS), 5, "gate")]) == []
+    anchors = [pb("a1", look(HARIS), 1000, "office", "haris")]
+    assert pl.name_people(anchors, [], [pb(10, look(12, 0.3, HARIS), 9000, "gate")]) == []
+
+
+def test_a_box_that_looks_like_two_staff_names_nobody():
+    anchors = [pb("a1", look(HARIS), 1000, "office", "haris"), pb("a2", look(13, 0.95, HARIS), 1000, "office", "bilal")]
+    assert pl.name_people(anchors, [], [pb(10, look(14, 0.6, HARIS), 9000, "gate")]) == []
+
+
+def test_a_uniformed_guard_never_takes_a_name_while_that_person_is_elsewhere():
+    """Salman is at his desk (recognised there, then strong look-alikes in the same room) while guards in
+    uniform walk past the gate. The guards look a little like Salman, but someone seen while Salman was
+    in the office cannot be Salman, and every other guard looks like those guards."""
+    anchors = [pb("a1", look(SALMAN), 100, "office", "salman")]
+    desk = [pb(20 + k, look(30 + k, 0.8, SALMAN), 1000 + 60 * k, "office") for k in range(5)]
+    guard = [pb(40 + k, look(50 + k, 0.9, GUARD), 1010 + 60 * k, "gate") for k in range(5)]
+    later_guard = pb(60, look(61, 0.9, GUARD), 1000 + 3600, "gate")      # Salman not seen then
+    names = {o["glimpse_id"]: o["person_id"] for o in pl.name_people(anchors, [], desk + guard + [later_guard])}
+    # make the guard look somewhat like Salman too
+    assert pl.cosine(look(GUARD), look(SALMAN)) < 0.5
+    assert all(names.get(d.id) == "salman" for d in desk)
+    assert not any(g.id in names for g in guard + [later_guard])
+
+
+def test_a_box_seen_while_that_person_was_recognised_on_another_camera_is_not_them():
+    anchors = [pb("a1", look(HARIS), 5000, "office", "haris")]
+    same_moment = pb(10, look(15, 0.7, HARIS), 5030, "gate")
+    assert pl.name_people(anchors, [], [same_moment]) == []
+
+
+def test_a_box_that_looks_like_a_visitor_names_nobody():
+    """A visitor whose face was seen (and who looks a bit like Haris) walks past the gate later."""
+    anchors = [pb("a1", look(HARIS), 1000, "office", "haris")]
+    visitor = look(17, 0.6, HARIS)
+    assert pl.name_people(anchors, [pb("v1", visitor, 2000, "reception")], [pb(10, look(20, 0.9, 17), 9000, "gate")]) == []
+
+
+def test_two_boxes_in_one_view_never_take_the_same_name():
+    anchors = [pb("a1", look(HARIS), 1000, "office", "haris")]
+    a, b = pb(10, look(18, 0.7, HARIS), 9000, "gate", snap=77), pb(11, look(19, 0.55, HARIS), 9000, "gate", snap=77)
+    assert [o["glimpse_id"] for o in pl.name_people(anchors, [], [a, b])] == [10]

@@ -9,6 +9,11 @@ Loop: take work from wl_people_worker_jobs —
   * follow the visit (0218): small or turned faces are saved as glimpses, never named one by one;
     after each view the worker groups that camera's faces into visits and names the glimpses that
     continue a named stay or whose averaged face matches one person (people_logic.name_visits).
+  * same-day follow-on by look (0222): person boxes (OpenCV Zoo YOLOX, Apache-2.0) with no clear face are
+    saved as body glimpses with the person's look (OpenCV Zoo person re-identification, Apache-2.0); a
+    face recognition keeps the look of its body. Every few minutes per site the worker names the body
+    glimpses that clearly look like one person recognised by face that day, and like nobody who was
+    elsewhere at that moment (people_logic.name_people).
 Face detection: OpenCV YuNet (MIT); face templates: OpenCV SFace (Apache-2.0); CPU only.
 It talks to the database only through the wl_people_worker_* functions (as service_role) and never
 identifies anyone across tenants: templates are loaded per tenant and site.
@@ -31,6 +36,11 @@ DATABASE_URL = os.environ["DATABASE_URL"]
 MODELS = os.environ.get("PEOPLE_MODELS", "/app/models")
 DETECTOR = os.path.join(MODELS, "face_detection_yunet_2023mar.onnx")
 RECOGNISER = os.path.join(MODELS, "face_recognition_sface_2021dec.onnx")
+PERSONS = os.path.join(MODELS, "object_detection_yolox_2022nov.onnx")
+LOOKS = os.path.join(MODELS, "person_reid_youtu_2021nov.onnx")
+BODIES = os.environ.get("PEOPLE_BODIES", "1") != "0" and os.path.exists(PERSONS) and os.path.exists(LOOKS)   # 0222
+PERSON_SCORE = float(os.environ.get("PEOPLE_PERSON_SCORE", "0.45"))
+LOOK_EVERY = float(os.environ.get("PEOPLE_LOOK_SECONDS", "300"))
 DETECT_SCORE = float(os.environ.get("PEOPLE_DETECT_SCORE", "0.85"))
 IDLE_SECONDS = float(os.environ.get("PEOPLE_IDLE_SECONDS", "5"))
 TEMPLATE_TTL = 60.0
@@ -68,6 +78,77 @@ class Faces:
         aligned = self.recogniser.alignCrop(img, face_row)
         feat = self.recogniser.feature(aligned)
         return people_logic.normalise(feat.flatten().tolist())
+
+
+class Persons:
+    """YOLOX-S (COCO, OpenCV Zoo): person boxes (x, y, w, h, score) in view pixels."""
+    SIZE = 640
+
+    def __init__(self) -> None:
+        self.net = cv2.dnn.readNet(PERSONS)
+        grids, strides = [], []
+        for s in (8, 16, 32):
+            n = self.SIZE // s
+            xv, yv = np.meshgrid(np.arange(n), np.arange(n))
+            g = np.stack((xv, yv), 2).reshape(1, -1, 2)
+            grids.append(g)
+            strides.append(np.full((*g.shape[:2], 1), s))
+        self.grids, self.strides = np.concatenate(grids, 1), np.concatenate(strides, 1)
+
+    def detect(self, img, conf: float = PERSON_SCORE) -> list[tuple[int, int, int, int, float]]:
+        H, W = img.shape[:2]
+        r = min(self.SIZE / H, self.SIZE / W)
+        pad = np.full((self.SIZE, self.SIZE, 3), 114.0, np.float32)
+        rs = cv2.resize(cv2.cvtColor(img, cv2.COLOR_BGR2RGB), (int(W * r), int(H * r))).astype(np.float32)
+        pad[:rs.shape[0], :rs.shape[1]] = rs
+        self.net.setInput(np.transpose(pad, (2, 0, 1))[None])
+        d = self.net.forward(self.net.getUnconnectedOutLayersNames())[0][0]
+        xy = (d[:, :2] + self.grids[0]) * self.strides[0]
+        wh = np.exp(d[:, 2:4]) * self.strides[0]
+        score = d[:, 4] * d[:, 5]                              # objectness x class 0 (person)
+        keep = score >= conf
+        if not keep.any():
+            return []
+        xy, wh, score = xy[keep], wh[keep], score[keep]
+        boxes = np.concatenate([xy - wh / 2, wh], 1) / r
+        out = []
+        for k in np.array(cv2.dnn.NMSBoxes(boxes.tolist(), score.tolist(), conf, 0.5)).flatten():
+            x, y, w, h = boxes[k]
+            x0, y0, x1, y1 = max(0, int(x)), max(0, int(y)), min(W, int(x + w)), min(H, int(y + h))
+            if x1 - x0 >= 12 and y1 - y0 >= 30:
+                out.append((x0, y0, x1 - x0, y1 - y0, float(score[k])))
+        return out
+
+
+class Looks:
+    """Youtu ReID (OpenCV Zoo): a person box's look, 768 numbers, L2-normalised."""
+    MEAN = np.array([0.485, 0.456, 0.406])
+    STD = np.array([0.229, 0.224, 0.225])
+
+    def __init__(self) -> None:
+        self.net = cv2.dnn.readNet(LOOKS)
+
+    def look(self, img, box) -> list[float] | None:
+        x, y, w, h = box[:4]
+        crop = img[y:y + h, x:x + w]
+        if crop.size == 0 or w < 12 or h < 30:
+            return None
+        rgb = cv2.resize(crop, (128, 256))[:, :, ::-1] / 255.0
+        self.net.setInput(cv2.dnn.blobFromImage(((rgb - self.MEAN) / self.STD).astype(np.float32)))
+        f = self.net.forward().reshape(-1)
+        n = float(np.linalg.norm(f))
+        return [round(float(v) / n, 5) for v in f] if n > 0 else None
+
+
+def body_of(face_box, bodies):
+    """The smallest person box whose top 40% holds the face's centre, or None."""
+    fx, fy = face_box[0] + face_box[2] / 2, face_box[1] + face_box[3] / 2
+    best = None
+    for b in bodies:
+        if b[0] <= fx <= b[0] + b[2] and b[1] <= fy <= b[1] + 0.4 * b[3]:
+            if best is None or b[2] * b[3] < best[2] * best[3]:
+                best = b
+    return best
 
 
 def decode(b64: str):
@@ -114,11 +195,12 @@ def overlaps(a, b) -> bool:
     return inter > 0.3 * float(a[2] * a[3] + b[2] * b[3] - inter)
 
 
-def do_view(cur, faces: Faces, job: dict, site: people_logic.SiteTemplates) -> tuple[int, int]:
+def do_view(cur, faces: Faces, job: dict, site: people_logic.SiteTemplates,
+            persons: Persons | None = None, looks: Looks | None = None) -> tuple[int, int]:
     """Save a view's faces: clear faces as sightings, small/turned ones as glimpses (0218).
     Returns (clear faces, glimpses)."""
     img = decode(job["image_b64"])
-    rows, clear_boxes, glimpses = [], [], 0
+    rows, clear_boxes, glimpses, bodies_saved = [], [], 0, 0
     if img is not None:
         min_px = int(job.get("min_face_px") or 40)
         for r in faces.detect(img):
@@ -142,8 +224,22 @@ def do_view(cur, faces: Faces, job: dict, site: people_logic.SiteTemplates) -> t
                              "det_score": round(float(r[14]), 3), "embedding": faces.embed(big, r),
                              "clothes": clothes_signature(img, box)})
                 glimpses += 1
+        if persons is not None and looks is not None and job.get("camera_id") and site.people:
+            bodies = persons.detect(img)
+            faced = [r for r in rows if r["status"] != "glimpse"]
+            for row in faced:                       # a face recognition keeps the look of its body
+                b = body_of(row["face_box"], bodies)
+                if b is not None:
+                    row["look"] = looks.look(img, b)
+            for b in bodies:                        # bodies with no clear face become body glimpses
+                if any(body_of(r["face_box"], [b]) for r in faced):
+                    continue
+                lk = looks.look(img, b)
+                if lk:
+                    rows.append({"status": "body", "face_box": list(b[:4]), "det_score": round(b[4], 3), "look": lk})
+                    bodies_saved += 1
     cur.execute("select wl_people_worker_save_view(%s,%s::jsonb)", (job["id"], json.dumps(rows)))
-    return len(rows) - glimpses, glimpses
+    return len(rows) - glimpses - bodies_saved, glimpses
 
 
 def do_visits(cur, job: dict, site: people_logic.SiteTemplates) -> int:
@@ -177,7 +273,46 @@ def do_visits(cur, job: dict, site: people_logic.SiteTemplates) -> int:
     return cur.fetchone()[0] or 0
 
 
-def run_once(conn, faces: Faces, cache: dict) -> bool:
+def do_looks(cur, site_id: str, at) -> int:
+    """Name the site day's body glimpses by look (people_logic.name_people). Returns how many."""
+    cur.execute("select wl_people_worker_look_window(%s,%s)", (site_id, at))
+    win = cur.fetchone()[0] or {}
+    if not win.get("bodies") or not win.get("anchors"):
+        return 0
+
+    def body(r, pid=None):
+        return people_logic.Body(id=r["id"], snapshot_id=r.get("snapshot_id"), t=float(r["t"]),
+                                 look=r.get("look"), person_id=pid, camera_id=str(r.get("camera_id")))
+    items = people_logic.name_people([body(a, str(a["person_id"])) for a in win["anchors"]],
+                                      [body(v) for v in win.get("visitors") or []],
+                                      [body(b) for b in win["bodies"]])
+    if not items:
+        return 0
+    cur.execute("select wl_people_worker_save_visits(%s::jsonb)", (json.dumps(items),))
+    return cur.fetchone()[0] or 0
+
+
+def look_pass(cur, pending: dict) -> int:
+    """Run do_looks for each pending site day at most every LOOK_EVERY seconds. A day stays pending
+    for two days, so a face recognised late still names that day's earlier bodies.
+    pending: (site_id, UTC date) -> {"at": a capture time that day, "last": monotonic time of last run}."""
+    named, now = 0, time.monotonic()
+    for key, p in list(pending.items()):
+        if now - p["last"] < LOOK_EVERY:
+            continue
+        try:
+            named += do_looks(cur, key[0], p["at"])
+        except Exception as e:                                       # noqa: BLE001
+            log(f"looks {key[0]}: {type(e).__name__}")
+        p["last"] = now
+    cutoff = time.strftime("%Y-%m-%d", time.gmtime(time.time() - 2 * 86400))
+    for key in [k for k in pending if k[1] < cutoff]:
+        pending.pop(key, None)
+    return named
+
+
+def run_once(conn, faces: Faces, cache: dict, persons: Persons | None = None, pending: dict | None = None,
+             looks: Looks | None = None) -> bool:
     with conn.cursor() as cur:
         cur.execute("select wl_people_worker_jobs(10, 40)")
         jobs = cur.fetchone()[0] or {}
@@ -195,18 +330,24 @@ def run_once(conn, faces: Faces, cache: dict) -> bool:
                 entry = (time.monotonic(), people_logic.SiteTemplates.from_rpc(cur.fetchone()[0] or {}))
                 cache[key] = entry
             try:
-                clear, small = do_view(cur, faces, job, entry[1])
+                clear, small = do_view(cur, faces, job, entry[1], persons, looks)
             except Exception as e:                                   # noqa: BLE001
                 log(f"view {job['id']}: {type(e).__name__}")
                 cur.execute("select wl_people_worker_save_view(%s,'[]'::jsonb)", (job["id"],))
                 continue
             seen += clear
             glimpsed += small
+            if persons is not None and pending is not None and job.get("captured_at") and entry[1].people:
+                key = (str(job["site_id"]), str(job["captured_at"])[:10])
+                pending.setdefault(key, {"at": job["captured_at"], "last": 0.0})["at"] = job["captured_at"]
             if small or clear:
                 try:
                     followed += do_visits(cur, job, entry[1])
                 except Exception as e:                               # noqa: BLE001
                     log(f"visits {job['id']}: {type(e).__name__}")
+        by_look = look_pass(cur, pending) if persons is not None and pending is not None else 0
+        if by_look:
+            log(f"named without a clear face {by_look}")
         did = bool(jobs.get("photos") or jobs.get("views"))
         if did:
             log(f"photos {len(jobs.get('photos') or [])}, views {len(jobs.get('views') or [])}, faces {seen}, "
@@ -216,14 +357,17 @@ def run_once(conn, faces: Faces, cache: dict) -> bool:
 
 def main() -> int:
     faces = Faces()
+    persons = Persons() if BODIES else None
+    looks = Looks() if BODIES else None
+    pending: dict = {}
     cache: dict = {}
-    log("people worker started")
+    log("people worker started" + (" with person boxes" if persons else ""))
     while True:
         try:
             with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
                 conn.execute("set role service_role")
                 while True:
-                    if not run_once(conn, faces, cache):
+                    if not run_once(conn, faces, cache, persons, pending, looks):
                         time.sleep(IDLE_SECONDS)
         except psycopg.OperationalError as e:
             log(f"database unavailable: {type(e).__name__}")

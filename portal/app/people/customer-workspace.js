@@ -98,7 +98,8 @@ function CheckList({title,note,rows,render,first,ctx}){
   return <Section first={first} title={title} count={rows.length} note={note}>
     <div className="ow-rows">{rows.map(s=><div key={s.id} style={{display:"grid",gap:8}}>
       <Row tone={s.status==="visitor"?"unknown":"warn"} title={s.status==="visitor"?"Visitor":(s.status==="possible"?"Possibly ":"")+(s.person||"someone on your list")}
-        body={(s.camera||"Camera")+" · "+new Date(s.seen_at).toLocaleTimeString("en-PK",{timeZone:tz,hour:"numeric",minute:"2-digit"})}
+        body={(s.camera||"Camera")+" · "+new Date(s.seen_at).toLocaleTimeString("en-PK",{timeZone:tz,hour:"numeric",minute:"2-digit"})
+          +(s.basis==="body"&&s.anchor_seen_at?" · no clear face; looks like when recognised by face"+(s.anchor_camera?" at "+s.anchor_camera:"")+", "+new Date(s.anchor_seen_at).toLocaleTimeString("en-PK",{timeZone:tz,hour:"numeric",minute:"2-digit"}):"")}
         action={canManage?<span style={{display:"inline-flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
           {s.has_view&&!views[s.id]&&<button type="button" className="ow-btn quiet small" onClick={()=>showView(s)}>Show camera view</button>}
           {render(s)}
@@ -159,10 +160,11 @@ function RecognitionPanel({rec,label}){
   const top=cams.filter(c=>Number(c.named)>0);
   return <Section title="What the cameras could see" note={label+" · how often a camera saw a face clearly enough to name"}>
     <p className="ow-pc-head" style={{fontSize:14.5}}>A face was clear enough to check {n(rec.faces_clear)} {Number(rec.faces_clear)===1?"time":"times"}: {n(rec.named)} named{Number(rec.visitors)?", "+n(rec.visitors)+" visitors":""}{Number(rec.unsure)?", "+n(rec.unsure)+" unsure":""}. Another {n(rec.faces_small)} times a face was too far away or turned away to name.</p>
-    {top.length>0&&top.length<cams.length&&<p className="ow-muted" style={{fontSize:13,marginTop:6}}>Names came only from {top.map(c=>c.camera).join(", ")}. The other cameras see people from too far away or from above, so people there are counted but not named.</p>}
+    {Number(rec.named_body)>0&&<p className="ow-pc-head" style={{fontSize:14.5,marginTop:6}}>Where no face was clear, {n(rec.named_body)} more {Number(rec.named_body)===1?"sighting was":"sightings were"} named because the person looked the same as when recognised by face that day. Check them in Check names.</p>}
+    {top.length>0&&top.length<cams.length&&!Number(rec.named_body)&&<p className="ow-muted" style={{fontSize:13,marginTop:6}}>Names came only from {top.map(c=>c.camera).join(", ")}. The other cameras see people from too far away or from above, so people there are counted but not named.</p>}
     {cams.length>0&&<details className="ow-details" style={{marginTop:10}}><summary>By camera</summary><div className="ow-scroll-x"><table className="ow-table">
-      <thead><tr><th>Camera</th><th>Faces clear enough</th><th>Named</th><th>Too far to name</th></tr></thead>
-      <tbody>{cams.map(c=><tr key={c.camera}><td><b>{c.camera}</b></td><td>{n(c.faces_clear)}</td><td>{n(c.named)}</td><td>{n(c.faces_small)}</td></tr>)}</tbody></table></div></details>}
+      <thead><tr><th>Camera</th><th>Faces clear enough</th><th>Named by face</th><th>Named without a clear face</th><th>Too far to name</th></tr></thead>
+      <tbody>{cams.map(c=><tr key={c.camera}><td><b>{c.camera}</b></td><td>{n(c.faces_clear)}</td><td>{n(c.named)}</td><td>{n(c.named_body)}</td><td>{n(c.faces_small)}</td></tr>)}</tbody></table></div></details>}
   </Section>;
 }
 
@@ -253,7 +255,7 @@ export default function CustomerPeople(){
     const sb=supabase();
     const [c,a]=await Promise.all([sb.rpc("wl_my_people_checks",{p_site_id:siteId,p_date:day}),sb.rpc("wl_my_people_accuracy",{p_site_id:siteId,p_days:30})]);
     if(c.error){setError(say(c.error));return}
-    setChecks(c.data||{possible:[],names:[],visitors:[]});setAccuracy(a.error?null:a.data);
+    setChecks({possible:[],names:[],visitors:[],body:[],...(c.data||{})});setAccuracy(a.error?null:a.data);
   },[siteId,day]);
   async function showView(s){
     if(views[s.id])return;
@@ -265,7 +267,7 @@ export default function CustomerPeople(){
     setBusy("s:"+s.id);setError("");
     const r=await supabase().rpc("wl_confirm_face_sighting",{p_sighting_id:s.id,p_person_id:personId});
     setBusy("");if(r.error){setError(say(r.error));return}
-    setChecks(c=>c&&({...c,possible:c.possible.filter(x=>x.id!==s.id),names:c.names.filter(x=>x.id!==s.id),visitors:c.visitors.filter(x=>x.id!==s.id)}));
+    setChecks(c=>c&&({...c,possible:c.possible.filter(x=>x.id!==s.id),names:c.names.filter(x=>x.id!==s.id),visitors:c.visitors.filter(x=>x.id!==s.id),body:(c.body||[]).filter(x=>x.id!==s.id)}));
     const a=await supabase().rpc("wl_my_people_accuracy",{p_site_id:siteId,p_days:30});if(!a.error)setAccuracy(a.data);
   }
   const setStrictness=level=>act("strict",()=>supabase().rpc("wl_set_people_strictness",{p_site_id:siteId,p_level:level}),
@@ -518,11 +520,15 @@ export default function CustomerPeople(){
           {value:String(accuracy.names_checked??0),label:"Names checked",note:"last "+accuracy.days+" days"},
           {value:String(accuracy.names_wrong??0),label:"Wrong names"},
           {value:String(accuracy.staff_missed??0),label:"Staff counted as visitors"},
+          ...(Number(accuracy.body_checked)>0?[{value:Math.round(Number(accuracy.body_right_rate||0)*100)+"%",label:"Names without a clear face right",note:accuracy.body_checked+" checked"}]:[]),
         ]}/>}
         {!checks?<Loading label="Loading sightings to check"/>:<>
-          {!checks.possible.length&&!checks.names.length&&!checks.visitors.length&&<Empty title="Nothing to check for this day."/>}
+          {!checks.possible.length&&!checks.names.length&&!checks.visitors.length&&!checks.body?.length&&<Empty title="Nothing to check for this day."/>}
           <CheckList ctx={ctx} first title="Is this right?" note="WatchLog was not sure. Confirm or correct, and it learns the face." rows={checks.possible}
             render={s=><><button type="button" className="ow-btn small" disabled={busy==="s:"+s.id} onClick={()=>checkSighting(s,s.person_id)}>{"Yes, "+(s.person||"them")}</button>
+              <button type="button" className="ow-btn quiet small" disabled={busy==="s:"+s.id} onClick={()=>checkSighting(s,null)}>Not on my list</button></>}/>
+          <CheckList ctx={ctx} title="Named without a clear face" note="No clear face here. WatchLog named the person because they looked the same as someone it recognised by face that day, and unlike anyone seen elsewhere at that moment. Tell it when a name is wrong." rows={checks.body}
+            render={s=><><button type="button" className="ow-btn small" disabled={busy==="s:"+s.id} onClick={()=>checkSighting(s,s.person_id)}>Right</button>
               <button type="button" className="ow-btn quiet small" disabled={busy==="s:"+s.id} onClick={()=>checkSighting(s,null)}>Not on my list</button></>}/>
           <CheckList ctx={ctx} title="Check these names" note="A few of this day's named sightings. Tell WatchLog when a name is wrong." rows={checks.names}
             render={s=><><button type="button" className="ow-btn small" disabled={busy==="s:"+s.id} onClick={()=>checkSighting(s,s.person_id)}>Right</button>
