@@ -37,7 +37,7 @@ export default function Invite() {
           <ul><li>What happened</li><li>What needs attention</li><li>What WatchLog can verify</li></ul>
         </div>
       </header>
-      <main className="wl-auth-main">
+      <main id="main" className="wl-auth-main">
         <div className="wl-auth-panel" aria-busy={state === "working"}>
           {state === "working" && <p className="wl-auth-status" role="status">Checking your invitation…</p>}
           {state === "signin" && (

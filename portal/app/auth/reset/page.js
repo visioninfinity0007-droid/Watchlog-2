@@ -104,12 +104,12 @@ export default function ResetPassword() {
           <ul><li>What happened</li><li>What needs attention</li><li>What WatchLog can verify</li></ul>
         </div>
       </header>
-      <main className="wl-auth-main">
+      <main id="main" className="wl-auth-main">
         <form className="wl-auth-panel" onSubmit={onSubmit} aria-busy={busy || checking}>
           <div className="wl-auth-head">
             <h1>Choose a new password</h1>
             <p className="wl-auth-lede" role="status">
-              {checking ? "Verifying your recovery link..." : ready ? "Set a new password for your WatchLog account." : "Request a fresh recovery email to continue."}
+              {checking ? "Verifying your recovery link…" : ready ? "Set a new password for your WatchLog account." : "Request a fresh recovery email to continue."}
             </p>
           </div>
 
@@ -128,7 +128,7 @@ export default function ResetPassword() {
                 </label>
               </div>
               <div className="wl-auth-actions">
-                <button className="wl-auth-btn" type="submit" disabled={busy}>{busy ? "Updating..." : "Update password"}</button>
+                <button className="wl-auth-btn" type="submit" disabled={busy}>{busy ? "Updating…" : "Update password"}</button>
               </div>
             </>
           )}

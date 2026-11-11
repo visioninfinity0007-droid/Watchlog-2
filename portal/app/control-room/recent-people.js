@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { Section, Empty } from "../owner/ui";
+import { ZoomImage } from "../owner/evidence";
 
 function clock(v, tz) {
   try { return new Date(v).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", ...(tz ? { timeZone: tz } : {}) }); }
@@ -46,7 +47,7 @@ export default function RecentPeople({ siteId, tz, styles }) {
           {rows.map((m) => (
             <figure className={styles.person} key={m.moment_id}>
               {views[m.moment_id]
-                ? <img src={views[m.moment_id]} alt={`${m.camera} at ${clock(m.at, tz)}`} loading="lazy" />
+                ? <ZoomImage src={views[m.moment_id]} alt={`${m.camera} at ${clock(m.at, tz)}`} caption={`${m.camera} · ${clock(m.at, tz)}`} />
                 : <div className={styles.personBlank} aria-hidden="true" />}
               <figcaption>
                 <b>{m.camera}</b>

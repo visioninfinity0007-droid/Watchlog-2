@@ -155,3 +155,8 @@ html:has(body>.center),body:has(>.center){background:var(--ow-paper)}
 @media(prefers-reduced-motion:reduce){
   .wl-auth *,.wl-auth *::before,.wl-auth *::after{transition-duration:.01ms!important}
 }
+
+/* Next steps under a dead end (join link closed) */
+.wl-auth-steps{display:grid;gap:8px}
+.wl-auth-steps h2{font-size:13px;font-weight:600}
+.wl-auth-steps ol{display:grid;gap:6px;margin:0;padding-left:18px;color:var(--ow-text);font-size:13px;line-height:1.5}

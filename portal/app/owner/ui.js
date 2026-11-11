@@ -30,7 +30,7 @@ export function OwnerPage({active,email,siteId,kicker,title,actions,rail,summary
   useEffect(()=>{try{document.title=tab?tab+" · WatchLog":"WatchLog"}catch{}},[tab]);
   return <div className="ow">
     <Nav active={active} email={email} currentSiteId={siteId}/>
-    <main className="ow-main" aria-label={label||title}>
+    <main id="main" className="ow-main" aria-label={label||title}>
       <header className="ow-head">
         <div className="ow-head-text">
           {kicker&&kicker.length>0&&<div className="ow-kicker">{kicker.filter(Boolean).map((k,i)=><span key={i}>{k}</span>)}</div>}
@@ -70,7 +70,7 @@ export function Section({title,count,note,action,first,children,id,className=""}
   </section>;
 }
 
-export function Row({tone:t="unknown",title,body,meta,action,compact}){
+export function Row({tone:t="unknown",title,body,meta,action,compact,media}){
   const m=(meta||[]).filter(Boolean);
   return <article className={"ow-row"+(compact?" compact":"")}>
     <i className={"ow-row-tick "+t} aria-hidden="true"/>
@@ -78,6 +78,7 @@ export function Row({tone:t="unknown",title,body,meta,action,compact}){
       <h3>{title}</h3>
       {body&&<p>{body}</p>}
       {m.length>0&&<div className="ow-row-meta">{m.map((x,i)=><span key={i}>{x}</span>)}</div>}
+      {media||null}
     </div>
     {action&&<div className="ow-row-act">{action}</div>}
   </article>;

@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { Section, Row, Empty, Loading } from "./ui";
+import { clock12 } from "../time";
 
 export function hourRangeLabel(h) {
   const label = (v) => {
@@ -67,10 +68,10 @@ export default function HourHighlights({ siteId, date, title, shown: shownCount 
         {h.summary && <p style={{ margin: "0 0 8px" }}>{h.summary}</p>}
         {(h.to_check || []).length > 0 && <div className="ow-rows">
           {groupSame(h.to_check).map((c, i) => <Row key={"c" + i} compact tone={checkTone(c.severity)} title={c.area}
-            body={c.note} meta={[c.cameras, c.time, c.severity === "high" ? "Check now" : c.severity === "medium" ? "Check today" : null]} />)}
+            body={c.note} meta={[c.cameras, clock12(c.time), c.severity === "high" ? "Check now" : c.severity === "medium" ? "Check today" : null]} />)}
         </div>}
         {(h.seen || []).length > 0 && <ul style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 14 }}>
-          {groupSame(h.seen).map((s, i) => <li key={"s" + i} title={s.cameras || undefined}><b>{s.area}</b>{s.time ? <span className="ow-muted"> · {s.time}</span> : null} — {s.note}</li>)}
+          {groupSame(h.seen).map((s, i) => <li key={"s" + i} title={s.cameras || undefined}><b>{s.area}</b>{s.time ? <span className="ow-muted"> · {clock12(s.time)}</span> : null} — {s.note}</li>)}
         </ul>}
       </article>)}
     </div>

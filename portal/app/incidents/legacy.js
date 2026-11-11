@@ -73,7 +73,7 @@ export default function Incidents(){
       <Section first title="Camera event history" count={rows.length} note="What the cameras picked up. Select one to see the camera view.">
         <div className={styles.list}>{rows.map((r)=>{const shot=shots.current.get(r.event_id),isSelected=selected?.event_id===r.event_id,tz=zoneFor(r);return <button type="button" className={`${styles.item} ${styles.withThumb}`} key={r.event_id} data-event={r.has_snapshot?r.event_id:undefined} onClick={()=>{setSelected(r);showDetail();}} aria-pressed={isSelected}>
           <i className={`${styles.tick} ${r.has_snapshot&&shot!==false?styles.verified:""}`} aria-hidden="true"/>
-          <span className={`${styles.thumb} ${r.has_snapshot&&typeof shot==="string"?"":styles.none}`}>{r.has_snapshot&&typeof shot==="string"?<img src={shot} alt={`Camera view from ${r.camera||"camera"}`}/>:<span>{r.has_snapshot?(shot===false?"Unavailable":"Loading"):"No camera view"}</span>}</span>
+          <span className={`${styles.thumb} ${r.has_snapshot&&typeof shot==="string"?"":styles.none}`}>{r.has_snapshot&&typeof shot==="string"?<img width={640} height={360} src={shot} alt={`Camera view from ${r.camera||"camera"}`}/>:<span>{r.has_snapshot?(shot===false?"Unavailable":"Loading"):"No camera view"}</span>}</span>
           <span className={styles.itemMain}>
             <span className={styles.itemTitle}>{humanType(r.event_type)}</span>
             <span className={styles.itemMeta}><span>{clock(r.device_ts,tz)} · {r.camera||"Unassigned camera"}</span>{!site&&r.site&&<span>{r.site}</span>}<span title={exact(r.device_ts,tz)}>{ago(r.device_ts)}</span></span>
@@ -89,7 +89,7 @@ export default function Incidents(){
             <span className="ow-muted" style={{fontSize:12.5}}>{selected.site} · {clock(selected.device_ts,selectedZone)} · {ago(selected.device_ts)}</span>
           </div>
         </div>
-        <div className={`${styles.frame} ${selected.has_snapshot&&typeof selectedShot==="string"?"":styles.none}`}>{selected.has_snapshot?(typeof selectedShot==="string"?<img src={selectedShot} alt={`Evidence from ${selected.camera||"camera"}`}/>:<span>{selectedShot===false?"This camera view is no longer available.":"Loading the camera view…"}</span>):<span>The camera did not send a view at this time.</span>}</div>
+        <div className={`${styles.frame} ${selected.has_snapshot&&typeof selectedShot==="string"?"":styles.none}`}>{selected.has_snapshot?(typeof selectedShot==="string"?<img width={640} height={360} src={selectedShot} alt={`Evidence from ${selected.camera||"camera"}`}/>:<span>{selectedShot===false?"This camera view is no longer available.":"Loading the camera view…"}</span>):<span>The camera did not send a view at this time.</span>}</div>
         {nearby.current.has(selected.event_id)&&typeof selectedShot==="string"&&<p className="ow-muted" style={{fontSize:12.5,margin:"6px 0 0"}}>This alert came without its own view; this is the nearest view from the same camera, taken at {clock(nearby.current.get(selected.event_id),selectedZone)}.</p>}
         <dl className={styles.facts}>
           <div><dt>Activity</dt><dd>{humanType(selected.event_type)}</dd></div>

@@ -84,13 +84,13 @@ export default function ConfirmEmail() {
           <ul><li>What happened</li><li>What needs attention</li><li>What WatchLog can verify</li></ul>
         </div>
       </header>
-      <main className="wl-auth-main">
+      <main id="main" className="wl-auth-main">
         <div className="wl-auth-panel" aria-busy={waiting}>
           <div className="wl-auth-head">
             <h1>{waiting ? "Confirming email" : error ? "Confirmation link problem" : "Confirmation not completed"}</h1>
             <p className="wl-auth-lede" role="status">
               {waiting
-                ? "Verifying your confirmation and returning you to WatchLog..."
+                ? "Verifying your confirmation and returning you to WatchLog…"
                 : error ? "The link from your email could not be used." : "Use the confirmation link from your email to continue."}
             </p>
           </div>

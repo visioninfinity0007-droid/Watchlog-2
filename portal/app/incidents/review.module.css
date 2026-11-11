@@ -5,7 +5,7 @@
 
 /* Selectable ledger row. Higher specificity than the shared button reset and legacy hover. */
 .list button.item{
-  display:grid;grid-template-columns:3px minmax(0,1fr) auto;align-items:start;gap:12px;width:100%;
+  display:grid;grid-template-columns:8px minmax(0,1fr) auto;align-items:start;gap:12px;width:100%;
   padding:11px 8px 11px 0;border:0;border-bottom:1px solid var(--ow-line);border-radius:0;
   background:transparent;color:var(--ow-text);text-align:left;box-shadow:none;
 }
@@ -13,13 +13,10 @@
 .list button.item:hover:not(:disabled){background:color-mix(in srgb,var(--ow-line) 35%,transparent);box-shadow:none}
 .list button.item[aria-pressed="true"]{background:var(--ow-violet-soft)}
 .list button.item[aria-pressed="true"] .itemTitle{color:var(--ow-violet-deep)}
-.tick{align-self:stretch;width:3px;border-radius:2px;background:var(--ow-line-strong)}
-.tick.bad{background:var(--ow-bad)}
-.tick.warn{background:var(--ow-warn)}
-.tick.ok{background:var(--ow-ok)}
-.tick.verified{background:var(--ow-verified)}
-.tick.unknown{background:var(--ow-hatch)}
-.tick.info{background:var(--ow-violet)}
+.tick{align-self:start;width:8px;height:8px;margin-top:6px;border-radius:50%;background:transparent;box-shadow:inset 0 0 0 1.5px var(--ow-line-strong)}
+.tick.bad{background:var(--ow-bad);box-shadow:none}
+.tick.warn{background:var(--ow-warn);box-shadow:none}
+.tick.ok{background:var(--ow-ok);box-shadow:none}
 .itemMain{min-width:0}
 .itemTitle{display:block;color:var(--ow-ink);font-size:14px;font-weight:600;line-height:1.35}
 .itemMeta{display:flex;flex-wrap:wrap;gap:2px 10px;margin-top:3px;color:var(--ow-muted);font-size:12px}

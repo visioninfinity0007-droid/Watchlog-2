@@ -67,7 +67,7 @@ export default function Team(){
           <form onSubmit={invite} style={{display:"flex",flexWrap:"wrap",alignItems:"flex-end",gap:12}}>
             <label className="ow-field" style={{flex:"1 1 260px"}}>Work email<input type="email" required placeholder="name@company.com" value={inviteEmail} onChange={(e)=>setInviteEmail(e.target.value)}/></label>
             <label className="ow-field" style={{flex:"0 1 230px"}}>Role<select value={inviteRole} onChange={(e)=>setInviteRole(e.target.value)}><option value="viewer">Viewer (read only)</option><option value="admin">Admin (operations)</option>{myRole==="owner"&&<option value="owner">Owner (full access)</option>}</select></label>
-            <button type="submit" className="ow-btn" disabled={busy} aria-busy={busy}>{busy?"Creating invite...":"Create invite"}</button>
+            <button type="submit" className="ow-btn" disabled={busy} aria-busy={busy}>{busy?"Creating invite…":"Create invite"}</button>
           </form>
           {latestLink&&<div className="ow-panel" style={{marginTop:14,display:"flex",flexWrap:"wrap",alignItems:"center",gap:10}}>
             <span className="ow-label" style={{flex:"1 0 100%"}}>Invitation link</span>

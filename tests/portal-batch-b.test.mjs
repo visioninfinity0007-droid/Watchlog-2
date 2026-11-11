@@ -94,7 +94,8 @@ test("timeline and charts respond to hover and keyboard", () => {
   assert.match(ui, /onPick/);
   assert.match(css, /\.ow-timeline-mark:hover,\.ow-timeline-mark:focus-visible\{transform:scale/);
   assert.match(css, /@keyframes ow-grow\{/);
-  assert.match(read("notifications/customer-workspace.js"), /onPick=\{x=>open\(x\.item\)\}/);
+  // 2026-11-11: Attention uses Home's 24-hour strip; a marker narrows the list to its items.
+  assert.match(read("notifications/customer-workspace.js"), /<AttentionStrip [^>]*onPick=\{setPinned\}/);
 });
 
 test("Ask WatchLog cards read both answer shapes in plain words", async () => {
@@ -236,9 +237,11 @@ test("B6: Check names shows the camera view, measures accuracy and sets strictne
 test("People figures as planned: month attendance, staffed hours, time away, work area edit, sign text", async () => {
   const src = read("people/customer-workspace.js");
   assert.ok(src.includes('rpc("wl_update_person"'), "work area can be changed for a person already on the list");
-  assert.match(src, /Longest away from work area/);
+  // 2026-11-11 (0221): one presence for every page; "longest away" was dropped as it was not supported by the data.
+  assert.match(src, /Time on site/);
   assert.match(src, /In working hours/);
-  assert.match(src, /This month/);
+  assert.match(src, /Late stays/);
+  assert.match(src, /Days this month/);
   assert.match(src, /Copy sign text/);
   assert.match(src, /a person seen as a visitor can also be named on Check names/);
   const { staffedLine, monthLine } = await pick("people/customer-workspace.js", ["staffedLine", "monthLine"]);

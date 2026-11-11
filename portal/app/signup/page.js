@@ -72,7 +72,7 @@ export default function SignUp() {
           <ul><li>What happened</li><li>What needs attention</li><li>What WatchLog can verify</li></ul>
         </div>
       </header>
-        <main className="wl-auth-main">
+        <main id="main" className="wl-auth-main">
           <div className="wl-auth-panel">
             <div className="wl-auth-head">
               <h1>Check your email</h1>
@@ -84,7 +84,7 @@ export default function SignUp() {
             {error && <div className="wl-auth-note bad" role="alert">{error}</div>}
             {notice && <div className="wl-auth-note ok" role="status">{notice}</div>}
             <button className="wl-auth-btn quiet" type="button" onClick={resendConfirmation} disabled={resending}>
-              {resending ? "Sending..." : "Resend confirmation"}
+              {resending ? "Sending…" : "Resend confirmation"}
             </button>
             <div className="wl-auth-foot"><a href="/login/">Go to sign in</a></div>
           </div>
@@ -102,7 +102,7 @@ export default function SignUp() {
           <ul><li>What happened</li><li>What needs attention</li><li>What WatchLog can verify</li></ul>
         </div>
       </header>
-      <main className="wl-auth-main">
+      <main id="main" className="wl-auth-main">
         <form className="wl-auth-panel" onSubmit={onSubmit} aria-busy={busy}>
           <div className="wl-auth-head">
             <h1>Create your account</h1>
@@ -131,7 +131,7 @@ export default function SignUp() {
 
           <div className="wl-auth-actions">
             <button className="wl-auth-btn" type="submit" disabled={busy}>
-              {busy ? "Creating account..." : "Create account"}
+              {busy ? "Creating account…" : "Create account"}
             </button>
           </div>
 

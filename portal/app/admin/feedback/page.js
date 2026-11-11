@@ -3,6 +3,7 @@
 import {useCallback,useEffect,useMemo,useState} from "react";
 import {supabase,say} from "../../../lib/supabase";
 import {AdminNav,requirePlatformAdmin} from "../admin-shell";
+import { adminDateTime } from "../../time";
 import styles from "../admin.module.css";
 
 const RESPONSE_LABELS={
@@ -17,7 +18,7 @@ const STATUS_LABELS={
   resolved:"Resolved",
   closed:"Closed",
 };
-const fmt=v=>v?new Date(v).toLocaleString():"-";
+const fmt=v=>adminDateTime(v,"—");
 
 export default function RecommendationFeedback(){
   const[admin,setAdmin]=useState(null);
@@ -81,7 +82,7 @@ export default function RecommendationFeedback(){
     await load(next);
   }
 
-  return <div className="shell"><AdminNav active="Feedback" admin={admin}/><main className="main">
+  return <div className="ow ow-admin"><AdminNav active="Feedback" admin={admin}/><main id="main" className="ow-main">
     <div className={styles.head}><div><div className={styles.role}>Customer feedback</div><h1>Recommendation follow-up</h1><p>See how customers respond to WatchLog recommendations, capture their context, and turn accepted ideas or help requests into follow-up work.</p></div></div>
     {error&&<div className="err">{error}</div>}
     {note&&<div className={styles.feedbackNotice}>{note}</div>}
@@ -104,7 +105,7 @@ export default function RecommendationFeedback(){
       <section className={styles.card}>
         <div className={styles.actions} style={{justifyContent:"space-between"}}><div><h2>Client responses</h2><p className="muted">Newest feedback first.</p></div><button className="ghost small" onClick={()=>load(status)} disabled={loading}>{loading?"Loading…":"Refresh"}</button></div>
         <div className={styles.feedbackQueue}>
-          {items.map(item=><button type="button" key={item.id} className={styles.feedbackQueueItem+" "+(selected===item.id?styles.feedbackQueueItemActive:"")} onClick={()=>choose(item)}>
+          {items.map(item=><button type="button" key={item.id} className={"ow-plain "+styles.feedbackQueueItem+" "+(selected===item.id?styles.feedbackQueueItemActive:"")} onClick={()=>choose(item)}>
             <div className={styles.feedbackQueueTop}><strong>{item.recommendation_title}</strong><span className={styles.badge}>{STATUS_LABELS[item.team_status]||item.team_status}</span></div>
             <div className={styles.feedbackQueueMeta}>{item.tenant_name} · {item.site_name}</div>
             <div className={styles.feedbackQueueResponse}><b>{RESPONSE_LABELS[item.response_code]||item.response_code}</b>{item.client_note&&<span>“{item.client_note}”</span>}</div>
@@ -124,8 +125,7 @@ export default function RecommendationFeedback(){
             <div className={styles.kv}><small>Report date</small><strong>{current.report_date}</strong></div>
             <div className={styles.kv}><small>Response received</small><strong>{fmt(current.responded_at)}</strong></div>
           </div>
-          <label>Internal follow-up note</label>
-          <textarea className={styles.feedbackTeamNote} maxLength={4000} value={teamNote} onChange={e=>setTeamNote(e.target.value)} placeholder="Record what your team will do, what needs clarification, or how the client's feedback should change the recommendation."/>
+          <label className={styles.field}><span>Internal follow-up note</span><textarea className={styles.feedbackTeamNote} maxLength={4000} value={teamNote} onChange={e=>setTeamNote(e.target.value)} placeholder="Record what your team will do, what needs clarification, or how the client's feedback should change the recommendation."/></label>
           <div className={styles.feedbackStatusActions}>
             <button disabled={busy} onClick={()=>updateStatus("in_progress")}>Start follow-up</button>
             <button disabled={busy} onClick={()=>updateStatus("resolved")}>Resolve</button>

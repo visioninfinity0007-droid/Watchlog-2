@@ -10,7 +10,7 @@ export default function DashboardRedirect() {
 
   return (
     <div className="center">
-      <p className="muted">Opening WatchLog...</p>
+      <p className="muted">Opening WatchLog…</p>
     </div>
   );
 }

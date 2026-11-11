@@ -55,7 +55,7 @@ export default function Schedules(){
             <td><input type="time" aria-label={label+" ends"} disabled={!canManage||!w.enabled} value={w.end} onChange={(e)=>setDay(key,{end:e.target.value})}/></td>
           </tr>})}</tbody>
         </table>
-        {canManage&&<div style={{display:"flex",flexWrap:"wrap",gap:8,marginTop:14}}><button type="button" className="ow-btn" disabled={busy} aria-busy={busy} onClick={save}>{busy?"Saving...":"Save schedule"}</button><button type="button" className="ow-btn quiet" onClick={()=>{setEditing(null);newSchedule("business")}}>Reset</button></div>}
+        {canManage&&<div style={{display:"flex",flexWrap:"wrap",gap:8,marginTop:14}}><button type="button" className="ow-btn" disabled={busy} aria-busy={busy} onClick={save}>{busy?"Saving…":"Save schedule"}</button><button type="button" className="ow-btn quiet" onClick={()=>{setEditing(null);newSchedule("business")}}>Reset</button></div>}
       </Section>
     </div>}
   </OwnerPage>;

@@ -3,14 +3,12 @@ import {useCallback,useEffect,useMemo,useState} from "react";
 import {supabase,say} from "../../lib/supabase";
 import {requireTenant} from "../shell";
 import {rememberSite,selectedSiteId,withSite} from "../site-context";
-import {OwnerPage,SiteSelect,Lead,Section,Row,RailSection,Stat,Summary,Empty,Loading,Notice,Timeline} from "../owner/ui";
+import {OwnerPage,SiteSelect,Lead,Section,Row,RailSection,Stat,Summary,Empty,Loading,Notice} from "../owner/ui";
+import {AttentionStrip,groupRepeats,itemKey} from "../owner/attention-panel";
+import {siteDateTime,siteTime} from "../time";
+import {EvidenceThumb} from "../owner/evidence";
 
-function when(ts,timeZone){
-  if(!ts)return "";
-  try{return new Intl.DateTimeFormat("en-PK",{timeZone:timeZone||"Asia/Karachi",day:"numeric",month:"short",hour:"numeric",minute:"2-digit",hour12:true}).format(new Date(ts))+" · site time"}
-  catch{return String(ts)}
-}
-function hourLabel(ts,timeZone){try{return new Intl.DateTimeFormat("en-PK",{timeZone:timeZone||"Asia/Karachi",hour:"numeric",hour12:true}).format(new Date(ts))}catch{return ""}}
+function when(ts,timeZone){return ts?siteDateTime(ts,timeZone,"")+" · site time":""}
 function level(v){return String(v||"info").toLowerCase()}
 function severityLabel(v){
   const x=level(v);
@@ -24,12 +22,14 @@ function kindLabel(v){
   if(v==="report")return "Report";
   if(v==="incident"||v==="review")return "Security";
   if(v==="answer")return "Ask WatchLog";
+  if(v==="people")return "Staff";
   return "Update";
 }
 function category(v){
   if(v==="health")return "monitoring";
   if(v==="report")return "reports";
   if(v==="incident"||v==="review")return "security";
+  if(v==="people")return "staff";
   return "other";
 }
 function actionLabel(item){
@@ -37,6 +37,7 @@ function actionLabel(item){
   if(item.kind==="health")return "Check monitoring";
   if(item.kind==="incident"||item.kind==="review")return "Review evidence";
   if(item.kind==="answer")return "Open answer";
+  if(item.kind==="people")return "Open attendance";
   return "Open";
 }
 function rowTone(item){const x=level(item.severity);return x==="critical"?"bad":x==="warning"||x==="attention"?"warn":item.kind==="report"?"verified":"info"}
@@ -52,7 +53,9 @@ export default function CustomerNotifications(){
   const[items,setItems]=useState([]);
   const[busy,setBusy]=useState(true);
   const[error,setError]=useState("");
-  const[filter,setFilter]=useState(()=>{try{const f=new URLSearchParams(location.search).get("filter");return ["security","monitoring","reports"].includes(f)?f:"all"}catch{return "all"}});
+  const[pinned,setPinned]=useState(null);
+  const[openGroups,setOpenGroups]=useState({});
+  const[filter,setFilter]=useState(()=>{try{const f=new URLSearchParams(location.search).get("filter");return ["security","monitoring","reports","staff"].includes(f)?f:"all"}catch{return "all"}});
 
   const load=useCallback(async(id)=>{
     setBusy(true);setError("");
@@ -98,7 +101,7 @@ export default function CustomerNotifications(){
     setItems(x=>x.map(n=>({...n,read:true})));
   }
   function pick(key){
-    setFilter(key);
+    setFilter(key);setPinned(null);
     const q=new URLSearchParams(location.search);
     if(key==="all")q.delete("filter");else q.set("filter",key);
     history.replaceState(null,"","/notifications/?"+q.toString());
@@ -111,12 +114,14 @@ export default function CustomerNotifications(){
     all:unread.length,
     security:unread.filter(x=>category(x.kind)==="security").length,
     monitoring:unread.filter(x=>category(x.kind)==="monitoring").length,
-    reports:unread.filter(x=>category(x.kind)==="reports").length
+    reports:unread.filter(x=>category(x.kind)==="reports").length,
+    staff:unread.filter(x=>category(x.kind)==="staff").length
   }),[unread]);
-  const inFilter=x=>filter==="all"||category(x.kind)===filter;
-  const queue=useMemo(()=>unread.filter(x=>isAttention(x)&&inFilter(x)).sort((a,b)=>rank(a)-rank(b)||new Date(b.created_at)-new Date(a.created_at)),[unread,filter]);
-  const updates=useMemo(()=>unread.filter(x=>!isAttention(x)&&inFilter(x)),[unread,filter]);
-  const earlier=useMemo(()=>items.filter(x=>x.read&&inFilter(x)),[items,filter]);
+  const pinnedKeys=pinned?new Set(pinned.items.map(itemKey)):null;
+  const inFilter=x=>(filter==="all"||category(x.kind)===filter)&&(!pinnedKeys||pinnedKeys.has(itemKey(x)));
+  const queue=useMemo(()=>unread.filter(x=>isAttention(x)&&inFilter(x)).sort((a,b)=>rank(a)-rank(b)||new Date(b.created_at)-new Date(a.created_at)),[unread,filter,pinned]);
+  const updates=useMemo(()=>unread.filter(x=>!isAttention(x)&&inFilter(x)),[unread,filter,pinned]);
+  const earlier=useMemo(()=>items.filter(x=>x.read&&inFilter(x)),[items,filter,pinned]);
   const site=sites.find(x=>String(x.id)===String(siteId));
   const tz=site?.timezone;
 
@@ -140,12 +145,30 @@ export default function CustomerNotifications(){
   const now=new Date();
   const dayAgo=new Date(now.getTime()-24*3600*1000);
   const recent=unread.filter(x=>x.created_at&&new Date(x.created_at)>=dayAgo);
-  const ticks=[0,6,12,18,24].map(h=>{const at=new Date(dayAgo.getTime()+h*3600*1000);return{at,label:h===24?"Now":hourLabel(at,tz)}});
 
   function ItemRow({item}){
     return <Row tone={rowTone(item)} title={item.title} body={item.body}
       meta={[kindLabel(item.kind)+(needsAnswer(item)?" · Your answer needed":isAttention(item)?" · "+severityLabel(item.severity):""),sites.length>1?item.site_name:null,when(item.created_at,tz)]}
+      media={<EvidenceThumb item={item} caption={item.title+" · "+when(item.created_at,tz)}/>}
       action={<><button type="button" className="ow-btn small quiet" onClick={()=>open(item)}>{actionLabel(item)}</button>{!item.read&&<button type="button" className="ow-linkbtn" onClick={()=>mark(item)}>Mark read</button>}</>}/>;
+  }
+
+  async function markGroup(list){for(const x of list)if(!x.read)await mark(x)}
+  function GroupRow({group}){
+    const list=group.items,top=list[0],n=list.length;
+    if(n===1)return <ItemRow item={top}/>;
+    const isOpen=!!openGroups[group.key];
+    const oldest=list[n-1];
+    return <div className="ow-group">
+      <Row tone={rowTone(top)} title={<>{top.title}<span className="ow-count">{n} times</span></>} body={top.body}
+        meta={[kindLabel(top.kind)+(needsAnswer(top)?" · Your answer needed":isAttention(top)?" · "+severityLabel(top.severity):""),sites.length>1?top.site_name:null,
+          "Latest "+when(top.created_at,tz).replace(" · site time",""),"first "+siteDateTime(oldest.created_at,tz,"")+" · site time"]}
+        media={<EvidenceThumb item={top} caption={top.title+" · "+when(top.created_at,tz)}/>}
+        action={<><button type="button" className="ow-btn small quiet" onClick={()=>open(top)}>{actionLabel(top)}</button>
+          <button type="button" className="ow-linkbtn" aria-expanded={isOpen} onClick={()=>setOpenGroups(s=>({...s,[group.key]:!isOpen}))}>{isOpen?"Hide":"Show all "+n}</button>
+          {list.some(x=>!x.read)&&<button type="button" className="ow-linkbtn" onClick={()=>markGroup(list)}>Mark all read</button>}</>}/>
+      {isOpen&&<div className="ow-group-items">{list.map(item=><ItemRow key={itemKey(item)} item={item}/>)}</div>}
+    </div>;
   }
 
   const rail=busy?null:<>
@@ -157,6 +180,7 @@ export default function CustomerNotifications(){
     <RailSection label="By category">
       <Stat label="Security" value={String(counts.security)}/>
       <Stat label="Monitoring" value={String(counts.monitoring)}/>
+      <Stat label="Staff" value={String(counts.staff)}/>
       <Stat label="Reports" value={String(counts.reports)}/>
     </RailSection>
     <RailSection label="Ask WatchLog">
@@ -177,17 +201,18 @@ export default function CustomerNotifications(){
     {busy?<Loading label="Checking for updates"/>:<>
       <Lead tone={leadTone} title={leadTitle} body={leadBody}/>
       <div className="ow-tabs" role="tablist" aria-label="Attention categories">
-        {[["all","All"],["security","Security"],["monitoring","Monitoring"],["reports","Reports"]].map(([key,name])=><button key={key} type="button" role="tab" aria-selected={filter===key} className="ow-tab" onClick={()=>pick(key)}>{name}<em>{counts[key]||0}</em></button>)}
+        {[["all","All"],["security","Security"],["staff","Staff"],["monitoring","Monitoring"],["reports","Reports"]].map(([key,name])=><button key={key} type="button" role="tab" aria-selected={filter===key} className="ow-tab" onClick={()=>pick(key)}>{name}<em>{counts[key]||0}</em></button>)}
       </div>
-      {filter==="all"&&recent.length>0&&<div style={{marginBottom:6}}><div className="ow-label">Last 24 hours</div><Timeline from={dayAgo} to={now} ticks={ticks} onPick={x=>open(x.item)} items={recent.map(x=>({item:x,at:x.created_at,tone:rowTone(x)==="bad"?"bad":rowTone(x)==="warn"?"warn":"info",label:(x.title||"Item")+" · "+when(x.created_at,tz),href:x.href||"#"}))}/></div>}
+      {filter==="all"&&recent.some(isAttention)&&<div className="ow-att" style={{marginBottom:14}}><AttentionStrip items={recent.filter(isAttention)} now={now} tz={tz} pinnedKey={pinned&&pinned.key} onPick={setPinned}/></div>}
+      {pinned&&<div className="ow-att-pinned" style={{marginBottom:12}}><span>Showing {pinned.items.length} {pinned.items.length===1?"item":"items"} from around {siteTime(pinned.at,tz)}</span><button type="button" className="ow-link" onClick={()=>setPinned(null)}>Show all</button></div>}
 
       <Section first title="Needs review" count={queue.length||null}>
-        {queue.length?<div className="ow-rows">{queue.map(item=><ItemRow key={String(item.kind)+":"+String(item.id)} item={item}/>)}</div>
+        {queue.length?<div className="ow-rows">{groupRepeats(queue).map(g=><GroupRow key={g.key} group={g}/>)}</div>
           :<Empty title={filter==="all"?"Nothing needs your attention right now.":"No "+filter+" item needs review."}>Anything WatchLog cannot verify stays marked as not verified.</Empty>}
       </Section>
 
       {updates.length>0&&<Section title="Updates" count={updates.length}>
-        <div className="ow-rows">{updates.map(item=><ItemRow key={String(item.kind)+":"+String(item.id)} item={item}/>)}</div>
+        <div className="ow-rows">{groupRepeats(updates).map(g=><GroupRow key={g.key} group={g}/>)}</div>
       </Section>}
 
       {earlier.length>0&&<details className="ow-details" style={{marginTop:18}}><summary>Earlier · {earlier.length} read</summary><div className="ow-rows">{earlier.slice(0,30).map(item=><ItemRow key={String(item.kind)+":"+String(item.id)} item={item}/>)}</div></details>}

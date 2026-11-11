@@ -6,6 +6,7 @@ import {requireTenant} from "../shell";
 import {rememberSite,selectedSiteId,withSite} from "../site-context";
 import {OwnerPage,SiteSelect,Lead,Status,Empty,Loading,Notice} from "../owner/ui";
 import styles from "./review.module.css";
+import {ZoomImage} from "../owner/evidence";
 
 function human(v){return String(v||"Incident").replace(/^analytic_/,"").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase())}
 // 0199: incident kinds in the owner's words.
@@ -99,7 +100,7 @@ function ReviewBlock({review,views,loadView,tz}){
         <h3>{momentTitle(m)}</h3>
         <p>{momentText(m)}</p>
         <div className="ow-row-meta"><span>{m.camera||"Camera"}</span><span>{when(m.started_at,tz)}</span></div>
-        {views[m.id]&&views[m.id]!=="loading"&&views[m.id]!=="none"&&<img className={styles.evidenceImg} src={views[m.id]} alt={"Camera view at "+(m.camera||"the site")}/>}
+        {views[m.id]&&views[m.id]!=="loading"&&views[m.id]!=="none"&&<ZoomImage className={styles.evidenceImg} src={views[m.id]} alt={"Camera view at "+(m.camera||"the site")} caption={m.camera||undefined}/>}
         {views[m.id]==="none"&&<p className="ow-muted" style={{fontSize:12.5}}>The camera view is no longer available.</p>}
       </div>
       <div className="ow-row-act">{m.has_view&&!views[m.id]&&<button type="button" className="ow-btn small quiet" onClick={()=>loadView(m)}>Show camera view</button>}{views[m.id]==="loading"&&<span className="ow-muted" style={{fontSize:12.5}}>Loading…</span>}</div>
@@ -336,7 +337,7 @@ export default function CustomerIncidents(){
                 <i className={"ow-row-tick "+evidenceState(still.status)} aria-hidden="true"/>
                 <div className="ow-row-main"><h3>Camera view</h3>
                   <div className="ow-row-meta"><span>{still.captured_at?when(still.captured_at,tz):"Capture time not available"}</span><span><Status tone={evidenceState(still.status)}>{human(still.status)}</Status></span></div>
-                  {images[still.id]&&<img className={styles.evidenceImg} src={images[still.id]} alt="Camera view for this incident"/>}
+                  {images[still.id]&&<ZoomImage className={styles.evidenceImg} src={images[still.id]} alt="Camera view for this incident"/>}
                 </div>
                 <div className="ow-row-act">{images[still.id]?null:still.status==="ready"&&still.has_image?<button type="button" className="ow-btn small quiet" disabled={busy==="still:"+still.id} aria-busy={busy==="still:"+still.id} onClick={()=>viewStill(still)}>{busy==="still:"+still.id?"Loading…":"Show camera view"}</button>:<span className="ow-muted" style={{fontSize:12.5}}>{still.error?"View unavailable":"No camera view"}</span>}</div>
               </div>)}

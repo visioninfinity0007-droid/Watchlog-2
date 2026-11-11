@@ -74,7 +74,7 @@ export default function SiteList({settings}){
         {target&&<div className={styles.confirm} role="group" aria-label="Remove site">
           <Notice tone="bad"><span><b>Remove {target.name}?</b> This permanently removes the site from WatchLog and disconnects the existing WatchLog site connection. It will no longer be able to connect to this account.</span></Notice>
           <label className="ow-field">Type {target.name} to confirm
-            <input autoFocus value={confirmName} onChange={e=>setConfirmName(e.target.value)}/>
+            <input value={confirmName} onChange={e=>setConfirmName(e.target.value)}/>
           </label>
           <div className={styles.confirmActions}>
             <button type="button" className="ow-btn danger" disabled={confirmName!==target.name||settings.removing} aria-busy={settings.removing} onClick={remove}>{settings.removing?"Removing…":"Remove site"}</button>

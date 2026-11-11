@@ -8,6 +8,7 @@
 // - Filter buttons drive both the strip and the list; hovering a row lights its marker.
 // Nothing blinks or pulses (Design Standards: motion).
 import {useMemo,useRef,useState} from "react";
+import {EvidenceThumb} from "./evidence";
 
 const LEVEL={critical:"bad",warning:"warn",attention:"warn",info:"info"};
 export const LEVEL_WORD={bad:"Urgent",warn:"Attention",info:"Your answer needed"};
@@ -178,6 +179,7 @@ export default function AttentionPanel({items,now,tz,hours,describe,actionFor,hr
           <h3>{x.title}</h3>
           {describe(x)&&<p>{describe(x)}</p>}
           <div className="ow-row-meta"><span className={"ow-att-word "+lv}>{LEVEL_WORD[lv]}</span><span>{itemWhen(x,tz,to)}</span></div>
+          <EvidenceThumb item={x} caption={x.title+" · "+itemWhen(x,tz,to)}/>
         </div>
         <div className="ow-row-act"><a href={hrefFor(x)}>{actionFor(x)}</a></div>
       </article>;
@@ -190,4 +192,57 @@ export default function AttentionPanel({items,now,tz,hours,describe,actionFor,hr
       {list.length>10&&<a href={viewAllHref}>View all {list.length}</a>}
     </div>
   </div>;
+}
+
+/** The same 24-hour strip on its own (Attention page). Clicking a marker calls onPick(items) or onPick(null) to clear. */
+export function AttentionStrip({items,now,tz,hours,pinnedKey,onPick}){
+  const to=now||new Date(),from=new Date(to.getTime()-24*36e5);
+  const[hover,setHover]=useState(null);
+  const marks=useMemo(()=>clusterMarks(items,from,to),[items,from.getTime(),to.getTime()]);
+  const ticks=useMemo(()=>hourTicks(from,to,tz),[from.getTime(),to.getTime(),tz]);
+  const bands=useMemo(()=>workingBands(from,to,tz,hours&&hours.open,hours&&hours.close,hours&&hours.days),[from.getTime(),to.getTime(),tz,hours]);
+  const card=marks.find(m=>m.key===hover)||null;
+  const side=card?(card.pos>70?"left":card.pos<30?"right":"mid"):"mid";
+  return <div className="ow-att-strip" onMouseLeave={()=>setHover(null)} onKeyDown={e=>{if(e.key==="Escape"){setHover(null);onPick&&onPick(null)}}}
+    role="group" aria-label={"Last 24 hours, site time: "+marks.length+" moment"+(marks.length===1?"":"s")+" on the timeline"}>
+    <div className="ow-att-track">
+      {bands.map((b,i)=><span key={i} className="ow-att-band" style={{left:b.left+"%",width:b.width+"%"}}/>)}
+      <span className="ow-att-axis"/>
+      {ticks.map(k=><span key={k.at} className="ow-att-tick" style={{left:k.pos+"%"}}><em>{k.label}</em></span>)}
+      <span className="ow-att-now" style={{left:"100%"}}><em>Now</em></span>
+      {marks.map(m=>{
+        const n=m.items.length,top=m.items[0];
+        return <button key={m.key} type="button" aria-pressed={pinnedKey===m.key}
+          aria-label={n+" item"+(n===1?"":"s")+" · "+LEVEL_WORD[m.level]+" · "+clockLabel(m.at,tz)+": "+(top.title||"")}
+          className={"ow-att-mark "+m.level+(n>1?" many":"")+(pinnedKey===m.key?" pinned":"")} style={{left:m.pos+"%"}}
+          onMouseEnter={()=>setHover(m.key)} onFocus={()=>setHover(m.key)} onBlur={()=>setHover(null)}
+          onClick={()=>onPick&&onPick(pinnedKey===m.key?null:{key:m.key,at:m.at,items:m.items})}>{n>1?n:""}</button>;
+      })}
+      {card&&<div className={"ow-att-card "+side} style={{left:card.pos+"%"}} role="status">
+        <span className="ow-att-card-time">{whenLabel(card.at,tz,to)}{card.items.length>1?" · "+card.items.length+" items":""}</span>
+        {card.items.slice(0,3).map(x=><span key={itemKey(x)} className="ow-att-card-row">
+          <i className={levelOf(x)} aria-hidden="true"/><b>{x.title||"Item"}</b><small>{LEVEL_WORD[levelOf(x)]} · {clockLabel(x.created_at,tz)}</small>
+        </span>)}
+        {card.items.length>3&&<span className="ow-att-card-more">+{card.items.length-3} more in the list below</span>}
+      </div>}
+    </div>
+    <div className="ow-att-foot">
+      <span>Last 24 hours · site time</span>
+      {bands.length>0&&<span className="ow-att-key-band">Working hours</span>}
+      <span>Click a marker to show only those items</span>
+    </div>
+  </div>;
+}
+
+/** Items with the same kind, title and level, newest first, as groups: [{key, items:[newest..oldest]}]. */
+export function groupRepeats(list){
+  const map=new Map(),out=[];
+  for(const x of list||[]){
+    const k=String(x.kind)+"|"+String(x.title||"").trim().toLowerCase()+"|"+levelOf(x);
+    let g=map.get(k);
+    if(!g){g={key:k,items:[]};map.set(k,g);out.push(g)}
+    g.items.push(x);
+  }
+  for(const g of out)g.items.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+  return out;
 }
