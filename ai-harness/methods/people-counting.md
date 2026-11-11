@@ -26,8 +26,8 @@ Internal method. Customer wording is in the last section and in `core/customer-v
 
 - Unique visitors, footfall or distinct people. These need a validated entry-counting line, which no
   current site has.
-- Who someone is, or whether they are staff or a customer, from appearance. See
-  `person-recognition.md`.
+- Who someone is from a count. Names come only from the People module: face recognition, or the
+  same-day follow-on in `person-recognition.md`.
 - Productivity, attendance, sales or order volume.
 - A zero during unmonitored time. Missing coverage is unknown.
 
