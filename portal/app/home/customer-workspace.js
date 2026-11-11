@@ -171,22 +171,23 @@ export default function CustomerHome(){
     setBusy(true);setPartial(false);setError("");
     const sb=supabase();
     setRestaurantConfig(null);setLatestReport(null);setLatestReportDate("");setReportWindow(null);setOfficePeriod(null);setPeoplePeriod(null);setStaff(null);
+    // 0223: the day summary can take a few seconds to work out; the page shows without waiting for it.
+    const dailyLoad=sb.rpc("wl_my_daily_intelligence",{p_site_id:id,p_date:null});
     const results=await Promise.all([
       sb.rpc("wl_ai_context",{p_site_id:id}),
       sb.rpc("wl_notifications",{p_site_id:id,p_limit:20}),
-      sb.rpc("wl_my_daily_intelligence",{p_site_id:id,p_date:null}),
       sb.rpc("wl_analytics_overview",{p_days:1,p_site_id:id}),
       sb.rpc("wl_restaurant_site_config",{p_site_id:id})
     ]);
-    const c=results[0],q=results[1],d=results[2],a=results[3],rc=results[4];
+    const c=results[0],q=results[1],a=results[2],rc=results[3];
     setCtx(c.error?null:(c.data||null));
     setItems(q.error?[]:(q.data||[]));
-    setDaily(d.error?null:(d.data||null));
     setAnalytics(a.error?null:(a.data||null));
     const isRestaurant=!rc.error&&rc.data?.enabled===true;
     setRestaurantConfig(isRestaurant?(rc.data||null):null);
-    if(c.error||q.error||d.error||a.error||rc.error)setPartial(true);
+    if(c.error||q.error||a.error||rc.error)setPartial(true);
     setBusy(false);
+    dailyLoad.then(d=>{setDaily(d.error?null:(d.data||null));if(d.error)setPartial(true);});
     // Staff today (People module): owners/admins of a site with the module on. Anyone else gets an
     // error from the settings call and the section simply stays hidden.
     sb.rpc("wl_my_people_settings",{p_site_id:id}).then(async ps=>{

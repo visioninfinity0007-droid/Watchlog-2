@@ -345,7 +345,7 @@ export default function CustomerPeople(){
   const summary=enabled&&people?<Summary items={[
     {value:String(listed.length),label:"People on the list"},
     {value:String(ready),label:"Ready to be recognised"},
-    {value:headcount?String(headcount.staff_on_site_now??"—"):"—",label:"Staff on site now"},
+    {value:headcount&&headcount.is_today!==false&&headcount.staff_on_site_now!=null?String(headcount.staff_on_site_now):"—",label:"Staff on site now",note:headcount&&headcount.is_today===false?"only shown for today":"recognised in the last hour"},
   ]}/>:null;
 
   return <OwnerPage active="People" email={email} siteId={siteId}
@@ -429,9 +429,12 @@ export default function CustomerPeople(){
         </Section>
         <Section title="People on the list" count={listed.length||null} note="Each person needs at least one clear photo of their face before WatchLog can recognise them. Add more photos any time from their row; a person seen as a visitor can also be named on Check names.">
           {!listed.length?<Empty title="Nobody is on the list yet.">Add your staff above with 3 to 5 clear photos of each face.</Empty>
-          :<div className="ow-rows">{listed.map(p=><Row key={p.id} tone={Number(p.templates)>0?"ok":"warn"} title={p.name}
+          :<div className="ow-rows">{listed.map(p=><Row key={p.id} tone={Number(p.templates)>0&&!(p.role==="staff"&&(!p.last_seen||Date.now()-new Date(p.last_seen).getTime()>7*864e5))?"ok":"warn"} title={p.name}
               body={[p.role==="staff"?"Staff":"Regular visitor",p.employee_ref?("ID "+p.employee_ref):null,
-                     Number(p.templates)>0?"Ready to be recognised":"Needs a clear photo",photoProblem(p)].filter(Boolean).join(" · ")}
+                     Number(p.templates)>0?"Ready to be recognised":"Needs a clear photo",photoProblem(p),
+                     // 0223: on the list with photos, but no camera has recognised them for a week
+                     Number(p.templates)>0&&p.role==="staff"&&(!p.last_seen||Date.now()-new Date(p.last_seen).getTime()>7*864e5)
+                       ?"Not recognised in the last 7 days: add 2 or 3 photos taken by your cameras' entrance, in normal light":null].filter(Boolean).join(" · ")}
               meta={[p.photos+(Number(p.photos)===1?" photo":" photos"),p.last_seen?("Last recognised "+siteDateTime(p.last_seen,tz)):"Not recognised yet",
                      (p.work_camera_ids||[]).length?("Work area: "+p.work_camera_ids.map(cameraName).join(", ")):null].filter(Boolean)}
               action={canManage?<span style={{display:"inline-flex",gap:8,flexWrap:"wrap"}}>
@@ -458,7 +461,8 @@ export default function CustomerPeople(){
             <Notice>Nobody has been recognised yet today. <button type="button" className="ow-link" onClick={()=>setDay(dayRec.last_named_day)}>Show {calendarDate(dayRec.last_named_day)}</button>, the last day someone was recognised.</Notice>}
           <Summary items={[
             {value:String(headcount?.staff_today??0)+" of "+staff.length,label:"Staff recognised"},
-            {value:String(headcount?.visitors_today??0),label:"Visitors"},
+            {value:String(headcount?.visitors_today??0),label:"Visitors",note:"whose face was seen clearly"},
+            ...(headcount?.most_at_once?[{value:String(headcount.most_at_once.people),label:"Most people at once",note:headcount.most_at_once.room+", "+clock12(String(headcount.most_at_once.hour).padStart(2,"0")+":00")}]:[]),
             {value:attendance.open&&attendance.close?clock12(attendance.open)+"–"+clock12(attendance.close):"Not set",label:"Working hours"},
           ]}/>
           {possible.length>0&&<Section first title="Is this right?" count={possible.length} note="WatchLog was not sure who these were.">
