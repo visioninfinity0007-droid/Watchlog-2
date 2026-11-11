@@ -22,6 +22,8 @@ def headline_metrics(payload: dict) -> dict:
     cov = payload.get("coverage") or {}
     people = (payload.get("people") or {}).get("summary") or {}
     db = payload.get("day_boundaries") or {}
+    staff = payload.get("staff") or {}
+    alerts = payload.get("alerts") or {}
     ah = payload.get("after_hours")
     if isinstance(ah, dict):
         after_hours, after_hours_verified = ah.get("count"), bool(ah.get("verified"))
@@ -60,6 +62,14 @@ def headline_metrics(payload: dict) -> dict:
         "probable_visitor": _num(people.get("probable_visitor")),
         "probable_regular_staff": _num(people.get("probable_regular_staff")),
         "unclassified": _num(people.get("unclassified")),
+        # 0223: with the People module on, staff and visitors come from recognition (the same figures as
+        # the portal's Attendance), not from the movement estimate.
+        "staff_recognised": (_num(staff.get("present")) if isinstance(staff, dict) and staff.get("present") is not None else None),
+        "staff_on_list": (_num(staff.get("on_list")) if isinstance(staff, dict) and staff.get("on_list") is not None else None),
+        "visitors_seen": (_num(staff.get("visitors")) if isinstance(staff, dict) and staff.get("visitors") is not None else None),
+        "alerts_raised": (_num(alerts.get("raised")) if isinstance(alerts, dict) and alerts.get("raised") is not None else None),
+        "alerts_open": (_num(alerts.get("open")) if isinstance(alerts, dict) and alerts.get("raised") is not None else None),
+        "alerts_closed": (_num(alerts.get("closed")) if isinstance(alerts, dict) and alerts.get("raised") is not None else None),
         "after_hours": after_hours,
         "after_hours_verified": after_hours_verified,
     }

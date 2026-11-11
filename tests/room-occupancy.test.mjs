@@ -36,7 +36,9 @@ test("the daily report shows the customer's own analytics when present", () => {
 test("0182: an hour shows 0 only when its review counted rooms, otherwise a dash", () => {
   const src = read("owner/room-occupancy.js");
   assert.match(src, /const reviewed = new Set\(rooms\.flatMap\(\(r\) => Object\.keys\(r\.hours \|\| \{\}\)\.map\(Number\)\)\);/);
-  assert.match(src, /\{n === null \? \(reviewed\.has\(h\) \? "0" : "—"\) : n\}/);
+  assert.match(src, /\{n === null \? \(reviewed\.has\(h\) \? "0" : "—"\) : seenOnly \? "1\+" : n\}/);
+  // 0223: the recorder detected someone the hour's count could not confirm: "1+", never a false 0
+  assert.match(src, /const seenOnly = n === 0 && v\?\.detected === true;/);
   assert.match(src, /\{typeof v === "number" \? v : "—"\}/);
 });
 

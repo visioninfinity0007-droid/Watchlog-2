@@ -320,6 +320,16 @@ def render_pdf_html(report: dict) -> str:
            ".warn { background:#FFFAEB; color:#B54708; padding:6px; font-size:9pt; }"
            ".quiet { color:#6B7280; }"
            ".honesty { color:#6B7280; font-size:8pt; }")
+    # 0223: the same figures as the portal: recognised staff (People module) and the day's alerts counted once.
+    if m.get("staff_recognised") is not None:
+        people_cell = (f'{m["staff_recognised"]}' + (f' of {m["staff_on_list"]}' if m.get("staff_on_list") is not None else '') + ' staff recognised'
+                       + (f' / {m["visitors_seen"]} visitors (face seen)' if m.get("visitors_seen") is not None else ""))
+    else:
+        people_cell = f'{m["probable_regular_staff"]} staff / {m["probable_visitor"]} visitor / {m["unclassified"]} unclassified (estimated)'
+    if m.get("alerts_raised") is not None:
+        alerts_cell = f'<b>{m["alerts_open"]} open</b> of {m["alerts_raised"]} raised ({m["alerts_closed"]} checked and closed)'
+    else:
+        alerts_cell = f'<b>{m["incidents_total"]}</b> ({m["critical"]} critical)'
     return (
         f'<html><head><meta charset="utf-8"><style>{css}</style></head><body>'
         f'<table><tr><td><h1>WatchLog</h1><div class="sub">Daily Site Intelligence &middot; by Vision Infinity</div></td>'
@@ -327,9 +337,9 @@ def render_pdf_html(report: dict) -> str:
         f'<div class="hero"><table class="kv">'
         f'<tr><td>Opening</td><td><b>{_esc(m["opening"] or "—")}</b></td><td>Closing</td><td><b>{_esc(m["closing"] or "—")}</b></td>'
         f'<td>Coverage</td><td><b>{_esc((str(m["coverage_pct"])+"%") if m["coverage_pct"] is not None else "—")}</b></td></tr>'
-        f'<tr><td>Incidents</td><td><b>{m["incidents_total"]}</b> ({m["critical"]} critical)</td>'
+        f'<tr><td>Alerts</td><td>{alerts_cell}</td>'
         f'<td>After-hours</td><td><b>{_esc(m["after_hours"] if m["after_hours_verified"] else "not verified")}</b></td>'
-        f'<td>People</td><td class="sub">{m["probable_regular_staff"]} staff / {m["probable_visitor"]} visitor / {m["unclassified"]} unclassified (estimated)</td></tr>'
+        f'<td>People</td><td class="sub">{people_cell}</td></tr>'
         f'</table></div>'
         f'{cov_warn}{cov_classes}{inc_block}{restr_block}'
         f'<ul class="honesty">{honesty_html}</ul>'

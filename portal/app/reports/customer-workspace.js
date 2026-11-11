@@ -370,9 +370,17 @@ function reportLead(r){
       body:"The WatchLog computer at the site was offline, so nothing could be checked for this "+(r.profile?.dayNoun||"day")+". This is missing evidence, not a clear day."};
     return{tone:critical?"bad":n?"warn":cov==null?"unknown":cov<100?"warn":"ok",
       title:(n?plural(n,"item needs","items need")+" review":cov!=null&&cov<100?"No security exception in the monitored time":"No security exception recorded")+" · "+covText,
+      meta:alertsLine(snap.alerts),
       body:summary||(op?op+".":"")||(n?"":cov!=null&&cov<100?"Parts of the day were not monitored; nothing needed attention in the time WatchLog could see.":"Nothing needed management attention in the available coverage.")};
   }
   return null;
+}
+
+// 0223: the same alert count as the Incidents page: raised that day, still open, checked and closed.
+export function alertsLine(a){
+  if(!a||!Number(a.raised))return null;
+  const raised=Number(a.raised),open=Number(a.open||0),closed=Number(a.closed||0);
+  return plural(raised,"alert","alerts")+" raised that day · "+open+" still open · "+closed+" checked and closed by WatchLog";
 }
 
 function ReportRail({r,lead}){
@@ -506,7 +514,7 @@ export default function CustomerReports(){
     {r.error&&<Notice tone="bad">{r.error}</Notice>}
     <div className="ow-tabs" role="tablist" aria-label="Reporting period">{views.map(([k,l])=><button type="button" role="tab" aria-selected={r.view===k} key={k} className="ow-tab" onClick={()=>r.setView(k)}>{l}</button>)}</div>
     {r.busy?<Loading label="Preparing your report"/>:<>
-      {lead&&<Lead tone={lead.tone} title={lead.title} body={lead.body} action={(r.snapshot?.payload?.action_items?.length||r.snapshot?.payload?.priority_actions?.length)?<a className="ow-btn quiet" href="#recommended-action">Recommended action</a>:null}/>}
+      {lead&&<Lead tone={lead.tone} title={lead.title} body={lead.body} meta={lead.meta?<p className="ow-muted" style={{margin:0}}>{lead.meta}</p>:null} action={(r.snapshot?.payload?.action_items?.length||r.snapshot?.payload?.priority_actions?.length)?<a className="ow-btn quiet" href="#recommended-action">Recommended action</a>:null}/>}
       {reportBody}
     </>}
   </OwnerPage>;
