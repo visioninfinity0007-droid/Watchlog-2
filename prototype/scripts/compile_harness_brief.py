@@ -151,6 +151,11 @@ def tenant_brief(folder: Path) -> dict:
     ci = d.get("camera_identity") or {}
     if ci.get("mapping_status"):
         lines.append(f"Camera mapping: {ci['mapping_status'].replace('_', ' ')}. {trim(ci.get('rule', ''), 40)}")
+    if d.get("camera_layout"):
+        lines.append("Who sits where (a seat is a hint, never a name: name a person only when recognised by face):")
+        for cl in d["camera_layout"]:
+            lines.append(f"- {cl.get('camera')} [{cl.get('purpose', '')}]: {trim(cl.get('view', ''), 60)} "
+                         f"Usually: {trim(cl.get('usual_people', ''), 50)}")
     if d.get("known_operational_areas"):
         lines.append("Known areas (roles provisional until mapping is confirmed): " + ", ".join(d["known_operational_areas"]))
     ae = d.get("camera_attribution_evidence") or {}

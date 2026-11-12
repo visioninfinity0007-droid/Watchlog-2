@@ -15,7 +15,7 @@ working_day:
   open: "08:00"
   close: "19:00"
   overnight: false
-  days_iso: [1, 2, 3, 4, 5]
+  days_iso: [1, 2, 3, 4, 5, 6, 7]   # owner set Mon-Sun (Nov 2026)
 
 camera_identity:
   physical_camera_count: 8
@@ -72,6 +72,50 @@ camera_attribution_evidence:
     correct canonical camera, confirm each view on site, then set roles in site_business_context and
     re-enable role policies.
 
+# Who sits where (12 Nov 2026), from every face recognition of the last 10 days drawn on each camera's
+# daytime view. Use it to describe people and places plainly and to judge whether someone belongs there.
+# A seat is a hint, never a name on its own: a person is named only by face recognition (or an owner's
+# check). Saying "a person at the director's desk" is fine; saying "Salman" is not, unless recognised.
+camera_layout:
+  - camera: Reception Main Entrance (ch1)
+    purpose: reception
+    roles: [entrance, reception]
+    view: >
+      Reception counter at the top of the view with the receptionist's seat behind it; the main door and
+      corridor on the left; waiting chairs and a kettle table bottom right, where guards and visitors sit.
+    usual_people: receptionist behind the counter (name to confirm); visitors stand at the front of the counter
+  - camera: Directors Office (ch2)
+    purpose: management
+    roles: [management]
+    view: >
+      The director's desk is the white table in the front left; the director sits there with his back to
+      the camera. Two black visitor chairs face the desk, a blue sofa on the right, the office door and
+      bookshelf at the back.
+    usual_people: >
+      Salman Mahmud at the director's desk (face rarely visible from this angle). Haris Idrees Saigal is
+      recognised at the door, the visitor chairs and the sofa (22 recognitions in 10 days). Muhammad
+      Kashif and Rustam Bhatti come in through the door.
+  - camera: Armory Gate (ch3)
+    purpose: restricted
+    roles: [restricted]
+    view: >
+      The armory doorway on the left (strong light/glare from it by day, infrared glare on the gate bars at
+      night that sets off the recorder's person alarm without anyone there); a desk with a seat behind it
+      in the middle, two chairs on the right.
+    usual_people: the person at the desk (name to confirm); Muhammad Ramzan recognised once in the chair by the desk
+  - camera: Admin Manager Dir Entrance (ch4)
+    purpose: management
+    roles: [management]
+    view: >
+      The admin manager's desk and a long counter with files; the entrance towards the director's office
+      at the back left.
+    usual_people: admin manager at the desk (name to confirm); no face recognised here yet
+  - camera: Armory Room (ch6)
+    purpose: restricted
+    roles: [restricted]
+    view: Lockers and cabinets on the right, one plastic chair, the barred door top left. Usually empty.
+    usual_people: guards taking or returning weapons (normal work in working hours)
+
 security_profile:
   armed_guards_on_site: true
   restricted_areas: [Armory Room (ch6), Armory Gate (ch3)]
@@ -120,7 +164,7 @@ known_review_focus:
       There were 16 agent registrations between 10 and 26 Sep.
     action: Keep the site PC and agent running 24/7. Until then, report opening and after-hours activity as unknown.
   - id: saturday_activity_vs_configured_week
-    status: owner_confirmation_required
+    status: resolved   # owner set working days Mon-Sun (Nov 2026)
     evidence_window: "2026-09-12, 2026-09-19"
     finding: >
       Heavy activity on two Saturdays. Sat 19 Sep was the busiest day of the window, including the views
@@ -146,7 +190,7 @@ known_review_focus:
       raised and none were acknowledged.
     action: Gate the restricted-area policy by after-hours and/or dwell so owners are not trained to ignore it.
   - id: restricted_area_policy_orphaned
-    status: config_alignment_required
+    status: resolved   # 12 Nov 2026: Armory Gate and Armory Room carry the purpose "restricted"
     finding: >
       The site's only incident policy matches a camera purpose containing "armory". The armory camera
       (ch6 Armory Room) carries the purpose "restricted", so the policy cannot fire.
