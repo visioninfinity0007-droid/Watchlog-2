@@ -11,6 +11,7 @@ const TABS = [
   ["Commercial", "/admin/billing/"],
   ["Support", "/admin/support/"],
   ["Feedback", "/admin/feedback/"],
+  ["WhatsApp", "/admin/whatsapp/"],
   ["Audit", "/admin/audit/"],
   ["Admins", "/admin/admins/"],
   ["AI & Models", "/admin/ai/"],
