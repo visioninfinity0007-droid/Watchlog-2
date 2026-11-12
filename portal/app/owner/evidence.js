@@ -67,17 +67,22 @@ export function ZoomImage({src,alt,caption,className,width=640,height=360,style}
 /** Thumbnail for an Attention row. Renders nothing when the item has no recorder view. */
 export function EvidenceThumb({item,caption}){
   const ref=useRef(null);
+  const key=item?(item.kind+":"+item.id):"";
   const[state,setState]=useState(hasEvidence(item)?"idle":"none");
   const[src,setSrc]=useState(null);
+  // 2026-11-12: the effect depends on the item only. It used to depend on its own loading state too, so
+  // setting "loading" re-ran it, marked the first request stale and the view never appeared.
   useEffect(()=>{
-    if(state!=="idle"||!ref.current)return;
+    if(!hasEvidence(item)){setState("none");return}
+    if(!ref.current)return;
     let live=true;
     const go=()=>{setState("loading");itemImage(item).then(s=>{if(!live)return;setSrc(s);setState(s?"ready":"none")})};
     if(typeof IntersectionObserver==="undefined"){go();return()=>{live=false}}
     const io=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)){io.disconnect();go()}},{rootMargin:"200px"});
     io.observe(ref.current);
     return()=>{live=false;io.disconnect()};
-  },[state,item]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[key]);
   if(state==="none")return null;
   return <div ref={ref} className="ow-thumb" aria-busy={state!=="ready"}>
     {state==="ready"?<ZoomImage src={src} alt={"Recorder view: "+(item.title||"this item")} caption={caption||item.title} width={320} height={180}/>

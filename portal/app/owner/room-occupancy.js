@@ -99,7 +99,7 @@ export default function RoomOccupancy({ siteId, date, title, first, trim }) {
   const top = busiestRoom(data);
   const cell = { padding: "6px 4px", textAlign: "center", fontVariantNumeric: "tabular-nums", minWidth: 34, borderRadius: 4 };
   return <Section first={first} title={heading}
-    note="Most people seen at once in each room during the hour, including people recognised there · site time · 1+ means the recorder detected someone the view was too dark to count · a dash means not reviewed yet">
+    note="Most people seen at once in each room during the hour, including people recognised there · site time · a dash means not reviewed yet">
     {top && top.max > 0 && <p style={{ fontSize: 14, margin: "0 0 10px" }}>
       Busiest: <b>{top.room}</b>, up to <b>{top.max}</b> {top.max === 1 ? "person" : "people"} at {hourLabel(top.hour)}.
       {metrics.map((m) => <span key={m.key}> · {m.label}: <b>{metricTotal(m)}</b></span>)}
@@ -113,11 +113,9 @@ export default function RoomOccupancy({ siteId, date, title, first, trim }) {
             {cols.map((h) => {
               const v = r.hours?.[String(h)];
               const n = typeof v?.max === "number" ? v.max : null;
-              // 0223: the recorder detected someone but the view was too dark or unclear to count them
-              const seenOnly = n === 0 && v?.detected === true;
-              return <td key={h} title={n === null ? "Not reviewed" : seenOnly ? "The recorder detected someone, but the view was too dark or unclear to count them" : `${n} at most · ${Number(v.avg ?? n).toFixed(1)} on average${Number(v.named) ? ` · ${v.named} recognised` : ""}`}
-                style={{ ...cell, background: seenOnly ? "var(--ow-warn-soft, #FFF4E5)" : shade(n, max), color: seenOnly ? "var(--ow-warn)" : n !== null && n / max > 0.6 ? "#fff" : !Number(n) ? "var(--ow-muted)" : undefined }}>
-                {n === null ? (reviewed.has(h) ? "0" : "—") : seenOnly ? "1+" : n}
+              return <td key={h} title={n === null ? "Not reviewed" : `${n} at most · ${Number(v.avg ?? n).toFixed(1)} on average${Number(v.named) ? ` · ${v.named} recognised` : ""}`}
+                style={{ ...cell, background: shade(n, max), color: n !== null && n / max > 0.6 ? "#fff" : !Number(n) ? "var(--ow-muted)" : undefined }}>
+                {n === null ? (reviewed.has(h) ? "0" : "—") : n}
               </td>;
             })}
           </tr>)}
