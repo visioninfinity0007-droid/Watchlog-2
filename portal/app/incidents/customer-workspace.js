@@ -60,9 +60,14 @@ function statusLabel(v){const x=String(v||"open").toLowerCase();return x==="cand
 function needsReview(r){return !isChecking(r)&&(Boolean(r?.review_required)||["open","acknowledged"].includes(String(r?.review_status||"").toLowerCase()))}
 // 0205 audit: alerts WatchLog's review already closed say what the review found, not "Seen at ...".
 export function isClosed(r){return !needsReview(r)&&!isChecking(r)}
-export function closedTitle(r){return String(r?.review_status||"").toLowerCase()==="dismissed"?"False alarm":incidentTitle(r?.incident_type)}
+export function closedTitle(r){
+  if(r?.detail?.auto_closed==="not_checked_3_days")return incidentTitle(r?.incident_type)+" · closed without a check";
+  return String(r?.review_status||"").toLowerCase()==="dismissed"?"False alarm":incidentTitle(r?.incident_type)}
 export function closedText(r){
   const x=String(r?.review_status||"").toLowerCase(),cam=r?.camera||"this site";
+  // 0226: closed by WatchLog, not by a check
+  if(r?.detail?.auto_closed==="not_checked_3_days")return"Nobody checked this at "+cam+" within 3 days, so it left Attention. Open it to look at what was seen.";
+  if(r?.detail?.auto_closed==="outside_current_rules")return"Closed: with the current working days and the 30 minutes after closing, this at "+cam+" is not after hours.";
   if(x==="dismissed")return"Checked at "+cam+": nobody there. A light change or movement set off the alert.";
   if(x==="resolved")return"Checked at "+cam+": nothing that needs your action.";
   return"Checked at "+cam+".";
