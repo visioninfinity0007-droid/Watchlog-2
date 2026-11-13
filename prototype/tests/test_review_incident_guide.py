@@ -37,7 +37,7 @@ def test_serious_incidents_are_high_and_the_rest_medium():
     assert MEDIUM <= ids("medium"), ids("medium")
     assert not (ids("high") & ids("medium"))
     text = json.dumps(GUIDE).lower()
-    assert "never call it theft" in text and "appeared to" in text and "never identify anyone" in text
+    assert "never call it theft" in text and "appeared to" in text and "never name anyone from how they look" in text and "30 minutes after closing" in text
 
 
 def test_the_connector_serves_the_guide_with_every_sites_rules():

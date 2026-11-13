@@ -401,9 +401,16 @@ async def get_day(site_id: str, business_date: str) -> dict:
     """Everything needed to compile one business day (YYYY-MM-DD, the site's local business date): its window,
     the deterministic report (coverage, metrics, incidents), every hourly review saved inside the window and the
     closing check (0196: status all_clear | attention | unclear | not_checked | no_check, each camera's doors,
-    lights and people) - mention it in the summary and make any problem an action item."""
+    lights and people) - mention it in the summary and make any problem an action item. staff_recognised (0228):
+    staff recognised by face that day and who stayed late (stayed_late: name, until, minutes_after) - when people
+    remained after closing and stayed_late names them, say who and until when instead of "authorization not
+    established"."""
     day = await _call("select public.wl_review_day(%s::uuid, %s::date)", site_id, business_date)
     day["closing_check"] = await _call("select public.wl_review_closing_check(%s::uuid, %s::date)", site_id, business_date)
+    try:
+        day["staff_recognised"] = await _call("select public.wl_review_day_staff(%s::uuid, %s::date)", site_id, business_date)
+    except Exception:                                                    # noqa: BLE001 - People module off or not set up
+        day["staff_recognised"] = None
     return day
 
 

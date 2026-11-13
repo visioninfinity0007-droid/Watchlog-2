@@ -9,12 +9,14 @@ version: 1
 schema: review_incidents.v1
 
 rules:
-  - Judge only what the camera view shows. For anything serious say "appeared to"; never guess intent and never identify anyone.
+  - Judge only what the camera view shows. For anything serious say "appeared to"; never guess intent and never name anyone from how they look. Names come only from WatchLog's face recognition (get_day staff_recognised).
   - One clear view is enough for high. If the view suggests a serious incident but is not clear, use medium and say what to check.
   - Normal work is not an incident. Follow the site's security profile (for example armed guards on duty).
   - Raise a situation once. Raise it again only if it got worse or is new.
   - Write for the owner - say working hours, closing time and opening time, never configured, recorder-labelled or detections.
-  - Title format - what happened, camera name and site time, for example "Gun pointed at a person - Reception Main Entrance, 14:32".
+  - The first 30 minutes after closing are staff leaving and guards handing over. People seen then are not after-hours presence unless something else is wrong (a weapon threat, a fight, a door forced).
+  - When get_day lists staff recognised staying late (staff_recognised.stayed_late), name them and their time instead of saying authorization was not established.
+  - Title format - what happened, camera name and site time, for example "Gun pointed at a person - Reception Main Entrance, 14:32". Use the camera name without the channel number.
 
 levels:
   high:
@@ -31,12 +33,12 @@ levels:
       - id: person_down
         look_for: someone lying on the floor who collapsed, is not moving or does not get up
       - id: restricted_after_hours
-        look_for: someone in a restricted area (armory, vault, server room, cash room) outside working hours
+        look_for: someone in a restricted area (armory, vault, server room, cash room) outside working hours (from 30 minutes after closing)
   medium:
     meaning: Check today. The owner should look at it.
     incidents:
       - id: after_hours_presence
-        look_for: anyone on site outside working hours who is not on a known schedule (a review note can mark a guard round as normal)
+        look_for: anyone on site more than 30 minutes after closing or before opening who is not on a known schedule (a review note can mark a guard round as normal)
       - id: restricted_area_entry
         look_for: someone in a restricted area in working hours who is not doing the usual work there
       - id: goods_carried_out
