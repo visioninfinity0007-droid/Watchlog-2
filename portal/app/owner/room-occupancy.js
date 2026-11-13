@@ -58,7 +58,10 @@ export function busiestRoom(data) {
   let best = null;
   for (const r of data?.rooms || []) {
     for (const [h, v] of Object.entries(r.hours || {})) {
-      if (typeof v?.max === "number" && (!best || v.max > best.max)) best = { room: r.room, hour: Number(h), max: v.max };
+      // 0228: ties go to the earlier hour, then the room name: the same pick as People's "most at once"
+      const hr = Number(h);
+      if (typeof v?.max === "number" && v.max > 0 && (!best || v.max > best.max || (v.max === best.max && (hr < best.hour || (hr === best.hour && r.room < best.room)))))
+        best = { room: r.room, hour: hr, max: v.max };
     }
   }
   return best;

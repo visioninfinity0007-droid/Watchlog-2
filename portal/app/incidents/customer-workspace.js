@@ -34,8 +34,10 @@ export function settledLine(review){
   if(!n)return{tone:"unknown",title:"Being checked",body:"WatchLog checks new activity within about 15 minutes and tells you only if it needs your attention."};
   return null;
 }
+// 0228: recorder channel numbers ("Armory Room (ch 6)") mean nothing to an owner
+const noCh=s=>String(s||"").replace(/\s*\(ch\s*\d+\)/gi,"");
 export function momentTitle(m){
-  if(m?.title)return m.title;
+  if(m?.title)return noCh(m.title);
   if(m?.verdict==="false_alarm")return"Nothing there";
   if(m?.verdict==="unclear")return"Could not be confirmed";
   if(m?.attention==="high")return"Check now";
@@ -43,7 +45,7 @@ export function momentTitle(m){
   return"Normal activity";
 }
 export function momentText(m){
-  if(m?.note)return m.note;
+  if(m?.note)return noCh(m.note);
   if(m?.verdict==="false_alarm")return"The camera view showed nobody; a light change or movement set it off.";
   if(m?.verdict==="unclear")return"The camera view was too dark or unclear to tell.";
   const p=Number(m?.people);
@@ -72,7 +74,7 @@ export function closedText(r){
   if(x==="resolved")return"Checked at "+cam+": nothing that needs your action.";
   return"Checked at "+cam+".";
 }
-function summaryText(r){const s=r?.summary||{};return s.headline||s.summary||s.description||r?.detail?.summary||r?.detail?.description||incidentText(r)}
+function summaryText(r){const s=r?.summary||{};return noCh(s.headline||s.summary||s.description||r?.detail?.summary||r?.detail?.description||incidentText(r))}
 function evidenceLabel(r){
   const s=r?.summary||{},footage=String(s.footage_status||"").toLowerCase();
   if(footage==="ready")return"Evidence ready";
