@@ -16,6 +16,7 @@ rules:
   - Write for the owner - say working hours, closing time and opening time, never configured, recorder-labelled or detections.
   - The first 30 minutes after closing are staff leaving and guards handing over. People seen then are not after-hours presence unless something else is wrong (a weapon threat, a fight, a door forced).
   - When get_day lists staff recognised staying late (staff_recognised.stayed_late), name them and their time instead of saying authorization was not established.
+  - Say why coverage is missing from each gap's cause - agent_unreachable means "the WatchLog computer at the site was offline" (action - keep it switched on and connected to the internet); recorder_unreachable means "the WatchLog computer could not reach the recorder" (action - check the recorder's network cable and address). Never say recording stopped or ask to check recorder power unless the recorder itself reported not recording.
   - Title format - what happened, camera name and site time, for example "Gun pointed at a person - Reception Main Entrance, 14:32". Use the camera name without the channel number.
 
 levels:

@@ -67,7 +67,7 @@ function RestaurantInsights({siteId,site,date,day,snapshot,windowData}){
   const period=restaurantPeriodView(windowData);
 
   const liveMetrics=[
-    {value:peakVisible,label:"Peak visible diners",note:"Concurrent visible diners, not unique footfall",primary:true},
+    {value:peakVisible,label:q.source==="hourly_review"?"Most people on dining floors":"Peak visible diners",note:q.source==="hourly_review"?"From the hourly review, staff on the floor included":"Concurrent visible diners, not unique footfall",primary:true},
     {value:peakTables,label:"Peak occupied tables",note:"Highest simultaneous table use"},
     {value:sessions.estimated_covers??null,label:"Estimated covers",note:"Camera-based estimate from supported table activity"},
     {value:sessions.median_observed_time_to_food_minutes==null?null:sessions.median_observed_time_to_food_minutes+" min",label:"Observed time to food",note:"Visible seating to first food seen"}

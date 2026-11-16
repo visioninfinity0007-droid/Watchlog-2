@@ -61,7 +61,7 @@ function DemandBars({model,title}){
   if(!series.length||!series.some(function(x){return !x.gap}))return <Empty title="There is not enough comparable activity to show this trend yet.">Missing periods are unknown, not zero activity.</Empty>;
   const hasGap=series.some(function(x){return x.gap});
   return <Bars question={title} series={series} showValues={!model.barsRelative&&series.length<=14}
-    legend={<><span>{model.barsRelative?"Relative demand":model.kind==="period"?"Estimated covers":"Peak visible diners"}</span>{hasGap&&<span className="gap">Not observed</span>}</>}/>;
+    legend={<><span>{model.barsRelative?"Relative demand":model.kind==="period"?"Estimated covers":(model.peopleLabel||"Peak visible diners")}</span>{hasGap&&<span className="gap">Not observed</span>}</>}/>;
 }
 
 function SecurityPanel({items=[],coveredDays=null}){
@@ -218,13 +218,16 @@ function normalizeDaily({view,day,businessDay,securityDay,snapshot,requestedRepo
   const busiest=hourly.reduce(function(best,x){return Number(x.peak_visible_customers||0)>Number(best&&best.peak_visible_customers||-1)?x:best},null);
   const maxPeak=Math.max.apply(null,[1].concat(hourly.map(function(x){return Number(x.peak_visible_customers||0)})));
   const hasBusiness=Number(q.camera_observations||0)>0||Number(q.table_observations||0)>0;
-  const timeline=hourly.map(function(x){return {time:x.local_hour||"",level:clampLevel(x.peak_visible_customers,maxPeak),label:x.peak_visible_customers==null?"Activity":"Peak visible diners "+x.peak_visible_customers,detail:x.peak_occupied_tables==null?"":"Peak occupied tables "+x.peak_occupied_tables}});
-  const bars=(data.hourly||[]).map(function(x){const seen=Number(x.samples||0)>0;return {label:String(x.local_hour||"").replace(/:00$/,""),value:seen?Number(x.peak_visible_customers||0):0,gap:!seen,title:(x.local_hour||"")+": "+(seen?"peak visible diners "+val(x.peak_visible_customers):"not observed")}});
+  // 0229: without camera analysis the figures come from the hourly review: people on the dining floors, staff included
+  const fromReview=q.source==="hourly_review";
+  const peopleLabel=fromReview?"Most people on dining floors":"Peak visible diners";
+  const timeline=hourly.map(function(x){return {time:x.local_hour||"",level:clampLevel(x.peak_visible_customers,maxPeak),label:x.peak_visible_customers==null?"Activity":peopleLabel+" "+x.peak_visible_customers,detail:x.peak_occupied_tables==null?"":"Peak occupied tables "+x.peak_occupied_tables}});
+  const bars=(data.hourly||[]).map(function(x){const seen=Number(x.samples||0)>0;return {label:String(x.local_hour||"").replace(/:00$/,""),value:seen?Number(x.peak_visible_customers||0):0,gap:!seen,title:(x.local_hour||"")+": "+(seen?peopleLabel.toLowerCase()+" "+val(x.peak_visible_customers):"not observed")}});
   const metrics=hasBusiness?[
     sessionReady?{value:val(businessMetrics.estimated_covers),label:business.cover_scope==="full_service_day"?"Estimated dining covers":"Estimated covers in represented period",note:sampleNote(businessMetrics.cover_sample_sessions)}:{value:null,label:"Estimated covers",note:"Unavailable until dining sessions are physically reconciled"},
     sessionReady?{value:val(businessMetrics.estimated_table_sessions),label:"Estimated table sessions",note:sampleNote(businessMetrics.session_sample_size)}:{value:null,label:"Table sessions",note:"Unavailable until dining sessions are physically reconciled"},
     sessionReady?{value:val(businessMetrics.average_party_size),label:"Average party size",note:sampleNote(businessMetrics.party_size_sample_sessions)}:{value:val(peakTables),label:"Peak occupied tables",note:"Highest simultaneous table use"},
-    {value:val(peakVisible),label:"Peak visible diners",note:"Concurrent visible diners, not unique footfall"}
+    {value:val(peakVisible),label:peopleLabel,note:fromReview?"From the hourly review, staff on the floor included":"Concurrent visible diners, not unique footfall"}
   ]:[];
   const highlights=[];
   if(busiest&&busiest.local_hour)highlights.push("The strongest visible demand was around "+busiest.local_hour+".");
@@ -248,7 +251,7 @@ function normalizeDaily({view,day,businessDay,securityDay,snapshot,requestedRepo
     date:data.service_date||requestedReportDate||snapshot&&snapshot.report_date||null,
     eyebrow:view==="daily"?"Today · in progress":requestedReportDate?"Selected service day":"Yesterday",
     headline:view==="daily"?"Today in one view":"Service day in one view",
-    summary:summary,highlights:highlights,metrics:metrics,timeline:timeline,bars:bars,
+    summary:summary,highlights:highlights,metrics:metrics,timeline:timeline,bars:bars,peopleLabel:peopleLabel,
     security:(p.incidents&&p.incidents.length?p.incidents:(securityDay&&securityDay.incidents||[])),operations:operations,actions:p.action_items||p.priority_actions||[],
     coverage:{status:coverageRatio==null?"Coverage not yet rated":pct(coverageRatio)+" service-window coverage",summary:"Figures reflect only the periods with enough visibility to support them.",note:"Missing periods are unknown, not zero activity."},
     visibility:visibility,reportId:snapshot&&snapshot.report_id||null,business:business,
