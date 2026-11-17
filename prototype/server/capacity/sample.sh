@@ -17,7 +17,7 @@ load15=$(awk '{print $3}' /proc/loadavg)
 mem_total=$(awk '/^MemTotal:/{print int($2/1024)}' /proc/meminfo)
 mem_avail=$(awk '/^MemAvailable:/{print int($2/1024)}' /proc/meminfo)
 swap_used=$(awk '/^SwapTotal:/{t=$2} /^SwapFree:/{f=$2} END{print int((t-f)/1024)}' /proc/meminfo)
-read -r disk_total disk_free < <(df -B1 --output=size,avail / | tail -1 | awk '{printf "%.1f %.1f", $1/1073741824, $2/1073741824}')
+read -r disk_total disk_free < <(df -B1 --output=size,avail / | tail -1 | awk '{printf "%.1f %.1f\n", $1/1073741824, $2/1073741824}')
 
 # WatchLog containers: the local Supabase stack, people worker, connector, clip finisher, report runner, portal.
 stats=$(docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' \
@@ -35,6 +35,7 @@ json=$(jq -nc --argjson cores "$cores" --arg busy "$busy" --arg load15 "$load15"
     disk_total_gb:$dt, disk_free_gb:$df, watchlog_cpu_pct:$wc, watchlog_mem_mb:$wm,
     people_worker_cpu_pct:(if $pc=="" then null else $pc end), people_worker_cpu_limit:(if $pl=="" then null else $pl end)}')
 
-docker exec -i watchlog-local-db psql -U supabase_admin -d postgres -X -q -v ON_ERROR_STOP=1 -v j="$json" \
-  -c "select public.wl_platform_record_server_sample(:'j'::jsonb)" >/dev/null
+# psql fills in :'j' only for commands read from stdin, not from -c.
+echo "select public.wl_platform_record_server_sample(:'j'::jsonb);" \
+  | docker exec -i watchlog-local-db psql -U supabase_admin -d postgres -X -q -v ON_ERROR_STOP=1 -v j="$json" >/dev/null
 echo "$(date -u +%FT%TZ) sampled cpu=${busy}% mem_avail=${mem_avail}MB disk_free=${disk_free}GB watchlog_mem=${wl_mem}MB"
