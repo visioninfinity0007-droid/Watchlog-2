@@ -8,6 +8,7 @@ const TABS = [
   ["Overview", "/admin/"],
   ["Customers", "/admin/tenants/"],
   ["Operations", "/admin/operations/"],
+  ["Capacity", "/admin/capacity/"],
   ["Commercial", "/admin/billing/"],
   ["Support", "/admin/support/"],
   ["Feedback", "/admin/feedback/"],
