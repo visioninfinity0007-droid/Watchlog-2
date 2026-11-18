@@ -32,7 +32,7 @@ export function say(error) {
   const m = String(error.message || error || "").trim();
   if (/invalid login credentials/i.test(m)) return "Wrong email or password.";
   if (/email not confirmed/i.test(m))
-    return "Check your email and confirm the address, then sign in.";
+    return "This account is waiting for activation. Open the confirmation email if you have one; otherwise WatchLog will activate it for you.";
   if (/user already registered/i.test(m))
     return "That email already has an account. Sign in instead.";
   if (/password should be at least/i.test(m))

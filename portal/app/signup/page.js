@@ -75,10 +75,11 @@ export default function SignUp() {
         <main id="main" className="wl-auth-main">
           <div className="wl-auth-panel">
             <div className="wl-auth-head">
-              <h1>Check your email</h1>
+              <h1>Account created</h1>
               <p className="wl-auth-lede">
-                We sent a confirmation link to <b>{email}</b>. Open the newest link,
-                then WatchLog will bring you back to the portal.
+                Your account for <b>{email}</b> is waiting for activation. If a confirmation email
+                arrives, open the newest link. Otherwise WatchLog will activate the account for you,
+                usually the same day, and you can then sign in.
               </p>
             </div>
             {error && <div className="wl-auth-note bad" role="alert">{error}</div>}

@@ -19,6 +19,9 @@ export default function Customers(){
   const[detail,setDetail]=useState(null),[commercial,setCommercial]=useState(null),[commercialAvailable,setCommercialAvailable]=useState(true),[lifecycle,setLifecycle]=useState(null),[lifecycleAvailable,setLifecycleAvailable]=useState(true);
   const[error,setError]=useState(""),[note,setNote]=useState(""),[busy,setBusy]=useState(false),[trialDays,setTrialDays]=useState(14),[trialReason,setTrialReason]=useState("");
   const[plan,setPlan]=useState("starter"),[subStatus,setSubStatus]=useState("active"),[billingReason,setBillingReason]=useState(""),[supportReason,setSupportReason]=useState(""),[supportNote,setSupportNote]=useState(""),[accountReason,setAccountReason]=useState("");
+  // 0233: sign-ups whose confirmation email never arrived; owners and admins activate them here.
+  const[pending,setPending]=useState([]);
+  const loadPending=useCallback(async()=>{const{data,error}=await supabase().rpc("wl_platform_pending_signups");if(!error)setPending(Array.isArray(data)?data:[]);},[]);
   const[profile,setProfile]=useState({legal_name:"",billing_email:"",billing_address:"",tax_id:"",currency:"PKR",payment_terms_days:14,reason:""});
   const[invoice,setInvoice]=useState({description:"WatchLog subscription",quantity:1,unit_amount:"",tax_amount:"0",due_date:inDays(14),notes:"",reason:""});
   const[contract,setContract]=useState({title:"WatchLog service agreement",starts_on:today(),ends_on:"",value:"",currency:"PKR",terms:"",reason:""});
@@ -29,7 +32,8 @@ export default function Customers(){
   const loadLifecycle=useCallback(async(id)=>{const{data,error}=await supabase().rpc("wl_platform_customer_lifecycle",{p_tenant_id:id});if(error){const msg=say(error);if(/wl_platform_customer_lifecycle|function|schema cache/i.test(msg)){setLifecycleAvailable(false);setLifecycle(null);return;}setError(msg);return;}setLifecycleAvailable(true);setLifecycle(data||null);},[]);
   const loadDetail=useCallback(async(id)=>{if(!id){setDetail(null);setCommercial(null);setLifecycle(null);return;}const{data,error}=await supabase().rpc("wl_platform_tenant",{p_tenant_id:id});if(error){setError(say(error));return;}setDetail(data);setSelected(id);setError("");await Promise.all([loadCommercial(id),loadLifecycle(id)]);},[loadCommercial,loadLifecycle]);
 
-  useEffect(()=>{(async()=>{const guard=await requirePlatformAdmin();if(!guard)return;setAdmin(guard.admin);const id=new URLSearchParams(location.search).get("tenant");await loadList("","");if(id)await loadDetail(id);})();},[]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(()=>{(async()=>{const guard=await requirePlatformAdmin();if(!guard)return;setAdmin(guard.admin);const id=new URLSearchParams(location.search).get("tenant");await loadList("","");loadPending();if(id)await loadDetail(id);})();},[]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function activateSignup(u){if(!confirm(`Activate ${u.email}? They can sign in straight away.`))return;await run(async()=>{const{error}=await supabase().rpc("wl_platform_activate_user",{p_user_id:u.user_id});if(error){setError(say(error));return;}setNote(`${u.email} is active. They can now sign in and finish setting up.`);await loadPending();});}
   async function choose(id){history.replaceState({},"",`/admin/tenants/?tenant=${id}`);await loadDetail(id);}
   async function applyFilters(e){e?.preventDefault();await loadList();}
   async function run(action){setBusy(true);setError("");setNote("");try{await action();}finally{setBusy(false);}}
@@ -49,6 +53,15 @@ export default function Customers(){
 
   return <div className="ow ow-admin"><AdminNav active="Customers" admin={admin}/><main id="main" className="ow-main">
     <div className={styles.head}><div><h1>Customers</h1><p>Run each WatchLog account from one place: access, plan, sites, people, billing, documents and support history.</p></div></div>{error&&<div className="err">{error}</div>}{note&&<div className="ok-note">{note}</div>}
+    {pending.length>0&&<section className={styles.card} style={{borderTop:0,paddingTop:0,marginBottom:18}} aria-labelledby="pending-h">
+      <h2 id="pending-h">Waiting for activation ({pending.length})</h2>
+      <p>New sign-ups that could not confirm their email. Activate the ones you recognise; they can sign in straight away.</p>
+      <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>Email</th><th>Signed up</th><th>Last asked for a link</th><th></th></tr></thead><tbody>{pending.map(u=><tr key={u.user_id}>
+        <td><strong style={{color:"var(--ow-ink)"}}>{u.email}</strong>{(u.name||u.company)&&<div className="muted">{[u.name,u.company].filter(Boolean).join(" · ")}</div>}</td>
+        <td>{fmt(u.signed_up_at)}</td><td>{fmt(u.last_confirmation_request_at)}</td>
+        <td style={{textAlign:"right"}}>{canOperate(admin?.role)?<button className="small" disabled={busy} onClick={()=>activateSignup(u)}>Activate</button>:<span className="muted">Owners and admins can activate</span>}</td>
+      </tr>)}</tbody></table></div>
+    </section>}
     <form className={styles.toolbar} onSubmit={applyFilters}><input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search customer or owner email" aria-label="Search customers"/><select value={status} onChange={e=>setStatus(e.target.value)} aria-label="Subscription status"><option value="">All subscription statuses</option><option value="trialing">Trialing</option><option value="active">Active</option><option value="past_due">Past due</option><option value="cancelled">Cancelled</option><option value="expired">Expired</option></select><button type="submit">Search</button><span className="muted">{total} customer{total===1?"":"s"}</span></form>
     <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>Customer</th><th>Owner</th><th>Plan</th><th>Estate</th><th>Connections</th><th>Last 24 hours</th><th>Last report</th></tr></thead><tbody>{items.map(x=><tr key={x.id} aria-selected={selected===x.id||undefined} style={selected===x.id?{background:"color-mix(in srgb,var(--ow-violet) 7%,transparent)"}:undefined}><td><a className={styles.link} href={`/admin/tenants/?tenant=${x.id}`} onClick={e=>{e.preventDefault();choose(x.id);}}>{x.name}</a><div style={{marginTop:6}}><Status value={x.subscription_status}/></div></td><td>{x.owner_email||"No owner"}</td><td style={{textTransform:"capitalize"}}>{x.plan}{x.requested_plan&&<div className="muted">Requested: {x.requested_plan}</div>}</td><td>{x.sites} site{x.sites===1?"":"s"}<br/><span className="muted">{x.cameras} camera{x.cameras===1?"":"s"}</span></td><td>{x.agents_online}/{x.agents_total} online<br/><span className="muted">{fmt(x.last_seen_at)}</span></td><td>{Number(x.incidents_24h||0).toLocaleString("en-PK")} detections<br/><span className="muted">{Number(x.analytics_24h||0).toLocaleString("en-PK")} insights</span></td><td>{fmt(x.last_report_at)}</td></tr>)}{!items.length&&<tr><td colSpan="7"><div className={styles.empty}>No customers match these filters.</div></td></tr>}</tbody></table></div>
 
