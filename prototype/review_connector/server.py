@@ -32,6 +32,8 @@ from mcp.types import ToolAnnotations
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse, Response
 
+import review_budget
+
 PUBLIC_URL = os.environ["PUBLIC_URL"].rstrip("/")            # e.g. https://mcp.watchlog.example
 DATABASE_URL = os.environ["DATABASE_URL"]                     # watchlog_reviewer, sslmode=require
 AUTH_URL = os.environ["AUTH_URL"].rstrip("/")                 # WatchLog Supabase auth, .../auth/v1
@@ -304,14 +306,21 @@ async def get_hour(site_id: str, hour_start_utc: str, max_stills_per_camera: int
             continue
         by_cam[(str(s.get("channel") or ""), s.get("camera") or "Camera")].append(s)
     n = max(1, min(int(max_stills_per_camera), 60 if wanted else 12))
+    ordered = sorted(by_cam.items(), key=lambda kv: (len(kv[0][0]), kv[0][0], kv[0][1]))
+    # A fair share per site (review_budget): a 32-camera site no longer takes 128 views of the run;
+    # every camera keeps at least one view, the busiest cameras get the rest. Not for named cameras.
+    quota = [n] * len(ordered) if wanted else review_budget.hour_quota([len(v) for _, v in ordered], n)
     cams = []
-    for (ch, name), items in sorted(by_cam.items(), key=lambda kv: (len(kv[0][0]), kv[0][0], kv[0][1])):
+    for ((ch, name), items), n in zip(ordered, quota):
         pick = items if len(items) <= n else [items[round(i * (len(items) - 1) / (n - 1))] for i in range(n)] if n > 1 else [items[len(items) // 2]]
         cams.append({"camera": f"{name} (ch {ch})" if ch else name, "channel": ch or None,
                      "camera_purpose": items[0].get("camera_purpose"), "total_stills": len(items),
                      "sampled": [{"event_id": s["event_id"], "captured_at": s["captured_at"], "capture_source": s["capture_source"]} for s in pick]})
     h["cameras"] = cams
     h["total_stills"] = sum(c["total_stills"] for c in cams)
+    if not wanted:
+        h["sampling"] = (f"At most {review_budget.SITE_HOUR_VIEWS} views for this site this hour: one per camera, "
+                         "the rest to the busiest cameras.")
     # The event runs' verdicts for this hour and their notes (0185): one record for both routines.
     ctx = await _call("select public.wl_review_event_context(%s::uuid, %s::timestamptz, %s::timestamptz + interval '1 hour')",
                       site_id, hour_start_utc, hour_start_utc)
@@ -514,8 +523,15 @@ async def get_pending_events(site_id: str, minutes: int = 60, max_moments: int =
     got worse or is new. Judge every moment against the incident guide from get_rules (a gun pointed at
     someone, a fight, a break-in, fire or smoke, a person down: high) and the site's security profile.
     Review each moment, then call save_event_review with its event_ids."""
+    # Fair share and priority (review_budget): the site's moment count shrinks when more sites wait in
+    # this run; people, vehicles, crossings and tampering come before motion, catch-up views last.
+    waiting = await _call("select public.wl_review_event_sites()")
+    limit = review_budget.site_moments(len(waiting or []) or 1, frames_per_moment, max_moments)
     pending = await _call("select public.wl_review_pending_events(%s::uuid, %s, %s, %s)", site_id,
-                          int(minutes), int(max_moments), int(frames_per_moment))
+                          int(minutes), max(limit * 5, 60), int(frames_per_moment))
+    offered = pending.get("moments") or []
+    pending["moments"] = review_budget.pick_moments(offered, limit)
+    pending["left_for_later"] = max(0, int(pending.get("pending_moments") or len(offered)) - len(pending["moments"]))
     pending["context"] = await _call("select public.wl_review_event_context(%s::uuid)", site_id)
     return pending
 

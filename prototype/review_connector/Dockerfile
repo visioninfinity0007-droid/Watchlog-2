@@ -3,7 +3,7 @@ FROM python:3.12-slim
 WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
-COPY server.py harness_rules.generated.json ./
+COPY server.py review_budget.py harness_rules.generated.json ./
 ENV DATA_DIR=/data
 VOLUME ["/data"]
 EXPOSE 8080
