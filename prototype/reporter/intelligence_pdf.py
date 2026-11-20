@@ -324,8 +324,11 @@ def render_pdf_html(report: dict) -> str:
     if m.get("staff_recognised") is not None:
         people_cell = (f'{m["staff_recognised"]}' + (f' of {m["staff_on_list"]}' if m.get("staff_on_list") is not None else '') + ' staff recognised'
                        + (f' / {m["visitors_seen"]} visitors (face seen)' if m.get("visitors_seen") is not None else ""))
+    elif m.get("most_at_once") is not None:
+        at = m.get("most_at_once_hour")
+        people_cell = f'Most people seen at once: <b>{m["most_at_once"]}</b>' + (f' (around {int(at):02d}:00)' if at is not None else "")
     else:
-        people_cell = f'{m["probable_regular_staff"]} staff / {m["probable_visitor"]} visitor / {m["unclassified"]} unclassified (estimated)'
+        people_cell = "Not measured"
     if m.get("alerts_raised") is not None:
         alerts_cell = f'<b>{m["alerts_open"]} open</b> of {m["alerts_raised"]} raised ({m["alerts_closed"]} checked and closed)'
     else:

@@ -62,6 +62,11 @@ def headline_metrics(payload: dict) -> dict:
         "probable_visitor": _num(people.get("probable_visitor")),
         "probable_regular_staff": _num(people.get("probable_regular_staff")),
         "unclassified": _num(people.get("unclassified")),
+        # Without the People module the movement estimate counts separate stays, not people (HASCO: "39
+        # staff" in a small office). The hourly review's most people seen at once is the honest figure.
+        "most_at_once": (_num(((payload.get("day_facts") or {}).get("peak_in_hours") or {}).get("count"))
+                         if ((payload.get("day_facts") or {}).get("peak_in_hours") or {}).get("count") is not None else None),
+        "most_at_once_hour": ((payload.get("day_facts") or {}).get("peak_in_hours") or {}).get("hour"),
         # 0223: with the People module on, staff and visitors come from recognition (the same figures as
         # the portal's Attendance), not from the movement estimate.
         "staff_recognised": (_num(staff.get("present")) if isinstance(staff, dict) and staff.get("present") is not None else None),
