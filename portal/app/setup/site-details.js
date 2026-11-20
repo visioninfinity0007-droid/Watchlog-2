@@ -3,7 +3,7 @@ import {useEffect,useState} from "react";
 import {supabase,say} from "../../lib/supabase";
 import {Section} from "../owner/ui";
 import s from "./customer.module.css";
-const TYPES=[["office","Office"],["warehouse","Warehouse"],["factory","Factory"],["retail","Retail"],["restaurant","Restaurant"],["clinic","Clinic"],["other","Other"]];
+const TYPES=[["office","Office"],["warehouse","Warehouse"],["factory","Factory"],["retail","Retail"],["restaurant","Restaurant"],["clinic","Clinic"],["school","School / college"],["other","Other"]];
 const DAYS=[[1,"Mon"],[2,"Tue"],[3,"Wed"],[4,"Thu"],[5,"Fri"],[6,"Sat"],[7,"Sun"]];
 
 export default function SiteDetails({siteId,ctx,canManage,onSaved,onError}){

@@ -70,7 +70,7 @@ def test_reports_cover_all_business_site_types_without_breaking_office():
 def test_modules_are_gated_by_type_and_evidence():
     assert 'profile.key === "retail" && <SiteCheckout' in MODULES
     assert '(profile.key === "warehouse" || profile.key === "factory") && <SiteVehicles' in MODULES
-    assert 'profile.key === "office" && <SiteAfterHours' in MODULES
+    assert '(profile.key === "office" || profile.key === "school") && <SiteAfterHours' in MODULES
     assert 'if (!(profile.gapZones || []).length) return null;' in MODULES
     assert "if (!day.timeline.length) return null;" in MODULES
     # Irrelevant or empty modules are not rendered as zero.
@@ -116,7 +116,7 @@ def test_period_facts_are_read_only_by_their_own_profile():
         assert "acceptPeriod(" in src and "periodMeasure(" in src, name
         assert ".activity_detections" not in src, name
     assert 'rpc: "wl_office_period", schema: "office-period-v1"' in PROFILES
-    assert PROFILES.count('rpc: "wl_site_period", schema: "site-period-v1"') == 3
+    assert PROFILES.count('rpc: "wl_site_period", schema: "site-period-v1"') == 4  # warehouse, factory, retail, school (0235)
     # Non-office day reports never read the office brief.
     assert 'profile&&profile.key!=="office"?siteNeutralDay(data,siteDay):null' in REPORTS
     assert 'profile?.key === "office" ? (daily.office || {}) : {}' in PROFILES

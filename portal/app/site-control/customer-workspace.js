@@ -6,7 +6,7 @@ import {capView,evidenceLabel,recorderGroups} from "./recorder-control";
 
 const CAPABILITY_LABELS={human_vehicle_classification:"People and vehicle recognition",sensitivity_config:"Detection sensitivity",line_crossing:"Line crossing",intrusion:"Area intrusion",video_loss:"Camera signal monitoring",tamper:"Camera tamper detection",channel_title:"Camera names",time_ntp_config:"Time synchronization",snapshot:"Camera views",event_stream:"Camera-system alerts",storage_health:"Storage health",recording_mode:"Recording status",clip_export:"Saved-video export",face_detection:"Face detection",anpr_lpr:"Number-plate recognition",people_counting:"People counting",heatmap:"Heatmaps"};
 // Site types accepted by the site business context (wl_upsert_site_context).
-const SITE_TYPES=[["office","Office"],["retail","Retail"],["restaurant","Restaurant / cafe"],["warehouse","Warehouse"],["factory","Factory / industrial"],["clinic","Clinic"],["other","Other"]];
+const SITE_TYPES=[["office","Office"],["retail","Retail"],["restaurant","Restaurant / cafe"],["warehouse","Warehouse"],["factory","Factory / industrial"],["clinic","Clinic"],["school","School / college"],["other","Other"]];
 function plain(v){const key=String(v||"").toLowerCase();if(CAPABILITY_LABELS[key])return CAPABILITY_LABELS[key];return String(v||"Feature").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase()).replace(/\bNtp\b/g,"time").replace(/\bAnpr Lpr\b/g,"Number-plate recognition")}
 function human(v){if(!v)return"Not checked";return String(v).replaceAll("_"," ").replace(/^./,c=>c.toUpperCase())}
 function area(v){return v?String(v).replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase()):"Purpose not set"}

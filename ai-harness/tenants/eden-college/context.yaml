@@ -1,0 +1,108 @@
+version: 1
+id: eden_college
+status: IMPLEMENTED
+kind: tenant_site_overlay
+site_type: school
+inherits:
+  - ../../site-types/school.yaml
+
+identity:
+  tenant: Eden College
+  display_name: Eden College
+  business_type: college campus (offices, lounges, library, cafeteria, courts and sports halls)
+  timezone: Asia/Karachi
+
+working_day:
+  open: "07:15"
+  close: "18:00"
+  overnight: false
+  days_iso: [1, 2, 3, 4, 5, 6]   # set by the school at sign-up (Nov 2026)
+
+camera_identity:
+  physical_camera_count: 32
+  monitored_channels: "1-24, 26, 28-32"
+  canonical_only: true
+  mapping_status: named_from_daytime_views
+  rule: >
+    Names were set on 20 Nov 2026 from one daytime view per camera and are not yet confirmed by the
+    school. Channels 25 and 27 show no view at all (dark or covered): treat them as camera faults, never as
+    quiet areas, and recommend checking them.
+
+# One line per camera, from the 20 Nov 2026 daytime views. A seat or area is a hint, never a name: a
+# person is named only by face recognition (enrolled staff with consent).
+camera_layout:
+  - {camera: "Admin Office (ch1)", purpose: workspace, view: "Staff desks with computers along a counter window; a glass partition to the right.", usual_people: "admin staff at the desks"}
+  - {camera: "IT Room (ch2)", purpose: workspace, view: "A small office with a desk, monitor, cabinet and whiteboard.", usual_people: "IT or admin staff"}
+  - {camera: "Student Lounge (ch3)", purpose: common_area, view: "A lounge with a foosball table and a table-tennis table; students sit along the wall.", usual_people: "students at breaks"}
+  - {camera: "Visitor Lounge (ch4)", purpose: reception, view: "Sofas and a coffee table by the glass entrance; a TV on the right.", usual_people: "visitors and parents waiting"}
+  - {camera: "Library (ch5)", purpose: library, view: "Book shelves at the back, study carrels in the middle and a librarian desk.", usual_people: "students studying"}
+  - {camera: "Sports Court 1 (ch6)", purpose: sports_area, view: "An outdoor basketball court with green and red markings.", usual_people: "students playing"}
+  - {camera: "Corridor (ch7)", purpose: corridor, view: "A long corridor with windows on the left; people walk towards and away from the camera.", usual_people: "students and staff passing"}
+  - {camera: "Courtyard (ch8)", purpose: common_area, view: "A paved courtyard with a tree and grass edge.", usual_people: "people passing"}
+  - {camera: "Meeting Room (ch9)", purpose: management, view: "A long white meeting table with chairs.", usual_people: "staff meetings"}
+  - {camera: "Front Desk (ch10)", purpose: reception, view: "The front desk facing the outside glass; a seat behind the desk.", usual_people: "front desk staff; visitors at the window"}
+  - {camera: "Management Office (ch11)", purpose: management, view: "A private office with a desk, two chairs and a green sofa.", usual_people: "management"}
+  - {camera: "Office Counter (ch12)", purpose: workspace, view: "An office behind glass service windows with staff at desks; a copier on the left.", usual_people: "accounts or admin staff"}
+  - {camera: "Main Lobby (ch13)", purpose: corridor, view: "The main lobby with a water cooler and a red Eden College education wall.", usual_people: "people passing"}
+  - {camera: "Bike Parking (ch14)", purpose: parking, view: "An outdoor bike and motorbike parking area.", usual_people: "staff and students parking"}
+  - {camera: "Staff Room (ch15)", purpose: workspace, view: "A staff room with a meeting table, chairs and a notice board.", usual_people: "teachers"}
+  - {camera: "Cafeteria (ch16)", purpose: cafeteria, view: "A cafeteria counter with stools and tables.", usual_people: "students and staff at breaks"}
+  - {camera: "Main Gate (outside) (ch17)", purpose: school_gate, view: "Outside the main gate on the street side, with a guard's stool and parked cars.", usual_people: "guard; arrivals, pick-up and drop-off"}
+  - {camera: "Street Parking (ch18)", purpose: parking, view: "The street outside with cars and vans parked along it.", usual_people: "pick-up and drop-off traffic"}
+  - {camera: "Store Room (ch19)", purpose: general, view: "A store room with boards, boxes and drums.", usual_people: "usually empty"}
+  - {camera: "Activity Room (ch20)", purpose: classroom, view: "A large room with long tables and windows.", usual_people: "classes or activities"}
+  - {camera: "Games Room (ch21)", purpose: common_area, view: "A games room with a snooker table and a desk at the back.", usual_people: "students at breaks"}
+  - {camera: "Faculty Office (ch22)", purpose: workspace, view: "An office with desks and chairs.", usual_people: "teachers"}
+  - {camera: "Back Gate (ch23)", purpose: school_gate, view: "A back entry outside with barbed wire on the wall and chairs; a guard stands there.", usual_people: "guard; staff and deliveries"}
+  - {camera: "Building Entrance (ch24)", purpose: entrance, view: "The building door with a red railing and steps; the path in front. This is the people-counting camera.", usual_people: "everyone entering and leaving the building"}
+  - {camera: "Camera 25 (no view) (ch25)", purpose: custom, view: "No view (dark or covered).", usual_people: "none"}
+  - {camera: "Garden Walkway (ch26)", purpose: corridor, view: "A paved walkway with potted plants along the building.", usual_people: "people passing"}
+  - {camera: "Camera 27 (no view) (ch27)", purpose: custom, view: "No view (dark or covered).", usual_people: "none"}
+  - {camera: "Sports Court 2 (ch28)", purpose: sports_area, view: "A court with a goal and a basketball key; people walk along the side.", usual_people: "students playing"}
+  - {camera: "Sports Hall 1 (ch29)", purpose: sports_area, view: "An indoor sports hall with a wooden floor and bright windows (glare).", usual_people: "students in sports"}
+  - {camera: "Auditorium (ch30)", purpose: common_area, view: "A stage area with steps and an Eden Mock Trial banner.", usual_people: "events and assemblies"}
+  - {camera: "Sports Hall 2 (ch31)", purpose: sports_area, view: "A large indoor hall with an Eden College Vikings banner.", usual_people: "students in sports"}
+  - {camera: "Sports Court 3 (ch32)", purpose: sports_area, view: "An outdoor court beside a covered walkway.", usual_people: "students playing"}
+
+security_profile:
+  armed_guards_on_site: false
+  restricted_areas: [Management Office (ch11), Store Room (ch19)]
+  rules:
+    - Students are minors. Never describe a student beyond what an incident needs and never name a student.
+    - A guard at the Main Gate or Back Gate is normal; the gate left unattended during arrival or dismissal is worth noting.
+    - Anyone in a classroom, office, sports hall or the store room after hours is high.
+    - A fight, a person down on a court or in a sports hall, an outsider inside the campus, or a student leaving alone through a gate during school hours is high.
+
+owner_priorities:
+  - identify enrolled staff by face (staff only; students only with recorded parental consent)
+  - people coming in and out through the Building Entrance (counting camera)
+  - arrival and dismissal at the Main Gate, Back Gate and Building Entrance
+  - outsiders at or inside the gates
+  - safety on courts and in sports halls (falls, fights)
+  - after-hours presence in classrooms, offices and sports halls
+  - camera faults (Camera 25 and Camera 27 show no view)
+
+report_profile:
+  id: school_ops_v1
+  tabs: [Today, Yesterday, Last 7 days, Last 30 days]
+
+truth_boundaries:
+  - counts come only from the Building Entrance camera and are estimates; they are never attendance
+  - recorder motion alerts are not people and not unique visitors
+  - missing monitoring is missing evidence, not no activity
+
+known_review_focus:
+  - id: dark_cameras
+    status: observed
+    evidence_window: "2026-11-20"
+    finding: Camera 25 and Camera 27 show a black, empty view.
+    action: Check the two cameras' power, cable and lens cover, or switch them off on the recorder if unused.
+  - id: small_camera_views
+    status: observed
+    chat: false   # internal: view size is a WatchLog setting, being raised (sharp views)
+    evidence_window: "2026-11-19..2026-11-20"
+    finding: Camera views arrive at about 6-7 KB each, too small to read faces.
+    action: Switch the site to sharp views (probe_view_quality apply) and re-check face finds.
+
+reporting_contract:
+  archive: ./reporting/daily-reports/

@@ -11,6 +11,7 @@ database (`runtime_facts.do_not_duplicate_here`). It was last reconciled against
 | `chaiwala-chota-bukhari/` | chaiwala / Chai Wala - Chota Bukhari | restaurant | `chaiwala_restaurant_ops_v1` |
 | `hasco-steel-head-office/` | HASCO Steel / Head Office | office | `office_ops_v1` |
 | `al-khalid-main-site/` | Al-Khalid Security Services / Main site | office | `office_ops_v1` |
+| `eden-college/` | Eden College / Eden College | school | `school_ops_v1` |
 
 Each active folder must contain:
 - `context.yaml`;

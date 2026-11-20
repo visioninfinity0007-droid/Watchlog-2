@@ -21,6 +21,10 @@ t("site types resolve from context then studio aliases; anything else is general
   assert.equal(resolveSiteType(null, "office_commercial"), "office");
   assert.equal(resolveSiteType("", ""), "general");
   assert.equal(resolveSiteType("hospital"), "general");
+  assert.equal(resolveSiteType("school"), "school");
+  assert.equal(resolveSiteType(null, "school_campus"), "school");
+  assert.equal(zoneFor(siteProfile("school"), "sports_area"), "sports");
+  assert.equal(zoneFor(siteProfile("school"), "school_gate"), "gates");
   assert.equal(siteProfile("unknown-type").key, "general");
 });
 
