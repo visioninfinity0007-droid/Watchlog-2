@@ -1,10 +1,10 @@
--- 0236 — School dashboard (20 Nov 2026).
+-- 0237 — School dashboard (20 Nov 2026).
 --
 --   * wl_site_period serves the school profile too (7/30-day comparison and campus areas); it returned
 --     site_type_not_profiled for Eden College after 0235.
 --   * wl_my_headcount "most people at once" names the room by the camera's current name (by channel):
 --     Eden's cameras were renamed on 20 Nov and the figure still said "CAM 30".
--- (0234 is reserved for the HASCO/IP fix.)
+-- (0234 is reserved for the HASCO/IP fix; 0236 is the agent update channel, PR #218.)
 
 CREATE OR REPLACE FUNCTION public.wl_site_period(p_site_id uuid, p_days integer DEFAULT 7, p_working_only boolean DEFAULT true)
  RETURNS jsonb
@@ -145,7 +145,7 @@ begin
     -- the most people seen at once in one room that day: the room chart's busiest figure
     'most_at_once', (select jsonb_build_object('people', mx, 'room', room, 'hour', h)
                        from (select (o->>'people_max')::numeric mx,
-                                    -- 0236: the camera's current name by channel (reviews keep the name of their day)
+                                    -- 0237: the camera's current name by channel (reviews keep the name of their day)
                                     coalesce((select c.name from cameras c where c.site_id = p_site_id
                                                 and c.channel = substring(o->>'camera' from '\(ch\s*(\d+)\)\s*$') limit 1),
                                              regexp_replace(o->>'camera', '\s*\(ch\s*\d+\)\s*$', '')) room,
