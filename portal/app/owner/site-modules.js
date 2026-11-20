@@ -33,7 +33,7 @@ const GAP_ACTION_ZONE = {
 // One-sentence operational conclusion from governed facts only (no cause, no counts of people).
 export function operationalLead(profile, day, can) {
   if (!day) return null;
-  if (profile.key === "office") {
+  if (profile.key === "office" || profile.key === "school") {
     const o = startStatement(profile, day);
     if (!o) return null;
     const late = day.opening?.verified && day.opening.configured && toMin(day.opening.at) - toMin(day.opening.configured) > 15;
@@ -154,7 +154,7 @@ export function SiteOperations({ profile, day, siteId, first, include, date, com
     {want("logistics") && profile.key === "factory" && <SiteZones profile={profile} day={day} filter={z => z.logistics} title="Material movement" question="When did material stores and dispatch see activity?" />}
     {want("vehicles") && (profile.key === "warehouse" || profile.key === "factory") && <SiteVehicles profile={profile} day={day} />}
     {want("checkout") && profile.key === "retail" && <SiteCheckout day={day} />}
-    {want("afterHours") && profile.key === "office" && <SiteAfterHours day={day} siteId={siteId} />}
+    {want("afterHours") && (profile.key === "office" || profile.key === "school") && <SiteAfterHours day={day} siteId={siteId} />}
   </>;
 }
 

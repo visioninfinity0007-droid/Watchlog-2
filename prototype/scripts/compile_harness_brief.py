@@ -27,7 +27,7 @@ CORE_SECTIONS = {
                       "Capability truth (evidence classes)"],
     "core/confidence.md": ["Forbidden"],
 }
-SITE_TYPES = ("office", "restaurant", "warehouse", "factory", "retail")
+SITE_TYPES = ("office", "restaurant", "warehouse", "factory", "retail", "school")
 MAX_WORDS = 34
 
 

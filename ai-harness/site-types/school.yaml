@@ -1,0 +1,166 @@
+version: 1
+id: school
+status: IMPLEMENTED
+kind: site_type
+purpose: >
+  Reusable semantic and reporting policy for schools, colleges and campuses, where WatchLog combines
+  security evidence (gates, perimeter, after-hours presence) with campus-operations context (arrival and
+  dismissal, busy areas, sports and common areas). Added 20 Nov 2026 for Eden College.
+
+authority:
+  factual_state: watchlog_database
+  semantic_policy: ai_harness
+  rule: >
+    The harness defines meaning, allowed interpretations and report structure. Live camera mappings,
+    coverage, events, incidents, counts and observations come only from governed runtime data.
+
+working_day:
+  default_days_iso: [1, 2, 3, 4, 5, 6]
+  yesterday_rule: >
+    "Yesterday" means the latest completed configured school day, not the previous midnight-to-midnight
+    calendar date. Non-school days are skipped.
+  last_7_days_rule: last 7 completed configured school days
+  last_30_days_rule: >
+    last 30 completed calendar days with school-day and non-school-day activity separated
+  incomplete_day_rule: >
+    Do not present the current school day as complete before its configured closing time.
+
+camera_roles:
+  school_gate:
+    purpose: campus gate arrival, dismissal and outsider activity
+    allowed_outputs: [arrival_activity, dismissal_activity, gate_crowding, after_hours_access, people_entered, people_left]
+    forbidden_outputs: [attendance, student_count_present, identity_of_minors]
+  entrance:
+    purpose: building entrance arrival and departure activity
+    allowed_outputs: [arrival_activity, departure_activity, people_entered, people_left, after_hours_access]
+    forbidden_outputs: [attendance, unique_people]
+  reception:
+    purpose: front desk and visitor lounge activity
+    allowed_outputs: [reception_activity, visible_waiting, unattended_periods]
+  classroom:
+    purpose: classroom and activity-room use
+    allowed_outputs: [room_in_use, visible_occupancy, after_hours_presence]
+    forbidden_outputs: [attendance, student_behaviour_scores, teaching_quality, identity_of_minors]
+  library:
+    purpose: library use
+    allowed_outputs: [room_in_use, visible_occupancy, busy_periods]
+  sports_area:
+    purpose: courts and sports halls
+    allowed_outputs: [area_in_use, visible_occupancy, crowding, person_down, after_hours_presence]
+  cafeteria:
+    purpose: cafeteria activity and crowding at breaks
+    allowed_outputs: [busy_periods, crowding, visible_occupancy]
+  common_area:
+    purpose: lounges, courtyards, games rooms and the auditorium
+    allowed_outputs: [busy_periods, crowding, fight_or_altercation, after_hours_presence]
+  corridor:
+    purpose: internal movement flow
+    allowed_outputs: [activity_detections, crowding, after_hours_movement]
+  workspace:
+    purpose: staff offices and admin areas
+    allowed_outputs: [activity_detections, visible_presence, after_hours_presence]
+    forbidden_outputs: [employee_productivity, attendance]
+  management:
+    purpose: management office and meeting room access
+    allowed_outputs: [visible_presence, after_hours_presence, unusual_access]
+  parking:
+    purpose: vehicle and bike parking, pick-up and drop-off traffic
+    allowed_outputs: [vehicle_activity, pickup_dropoff_peaks, after_hours_parking]
+  perimeter:
+    purpose: outer walls and street side
+    allowed_outputs: [access_activity, visible_presence, after_hours_activity]
+  general:
+    purpose: storage and other areas
+    allowed_outputs: [activity_detections, after_hours_presence]
+
+metric_definitions:
+  activity_detections:
+    class: observed-derived
+    definition: camera detection events or episodes in the report window
+    never_call: [unique_people, attendance, students_present]
+  people_entered:
+    class: observed-estimate
+    definition: people the hourly review counted coming in on the named counting camera, added up per hour
+    caveat: an estimate from sampled camera views; hours not reviewed or not confirmed are left out, never zero
+    never_call: [attendance, enrolment, unique_people]
+  people_left:
+    class: observed-estimate
+    definition: people the hourly review counted going out on the named counting camera, added up per hour
+    caveat: an estimate from sampled camera views; hours not reviewed or not confirmed are left out, never zero
+    never_call: [attendance, unique_people]
+  arrival_activity:
+    class: observed-derived
+    definition: gate and entrance activity around the configured opening time
+    caveat: confidence depends on gate/entrance coverage
+  dismissal_activity:
+    class: observed-derived
+    definition: gate and entrance activity around the end of the school day
+  after_hours_presence:
+    class: observed
+    definition: visible presence outside configured school hours (the first 30 minutes after closing are staff and students leaving)
+  crowding:
+    class: observed
+    definition: an unusually dense group in one area, judged from the camera view
+  monitoring_coverage:
+    class: measured
+    definition: verified LIVE / RECOVERED / UNVERIFIED monitoring coverage for the window
+
+safeguarding:
+  rule: >
+    Students are mostly minors. Never describe a student's appearance beyond what an incident needs, never
+    guess age, gender, ethnicity or intent, and never name a student. Staff may be named only when face
+    recognition (with recorded consent) names them. Face recognition is for enrolled staff only unless the
+    school has recorded parental consent for students.
+  high_attention:
+    - a fight or assault
+    - a weapon shown or used
+    - a person down or injured (including on courts and in sports halls)
+    - fire or smoke
+    - an outsider inside the campus or a student leaving through a gate alone during school hours
+    - anyone in a classroom, office or sports hall after hours
+
+truth_boundaries:
+  - camera detections are not unique people and never attendance
+  - counts come only from the configured counting cameras and are estimates from sampled camera views
+  - missing monitoring is missing evidence, not no activity
+  - a dark camera with no view is a camera fault, never a quiet area
+
+response_policy:
+  tone: natural_management_brief
+  rules:
+    - lead with safety and what the principal or admin needs to know
+    - explain uncertainty in ordinary language, not pipeline terminology
+    - never call detections or counts attendance
+    - never identify, describe or judge individual students
+    - missing coverage is missing evidence, not zero activity
+
+metric_status:
+  activity_detections: {evidence: daily intelligence activity per camera, status: implemented}
+  people_entered: {evidence: review custom metric on the counting camera, status: implemented}
+  people_left: {evidence: review custom metric on the counting camera, status: implemented}
+  arrival_activity: {evidence: configured opening + gate/entrance activity, status: implemented}
+  dismissal_activity: {evidence: configured close + gate/entrance activity, status: derivable}
+  after_hours_presence: {evidence: configured after-hours window + daily intelligence, status: implemented}
+  attention_items: {evidence: incidents/attention, status: implemented}
+  monitoring_coverage: {evidence: live/recovered/unverified seconds, status: implemented}
+  attendance: {evidence: needs the school's own attendance register, status: external_data_required}
+
+owner_questions:
+  - Did anything need my attention yesterday?
+  - When did students start arriving, and when did the campus empty?
+  - How many people came in and went out through the counting entrance?
+  - Was anyone on campus after hours?
+  - Were the gates busy or crowded at arrival and dismissal?
+  - Which areas were busiest, and when?
+  - Were all cameras watching the whole school day?
+
+report_sections:
+  - safety incidents and management attention
+  - coverage and data quality (including dark cameras)
+  - arrival and dismissal at the gates and building entrance
+  - people in and out (counting camera)
+  - busiest areas (sports, cafeteria, common areas, library)
+  - classroom, office and management-area activity
+  - after-hours activity
+  - parking and perimeter
+  - evidence-based improvement recommendations

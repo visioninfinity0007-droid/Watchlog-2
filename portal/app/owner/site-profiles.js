@@ -8,11 +8,11 @@
 //   "no activity" claims) -> module eligibility. Anything missing is not rendered (or shown as Unknown
 //   where the absence itself matters). Camera purpose is explicit configuration; names are never read.
 
-export const BUSINESS_TYPES = ["office", "warehouse", "factory", "retail", "restaurant"];
+export const BUSINESS_TYPES = ["office", "warehouse", "factory", "retail", "restaurant", "school"];
 
 // Analytics-studio site vocabulary (sites.site_type) -> business profile. The business context
 // (site_business_context.site_type) is authoritative; this is only the fallback when it is unset.
-const STUDIO_ALIAS = { office_commercial: "office", warehouse_logistics: "warehouse", manufacturing: "factory", retail: "retail", restaurant: "restaurant" };
+const STUDIO_ALIAS = { office_commercial: "office", warehouse_logistics: "warehouse", manufacturing: "factory", retail: "retail", restaurant: "restaurant", school_campus: "school" };
 
 export function resolveSiteType(contextType, studioType) {
   const c = String(contextType || "").toLowerCase();
@@ -30,6 +30,8 @@ const TYPE_PURPOSES = {
   factory: [["gate", "Gate"], ["production_zone", "Production zone"], ["assembly", "Assembly"], ["packing", "Packing"], ["raw_materials", "Raw materials"], ["finished_goods", "Finished goods"], ["dispatch", "Dispatch"], ["maintenance", "Maintenance"]],
   retail: [["sales_floor", "Sales floor"], ["product_zone", "Product zone"], ["promotional_zone", "Promotional zone"], ["checkout", "Checkout"], ["queue_area", "Queue area"], ["stock_room", "Stock room"]],
   restaurant: [["dining", "Dining area"], ["outdoor_seating", "Outdoor seating"], ["cashier", "Cashier"], ["kitchen", "Kitchen"], ["service_area", "Service area"]],
+  // 0235: school / college campus areas.
+  school: [["school_gate", "School gate"], ["reception", "Front desk / visitor lounge"], ["classroom", "Classroom"], ["library", "Library"], ["sports_area", "Court / sports hall"], ["cafeteria", "Cafeteria"], ["common_area", "Lounge / courtyard / hall"], ["corridor", "Corridor"], ["workspace", "Staff office"], ["management", "Management office"]],
   general: [["reception", "Reception / lobby"], ["management", "Office / management"], ["loading", "Loading / service"], ["queue", "Queue / service area"]],
 };
 export function purposeOptions(siteType) {
@@ -65,6 +67,17 @@ const ZONES = {
     { key: "finished_goods", label: "Finished goods", purposes: ["finished_goods"], logistics: true },
     { key: "dispatch", label: "Dispatch", purposes: ["dispatch", "loading"], logistics: true },
     { key: "maintenance", label: "Maintenance", purposes: ["maintenance"] },
+    { key: "restricted", label: "Restricted areas", purposes: ["restricted"], security: true },
+  ],
+  school: [
+    { key: "gates", label: "Gates and entrance", purposes: ["school_gate", "entrance", "main_gate"] },
+    { key: "reception", label: "Front desk", purposes: ["reception"] },
+    { key: "classrooms", label: "Classrooms", purposes: ["classroom"] },
+    { key: "library", label: "Library", purposes: ["library"] },
+    { key: "sports", label: "Courts and sports halls", purposes: ["sports_area"] },
+    { key: "cafeteria", label: "Cafeteria", purposes: ["cafeteria"] },
+    { key: "common_area", label: "Lounges and common areas", purposes: ["common_area", "corridor"] },
+    { key: "offices", label: "Staff and management offices", purposes: ["workspace", "management", "office_floor"] },
     { key: "restricted", label: "Restricted areas", purposes: ["restricted"], security: true },
   ],
   retail: [
@@ -166,6 +179,23 @@ const PROFILES = {
       { q: "What changed from the previous service days?" },
     ],
     prohibited: ["revenue", "sales", "unique customers", "order-to-serve", "pos"],
+  },
+  school: {
+    label: "School", dayNoun: "school day", composer: "business",
+    period: { rpc: "wl_site_period", schema: "site-period-v1", measure: "activity_episodes", measureNote: "a busy period can include several people" },
+    operationsTitle: "Campus activity",
+    activityNoun: "campus activity",
+    gapZones: [],
+    vehicleZones: ["parking"],
+    comparisonLabel: "Observed people activity",
+    home: ["attention", "timeline", "zones", "change", "afterHours"],
+    ask: [
+      { q: "When did the campus get busy this morning?", needs: "timeline" },
+      { q: "Which areas were busiest?", needs: "zones" },
+      { q: "Was anyone on campus after hours?", needs: "afterHours" },
+      { q: "How did today compare with recent school days?", needs: "comparison" },
+    ],
+    prohibited: ["attendance", "students present", "enrolment", "absent"],
   },
   general: {
     label: "Site", dayNoun: "day", composer: "general", period: null,
