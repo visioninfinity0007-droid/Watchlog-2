@@ -39,14 +39,18 @@ camera_role_map:
   Internal Corridor:
     role: corridor
     watch_for: [movement flow, after-hours activity, unusual dwell]
-  External Entrance:
-    role: perimeter
-    watch_for: [arrival/departure flow, after-hours access, entrance dwell, external access]
+  Office Room:
+    role: general_office
+    watch_for: [office activity level, busy/quiet periods, after-hours presence]
+    note: >
+      Channel 8. An indoor office (confirmed by the hourly reviews, 18-19 Nov 2026). It was configured as
+      "External Entrance"; there is no camera on the outside entrance, so never report the perimeter as
+      unverified or ask staff to re-aim this camera.
 
 camera_identity:
   physical_camera_count: 8
   canonical_only: true
-  mapping_status: configured_names_not_yet_visually_verified
+  mapping_status: verified_by_hourly_review_2026_11_19
   rule: >
     The role names above come from configuration. Confirm them with a visual setup pass on representative
     working-day images before role-specific conclusions. Run the pass under the site's egress policy:
@@ -72,8 +76,8 @@ known_review_focus:
       capability record for this model yet.
     source: https://assets.hikvision.com/prd/public/all/doc/m000000569/Datasheet-of-DS-7608NI-Q1-NVRD_V4.71.200_20221031.pdf
     action: >
-      Choose which 4 cameras get the recorder's human/vehicle detection, for example External Entrance,
-      Entrance Corridor, Reception and Parking.
+      Choose which 4 cameras get the recorder's human/vehicle detection, for example Entrance Corridor,
+      Reception, Office Interior and Parking.
     internal_note: Add the model to the capability KB via migration.
 
 owner_priorities:

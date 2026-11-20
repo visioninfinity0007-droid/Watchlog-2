@@ -116,7 +116,7 @@ def test_known_evidence_gaps_are_governed_not_hidden():
     assert "timing_resolution_rule" in RESTAURANT
     assert "sampling_interval_below_target" in CHAI
     assert "db_camera_purpose_conflicts" in CHAI
-    assert "mapping_status: configured_names_not_yet_visually_verified" in HASCO
+    assert "mapping_status: verified_by_hourly_review_2026_11_19" in HASCO   # channel names checked against the reviews (ch 8 = Office Room)
 
 def test_visual_method_requires_full_visual_pass_before_report():
     assert "List every snapshot in the window" in METHOD
