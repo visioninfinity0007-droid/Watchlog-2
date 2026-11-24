@@ -491,9 +491,19 @@ class _EvolutionTransport:
         return self._wa.send(destination, text, idempotency_key=idempotency_key)
 
 
-def run_intelligence(send: bool, only_site: str | None, on: str | None) -> int:
+class _EmailTransport(Email):
+    """Reuse SendGrid for canonical email. Delivery keys identify attempts in our outbox."""
+
+    def send(self, destination, text, idempotency_key):
+        return super().send(destination, text)
+
+
+def run_intelligence(send: bool, only_site: str | None, on: str | None, *,
+                     review_number: str | None = None, email: bool = False) -> int:
     """DEFAULT M1 path: frozen snapshot (wl_generate_daily_report) -> render WhatsApp + PDF from
     the payload -> durable outbox -> transport. One dataset, one snapshot, all surfaces agree."""
+    if review_number is not None and (not only_site or not on or email):
+        raise ValueError("A review number requires one site and date and excludes email")
     try:
         import psycopg
     except ImportError:
@@ -501,10 +511,12 @@ def run_intelligence(send: bool, only_site: str | None, on: str | None) -> int:
         return 2
     import intelligence_delivery as deliv
 
-    transport = _EvolutionTransport()
-    print(f"  whatsapp {'ready' if transport.configured else 'UNAVAILABLE (enqueue only)'}\n")
-    total_sent = total_enq = 0
-    failed_sites = 0
+    transports = {"whatsapp": _EvolutionTransport()}
+    if email:
+        transports["email"] = _EmailTransport()
+    for channel, transport in transports.items():
+        print(f"  {channel} {'ready' if transport.configured else 'UNAVAILABLE (enqueue only)'}")
+    total_sent = total_enq = failed_deliveries = failed_sites = 0
     with connect() as conn:
         with conn.cursor() as cur:
             # One site's report may never hold the whole run hostage (8 Nov 2026: a runaway
@@ -517,7 +529,8 @@ def run_intelligence(send: bool, only_site: str | None, on: str | None) -> int:
             for site_id, tenant_id, name, tz in sites:
                 for day in _days_to_build(cur, site_id, tz, on):
                     try:
-                        enq = deliv.enqueue_site_day(cur, site_id, tenant_id, day)
+                        enq = deliv.enqueue_site_day(
+                            cur, site_id, tenant_id, day, channels=tuple(transports), destination=review_number)
                         conn.commit()
                     except psycopg.Error as e:
                         conn.rollback()
@@ -529,16 +542,20 @@ def run_intelligence(send: bool, only_site: str | None, on: str | None) -> int:
                     print(f"  === {name} — {day} — report {str(enq['report_id'])[:8]} — "
                           f"{enq['enqueued']} recipient(s){' — PDF saved' if enq['pdf_saved'] else ''}"
                           f"{' — REPORTING DISABLED' if enq['skipped'] else ''} ===")
-            if send and transport.configured:
-                drained = deliv.drain_outbox(cur, "whatsapp", transport)
-                conn.commit()
-                total_sent = drained["sent"]
-                print(f"\n  delivered {drained['sent']} / {drained['attempted']} attempted, {drained['failed']} failed")
-            else:
-                print("\n  (dry run / transport not configured — reports generated + enqueued, not sent)")
+            for channel, transport in transports.items():
+                if send and transport.configured:
+                    drained = deliv.drain_outbox(cur, channel, transport, site_id=only_site,
+                                               report_date=on, destination=review_number)
+                    conn.commit()
+                    total_sent += drained["sent"]
+                    failed_deliveries += drained["failed"]
+                    print(f"\n  {channel}: delivered {drained['sent']} / {drained['attempted']} attempted, "
+                          f"{drained['failed']} failed")
+                else:
+                    print(f"\n  {channel}: reports enqueued, delivery skipped")
     print(f"  {total_enq} enqueued, {total_sent} sent"
           + (f", {failed_sites} site-day(s) failed" if failed_sites else ""))
-    return 1 if failed_sites else 0
+    return 1 if failed_sites or failed_deliveries else 0
 
 
 SITE_STATEMENT_TIMEOUT_S = 300
@@ -569,23 +586,37 @@ def _days_to_build(cur, site_id, tz, on: str | None) -> list[str]:
     return [r[0] for r in rows]
 
 
-def run(send: bool, only_site: str | None, on: str | None, legacy: bool = False) -> int:
+def run(send: bool, only_site: str | None, on: str | None, legacy: bool = False, *,
+        review_number: str | None = None, email: bool = False) -> int:
     """The default M1 report path is the canonical snapshot pipeline; --legacy uses the old
     wl_daily_report compose/render path (kept for compatibility, not the default)."""
-    return run_legacy(send, only_site, on) if legacy else run_intelligence(send, only_site, on)
+    if legacy:
+        return run_legacy(send, only_site, on)
+    return run_intelligence(send, only_site, on, review_number=review_number, email=email)
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--send", action="store_true",
-                    help="actually deliver. Without this it only renders.")
+                    help="deliver reports. The canonical path enqueues reports even without delivery.")
     ap.add_argument("--site", help="one site uuid instead of all")
     ap.add_argument("--date", help="YYYY-MM-DD, default is yesterday per site")
     ap.add_argument("--legacy", action="store_true",
                     help="use the pre-canonical wl_daily_report path (compatibility only)")
+    ap.add_argument("--review-number", help="only enqueue and deliver to this enabled WhatsApp recipient")
+    ap.add_argument("--email", action="store_true", help="also enqueue and deliver report emails")
     a = ap.parse_args()
-    return run(a.send, a.site, a.date, legacy=a.legacy)
+    if a.legacy and (a.review_number is not None or a.email):
+        ap.error("--review-number and --email require the canonical report path")
+    if a.review_number is not None:
+        if not a.site or not a.date or a.email:
+            ap.error("--review-number requires --site and --date and cannot be used with --email")
+        if not re.fullmatch(r"\+?[0-9]{7,15}", a.review_number):
+            ap.error("--review-number must be an international phone number")
+        a.review_number = a.review_number.lstrip("+")
+    return run(a.send, a.site, a.date, legacy=a.legacy,
+               review_number=a.review_number, email=a.email)
 
 
 if __name__ == "__main__":

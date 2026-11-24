@@ -78,6 +78,50 @@ def run() -> int:
             r2 = deliv.deliver_site_day(cur, sid, tid, D, transport=deliv.MockTransport())
             step(r2["sent"]==0 and r2["attempted"]==0, "re-deliver sends nothing (frozen snapshot + sent outbox)")
 
+            # Scope to one enabled recipient. Queue rows for another site, date and recipient
+            # first to prove they are untouched even if already pending in the shared outbox.
+            other_site = cur.execute(
+                "insert into sites (tenant_id,name,timezone) values (%s,'other','Asia/Karachi') returning id",
+                (tid,)).fetchone()[0]
+            cur.execute("""
+                insert into report_recipients (tenant_id,site_id,channel,destination,whatsapp_destination)
+                values (%s,%s,'whatsapp','923001234567','923001234567'),
+                       (%s,%s,'whatsapp','923001234568','923001234568')
+                """, (tid, sid, tid, other_site))
+            day = "2026-06-02"
+            peer = "923001234567"
+            deliv.enqueue_site_day(cur, other_site, tid, day)
+            deliv.enqueue_site_day(cur, sid, tid, "2026-06-03")
+            scoped = deliv.enqueue_site_day(cur, sid, tid, day, destination=peer)
+            step(scoped["enqueued"] == 1, "pilot enqueue sees only the selected enabled recipient")
+            cur.execute("select wl_outbox_enqueue(%s,'whatsapp',%s)", (scoped["report_id"], d1))
+            transport = deliv.MockTransport()
+            pilot = deliv.drain_outbox(cur, "whatsapp", transport, site_id=sid, report_date=day, destination=peer)
+            step(pilot["sent"] == 1 and [sent[0] for sent in transport.sent] == [peer],
+                 "pilot sends only to one destination on the selected site and date")
+            waiting = cur.execute(
+                "select count(*) from delivery_outbox where tenant_id=%s and status='pending'", (tid,)).fetchone()[0]
+            step(waiting == 4, "other sites, dates and recipients stay pending")
+            snapshot = cur.execute("select wl_get_report_snapshot(%s)", (scoped["report_id"],)).fetchone()[0]
+            step(snapshot["delivery_status"] == "pending", "another pending recipient keeps the report pending")
+            cur.execute("update report_recipients set enabled=false where tenant_id=%s and site_id=%s and destination=%s",
+                        (tid, sid, d1))
+            disabled = deliv.drain_outbox(cur, "whatsapp", transport, site_id=sid, report_date=day, destination=d1)
+            step(disabled["attempted"] == 0, "pilot refuses a stale queued recipient after it is disabled")
+
+            cur.execute("""
+                insert into report_recipients (tenant_id,site_id,channel,destination,email_destination)
+                values (%s,%s,'email','pilot@example.invalid','pilot@example.invalid')
+                """, (tid, sid))
+            with_email = deliv.enqueue_site_day(cur, sid, tid, day, channels=("email",))
+            mail = deliv.MockTransport()
+            delivered = deliv.drain_outbox(cur, "email", mail, site_id=sid, report_date=day)
+            step(with_email["enqueued"] == 1 and delivered["sent"] == 1
+                 and mail.sent[0][0] == "pilot@example.invalid" and "WatchLog" in mail.sent[0][1],
+                 "email is opt-in and renders via the canonical frozen report")
+            duplicate = deliv.drain_outbox(cur, "email", mail, site_id=sid, report_date=day)
+            step(duplicate["attempted"] == 0, "recorded sent email is not resent")
+
             # reporting gate: since 0174 only an admin suspension stops reports (trial and
             # subscription state no longer do).
             cur.execute("update tenants set account_status='suspended' where id=%s",(tid,))
