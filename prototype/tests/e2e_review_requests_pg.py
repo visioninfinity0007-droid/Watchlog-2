@@ -215,11 +215,11 @@ def run() -> int:
                                 "metrics": [{"key": "people_entered", "value": entered, "note": ""}]}), [])
             occ = as_auth(owner, "select wl_my_room_occupancy(%s,%s)", site, day)[0]
             rooms = {r["room"]: r["hours"] for r in occ["rooms"]}
-            step(set(rooms) == {"Reception Main Entrance", "Directors Office"}
-                 and rooms["Reception Main Entrance"]["9"] == {"max": 2, "avg": 1.5}
+            step(set(rooms) == {"Reception Main Entrance"}
+                 and rooms["Reception Main Entrance"]["9"] == {"max": 2, "avg": 1.5, "named": 0}
                  and rooms["Reception Main Entrance"]["10"]["max"] == 5
                  and occ["hours_reviewed"] == [9, 10],
-                 "people per room are served hour by hour in site time, rooms named without the channel",
+                 "only the configured working room appears, with local-hour counts and no inferred identities",
                  json.dumps(occ)[:400])
             entered = next(m for m in occ["metrics"] if m["key"] == "people_entered")
             step(entered["total"] == 7 and entered["hours"] == {"9": 3, "10": 4}
