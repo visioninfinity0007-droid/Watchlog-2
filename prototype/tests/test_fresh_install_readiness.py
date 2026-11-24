@@ -17,6 +17,7 @@ an older Agent).
 """
 from __future__ import annotations
 
+import ast
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -119,13 +120,17 @@ def test_heartbeat_stamps_identity_only_when_this_run_proved_the_recorder(monkey
 
 
 def test_ready_text_never_claims_an_unproven_connection():
-    import importlib
-    try:
-        gui = importlib.import_module("setup_gui")
-    except Exception:  # noqa: BLE001 — Qt not installed in this environment
-        pytest.skip("setup_gui needs PySide6")
-    line = gui.SetupWindow._background_line
-    unproven = line(SimpleNamespace(agent_start={"started": True, "proven": False}))
-    proven = line(SimpleNamespace(agent_start={"started": True, "proven": True}))
-    assert unproven.startswith("!") and "not yet confirmed" in unproven
-    assert proven.startswith("✓")
+    # This method only formats readiness, so it can run without installing Qt.
+    source = ast.parse((AGENT / "setup_gui.py").read_text(encoding="utf-8"))
+    window = next(node for node in source.body
+                  if isinstance(node, ast.ClassDef) and node.name == "SetupWindow")
+    method = next(node for node in window.body
+                  if isinstance(node, ast.FunctionDef) and node.name == "_background_line")
+    namespace = {}
+    exec(compile(ast.Module(body=[method], type_ignores=[]), "setup_gui.py", "exec"), namespace)
+    line = namespace["_background_line"]
+
+    for info in ({"started": True}, {"started": True, "proven": False}):
+        message = line(SimpleNamespace(agent_start=info))
+        assert message.startswith("!") and "not yet confirmed" in message
+    assert line(SimpleNamespace(agent_start={"started": True, "proven": True})).startswith("✓")

@@ -1241,7 +1241,7 @@ class SetupWindow(QMainWindow):
         alive while watchlog-agent.exe repeatedly failed underneath it.
         """
         info = getattr(self, "agent_start", None) or {}
-        if info.get("started") and info.get("proven", True):
+        if info.get("started") and info.get("proven"):
             return "✓ WatchLog background connector started and reached WatchLog"
         if info.get("started"):
             return ("! WatchLog is running but has not yet confirmed the recorder — "

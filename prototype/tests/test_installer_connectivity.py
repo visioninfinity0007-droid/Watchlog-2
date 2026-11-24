@@ -127,14 +127,13 @@ class ConnectBeforeVerifyTests(unittest.TestCase):
                          "blocking the GUI thread freezes the window; finalize_install "
                          "already starts the agent on the worker thread")
 
-    def test_it_runs_after_the_heartbeat_proves_the_site_but_before_optional_work(self):
+    def test_it_runs_after_the_heartbeat_proves_the_site(self):
         body = self._finalize_body()
         beat = body.find("core.heartbeat(")
         start = body.find("ensure_background_agent(")
-        push = body.find("provision_recorder_push(")
         self.assertNotEqual(-1, beat)
         self.assertLess(beat, start, "start the agent only once the site is proven reachable")
-        self.assertLess(start, push, "start the agent before any optional recorder work")
+        self.assertIn("require_readiness=True", body[start:start + 180])
 
     def test_the_outcome_is_logged(self):
         """A silent fail-open layer is one nobody can debug — 0.4.7 shipped exactly that."""
@@ -201,8 +200,8 @@ class ReadyScreenTellsTheTruthTests(unittest.TestCase):
 
     def test_an_agent_that_is_not_running_is_not_presented_as_fine(self):
         body = self.GUI[self.GUI.find("def _background_line"):][:1200]
-        self.assertIn("NOT running", body)
-        self.assertIn("will not", body)
+        self.assertIn("could not prove it is reporting", body)
+        self.assertIn("retry setup", body)
 
     def test_it_does_not_claim_reporting_it_cannot_verify(self):
         """0.4.8 claimed/denied "reporting" from a local log the PowerShell redirection
@@ -214,15 +213,7 @@ class ReadyScreenTellsTheTruthTests(unittest.TestCase):
                          "the success line must not assert reporting; it is not verified here")
 
 class PostConnectPhaseIsBoundedTests(unittest.TestCase):
-    """The structural guarantee, and the reason it exists.
-
-    Four separate hangs shipped in the stretch of setup that runs AFTER the site is
-    connected: the acceptance suite (0.4.5), a pipe deadlock (0.4.7), a blocked GUI
-    thread (0.4.7), and an ini lock (0.4.9). Fixing them one at a time kept failing
-    because the defect is the SHAPE -- optional work was allowed to pin the wizard
-    forever. A total budget makes "setup always reaches a final screen" a property of
-    the design instead of something that has to be got right in four places.
-    """
+    """Initial setup bounds connector startup and defers optional recorder push."""
 
     BACKEND = (ROOT / "agent" / "setup_backend.py").read_text(encoding="utf-8")
 
@@ -231,22 +222,16 @@ class PostConnectPhaseIsBoundedTests(unittest.TestCase):
         cut = body.find(chr(10) + "def ", 1)
         return body[:cut] if cut != -1 else body
 
-    def test_there_is_a_total_budget_for_optional_work(self):
-        self.assertIn("POST_CONNECT_BUDGET_SECONDS", self.BACKEND)
-        self.assertIn("optional_deadline", self._finalize_body())
+    def test_first_run_does_not_provision_optional_recorder_push(self):
+        self.assertNotIn("provision_recorder_push(", self._finalize_body())
 
-    def test_the_budget_is_generous_but_finite(self):
+    def test_the_background_start_timeout_is_generous_but_finite(self):
         import setup_backend as backend
-        self.assertGreaterEqual(backend.POST_CONNECT_BUDGET_SECONDS, 60,
-                                "too tight: normal slow sites would be cut short")
-        self.assertLessEqual(backend.POST_CONNECT_BUDGET_SECONDS, 300,
-                             "too loose: a customer stares at a spinner that long")
+        self.assertGreaterEqual(backend.BACKGROUND_READY_TIMEOUT_SECONDS, 60)
+        self.assertLessEqual(backend.BACKGROUND_READY_TIMEOUT_SECONDS, 300)
 
-    def test_every_optional_step_draws_from_the_shared_deadline(self):
-        body = self._finalize_body()
-        after = body[body.find("optional_deadline"):]
-        self.assertIn("_remaining(", after,
-                      "optional steps must be capped by the remaining budget, not their own")
+    def test_first_run_uses_the_background_start_timeout(self):
+        self.assertIn("timeout=BACKGROUND_READY_TIMEOUT_SECONDS", self._finalize_body())
 
     def test_clearing_the_enrollment_code_cannot_fail_the_install(self):
         """The background agent now holds watchlog.ini open, so the atomic rewrite can
