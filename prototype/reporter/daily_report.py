@@ -544,13 +544,13 @@ def run_intelligence(send: bool, only_site: str | None, on: str | None, *,
                           f"{' — REPORTING DISABLED' if enq['skipped'] else ''} ===")
             for channel, transport in transports.items():
                 if send and transport.configured:
-                    drained = deliv.drain_outbox(cur, channel, transport, site_id=only_site,
-                                               report_date=on, destination=review_number)
+                    drained = deliv.drain_unconfirmed_provider(
+                        cur, channel, transport, site_id=only_site, report_date=on, destination=review_number)
                     conn.commit()
                     total_sent += drained["sent"]
-                    failed_deliveries += drained["failed"]
+                    failed_deliveries += drained["uncertain"]
                     print(f"\n  {channel}: delivered {drained['sent']} / {drained['attempted']} attempted, "
-                          f"{drained['failed']} failed")
+                          f"{drained['uncertain']} awaiting provider confirmation")
                 else:
                     print(f"\n  {channel}: reports enqueued, delivery skipped")
     print(f"  {total_enq} enqueued, {total_sent} sent"

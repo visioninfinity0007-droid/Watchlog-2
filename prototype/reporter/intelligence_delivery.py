@@ -100,6 +100,33 @@ def drain_outbox(cur, channel, transport, limit=100, stale_seconds=300, *,
     return res
 
 
+def drain_unconfirmed_provider(cur, channel, transport, *, site_id=None, report_date=None,
+                               destination=None, limit=100):
+    """Commit the hold before calling a provider that cannot deduplicate retries."""
+    result = {"attempted": 0, "sent": 0, "uncertain": 0}
+    for _ in range(limit):
+        row = cur.execute(
+            "select wl_outbox_begin_provider_attempt(%s, %s, %s, %s)",
+            (channel, site_id, report_date, destination)).fetchone()[0]
+        if row is None:
+            break
+        cur.execute("select wl_outbox_refresh_report_delivery(%s)", (row["report_id"],))
+        cur.connection.commit()
+        result["attempted"] += 1
+
+        snapshot = cur.execute("select wl_get_report_snapshot(%s)", (row["report_id"],)).fetchone()[0]
+        text = render_whatsapp((snapshot or {}).get("payload") or {})
+        ok, message_id, _ = transport.send(row["destination"], text, row["idempotency_key"])
+        if ok:
+            cur.execute("select wl_outbox_mark(%s, true, %s, null)", (row["id"], message_id))
+            cur.execute("select wl_outbox_refresh_report_delivery(%s)", (row["report_id"],))
+            result["sent"] += 1
+        else:
+            result["uncertain"] += 1
+        cur.connection.commit()
+    return result
+
+
 def deliver_site_day(cur, site_id, tenant_id, report_date, *, transport, dry_run=False):
     """Convenience: enqueue this site's report then drain the WhatsApp outbox."""
     enq = enqueue_site_day(cur, site_id, tenant_id, report_date)

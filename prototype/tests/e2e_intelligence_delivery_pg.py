@@ -122,6 +122,27 @@ def run() -> int:
             duplicate = deliv.drain_outbox(cur, "email", mail, site_id=sid, report_date=day)
             step(duplicate["attempted"] == 0, "recorded sent email is not resent")
 
+            held_day = "2026-06-04"
+            held_report = deliv.enqueue_site_day(cur, sid, tid, held_day, destination=peer)
+            hold = cur.execute("select wl_outbox_begin_provider_attempt('whatsapp',%s,%s,%s)",
+                               (sid, held_day, peer)).fetchone()[0]
+            cur.execute("select wl_outbox_refresh_report_delivery(%s)", (held_report["report_id"],))
+            step(hold["destination"] == peer, "real provider claims only the configured recipient")
+            cur.execute("update delivery_outbox set updated_at = now() - interval '1 day' where id = %s", (hold["id"],))
+            retried = cur.execute("select wl_outbox_begin_provider_attempt('whatsapp',%s,%s,%s)",
+                                  (sid, held_day, peer)).fetchone()[0]
+            old_claim = cur.execute("select wl_outbox_claim_scoped('whatsapp',50,300,%s,%s,%s)",
+                                    (sid, held_day, peer)).fetchone()[0]
+            held_status = cur.execute("select status from delivery_outbox where id=%s", (hold["id"],)).fetchone()[0]
+            step(retried is None and old_claim == [] and held_status == "uncertain",
+                 "unknown provider outcome cannot be retried by either worker")
+            held_snapshot = cur.execute("select wl_get_report_snapshot(%s)", (held_report["report_id"],)).fetchone()[0]
+            step(held_snapshot["delivery_status"] == "failed", "unknown provider outcome is visible in report status")
+            cur.execute("select wl_outbox_mark(%s,true,'fixture-confirmed',null)", (hold["id"],))
+            cur.execute("select wl_outbox_refresh_report_delivery(%s)", (held_report["report_id"],))
+            confirmed = cur.execute("select wl_get_report_snapshot(%s)", (held_report["report_id"],)).fetchone()[0]
+            step(confirmed["delivery_status"] == "delivered", "positive provider result clears the hold")
+
             # reporting gate: since 0174 only an admin suspension stops reports (trial and
             # subscription state no longer do).
             cur.execute("update tenants set account_status='suspended' where id=%s",(tid,))
