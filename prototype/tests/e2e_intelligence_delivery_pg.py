@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re, sys
 from pathlib import Path
+from unittest.mock import MagicMock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "reporter"))
@@ -122,6 +123,17 @@ def run() -> int:
             duplicate = deliv.drain_outbox(cur, "email", mail, site_id=sid, report_date=day)
             step(duplicate["attempted"] == 0, "recorded sent email is not resent")
 
+            invalid_day = "2026-06-12"
+            cur.execute("""insert into delivery_outbox (tenant_id,site_id,report_id,report_date,channel,destination,idempotency_key)
+                           values (%s,%s,null,%s,'whatsapp',%s,'fixture-ad-hoc'),
+                                  (%s,%s,gen_random_uuid(),%s,'whatsapp',%s,'fixture-orphan')""",
+                        (tid,sid,invalid_day,peer,tid,sid,invalid_day,peer))
+            invalid_new_attempt = cur.execute("select wl_outbox_begin_provider_attempt('whatsapp',%s,%s,%s)",
+                                              (sid,invalid_day,peer)).fetchone()[0]
+            count = cur.execute("""select count(*) from delivery_outbox where site_id=%s and report_date=%s
+                                      and status='pending' and attempts=0""",(sid,invalid_day)).fetchone()[0]
+            step(invalid_new_attempt is None and count == 2, "daily provider ignores ad hoc and orphan outbox rows")
+
             held_day = "2026-06-04"
             held_report = deliv.enqueue_site_day(cur, sid, tid, held_day, destination=peer)
             hold = cur.execute("select wl_outbox_begin_provider_attempt('whatsapp',%s,%s,%s)",
@@ -142,6 +154,17 @@ def run() -> int:
             cur.execute("select wl_outbox_refresh_report_delivery(%s)", (held_report["report_id"],))
             confirmed = cur.execute("select wl_get_report_snapshot(%s)", (held_report["report_id"],)).fetchone()[0]
             step(confirmed["delivery_status"] == "delivered", "positive provider result clears the hold")
+
+            missing_snapshot = MagicMock()
+            missing_snapshot.execute.return_value.fetchone.side_effect = [
+                ({"id": "fixture", "destination": peer, "report_id": "gone", "idempotency_key": "held"},),
+                (None,),
+            ]
+            absent_transport = MagicMock()
+            blocked = deliv.drain_unconfirmed_provider(missing_snapshot, "whatsapp", absent_transport, limit=1)
+            step(blocked == {"attempted": 1, "sent": 0, "uncertain": 1}
+                 and missing_snapshot.connection.commit.call_count == 2 and not absent_transport.send.called,
+                 "missing snapshot after claim never calls provider")
 
             # reporting gate: since 0174 only an admin suspension stops reports (trial and
             # subscription state no longer do).

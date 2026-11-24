@@ -115,7 +115,12 @@ def drain_unconfirmed_provider(cur, channel, transport, *, site_id=None, report_
         result["attempted"] += 1
 
         snapshot = cur.execute("select wl_get_report_snapshot(%s)", (row["report_id"],)).fetchone()[0]
-        text = render_whatsapp((snapshot or {}).get("payload") or {})
+        payload = (snapshot or {}).get("payload")
+        if not isinstance(payload, dict) or not payload:
+            result["uncertain"] += 1
+            cur.connection.commit()
+            continue
+        text = render_whatsapp(payload)
         ok, message_id, _ = transport.send(row["destination"], text, row["idempotency_key"])
         if ok:
             cur.execute("select wl_outbox_mark(%s, true, %s, null)", (row["id"], message_id))
