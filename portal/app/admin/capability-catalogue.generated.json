@@ -1,0 +1,648 @@
+{
+  "office": [
+    {
+      "key": "activity_detections",
+      "evidence": "daily intelligence person activity per camera (events",
+      "10-minute periods": null,
+      "first/last time)": null,
+      "status": "implemented"
+    },
+    {
+      "key": "peak_activity_hour",
+      "evidence": "daily intelligence peak hour",
+      "status": "implemented"
+    },
+    {
+      "key": "opening_activity",
+      "evidence": "configured opening + first activity per camera",
+      "status": "implemented"
+    },
+    {
+      "key": "closing_activity",
+      "evidence": "configured closing + last activity per camera",
+      "status": "implemented"
+    },
+    {
+      "key": "after_hours_presence",
+      "evidence": "configured after-hours window + daily intelligence",
+      "status": "implemented"
+    },
+    {
+      "key": "attention_items",
+      "evidence": "incidents/attention",
+      "status": "implemented"
+    },
+    {
+      "key": "monitoring_coverage",
+      "evidence": "live/recovered/unverified seconds",
+      "status": "implemented"
+    },
+    {
+      "key": "period_comparison_7_30",
+      "evidence": "office 7/30-day comparison (person activity",
+      "after-hours": null,
+      "attention": null,
+      "coverage)": null,
+      "status": "implemented"
+    },
+    {
+      "key": "activity_rule_counts",
+      "evidence": "line crossing / zone presence counts per rule",
+      "status": "implemented"
+    },
+    {
+      "key": "reception_activity",
+      "evidence": "activity episodes on reception cameras",
+      "status": "derivable"
+    },
+    {
+      "key": "meeting_area_dwell",
+      "evidence": "per-camera person episode dwell_seconds on meeting_area cameras",
+      "status": "derivable"
+    },
+    {
+      "key": "restricted_area_activity",
+      "evidence": "episodes on restricted/management cameras",
+      "status": "derivable"
+    },
+    {
+      "key": "parking_vehicle_dwell",
+      "evidence": "per-camera vehicle episode dwell_seconds",
+      "status": "derivable"
+    },
+    {
+      "key": "quiet_periods",
+      "evidence": "activity episodes + coverage classes for the same window",
+      "status": "derivable"
+    },
+    {
+      "key": "vehicle_site_time",
+      "evidence": "needs cross-camera vehicle correlation",
+      "status": "requires_journey_logic"
+    },
+    {
+      "key": "visitor_count",
+      "evidence": "needs a validated counting line and visitor separation",
+      "status": "field_gated"
+    },
+    {
+      "key": "staff_vs_visitor_split",
+      "evidence": "no validated staff/visitor separation",
+      "status": "field_gated"
+    },
+    {
+      "key": "attendance_or_hours_worked",
+      "evidence": "requires HR/access-control records",
+      "status": "external_data_required"
+    }
+  ],
+  "school": [
+    {
+      "key": "activity_detections",
+      "evidence": "daily intelligence activity per camera",
+      "status": "implemented"
+    },
+    {
+      "key": "people_entered",
+      "evidence": "review custom metric on the counting camera",
+      "status": "implemented"
+    },
+    {
+      "key": "people_left",
+      "evidence": "review custom metric on the counting camera",
+      "status": "implemented"
+    },
+    {
+      "key": "arrival_activity",
+      "evidence": "configured opening + gate/entrance activity",
+      "status": "implemented"
+    },
+    {
+      "key": "dismissal_activity",
+      "evidence": "configured close + gate/entrance activity",
+      "status": "derivable"
+    },
+    {
+      "key": "after_hours_presence",
+      "evidence": "configured after-hours window + daily intelligence",
+      "status": "implemented"
+    },
+    {
+      "key": "attention_items",
+      "evidence": "incidents/attention",
+      "status": "implemented"
+    },
+    {
+      "key": "monitoring_coverage",
+      "evidence": "live/recovered/unverified seconds",
+      "status": "implemented"
+    },
+    {
+      "key": "attendance",
+      "evidence": "needs the school's own attendance register",
+      "status": "external_data_required"
+    }
+  ],
+  "restaurant": [
+    {
+      "key": "visible_diners",
+      "evidence": "restaurant camera review of dining-floor cameras",
+      "status": "implemented"
+    },
+    {
+      "key": "occupied_tables",
+      "evidence": "calibrated table anchors (calibrated sites only)",
+      "status": "implemented"
+    },
+    {
+      "key": "table_utilization_pct",
+      "evidence": "calibrated table anchors over valid observations",
+      "status": "implemented"
+    },
+    {
+      "key": "estimated_table_sessions",
+      "evidence": "calibrated table occupancy changes",
+      "status": "implemented"
+    },
+    {
+      "key": "estimated_covers",
+      "evidence": "de-duplicated peak visible party size per estimated table session",
+      "status": "implemented"
+    },
+    {
+      "key": "modeled_full_day_covers",
+      "evidence": "represented covers plus explicit bounded model for unverified trading time",
+      "status": "field_gated"
+    },
+    {
+      "key": "visual_gender_presentation_estimate",
+      "evidence": "de-duplicated diner/session-level visible presentation with unclear retained",
+      "status": "field_gated"
+    },
+    {
+      "key": "average_party_size",
+      "evidence": "estimated covers divided by qualifying table sessions",
+      "status": "derivable"
+    },
+    {
+      "key": "party_size_mix",
+      "evidence": "qualifying table sessions grouped by neutral visible party-size buckets",
+      "status": "derivable"
+    },
+    {
+      "key": "largest_visible_party",
+      "evidence": "maximum qualifying party size including joined-table parties",
+      "status": "derivable"
+    },
+    {
+      "key": "session_starts_by_period",
+      "evidence": "qualifying estimated table-session starts grouped by business period",
+      "status": "derivable"
+    },
+    {
+      "key": "table_turnover",
+      "evidence": "qualifying session starts per calibrated physical table/zone",
+      "status": "derivable"
+    },
+    {
+      "key": "visible_table_service_actions",
+      "evidence": "defensible table-service actions in dining views",
+      "status": "implemented"
+    },
+    {
+      "key": "observed_time_to_first_service_minutes",
+      "evidence": "seated-to-first visible table-service interaction; bounded by actual observation interval",
+      "status": "derivable"
+    },
+    {
+      "key": "served_table_sessions",
+      "evidence": "food visibly present in an estimated table session",
+      "status": "implemented"
+    },
+    {
+      "key": "served_session_rate",
+      "evidence": "served qualifying sessions divided by qualifying occupied sessions",
+      "status": "derivable"
+    },
+    {
+      "key": "observed_time_to_food_minutes",
+      "evidence": "seated-to-food visible evidence; bounded by the actual observation interval",
+      "status": "implemented"
+    },
+    {
+      "key": "minimum_observed_dwell_minutes",
+      "evidence": "first-to-last occupied observation",
+      "status": "implemented"
+    },
+    {
+      "key": "kitchen_load",
+      "evidence": "restaurant camera review of kitchen cameras",
+      "status": "implemented"
+    },
+    {
+      "key": "handoff_load",
+      "evidence": "restaurant camera review of service-handoff cameras",
+      "status": "implemented"
+    },
+    {
+      "key": "opening_closing_activity",
+      "evidence": "configured service-day opening/closing + first/last activity per camera",
+      "status": "implemented"
+    },
+    {
+      "key": "after_hours_activity",
+      "evidence": "configured after-hours window + daily intelligence",
+      "status": "implemented"
+    },
+    {
+      "key": "peak_activity_hour",
+      "evidence": "daily intelligence peak hour",
+      "status": "implemented"
+    },
+    {
+      "key": "attention_items",
+      "evidence": "incidents/attention",
+      "status": "implemented"
+    },
+    {
+      "key": "monitoring_coverage",
+      "evidence": "live/recovered/unverified seconds",
+      "status": "implemented"
+    },
+    {
+      "key": "activity_rule_counts",
+      "evidence": "line crossing / zone presence counts per rule",
+      "status": "implemented"
+    },
+    {
+      "key": "period_comparison",
+      "evidence": "daily intelligence + restaurant reports across completed service days",
+      "status": "derivable"
+    },
+    {
+      "key": "customer_footfall",
+      "evidence": "needs a validated customer-entry counting line",
+      "status": "field_gated"
+    },
+    {
+      "key": "counter_queue_length",
+      "evidence": "needs validated counter geometry",
+      "status": "field_gated"
+    },
+    {
+      "key": "staff_vs_customer_split",
+      "evidence": "no validated staff/customer separation beyond role context",
+      "status": "field_gated"
+    },
+    {
+      "key": "sales_revenue_or_pos_timing",
+      "evidence": "requires POS data",
+      "status": "external_data_required"
+    },
+    {
+      "key": "attendance",
+      "evidence": "requires HR/rota records",
+      "status": "external_data_required"
+    }
+  ],
+  "retail": [
+    {
+      "key": "person_activity",
+      "evidence": "daily intelligence person activity per camera (events",
+      "10-minute periods": null,
+      "first/last time)": null,
+      "status": "implemented"
+    },
+    {
+      "key": "peak_activity_hour",
+      "evidence": "daily intelligence peak hour",
+      "status": "implemented"
+    },
+    {
+      "key": "opening_closing_activity",
+      "evidence": "configured opening/closing + first/last activity per camera",
+      "status": "implemented"
+    },
+    {
+      "key": "after_hours_activity",
+      "evidence": "configured after-hours window + daily intelligence",
+      "status": "implemented"
+    },
+    {
+      "key": "attention_items",
+      "evidence": "incidents/attention",
+      "status": "implemented"
+    },
+    {
+      "key": "monitoring_coverage",
+      "evidence": "live/recovered/unverified seconds",
+      "status": "implemented"
+    },
+    {
+      "key": "activity_rule_counts",
+      "evidence": "line crossing / zone presence counts per rule",
+      "status": "implemented"
+    },
+    {
+      "key": "entrance_activity",
+      "evidence": "daily intelligence + episodes on entrance cameras",
+      "status": "derivable"
+    },
+    {
+      "key": "sales_floor_activity",
+      "evidence": "activity episodes filtered by sales_floor/product_zone/promotional_zone purpose",
+      "status": "derivable"
+    },
+    {
+      "key": "zone_dwell",
+      "evidence": "per-camera person episode dwell_seconds",
+      "status": "derivable"
+    },
+    {
+      "key": "checkout_activity",
+      "evidence": "episodes on checkout/queue_area cameras",
+      "status": "derivable"
+    },
+    {
+      "key": "quiet_periods",
+      "evidence": "activity episodes + coverage classes for the same window",
+      "status": "derivable"
+    },
+    {
+      "key": "stock_room_after_hours",
+      "evidence": "episodes on stock_room cameras outside configured hours",
+      "status": "derivable"
+    },
+    {
+      "key": "period_comparison",
+      "evidence": "site-neutral period facts (wl_site_period",
+      "site-period-v1; pending migration 0143)": null,
+      "status": "derivable"
+    },
+    {
+      "key": "footfall_unique_visitors",
+      "evidence": "needs a validated counting line",
+      "status": "field_gated"
+    },
+    {
+      "key": "queue_length_or_wait",
+      "evidence": "no validated queue capability",
+      "status": "field_gated"
+    },
+    {
+      "key": "staff_vs_customer_split",
+      "evidence": "no validated staff/customer separation",
+      "status": "field_gated"
+    },
+    {
+      "key": "customer_journey_in_store",
+      "evidence": "needs cross-camera correlation",
+      "status": "requires_journey_logic"
+    },
+    {
+      "key": "sales_or_revenue",
+      "evidence": "requires POS data",
+      "status": "external_data_required"
+    },
+    {
+      "key": "conversion_rate",
+      "evidence": "requires POS transactions + validated footfall",
+      "status": "external_data_required"
+    },
+    {
+      "key": "basket_or_till_timing",
+      "evidence": "requires POS data",
+      "status": "external_data_required"
+    },
+    {
+      "key": "attendance",
+      "evidence": "requires HR/rota records",
+      "status": "external_data_required"
+    }
+  ],
+  "factory": [
+    {
+      "key": "person_activity",
+      "evidence": "daily intelligence person activity per camera (events",
+      "10-minute periods": null,
+      "first/last time)": null,
+      "status": "implemented"
+    },
+    {
+      "key": "peak_activity_hour",
+      "evidence": "daily intelligence peak hour",
+      "status": "implemented"
+    },
+    {
+      "key": "opening_closing_activity",
+      "evidence": "configured opening/closing + first/last activity per camera",
+      "status": "implemented"
+    },
+    {
+      "key": "after_hours_activity",
+      "evidence": "configured after-hours window + daily intelligence",
+      "status": "implemented"
+    },
+    {
+      "key": "attention_items",
+      "evidence": "incidents/attention",
+      "status": "implemented"
+    },
+    {
+      "key": "monitoring_coverage",
+      "evidence": "live/recovered/unverified seconds",
+      "status": "implemented"
+    },
+    {
+      "key": "activity_rule_counts",
+      "evidence": "line crossing / zone presence counts per rule",
+      "status": "implemented"
+    },
+    {
+      "key": "production_area_activity",
+      "evidence": "activity episodes filtered by production_zone/assembly/packing purpose",
+      "status": "derivable"
+    },
+    {
+      "key": "quiet_periods",
+      "evidence": "activity episodes + coverage classes for the same window",
+      "status": "derivable"
+    },
+    {
+      "key": "materials_area_access",
+      "evidence": "episodes on raw_materials/finished_goods cameras",
+      "status": "derivable"
+    },
+    {
+      "key": "maintenance_after_hours",
+      "evidence": "episodes on maintenance cameras outside configured hours",
+      "status": "derivable"
+    },
+    {
+      "key": "dispatch_vehicle_dwell",
+      "evidence": "per-camera vehicle episode dwell_seconds",
+      "status": "derivable"
+    },
+    {
+      "key": "period_comparison",
+      "evidence": "site-neutral period facts (wl_site_period",
+      "site-period-v1; pending migration 0143)": null,
+      "status": "derivable"
+    },
+    {
+      "key": "vehicle_site_time",
+      "evidence": "needs cross-camera vehicle correlation",
+      "status": "requires_journey_logic"
+    },
+    {
+      "key": "shift_level_activity",
+      "evidence": "only opening/closing are configured; shifts need configuration and validation",
+      "status": "field_gated"
+    },
+    {
+      "key": "ppe_safety_compliance",
+      "evidence": "no validated PPE/safety capability",
+      "status": "field_gated"
+    },
+    {
+      "key": "staff_count_per_zone",
+      "evidence": "no validated unique counting",
+      "status": "field_gated"
+    },
+    {
+      "key": "production_output",
+      "evidence": "requires MES/ERP production records",
+      "status": "external_data_required"
+    },
+    {
+      "key": "machine_downtime_or_oee",
+      "evidence": "requires machine/MES data",
+      "status": "external_data_required"
+    },
+    {
+      "key": "orders_or_tonnes",
+      "evidence": "requires ERP/dispatch/weighbridge data",
+      "status": "external_data_required"
+    },
+    {
+      "key": "attendance",
+      "evidence": "requires HR/access-control records",
+      "status": "external_data_required"
+    }
+  ],
+  "warehouse": [
+    {
+      "key": "person_activity",
+      "evidence": "daily intelligence person activity per camera (events",
+      "10-minute periods": null,
+      "first/last time)": null,
+      "status": "implemented"
+    },
+    {
+      "key": "peak_activity_hour",
+      "evidence": "daily intelligence peak hour",
+      "status": "implemented"
+    },
+    {
+      "key": "opening_closing_activity",
+      "evidence": "configured opening/closing + first/last activity per camera",
+      "status": "implemented"
+    },
+    {
+      "key": "after_hours_activity",
+      "evidence": "configured after-hours window + daily intelligence",
+      "status": "implemented"
+    },
+    {
+      "key": "attention_items",
+      "evidence": "incidents/attention",
+      "status": "implemented"
+    },
+    {
+      "key": "monitoring_coverage",
+      "evidence": "live/recovered/unverified seconds",
+      "status": "implemented"
+    },
+    {
+      "key": "activity_rule_counts",
+      "evidence": "line crossing / zone presence counts per rule",
+      "status": "implemented"
+    },
+    {
+      "key": "dock_activity",
+      "evidence": "activity episodes filtered by receiving/loading_dock/dispatch camera purpose",
+      "status": "derivable"
+    },
+    {
+      "key": "dock_vehicle_dwell",
+      "evidence": "per-camera vehicle episode dwell_seconds",
+      "status": "derivable"
+    },
+    {
+      "key": "gate_vehicle_activity",
+      "evidence": "vehicle episodes on gate cameras",
+      "status": "derivable"
+    },
+    {
+      "key": "quiet_periods",
+      "evidence": "activity episodes + coverage classes for the same window",
+      "status": "derivable"
+    },
+    {
+      "key": "restricted_storage_after_hours",
+      "evidence": "episodes on restricted_storage cameras outside configured hours",
+      "status": "derivable"
+    },
+    {
+      "key": "period_comparison",
+      "evidence": "site-neutral period facts (wl_site_period",
+      "site-period-v1; pending migration 0143)": null,
+      "status": "derivable"
+    },
+    {
+      "key": "vehicle_site_time",
+      "evidence": "needs cross-camera vehicle correlation gate-to-dock-to-gate",
+      "status": "requires_journey_logic"
+    },
+    {
+      "key": "vehicle_turnaround",
+      "evidence": "needs cross-camera vehicle correlation",
+      "status": "requires_journey_logic"
+    },
+    {
+      "key": "forklift_activity",
+      "evidence": "no validated forklift object class (person/vehicle only)",
+      "status": "field_gated"
+    },
+    {
+      "key": "ppe_safety_compliance",
+      "evidence": "no validated PPE/safety capability",
+      "status": "field_gated"
+    },
+    {
+      "key": "staff_vs_visitor_split",
+      "evidence": "no validated staff/visitor separation",
+      "status": "field_gated"
+    },
+    {
+      "key": "unique_people_or_vehicles",
+      "evidence": "no validated unique counting",
+      "status": "field_gated"
+    },
+    {
+      "key": "shipment_throughput",
+      "evidence": "requires WMS/dispatch records",
+      "status": "external_data_required"
+    },
+    {
+      "key": "orders_or_tonnes",
+      "evidence": "requires WMS/ERP/weighbridge data",
+      "status": "external_data_required"
+    },
+    {
+      "key": "attendance",
+      "evidence": "requires HR/access-control records",
+      "status": "external_data_required"
+    }
+  ]
+}

@@ -8,10 +8,10 @@ import { supabase } from "../../lib/supabase";
 
 const TABS = [
   ["Overview", "/admin/", "home", "Business", "Overview"],
-  ["Customers", "/admin/tenants/", "team", "Business", "Customers & CRM"],
+  ["Customers", "/admin/tenants/", "team", "Business", "Customers"],
   ["Commercial", "/admin/billing/", "insights", "Business", "Revenue & billing"],
   ["Operations", "/admin/operations/", "system health", "Service delivery", "Service operations"],
-  ["Analytics", "/admin/analytics/", "analytics", "Service delivery", "Analytics configuration"],
+  ["Analytics", "/admin/analytics/", "analytics", "Service delivery", "Analytics & setup"],
   ["Reports", "/admin/reports/", "reports", "Service delivery", "Reports & intelligence"],
   ["Communications", "/admin/communications/", "ask", "Service delivery", "Communications"],
   ["WhatsApp", "/admin/whatsapp/", "ask", "Service delivery", "WhatsApp connection"],
