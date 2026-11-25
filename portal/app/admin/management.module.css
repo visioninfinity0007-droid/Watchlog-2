@@ -1,0 +1,72 @@
+/* Admin-only management presentation. All colours use the existing WatchLog tokens. */
+.workspace{display:grid;gap:20px;min-width:0}
+.figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));border:1px solid var(--ow-line);border-radius:var(--ow-r-surface);background:var(--ow-raised);overflow:hidden}
+.figure{display:flex;flex-direction:column;gap:9px;padding:18px;min-width:0;color:var(--ow-ink)!important;text-decoration:none!important;border-right:1px solid var(--ow-line)}
+.figure:last-child{border-right:0}
+a.figure:hover{background:color-mix(in srgb,var(--ow-violet) 4%,var(--ow-raised))}
+.figureLabel{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;color:var(--ow-muted);font-size:12px;font-weight:550;min-height:30px}
+.figureLabel svg{color:var(--ow-violet);flex-shrink:0}
+.figure strong{font-size:clamp(18px,1.6vw,27px);letter-spacing:-.035em;line-height:1.2;font-weight:650;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.figure small,.secondary{font-size:11.5px;color:var(--ow-muted);line-height:1.5}
+.secondary{display:block}
+.split{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(280px,1fr);gap:20px;align-items:start}
+.panel{background:var(--ow-raised);border:1px solid var(--ow-line);border-radius:var(--ow-r-surface);min-width:0;overflow:hidden}
+.panelHead{padding:19px 20px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.panelHead h2{font-size:16px;font-weight:650;letter-spacing:-.02em;margin:0;color:var(--ow-ink)}
+.panelHead p{font-size:12px;color:var(--ow-muted);margin:5px 0 0;line-height:1.5}
+.panelBody{padding:0 20px 20px}
+.panel table th,.panel table td{padding:12px 14px;vertical-align:middle}
+.segment{display:flex;gap:3px;padding:3px;border:1px solid var(--ow-line);border-radius:var(--ow-r-control);flex-shrink:0}
+.segment button{border:0;background:transparent;color:var(--ow-muted);font-size:12px;cursor:pointer;padding:5px 9px;border-radius:4px}
+.segment button[aria-pressed=true]{background:color-mix(in srgb,var(--ow-violet) 9%,var(--ow-raised));color:var(--ow-violet);font-weight:600}
+.chartRow{display:grid;grid-template-columns:minmax(90px,1fr) minmax(60px,1.1fr) 58px 10px;gap:10px;align-items:center;padding:10px 0;color:var(--ow-text)!important;text-decoration:none!important;font-size:12.5px}
+.chartRow:hover{background:color-mix(in srgb,var(--ow-violet) 5%,var(--ow-raised))}
+.chartRow small{display:block;color:var(--ow-muted);font-size:11px}
+.chartRow b{text-align:right;font-variant-numeric:tabular-nums}
+.track{height:12px;border-radius:3px;background:color-mix(in srgb,var(--ow-violet) 8%,var(--ow-paper));overflow:hidden;display:block}
+.track i{display:block;height:100%;background:color-mix(in srgb,var(--ow-violet) 60%,var(--ow-raised));border-radius:3px}
+.chartRow:hover .track i{background:var(--ow-violet)}
+.attention{display:flex;gap:12px;padding:14px 20px;border-top:1px solid var(--ow-line);align-items:center;color:var(--ow-text)!important;text-decoration:none!important}
+.attention>svg{color:var(--ow-warn);flex-shrink:0}
+.attention>span:nth-child(2){flex:1;min-width:0}
+.attention b,.attention small{display:block}
+.attention small{color:var(--ow-muted);font-size:11.5px;margin-top:3px}
+.attention:hover{background:color-mix(in srgb,var(--ow-violet) 4%,var(--ow-raised))}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--ow-line);padding:0 18px}
+.tabs button{border:0;border-bottom:2px solid transparent;background:transparent;color:var(--ow-muted);padding:10px 12px;cursor:pointer;font-size:13px;font-weight:550}
+.tabs button[aria-selected=true]{color:var(--ow-violet);border-bottom-color:var(--ow-violet)}
+.history{padding:20px;display:grid;gap:16px;min-width:0}
+.history h3{font-size:15px;color:var(--ow-ink);margin:0}
+.toolbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.toolbar label{display:flex;gap:7px;flex-direction:column;min-width:160px;flex:1;font-size:12px;color:var(--ow-muted)}
+.toolbar select,.toolbar input{width:100%;margin:0}
+.report{display:grid;gap:16px;max-width:1000px;width:100%;margin:0 auto;min-width:0}
+.report h2{font-size:22px;margin:0;color:var(--ow-ink)}
+.report p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}
+.report details{border:1px solid var(--ow-line);border-radius:var(--ow-r-control);padding:13px 15px;font-size:13px;overflow-wrap:anywhere}
+.report summary{cursor:pointer;font-weight:600}
+.report details[open] summary{margin-bottom:12px}
+.structured{display:grid;gap:7px;margin:0}
+.structured>div{display:grid;grid-template-columns:minmax(100px,1fr) minmax(0,2fr);gap:10px;padding:6px 0;border-bottom:1px solid var(--ow-line)}
+.structured dt{font-size:12px;color:var(--ow-muted)}.structured dd{margin:0;font-size:13px;overflow-wrap:anywhere}
+.chat{display:grid;grid-template-columns:minmax(180px,300px) minmax(0,1fr);border:1px solid var(--ow-line);border-radius:var(--ow-r-surface);min-height:350px}
+.chatList{border-right:1px solid var(--ow-line);padding:12px;display:grid;align-content:start;gap:5px;max-height:640px;overflow:auto}
+.chatList button{border:0;border-bottom:1px solid var(--ow-line);padding:10px;background:transparent;text-align:left;cursor:pointer;color:var(--ow-text);width:100%;overflow-wrap:anywhere;font-size:13px}
+.chatList button[aria-pressed=true],.chatList button:hover{background:color-mix(in srgb,var(--ow-violet) 7%,var(--ow-raised))}
+.chatList small{display:block;color:var(--ow-muted);font-size:11px;margin-top:4px}
+.thread{display:flex;flex-direction:column;gap:12px;padding:16px;background:var(--ow-paper);max-height:640px;overflow:auto}
+.message{border:1px solid var(--ow-line);border-radius:var(--ow-r-control);background:var(--ow-raised);padding:12px 15px;max-width:94%;align-self:flex-start;overflow-wrap:anywhere}
+.message[data-role=user]{align-self:flex-end;background:color-mix(in srgb,var(--ow-violet) 6%,var(--ow-raised))}
+.message p{white-space:pre-wrap;font-size:13px;line-height:1.6;margin:6px 0 0}
+.queue{display:grid;gap:0}
+.queueRow{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:14px 20px;border-top:1px solid var(--ow-line)}
+.queueRow p{font-size:12px;color:var(--ow-muted);margin:5px 0 0}
+@media(max-width:1100px){.split{grid-template-columns:1fr}.figures{grid-template-columns:repeat(3,minmax(0,1fr))}.figure{border-bottom:1px solid var(--ow-line)}}
+@media(max-width:760px){.figures{grid-template-columns:repeat(2,minmax(0,1fr))}.panelHead,.queueRow{flex-wrap:wrap}.chat{grid-template-columns:1fr}.chatList{border-right:0;border-bottom:1px solid var(--ow-line);max-height:300px}.structured>div{grid-template-columns:1fr}}
+@media(max-width:480px){.figures{grid-template-columns:1fr}.chartRow{grid-template-columns:1fr 1fr 45px}.chartRow>span:last-child{display:none}.figureLabel{min-height:0}}
+
+/* Existing admin buttons have a full-width ledger-row default. Keep tabs and period filters compact. */
+:global(.ow-admin .ow-main) .segment button{width:auto;min-height:28px;padding:5px 9px;border:0;border-radius:4px;white-space:nowrap;font-weight:550}
+:global(.ow-admin .ow-main) .tabs button{width:auto;min-height:38px;padding:10px 12px;border:0;border-bottom:2px solid transparent;border-radius:0;font-weight:550}
+:global(.ow-admin .ow-main) .tabs button[aria-selected=true]{border-bottom-color:var(--ow-violet);color:var(--ow-violet)}
+:global(.ow-admin .ow-main) .chatList button{width:100%;padding:10px;text-align:left;border-radius:var(--ow-r-control)}

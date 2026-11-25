@@ -1,0 +1,20 @@
+/* Admin-only refinements; do not change the owner portal shell. */
+.ow-admin{background:var(--ow-paper)}
+.ow-admin .ow-nav{background:var(--ow-raised);color:var(--ow-text);border-right:1px solid var(--ow-line)}
+.ow-admin .ow-nav .ow-nav-brand,.ow-admin .ow-nav .ow-nav-brand:hover{color:var(--ow-ink)}
+.ow-admin .ow-nav .ow-nav-label{color:var(--ow-muted);letter-spacing:0;text-transform:none}
+.ow-admin .ow-nav .admin-nav-group{display:grid;gap:3px;margin-bottom:12px}
+.ow-admin .admin-nav-group-label{font-size:11px;color:var(--ow-muted);font-weight:600;padding:10px 8px 3px}
+.ow-admin .ow-nav .ow-nav-link{color:var(--ow-text)!important;min-height:38px;grid-template-columns:17px minmax(0,1fr);gap:10px;font-size:12.5px}
+.ow-admin .ow-nav .ow-nav-link:hover{color:var(--ow-ink)!important;background:color-mix(in srgb,var(--ow-violet) 5%,var(--ow-raised))!important}
+.ow-admin .ow-nav .ow-nav-link.active{color:var(--ow-violet)!important;background:color-mix(in srgb,var(--ow-violet) 9%,var(--ow-raised))!important;font-weight:650}
+.ow-admin .ow-nav .ow-nav-link.active svg{color:var(--ow-violet)}
+.ow-admin .ow-nav .ow-nav-foot{border-color:var(--ow-line);color:var(--ow-muted)}
+.ow-admin .ow-nav .ow-nav-foot a,.ow-admin .ow-nav .ow-nav-user,.ow-admin .ow-nav .ow-nav-foot button{color:var(--ow-text)!important}
+.ow-admin .ow-nav .ow-nav-close{color:var(--ow-ink)}
+.ow-admin .ow-main{padding-top:30px}
+.ow-admin .ow-main h1{font-size:clamp(24px,2vw,30px);letter-spacing:-.035em}
+@media(max-width:760px){.ow-admin .ow-main{padding-top:20px}}
+
+/* Use the existing cool-neutral brand surfaces only in administration. */
+.ow.ow-admin{--ow-paper:var(--color-surface-subtle);--ow-raised:var(--color-surface);--ow-line:var(--color-line);--ow-line-strong:color-mix(in srgb,var(--color-ink) 22%,var(--color-surface));--ow-text:var(--color-ink);--ow-muted:var(--color-muted)}

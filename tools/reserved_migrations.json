@@ -1,17 +1,20 @@
 {
-  "_comment": "Migration numbers intentionally absent on some branches may be listed under reserved. Exact legacy duplicate filename sets may be listed under historical_duplicates; any other gap or duplicate still fails migration lint.",
-  "reserved": {
-    "0094": "Reserved on fix/final-pilot-closure-1: the 0.4.4 pilot work jumps 0093 -> 0095 (incident read model). 0094 is intentionally skipped; reserving it keeps migration lint (a release gate) green. Remove once resolved on main.",
-    "0169": "Used on an open branch (not applied to production as of 2026-10-26). Reserved so the next main migration does not collide; remove when that branch merges."
-  },
-  "historical_duplicates": {
-    "0115": [
-      "0115_context_aware_visual_review.sql",
-      "0115_recorder_push_status.sql"
-    ],
-    "0142": [
-      "0142_private_vision_worker_throughput.sql",
-      "0142_stale_incident_clip_recovery.sql"
-    ]
-  }
+    "_comment":  "Migration numbers intentionally absent on some branches may be listed under reserved. Exact legacy duplicate filename sets may be listed under historical_duplicates; any other gap or duplicate still fails migration lint.",
+    "reserved":  {
+                     "0094":  "Reserved on fix/final-pilot-closure-1: the 0.4.4 pilot work jumps 0093 -\u003e 0095 (incident read model). 0094 is intentionally skipped; reserving it keeps migration lint (a release gate) green. Remove once resolved on main.",
+                     "0169":  "Used on an open branch (not applied to production as of 2026-10-26). Reserved so the next main migration does not collide; remove when that branch merges.",
+                     "0234":  "Existing numbering gap on origin/main at 36ea6b5e; absent from available branch history and production ledger. Leave unused pending reconciliation; do not reuse.",
+                     "0236":  "Agent update channel migration on origin/feat/agent-update-channel (4347313a), already present in production ledger; absent from main. Remove reservation when merged.",
+                     "0238":  "Report delivery scope migration on origin/codex/watchlog-p0 (8214a4a2). Remove reservation when merged."
+                 },
+    "historical_duplicates":  {
+                                  "0115":  [
+                                               "0115_context_aware_visual_review.sql",
+                                               "0115_recorder_push_status.sql"
+                                           ],
+                                  "0142":  [
+                                               "0142_private_vision_worker_throughput.sql",
+                                               "0142_stale_incident_clip_recovery.sql"
+                                           ]
+                              }
 }
