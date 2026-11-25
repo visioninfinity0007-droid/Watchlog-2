@@ -6,9 +6,10 @@ import {PortalIcon} from "../icons";
 import {adminDateTime} from "../time";
 import styles from "./admin.module.css";
 import ui from "./management.module.css";
+import {RecurringSummary} from "./business-controls";
 
 export const siteLink=(s,view)=>"/admin/"+view+"/?tenant="+encodeURIComponent(s.tenant_id)+"&site="+encodeURIComponent(s.site_id);
-export const customerLink=s=>"/admin/tenants/?tenant="+encodeURIComponent(s.tenant_id);
+export const customerLink=s=>"/admin/tenants/?tenant="+encodeURIComponent(s.tenant_id)+"&site="+encodeURIComponent(s.site_id)+"&tab=sites";
 export const number=v=>v==null?"Not recorded":Number(v).toLocaleString("en-PK");
 export const cash=v=>v==null?"Not recorded":"PKR "+(Number(v)/100).toLocaleString("en-PK");
 export const health=s=>!s.registrations?"Awaiting setup":!s.connected?"Site computer offline":!s.evidence_1h?"Connected · no recent evidence":"Receiving evidence";
@@ -32,7 +33,7 @@ export function ManagementOverview({data}){
  <div className={ui.figures}>
  <Figure label="Established customers / sites" value={n+" / "+sites.length} note={setup.length+" unconnected site(s) in setup"} icon="team" href="/admin/tenants/"/>
  <Figure label="Configured cameras" value={number(cam)} note="Canonical configured cameras, not online count" icon="cameras" href="/admin/operations/"/>
- {finance&&<><Figure label="Monthly recurring revenue" value={cash(finance.mrr)} note="Agreed recurring rates not recorded" icon="insights" href="/admin/billing/"/><Figure label="Provider collections this month" value={cash(finance.provider_month_minor)} note="Succeeded non-mock PKR transactions only" icon="reports" href="/admin/billing/"/></>}
+ {finance&&<><RecurringSummary/><Figure label="Provider collections this month" value={cash(finance.provider_month_minor)} note="Succeeded non-mock PKR transactions only" icon="reports" href="/admin/billing/"/></>}
  <Figure label="Service follow-up" value={follow.length} note="Unconnected or no evidence in the last hour" icon="attention" href="/admin/operations/"/>
  </div>
  <div className={ui.split}>

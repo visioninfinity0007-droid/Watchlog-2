@@ -14,7 +14,7 @@ export default function Support(){
 
   const loadCustomers=useCallback(async(q="")=>{const{data,error}=await supabase().rpc("wl_platform_tenants",{p_search:q||null,p_status:null,p_limit:100,p_offset:0});if(error){setError(say(error));return;}setCustomers(data?.items||[]);},[]);
 
-  useEffect(()=>{(async()=>{const guard=await requirePlatformAdmin();if(!guard)return;setAdmin(guard.admin);const id=new URLSearchParams(location.search).get("session");if(id){const{data,error}=await supabase().rpc("wl_platform_support_session",{p_session_id:Number(id)});if(error){setError(say(error));setLoading(false);return;}setCtx(data);setLoading(false);return;}await loadCustomers();setLoading(false);})();},[loadCustomers]);
+  useEffect(()=>{(async()=>{const guard=await requirePlatformAdmin();if(!guard)return;setAdmin(guard.admin);const id=new URLSearchParams(location.search).get("session");if(id){const{data,error}=await supabase().rpc("wl_platform_support_session",{p_session_id:Number(id)});if(error){setError(say(error));setLoading(false);return;}setCtx(data);setLoading(false);return;}await loadCustomers();const tenant=new URLSearchParams(location.search).get("tenant");if(tenant)setSelected(tenant);setLoading(false);})();},[loadCustomers]);
 
   async function searchCustomers(e){e.preventDefault();setLoading(true);setError("");await loadCustomers(search.trim());setLoading(false);}
   async function startSupportMode(){if(!selected||reason.trim().length<4)return;setBusy(true);setError("");const{data,error}=await supabase().rpc("wl_platform_start_support_mode",{p_tenant_id:selected,p_reason:reason.trim()});setBusy(false);if(error){setError(say(error));return;}location.href=`/admin/support/?session=${data.id}`;}
