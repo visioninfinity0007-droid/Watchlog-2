@@ -2,20 +2,25 @@
 
 import { useEffect, useState } from "react";
 import Mark from "../mark";
+import {PortalIcon} from "../icons";
+import "./admin-navigation.css";
 import { supabase } from "../../lib/supabase";
 
 const TABS = [
-  ["Overview", "/admin/"],
-  ["Customers", "/admin/tenants/"],
-  ["Operations", "/admin/operations/"],
-  ["Capacity", "/admin/capacity/"],
-  ["Commercial", "/admin/billing/"],
-  ["Support", "/admin/support/"],
-  ["Feedback", "/admin/feedback/"],
-  ["WhatsApp", "/admin/whatsapp/"],
-  ["Audit", "/admin/audit/"],
-  ["Admins", "/admin/admins/"],
-  ["AI & Models", "/admin/ai/"],
+  ["Overview", "/admin/", "home", "Business", "Overview"],
+  ["Customers", "/admin/tenants/", "team", "Business", "Customers & CRM"],
+  ["Commercial", "/admin/billing/", "insights", "Business", "Revenue & billing"],
+  ["Operations", "/admin/operations/", "system health", "Service delivery", "Service operations"],
+  ["Analytics", "/admin/analytics/", "analytics", "Service delivery", "Analytics configuration"],
+  ["Reports", "/admin/reports/", "reports", "Service delivery", "Reports & intelligence"],
+  ["Communications", "/admin/communications/", "ask", "Service delivery", "Communications"],
+  ["WhatsApp", "/admin/whatsapp/", "ask", "Service delivery", "WhatsApp connection"],
+  ["Support", "/admin/support/", "setup", "Service delivery", "Support"],
+  ["Capacity", "/admin/capacity/", "system health", "Administration", "Infrastructure & capacity"],
+  ["Feedback", "/admin/feedback/", "attention", "Administration", "Feedback"],
+  ["Audit", "/admin/audit/", "archive", "Administration", "Audit"],
+  ["Admins", "/admin/admins/", "account", "Administration", "Admins"],
+  ["AI & Models", "/admin/ai/", "account", "Administration", "AI & Models"],
 ];
 const OWNER_ONLY_TABS = new Set(["Admins", "AI & Models"]);
 
@@ -72,7 +77,7 @@ export function AdminNav({ active, admin }) {
       </div>
       <div className="ow-nav-label">Admin{admin?.role ? " · " + roleLabel(admin.role) : ""}</div>
       <nav className="ow-nav-links" aria-label="Admin navigation">
-        {tabs.map(([label, href]) => <a key={href} href={href} aria-current={active === label ? "page" : undefined} className={"ow-nav-link ow-nav-link-plain" + (active === label ? " active" : "")}><span>{label}</span></a>)}
+        {["Business","Service delivery","Administration"].map(group=><div key={group} className="admin-nav-group"><div className="admin-nav-group-label">{group}</div>{tabs.filter(t=>t[3]===group).map(([label,href,icon,,display])=><a key={href} href={href} aria-current={active===label?"page":undefined} className={"ow-nav-link"+(active===label?" active":"")}><PortalIcon name={icon}/><span>{display}</span></a>)}</div>)}
       </nav>
       <div className="ow-nav-foot">
         {admin?.email && <div className="ow-nav-user" title={admin.email}>{admin.email}</div>}
