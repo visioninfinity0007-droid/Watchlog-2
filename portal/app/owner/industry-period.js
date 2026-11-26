@@ -1,0 +1,37 @@
+"use client";
+import {useEffect,useState} from "react";
+import {supabase} from "../../lib/supabase";
+import {withSite} from "../site-context";
+import {Section,Empty,Loading,Bars} from "./ui";
+import {industryMetrics} from "./industry-measurements.mjs";
+
+export default function IndustryPeriod({siteId,profile,days=7}){
+ const key=siteId+":"+days;
+ const [state,setState]=useState({key:null,data:null,failed:false});
+ useEffect(()=>{
+  if(!siteId)return;
+  let live=true;
+  setState({key:null,data:null,failed:false});
+  supabase().rpc("wl_my_room_occupancy_period_v2",{p_site_id:siteId,p_days:days})
+   .then(r=>{if(live)setState({key,data:r.data,failed:!!r.error||r.data?.schema!=="room-occupancy-period-v2"||String(r.data?.site_id)!==String(siteId)})})
+   .catch(()=>{if(live)setState({key,data:null,failed:true})});
+  return()=>{live=false};
+ },[siteId,days,key]);
+ const heading=days+" completed business days";
+ if(state.key!==key)return <Section title={heading}><Loading label="Loading measured business days"/></Section>;
+ if(state.failed)return <Section title={heading}><Empty title="Business-day history could not be loaded">The figures are unavailable, not zero.</Empty></Section>;
+ if(!state.data?.schedule_configured)return <Section title={heading}><Empty title="Set your business hours first" action={<a href={withSite("/business-profile/",siteId)}>Business profile</a>}>A completed-day comparison needs a configured schedule.</Empty></Section>;
+ const rows=state.data.days||[];
+ const cards=industryMetrics(profile,{hour_slots:[],rooms:[]});
+ return <Section title={heading} note="Using configured working days. Missing observations stay blank. Peak counts describe individual views, not site-wide totals.">
+  {!rows.length?<Empty title="No completed business-day windows available"/>:cards.map((card,i)=>{
+   const series=rows.map(row=>{
+    const measurements=industryMetrics(profile,{hour_slots:[{key:"day"}],rooms:(row.views||[]).map(v=>({...v,hours:{day:{max:v.peak}}}))});
+    const m=measurements[i];
+    return {label:row.date.slice(5),value:m.value,gap:m.value===null,title:row.date+": "+(m.value===null?"Not verified":m.value+"; "+m.note)};
+   });
+   return <div key={card.label} style={{marginBottom:20}}><Bars height={95} question={card.label} series={series} showValues={days===7} legend={<><span>Peak people seen at once in one view</span><span className="gap">Not verified</span></>}/></div>;
+  })}
+  <p className="ow-muted" style={{fontSize:12}}>Dates follow the configured weekly schedule. Exceptional closures and shift calendars require further configuration. These are observations, not attendance or complete site occupancy.</p>
+ </Section>;
+}

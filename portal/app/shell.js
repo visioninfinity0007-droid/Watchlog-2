@@ -124,10 +124,10 @@ export function Nav({active,email,right,currentSiteId=""}){
     </aside>
     <nav className="ow-bottom" aria-label="WatchLog mobile navigation">
       <a href={withSite("/home/",siteId)} aria-current={active==="Home"?"page":undefined} className={active==="Home"?"active":""}><PortalIcon name="Home"/><span>Home</span></a>
-      <a href={withSite("/notifications/",siteId)} aria-current={active==="Notifications"?"page":undefined} className={active==="Notifications"?"active":""}><PortalIcon name="Attention"/><span>Attention</span></a>
+      <a href={withSite("/analytics/",siteId)} aria-current={active==="Analytics"?"page":undefined} className={active==="Analytics"?"active":""}><PortalIcon name="Insights"/><span>Insights</span></a>
       <a href={withSite("/ai/",siteId)} aria-current={active==="WatchLog AI"?"page":undefined} className={active==="WatchLog AI"?"active":""}><PortalIcon name="Ask"/><span>Ask</span></a>
       <a href={withSite("/reports/?view=yesterday",siteId)} aria-current={active==="Reports"?"page":undefined} className={active==="Reports"?"active":""}><PortalIcon name="Reports"/><span>Reports</span></a>
-      <button type="button" aria-haspopup="true" aria-expanded={mobileOpen} className={MORE_ACTIVE.has(active)||["Analytics"].includes(active)?"active":""} onClick={()=>setMobileOpen(true)}><PortalIcon name="More"/><span>More</span></button>
+      <button type="button" aria-haspopup="true" aria-expanded={mobileOpen} className={MORE_ACTIVE.has(active)||["Notifications"].includes(active)?"active":""} onClick={()=>setMobileOpen(true)}><PortalIcon name="More"/><span>More</span></button>
     </nav>
   </>;
 }

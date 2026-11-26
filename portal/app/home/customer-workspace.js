@@ -8,6 +8,7 @@ import {rememberSite,selectedSiteId,withSite} from "../site-context";
 import {selectSiteProfile,deriveSiteDay,eligible,askQuestions,acceptPeriod,periodMeasure} from "../owner/site-profiles";
 import {SiteOperations,SiteRailFacts,operationalLead} from "../owner/site-modules";
 import RoomOccupancy from "../owner/room-occupancy";
+import IndustryPeriod from "../owner/industry-period";
 import HourHighlights from "../owner/hour-highlights";
 import ClosingCheck from "../owner/closing-check";
 import RestaurantIntelligence from "./restaurant-intelligence-v4";
@@ -332,11 +333,12 @@ export default function CustomerHome(){
     leadTone="warn";
     cta=<a className="ow-btn" href={withSite("/site-health/",siteId)}>Check monitoring</a>;
   }else if(coverage!==null&&coverage<100){
-    title="Nothing needs review";
+    title="No reviewed items currently listed";
     body="Unverified time is not treated as quiet time.";
     leadTone="warn";
   }else if(coverage!==null){
-    title="Nothing needs your attention right now.";
+    // Do not claim "Nothing needs your attention right now." from an empty list.
+    title="No items currently awaiting review";
     body="Monitoring coverage is "+coverage+"% for the "+coverageScope+".";
   }else{
     body="Monitoring coverage for the current period is not verified yet.";
@@ -365,10 +367,9 @@ export default function CustomerHome(){
         <Stat label="Cameras working" value={camRatio?camRatio.replace("/"," of "):null} note={cams.length&&!connected?"not verified while disconnected":camSummary.unused_inputs?camSummary.unused_inputs+" recorder input"+(camSummary.unused_inputs===1?"":"s")+" with no camera":null}/>
       </div>
     </RailSection>
-    {businessProfile&&<SiteRailFacts profile={profile} day={day}/>}
     {staffFacts&&staffFacts.total>0&&<RailSection label="Staff today" action={<a href={withSite("/people/",siteId)}>People</a>}>
       <Stat label="Seen today" value={staffFacts.seen.length+" of "+staffFacts.total}/>
-      <Stat label="On site now" value={String(staffFacts.onSiteNow)}/>
+      <Stat label="Recognised in the last hour" value={String(staffFacts.onSiteNow)}/>
     </RailSection>}
     <RailSection label="Attention" action={<a href={withSite("/notifications/",siteId)}>Open</a>}>
       <Stat label="Needs review" value={String(attention.length)}/>
@@ -412,6 +413,7 @@ export default function CustomerHome(){
     {partial&&<Notice>Some parts of this overview could not be refreshed. Available information is shown.</Notice>}
     {busy?<Loading label="Loading WatchLog overview"/>:<>
       {!bh.business_discovery?.approved_at&&<Notice>Tell WatchLog about your business so setup reflects your priorities. <a href={withSite("/business-profile/",siteId)}>Complete business profile</a>.</Notice>}
+      <RoomOccupancy key={siteId} siteId={siteId} profile={profile.key} trim first/>
       <Lead tone={leadTone} title={title} body={body} action={cta} meta={coverageStatus}/>
 
       <Section first title="Needs attention" count={attention.length||null} action={<a href={withSite("/notifications/",siteId)}>View all</a>}>
@@ -425,40 +427,11 @@ export default function CustomerHome(){
 
       {staff&&<StaffToday attendance={staff.attendance} headcount={staff.headcount} coverage={currentCoverage} siteId={siteId}/>}
 
-      {peoplePeriod&&(businessProfile||restaurantComposer)?<Section title="What changed" note={"Last 7 days vs the 7 before · site time"}
-        action={restaurantView?<a href={withSite("/home/?view=restaurant",siteId)}>Restaurant view</a>:<a href={withSite("/analytics/",siteId)}>Insights</a>}>
-        <PeopleChange period={peoplePeriod}/>
-      </Section>:change&&<Section title="What changed" note={(change.kind==="restaurant"?"Last 7 service days vs the previous 7":"Last 7 "+profile.dayNoun+"s vs the previous 7")} action={<a href={withSite("/analytics/",siteId)}>Insights</a>}>
-        {change.ready?<>
-          <p style={{fontSize:15,fontWeight:600,color:"var(--ow-ink)",marginBottom:14}}>{change.headline}</p>
-          <div className="ow-grid2">
-            {change.days.length>0&&<Bars height={96} question={change.kind==="restaurant"?"Estimated covers by service day":change.chart} series={change.days} showValues={false}
-              legend={<><span>Observed</span>{change.days.some(d=>d.gap)&&<span className="gap">Not observed</span>}</>}/>}
-            <div><Compare rows={change.rows}/><div className="ow-legend" style={{marginTop:10}}><span>This period</span><span className="prev">Previous period</span></div></div>
-          </div>
-        </>:<Empty title="A reliable comparison is not ready yet.">WatchLog compares periods once enough days are observed in both.</Empty>}
-        <p className="ow-muted" style={{fontSize:12,marginTop:10}}>{change.qualifier}</p>
-      </Section>}
-
-      {businessProfile&&day&&(can.timeline||can.zones)&&<SiteOperations profile={profile} day={day} siteId={siteId} compact/>}
-      {restaurantComposer&&<>
-        <RoomOccupancy siteId={siteId} trim/>
-        <HourHighlights siteId={siteId} shown={1}/>
-        <ClosingCheck siteId={siteId} compact/>
-      </>}
-
-      {/* a restaurant Home skips the empty activity box: its real counts are in What changed */}
-      {!(businessProfile&&day&&(can.timeline||can.zones)&&!rules.length)&&!(restaurantComposer&&!completedMetrics.length&&!analyticsReady)&&<Section title={restaurantComposer&&completedMetrics.length?"Latest completed service day":businessProfile&&day&&(can.timeline||can.zones)?"Activity rules · last 24 hours":"Activity · last 24 hours"} action={<a href={withSite("/analytics/",siteId)}>Open insights</a>}>
-        {restaurantComposer&&completedMetrics.length?<>
-          {completedHighlights.length>0&&<p style={{fontSize:14,color:"var(--ow-ink)",marginBottom:12}}>{typeof completedHighlights[0]==="string"?completedHighlights[0]:(completedHighlights[0].title||"")}</p>}
-          <div className="ow-metrics">{completedMetrics.map(function(m,i){return <div className={"ow-metric"+(i===0?" primary":"")} key={(m.label||i)+"-"+i}><b className={m.value==null?"unknown":""}>{m.value==null?"Not available":String(m.value)}</b><span>{m.label||"Business metric"}</span></div>})}</div>
-        </>:analyticsReady?<>
-          <p style={{fontSize:14,color:"var(--ow-ink)",marginBottom:12}}>Configured counting rules report separate observations. These figures are not unique visitors or a combined activity total.</p>
-          {rules.length>0?<HBars question="Where activity came from" items={rules.slice(0,4).map(r=>({key:r.rule_id,label:r.name||"Activity rule",note:r.camera,value:num(r.count)}))}/>
-            :<div className="ow-metrics">{[["Visitor entries",summary.visitor_in],["Vehicle entries",summary.vehicles_in],["Area entries",summary.zone_entries],["After-hours activity",summary.after_hours]].map(([l,v])=><div className="ow-metric" key={l}><b>{fmt(v)}</b><span>{l}</span></div>)}</div>}
-          <p className="ow-muted" style={{fontSize:12,marginTop:10}}>Entries are counted at your counting lines; one person can be counted more than once.</p>
-        </>:<Empty title="Business activity insights are not ready yet." action={<a className="ow-btn quiet small" href={restaurantComposer?reportHref:withSite("/analytics/studio/",siteId)}>{restaurantComposer?"Open latest report":"Choose what to measure"}</a>}>Measured patterns appear here once this site has supported activity insights.</Empty>}
-      </Section>}
+      <IndustryPeriod siteId={siteId} profile={profile.key}/>
+      <Section title="What changed" note="A reliable comparison is not ready yet for every business metric. View measured patterns and historical reports." action={<a href={withSite("/analytics/",siteId)}>Open insights</a>}>
+        <Row title="Business reports" body={latestReportDate?reportDayLabel(latestReportDate):"Business activity insights are not ready yet."} action={<a href={reportHref}>View reports</a>}/>
+        {restaurantView&&<Row title="Existing restaurant analysis" body="Pilot-specific historical view; its figures require separate validation." action={<a href={withSite("/home/?view=restaurant",siteId)}>Open pilot view</a>}/>}
+      </Section>
 
       {nameless.length>0&&<Section title="Finish setting up">
         <div className="ow-rows">
