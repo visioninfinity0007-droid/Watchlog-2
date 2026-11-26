@@ -63,9 +63,9 @@ try{
  await nav('/admin/tenants/','Add customer');await click('Add customer');check(await until('Verified owner email'),'admin customer setup form');
  await nav('/admin/tenants/?tenant='+tenant+'&site='+site+'&tab=sites','Issue enrollment code');await click('Reports');check(await until('Report library'),'customer report tab');await click('Open report →');check(await until('Isolated QA report summary'),'report detail');
  await nav('/admin/analytics/?tenant='+tenant+'&site='+site,'Industry intelligence catalogue');check(await until('Save business profile'),'business profile editor');
- await nav('/admin/communications/?tenant='+tenant+'&site='+site,'Reason for access');await click('WhatsApp & email delivery');check(await until('Configured recipients'),'delivery pane');
- await nav('/admin/operations/','Installer inventory');check(await until('qa-computer'),'real inventory UI fixture');
- await nav('/admin/billing/','Agreed monthly charges');check(await until('Edit rate'),'rate editor list');await click('Edit rate');check(await ev('[...document.querySelectorAll("input")].some(x=>x.value==="12345")'),'rate editor prefill');
+ await nav('/admin/communications/?tenant='+tenant+'&site='+site,'Configured recipients');await click('Portal conversations');check(await until('Reason for access'),'conversation access pane');
+ await nav('/admin/operations/','Site health');await click('Installations');check(await until('Installer inventory'),'installation view');check(await until('qa-computer'),'real inventory UI fixture');
+ await nav('/admin/billing/','Agreed monthly charges');await click('Agreed monthly charges');check(await until('Edit rate'),'rate editor list');await click('Edit rate');check(await ev('[...document.querySelectorAll("input")].some(x=>x.value==="12345")'),'rate editor prefill');
  check(runtimeErrors.length===0,'no browser runtime exceptions');
  console.log('All isolated browser journey tests passed. No production HTTP calls or writes.');
 }finally{ws?.close();chrome.kill();server.close();await wait(500);await rm(profile,{recursive:true,force:true}).catch(()=>{});}

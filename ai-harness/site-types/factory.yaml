@@ -118,7 +118,7 @@ metric_definitions:
     definition: verified LIVE / RECOVERED / UNVERIFIED monitoring coverage for the window
 
 metric_status:
-  person_activity: {evidence: daily intelligence person activity per camera (events, 10-minute periods, first/last time), status: implemented}
+  person_activity: {evidence: "daily intelligence person activity per camera (events, 10-minute periods, first/last time)", status: implemented}
   peak_activity_hour: {evidence: daily intelligence peak hour, status: implemented}
   opening_closing_activity: {evidence: configured opening/closing + first/last activity per camera, status: implemented}
   after_hours_activity: {evidence: configured after-hours window + daily intelligence, status: implemented}
@@ -130,7 +130,7 @@ metric_status:
   materials_area_access: {evidence: episodes on raw_materials/finished_goods cameras, status: derivable}
   maintenance_after_hours: {evidence: episodes on maintenance cameras outside configured hours, status: derivable}
   dispatch_vehicle_dwell: {evidence: per-camera vehicle episode dwell_seconds, status: derivable}
-  period_comparison: {evidence: site-neutral period facts (wl_site_period, site-period-v1; pending migration 0143), status: derivable}
+  period_comparison: {evidence: "site-neutral period facts (wl_site_period, site-period-v1; pending migration 0143)", status: derivable}
   vehicle_site_time: {evidence: needs cross-camera vehicle correlation, status: requires_journey_logic}
   shift_level_activity: {evidence: only opening/closing are configured; shifts need configuration and validation, status: field_gated}
   ppe_safety_compliance: {evidence: no validated PPE/safety capability, status: field_gated}

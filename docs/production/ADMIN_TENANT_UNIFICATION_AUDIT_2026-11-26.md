@@ -1,0 +1,20 @@
+# Admin / tenant unification: release audit (2026-11-26)
+
+**Release status: NOT approved for production.** Development branch only. Baseline main was 4651c013; live portal was observed on 17f21f76. No production migration or deployment was performed for this branch.
+
+## Completed
+- Consolidated admin navigation, common panels and responsive header; customer workspace tabs; verified-owner creation dialog; subscription plan defaults, separated financial tabs, reasons/confirmations, report filters and links, audit search/date filters; report coverage vs configured camera overview; explicit communications site selection and delivery, installation inventory separate from site health.
+- Corrected malformed flow-map evidence descriptions in four site policies; regenerated 124 metric capability entries and policy-based dictionary. Definitions absent from policy are marked as such, not guessed. Site-specific calibration/readiness remains a separate factual gate.
+- New first-login business profile and account access for existing customers, one question per step, persisted drafts, resume/edit, working days and overnight hours, explicit approval and revision history. Existing enrollment and setup are preserved. AI question refinement uses existing provider routing and tenant-owned egress controls, category and topic only; guided questions remain available when no model is eligible. AI branch is not deployed or end-to-end verified against a provider.
+- Migration 0242 extends site context and onboarding; approval uses existing canonical context writer. No camera configuration is changed, no capability is auto-enabled. Rollback-only database execution as existing table owner passed scope, role, stale revision, validation, draft, approval, overnight and history checks. Transaction rolled back.
+- Home separates rule counts, avoids combined mixed units, rejects outdated responses after site switch, adds profile entry. Existing profile/period logic preserved.
+
+## Visual audit evidence
+Saved on authorized PC at G:\Coding projects\Vision Infinity\clients\watchlog\qa\admin-tenant-unification\ (baseline and successive passes). Test data in screenshot-only browser fixtures, not live customer records. Baseline 31 screenshots; pass 2 36; pass 3 39; combined pass 45. No browser runtime exceptions in pass 3 or combined pass. Combined browser tests included restaurant onboarding, save/resume, review and approve. Fixture tests do not prove production availability, auth or provider execution.
+
+## Open release gates / incomplete master prompt
+- Final full live authenticated audit including actual tenant dashboards and every customer workflow. Existing production session was not accessible to connected browser. Preserve older portal release until verified.
+- Six industry dashboards still need complete customer-specific UX and metric-by-metric validation; restaurant detail remains pilot-gated. Policy dictionary is not a full audited unit/calculation/UI-placement matrix. Existing reports and intelligence pipeline preserved, not a complete new personalized reporting release. Actual teacher attendance, people consent/accuracy, restaurant table calibration and optional integrations still require validation.
+- CRM: existing AKS public website lead intake uses a 15-minute dedup window and can start a sales sequence. It is not an authorized durable product-specific signup integration. A dedicated authenticated idempotent lead endpoint/outbox and no-automatic-outreach contract remain necessary. Do not call public website lead intake from signup. No leads or outreach created.
+- WhatsApp conversation integration and full actual delivery/installer workflows still require production validation. No unsupported remote operations added.
+- CI must pass; do not bypass branch protection or failed checks. Apply 0242 with existing owner role only after backups/rollback plan, review and CI; deploy compatible edge function and portal together; verify version, migrations and live paths, rollback app version if needed. No automatic production promotion from this branch.

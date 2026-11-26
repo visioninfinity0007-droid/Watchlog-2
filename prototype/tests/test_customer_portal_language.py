@@ -349,7 +349,8 @@ def main():
             if re.sub(r"\\s+", "", token) not in compact:
                 problems.append(f"owner-first nav missing primary job: {token}")
     for token in (
-        '["Cameras & Evidence","/control-room/","Control Room"]',
+        '["Cameras","/control-room/","Control Room"]',
+        '["Business profile","/business-profile/","Business Profile"]',
         '["System Health","/site-health/","Site Health"]',
         '["Setup & Support","/setup/","Setup"]',
         '["Account","/settings/","Settings"]',

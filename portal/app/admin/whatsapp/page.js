@@ -78,7 +78,7 @@ export default function AdminWhatsApp(){
   },[showing,state==="open",newQr,checkState]);// eslint-disable-line react-hooks/exhaustive-deps
 
   const can=canOperate(admin?.role);
-  const [title,body]=STATES[state]||["Checking…","Asking the WhatsApp gateway."];
+  const [title,body]=error?["Status unavailable","Check the connection again."]:STATES[state]||["Checking…","Asking the WhatsApp gateway."];
   return <div className="ow ow-admin"><AdminNav active="WhatsApp" admin={admin}/><main id="main" className="ow-main">
     <div className={styles.head}><div><div className={styles.role}>Messaging</div><h1>WhatsApp</h1>
       <p>Link the WatchLog WhatsApp number that sends daily reports to customers.{instance?" Gateway instance: "+instance+".":""}</p></div></div>
