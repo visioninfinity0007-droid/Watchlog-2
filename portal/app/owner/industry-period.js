@@ -32,6 +32,6 @@ export default function IndustryPeriod({siteId,profile,days=7}){
    });
    return <div key={card.label} style={{marginBottom:20}}><Bars height={95} question={card.label} series={series} showValues={days===7} legend={<><span>Peak people seen at once in one view</span><span className="gap">Not verified</span></>}/></div>;
   })}
-  <p className="ow-muted" style={{fontSize:12}}>Dates follow the configured weekly schedule. Exceptional closures and shift calendars require further configuration. These are observations, not attendance or complete site occupancy.</p>
+  <p className="ow-muted" style={{fontSize:12}}>Dates follow the approved operating calendar where configured. Earlier dates use the legacy weekly schedule; historical accuracy is not guaranteed. These are observations, not attendance or complete site occupancy.</p>
  </Section>;
 }

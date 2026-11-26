@@ -62,7 +62,7 @@ try{
  const check=(x,label)=>{if(!x)throw Error('FAIL '+label);console.log('PASS '+label)};
  const nav=async(path,label)=>{await send('Page.navigate',{url:base+path});check(await until(label),path+' '+label)};
  const click=async label=>{const expression='(()=>{const b=[...document.querySelectorAll("button,a")].find(b=>b.textContent.trim()==='+JSON.stringify(label)+');if(!b||b.disabled||!b.getClientRects().length)return false;b.click();return true})()';for(let i=0;i<65;i++){if(await ev(expression)){console.log('PASS click '+label);return}await wait(200)}throw Error('FAIL click '+label)};
- const dir=resolve('../qa/customer-intelligence-v2-release-fixture');await mkdir(dir,{recursive:true});
+ const dir=resolve('../qa/customer-intelligence-v2-delivery-fixture');await mkdir(dir,{recursive:true});
  const shots=[];
  const capture=async(name,path,after)=>{if(path){await send('Page.navigate',{url:base+path});await wait(1500)}if(after){try{await click(after);await wait(850)}catch(e){console.log('CLICK FAIL',name,e.message)}}await wait(500);const details=await ev('(()=>({url:location.pathname+location.search,headings:[...document.querySelectorAll("main h1,main h2,main h3")].map(x=>x.innerText),buttons:[...document.querySelectorAll("main button")].filter(x=>x.offsetWidth>0).map(x=>({text:x.innerText,disabled:x.disabled})),width:document.documentElement.scrollWidth,viewport:innerWidth,height:document.documentElement.scrollHeight,body:document.querySelector("main")?.innerText?.slice(0,1600)||""}))()');const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await writeFile(join(dir,name+'.png'),Buffer.from(shot.data,'base64'));shots.push({name,...details});console.log('CAPTURE',name,details.url,details.headings.slice(0,3).join(' | '));};
  delete fixtures.wl_platform_me;
@@ -84,6 +84,52 @@ try{
  fixtures.wl_restaurant_business_period=p=>({schema:"restaurant-business-period-v1",enabled:true,days:p.p_days,summary:{reconciled_service_days:p.p_days===7?4:12,avg_estimated_covers_per_reconciled_day:15,party_size_sample_sessions:20,avg_table_sessions_per_reconciled_day:5,average_party_size:3,median_time_to_first_service_minutes:4,first_service_sample_sessions:8},daily:[]});
  fixtures.wl_my_room_occupancy_v2=p=>({schema:"room-occupancy-v2",site_id:site,date:p.p_date||"2026-11-25",timezone:"Asia/Karachi",window:{schedule_configured:true,complete:true},hour_slots:hours,rooms:empty?[]:[{camera_id:cams[0].id,room:"Configured area",purpose:purposes[industry]||"general",hours:{[hours[0].key]:{max:0,avg:0},[hours[2].key]:{max:4,avg:2}}}],metrics:industry==="school"&&!empty?[{key:"people_entered",label:"Gate entries",total:7,confirmed_hours:2,hours:{[hours[0].key]:0,[hours[2].key]:7}},{key:"people_left",label:"Gate exits",total:3,confirmed_hours:1,hours:{[hours[2].key]:3}}]:[]});
  fixtures.wl_my_room_occupancy_period_v2=p=>({schema:"room-occupancy-period-v2",site_id:site,schedule_configured:true,days:Array.from({length:p.p_days},(_,i)=>({date:"2026-11-"+String(i+1).padStart(2,"0"),views:empty||i%2===1?[]:[{camera_id:cams[0].id,room:"Configured area",purpose:purposes[industry]||"general",peak:i===0?0:4,confirmed_hours:2}]}))});
+ let calendarRevision=0,calendarWritable=true,calendarWeekly={"1":[{"start":480,"end":720,"label":"Morning"}]},calendarExceptions={};
+ const calendar=()=>({schema:"business-calendar-v1",site_id:site,timezone:"Asia/Karachi",local_date:"2026-11-27",can_edit:calendarWritable,revision:calendarRevision,effective_from:calendarRevision?"2026-11-28":null,weekly:calendarWeekly,exceptions:calendarExceptions});
+ fixtures.wl_my_business_calendar=calendar;
+ fixtures.wl_save_business_calendar=p=>{
+  check(calendarWritable&&p.p_site_id===site&&p.p_expected_revision===calendarRevision,"calendar write scope and revision");
+  check(p.p_effective_from==="2026-11-28","future calendar date");
+  calendarRevision++;calendarWeekly=p.p_weekly;calendarExceptions=p.p_exceptions;return calendar();
+ };
+ await nav("/settings/?site="+site,"Operating calendar");
+ check(await until("Approve operating calendar"),"owner can approve calendar");
+ await click("Add closed or exceptional day");check(await until("2026-11-28 · Closed"),"holiday added");
+ await click("Approve operating calendar");check(await until("Latest approved revision 1"),"calendar saved");
+ await capture("calendar-owner");
+ calendarWritable=false;fixtures.wl_my_role="viewer";
+ await nav("/settings/?site="+site,"Only an owner or administrator can approve calendar changes");
+ check(await ev('![...document.querySelectorAll("button")].some(b=>b.textContent.includes("Approve operating calendar"))'),"viewer calendar read only");
+ await capture("calendar-viewer");
+ calendarWritable=true;fixtures.wl_my_role="owner";
+ await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
+ await nav("/settings/?site="+site,"Operating calendar");
+ await capture("calendar-mobile");
+ await send("Emulation.clearDeviceMetricsOverride");
+ fixtures.wl_recipients=()=>[{id:"fixture-wa",site_id:site,name:"Management",channel:"whatsapp",enabled:true},{id:"fixture-email",site_id:null,name:"Account team",channel:"email",enabled:true},{id:"other-site",site_id:"66666666-6666-4666-8666-666666666666",name:"Other site recipient",channel:"whatsapp",enabled:true}];
+ fixtures.wl_my_delivery_history_v2=p=>{
+  check(p.p_site_id===site&&p.p_days===90,"delivery history request is site scoped");
+  return {schema:"delivery-history-v2",site_id:site,timezone:"Asia/Karachi",items:[
+   {id:"outbox:a",date:"2026-11-25",channel:"whatsapp",status:"provider_accepted",recorded_at:now,attempts:1},
+   {id:"outbox:b",date:"2026-11-25",channel:"email",status:"failed",recorded_at:now,attempts:2},
+   {id:"outbox:c",date:"2026-11-24",channel:"email",status:"send_recorded",recorded_at:now,attempts:1},
+   {id:"outbox:d",date:"2026-11-24",channel:"whatsapp",status:"paused",recorded_at:now,attempts:0}
+  ]};
+ };
+ await nav("/reports/delivery/?site="+site,"Accepted by provider");
+ check(await until("Receipt has not been confirmed"),"provider acceptance not receipt");
+ check(await until("Send recorded"),"unconfirmed receipt state");
+ check(!(await ev('document.body.innerText')).includes("Other site recipient"),"other site recipients excluded");
+ await capture("delivery-owner");
+ fixtures.wl_my_role="viewer";
+ await nav("/reports/delivery/?site="+site,"Accepted by provider");
+ check(await ev('![...document.querySelectorAll("button")].some(b=>["Add recipient","Remove","Pause","Resume"].includes(b.textContent.trim()))'),"restricted viewer cannot manage recipients");
+ await capture("delivery-viewer");
+ fixtures.wl_my_role="owner";
+ await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
+ await nav("/reports/delivery/?site="+site,"Accepted by provider");
+ await capture("delivery-mobile");
+ await send("Emulation.clearDeviceMetricsOverride");
  for(industry of Object.keys(purposes)){
    cams[0].purpose=purposes[industry];
    await nav("/home/?site="+site,labels[industry]);

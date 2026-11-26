@@ -3,6 +3,10 @@
 create role anon;
 create role authenticated;
 create role service_role;
+create schema auth;
+create function auth.uid() returns uuid language sql stable as $$ select 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'::uuid $$;
+create table tenants(id uuid primary key);
+create table memberships(tenant_id uuid,user_id uuid,role text);
 create table sites(id uuid primary key,tenant_id uuid not null,timezone text);
 create table site_business_context(site_id uuid primary key,tenant_id uuid,open_time time,close_time time,overnight boolean,working_days int[]);
 create table cameras(id uuid primary key,tenant_id uuid,site_id uuid,channel text,name text,purpose text,is_configured boolean,is_canonical boolean);
@@ -20,6 +24,8 @@ create function wl_camera_label(p_id uuid) returns text language sql stable as $
 \ir ../supabase/migrations/0243_room_occupancy_truth.sql
 
 
+insert into tenants values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
+insert into memberships values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','cccccccc-cccc-4ccc-8ccc-cccccccccccc','owner');
 insert into sites values
  ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Asia/Karachi'),
  ('22222222-2222-4222-8222-222222222222','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','Asia/Karachi');
@@ -80,3 +86,8 @@ begin
  raise notice 'PASS seven-day period, exact peak, gap, bounded range and tenant scope';
 end $$;
 reset role;
+
+\ir ../supabase/migrations/0244_business_calendar.sql
+\ir customer_calendar_fixture.sql
+
+\ir customer_delivery_fixture.sql

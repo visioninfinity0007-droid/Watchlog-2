@@ -92,6 +92,8 @@ export default function RoomOccupancy({ siteId, date, title, first, trim, profil
 
   const heading = title || "People seen by area";
   if (data === undefined) return <Section first={first} title={heading}><Loading label="Loading room counts" /></Section>;
+  if(data?.window?.state==="closed")return <Section first={first} title={heading}><Empty title="Closed according to the operating calendar">No scheduled business-day measurements are expected for this date.</Empty></Section>;
+  if(data?.window?.state==="invalid")return <Section first={first} title={heading}><Empty title="Operating intervals need correction">Review the operating calendar in Settings before comparing this date.</Empty></Section>;
   const rooms = (data?.rooms || []).filter((r) => Object.keys(r.hours || {}).length);
   // 0192: total null = no hour confirmed; an hour saved as null was reviewed but not confirmed.
   const allMetrics = (data?.metrics || []).filter((m) => typeof m.total === "number" || m.total === null);
@@ -111,14 +113,14 @@ export default function RoomOccupancy({ siteId, date, title, first, trim, profil
   return <Section first={first} title={heading}
     note={(data.date||"")+" · "+(data.window?.schedule_configured?"business-day hours":"calendar-day hours (schedule not configured)")+" · "+(data.timezone||"site time")+". Peak people seen in each camera view, not unique people or combined room totals. A dash means the count is not confirmed."}>
     {profile&&<Metrics items={industryMetrics(profile, data)}/>}
-    {profile==="school"&&metrics.some(m=>["people_entered","people_left"].includes(m.key))&&<div style={{marginTop:16,marginBottom:16}}>
-      <h3>Gate movements during confirmed hours</h3>
-      <Metrics items={["people_entered","people_left"].map(k=>{const m=metrics.find(x=>x.key===k);return {label:k==="people_entered"?"Confirmed entries":"Confirmed exits",value:m?.total??null,note:m?m.confirmed_hours+" confirmed hours; crossings, not unique students":"No confirmed directional count"};})}/>
+    {["school","retail"].includes(profile)&&metrics.some(m=>["people_entered","people_left"].includes(m.key))&&<div style={{marginTop:16,marginBottom:16}}>
+      <h3>{profile==="school"?"Gate movements during confirmed hours":"Entrance movements during confirmed hours"}</h3>
+      <Metrics items={["people_entered","people_left"].map(k=>{const m=metrics.find(x=>x.key===k);return {label:k==="people_entered"?"Confirmed entries":"Confirmed exits",value:m?.total??null,note:m?m.confirmed_hours+" confirmed hours; crossings, not unique "+(profile==="school"?"students":"shoppers"):"No confirmed directional count"};})}/>
       {metrics.filter(m=>["people_entered","people_left"].includes(m.key)).map(m=><div key={m.key} style={{marginTop:12}}><Bars question={m.key==="people_entered"?"Entries by hour":"Exits by hour"} height={100} series={cols.map(h=>({label:slotLabel(data,h),value:m.hours?.[h]??null,gap:typeof m.hours?.[h]!=="number"}))}/></div>)}
     </div>}
     {top && top.max > 0 && <p style={{ fontSize: 14, margin: "0 0 10px" }}>
       Highest observed count: <b>{top.room}</b>, up to <b>{top.max}</b> {top.max === 1 ? "person" : "people"} at {slotLabel(data,top.hour)}.
-      {metrics.map((m) => <span key={m.key}> · {m.label}: <b>{metricTotal(m)}</b></span>)}
+      {metrics.filter(m=>typeof m.total==="number").map((m) => <span key={m.key}> · {m.label}: <b>{metricTotal(m)}</b></span>)}
     </p>}
     <div className="ow-scroll-x" role="region" aria-label="People in each room by hour" tabIndex={0}>
       <table className="ow-table ow-table-grid" style={{ minWidth: 150 + cols.length * 40 }}>
