@@ -107,7 +107,7 @@ metric_definitions:
     definition: verified LIVE / RECOVERED / UNVERIFIED monitoring coverage for the window
 
 metric_status:
-  person_activity: {evidence: daily intelligence person activity per camera (events, 10-minute periods, first/last time), status: implemented}
+  person_activity: {evidence: "daily intelligence person activity per camera (events, 10-minute periods, first/last time)", status: implemented}
   peak_activity_hour: {evidence: daily intelligence peak hour, status: implemented}
   opening_closing_activity: {evidence: configured opening/closing + first/last activity per camera, status: implemented}
   after_hours_activity: {evidence: configured after-hours window + daily intelligence, status: implemented}
@@ -120,7 +120,7 @@ metric_status:
   checkout_activity: {evidence: episodes on checkout/queue_area cameras, status: derivable}
   quiet_periods: {evidence: activity episodes + coverage classes for the same window, status: derivable}
   stock_room_after_hours: {evidence: episodes on stock_room cameras outside configured hours, status: derivable}
-  period_comparison: {evidence: site-neutral period facts (wl_site_period, site-period-v1; pending migration 0143), status: derivable}
+  period_comparison: {evidence: "site-neutral period facts (wl_site_period, site-period-v1; pending migration 0143)", status: derivable}
   footfall_unique_visitors: {evidence: needs a validated counting line, status: field_gated}
   queue_length_or_wait: {evidence: no validated queue capability, status: field_gated}
   staff_vs_customer_split: {evidence: no validated staff/customer separation, status: field_gated}

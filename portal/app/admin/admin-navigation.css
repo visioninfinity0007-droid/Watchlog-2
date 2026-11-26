@@ -18,3 +18,29 @@
 
 /* Use the existing cool-neutral brand surfaces only in administration. */
 .ow.ow-admin{--ow-paper:var(--color-surface-subtle);--ow-raised:var(--color-surface);--ow-line:var(--color-line);--ow-line-strong:color-mix(in srgb,var(--color-ink) 22%,var(--color-surface));--ow-text:var(--color-ink);--ow-muted:var(--color-muted)}
+
+/* Unified admin workspace. Scoped to admin; customer portal is unchanged. */
+.ow-admin .ow-main{padding-top:28px;min-width:0}
+.ow-admin .ow-nav .ow-nav-link span{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35}
+.ow-admin .ow-nav .ow-nav-close{color:var(--ow-ink)!important}
+.ow-admin .ow-nav-links{min-height:0;overflow-y:auto}
+.ow-admin .ow-main .admin-status-pair{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--ow-muted);padding:6px 10px;background:var(--ow-raised);border:1px solid var(--ow-line);border-radius:var(--ow-r-control)}
+.admin-subnav{display:flex;gap:8px;flex-wrap:wrap;padding:0 0 16px}
+.ow-admin .ow-main .admin-subnav button[aria-pressed=true]{border-color:var(--ow-violet);color:var(--ow-violet);background:color-mix(in srgb,var(--ow-violet) 8%,var(--ow-raised))}
+.admin-disclosure{margin-bottom:16px;border:1px solid var(--ow-line);border-radius:var(--ow-r-surface);background:var(--ow-raised);padding:16px}
+.admin-disclosure summary{cursor:pointer;font-weight:650}
+.admin-disclosure[open] summary{margin-bottom:16px}
+.ow-admin .admin-create-dialog{background:var(--ow-raised);color:var(--ow-ink);border:1px solid var(--ow-line);border-radius:var(--ow-r-surface);padding:0;width:min(720px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;margin:auto}
+.ow-admin .admin-create-dialog::backdrop{background:rgba(20,25,40,.52)}
+.admin-dialog-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:20px;border-bottom:1px solid var(--ow-line)}
+.admin-dialog-head h2{font-size:20px;margin:0 0 5px}.admin-dialog-head p{font-size:13px;color:var(--ow-muted);margin:0}
+@media(max-width:760px){.ow-admin .ow-main{padding-top:76px!important}.ow-admin .ow-topbar{background:var(--ow-raised);border-bottom:1px solid var(--ow-line)}.ow-admin .ow-topbar a,.ow-admin .ow-topbar b,.ow-admin .ow-topbar .ow-admin-menu{color:var(--ow-ink)!important}}
+
+.ow-admin .ow-nav .admin-nav-root{display:grid;grid-template-columns:minmax(0,1fr) 28px;gap:2px;align-items:center}
+.ow-admin .ow-nav .admin-nav-root:has(>a:last-child){grid-template-columns:1fr}
+.ow-admin .ow-nav .admin-nav-expand,.ow-admin .ow-nav .admin-nav-admin{background:transparent;border:0;color:var(--ow-text);cursor:pointer}
+.ow-admin .ow-nav .admin-nav-expand{padding:4px;min-height:32px;font-size:16px}
+.ow-admin .ow-nav .admin-nav-admin{display:grid;grid-template-columns:17px 1fr 16px;gap:10px;align-items:center;width:100%;text-align:left;font-size:12.5px;padding:11px 10px;border-radius:var(--ow-r-control)}
+.ow-admin .ow-nav .admin-nav-children{margin:3px 0 3px 14px;border-left:1px solid var(--ow-line);padding-left:6px}
+.ow-admin .ow-nav .admin-nav-children .ow-nav-link{font-size:12px;min-height:34px}
+.ow-admin .ow-nav .admin-nav-expand:hover,.ow-admin .ow-nav .admin-nav-admin:hover{background:color-mix(in srgb,var(--ow-violet) 5%,var(--ow-raised))}

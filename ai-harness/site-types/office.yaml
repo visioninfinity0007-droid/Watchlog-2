@@ -152,14 +152,14 @@ response_policy:
     - state camera-mapping uncertainty before role-specific conclusions
 
 metric_status:
-  activity_detections: {evidence: daily intelligence person activity per camera (events, 10-minute periods, first/last time), status: implemented}
+  activity_detections: {evidence: "daily intelligence person activity per camera (events, 10-minute periods, first/last time)", status: implemented}
   peak_activity_hour: {evidence: daily intelligence peak hour, status: implemented}
   opening_activity: {evidence: configured opening + first activity per camera, status: implemented}
   closing_activity: {evidence: configured closing + last activity per camera, status: implemented}
   after_hours_presence: {evidence: configured after-hours window + daily intelligence, status: implemented}
   attention_items: {evidence: incidents/attention, status: implemented}
   monitoring_coverage: {evidence: live/recovered/unverified seconds, status: implemented}
-  period_comparison_7_30: {evidence: office 7/30-day comparison (person activity, after-hours, attention, coverage), status: implemented}
+  period_comparison_7_30: {evidence: "office 7/30-day comparison (person activity, after-hours, attention, coverage)", status: implemented}
   activity_rule_counts: {evidence: line crossing / zone presence counts per rule, status: implemented}
   reception_activity: {evidence: activity episodes on reception cameras, status: derivable}
   meeting_area_dwell: {evidence: per-camera person episode dwell_seconds on meeting_area cameras, status: derivable}

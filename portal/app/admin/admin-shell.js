@@ -14,9 +14,9 @@ const TABS = [
   ["Analytics", "/admin/analytics/", "analytics", "Service delivery", "Analytics & setup"],
   ["Reports", "/admin/reports/", "reports", "Service delivery", "Reports & intelligence"],
   ["Communications", "/admin/communications/", "ask", "Service delivery", "Communications"],
-  ["WhatsApp", "/admin/whatsapp/", "ask", "Service delivery", "WhatsApp connection"],
+  ["WhatsApp", "/admin/whatsapp/", "ask", "Service delivery", "WhatsApp settings"],
   ["Support", "/admin/support/", "setup", "Service delivery", "Support"],
-  ["Capacity", "/admin/capacity/", "system health", "Administration", "Infrastructure & capacity"],
+  ["Capacity", "/admin/capacity/", "system health", "Administration", "Capacity"],
   ["Feedback", "/admin/feedback/", "attention", "Administration", "Feedback"],
   ["Audit", "/admin/audit/", "archive", "Administration", "Audit"],
   ["Admins", "/admin/admins/", "account", "Administration", "Admins"],
@@ -53,6 +53,7 @@ export function roleLabel(role) {
 // a top bar with a menu button on phones. Pages render inside <div className="ow ow-admin">.
 export function AdminNav({ active, admin }) {
   const [open, setOpen] = useState(false);
+  const [expanded,setExpanded]=useState(()=>({operations:["Operations","Analytics","Support"].includes(active),communications:["Communications","WhatsApp","Feedback"].includes(active),administration:["Capacity","Audit","Admins","AI & Models"].includes(active)}));
   useEffect(() => {
     if (!open) return;
     const close = e => { if (e.key === "Escape") setOpen(false); };
@@ -77,7 +78,16 @@ export function AdminNav({ active, admin }) {
       </div>
       <div className="ow-nav-label">Admin{admin?.role ? " · " + roleLabel(admin.role) : ""}</div>
       <nav className="ow-nav-links" aria-label="Admin navigation">
-        {["Business","Service delivery","Administration"].map(group=><div key={group} className="admin-nav-group"><div className="admin-nav-group-label">{group}</div>{tabs.filter(t=>t[3]===group).map(([label,href,icon,,display])=><a key={href} href={href} aria-current={active===label?"page":undefined} className={"ow-nav-link"+(active===label?" active":"")}><PortalIcon name={icon}/><span>{display}</span></a>)}</div>)}
+        {[
+          {name:"Business",items:["Overview","Customers","Commercial"]},
+          {name:"Service",items:["Operations","Reports","Communications"]},
+          {name:"Platform",items:[]}
+        ].map(group=><div key={group.name} className="admin-nav-group"><div className="admin-nav-group-label">{group.name}</div>{group.items.map(label=>{
+          const t=tabs.find(x=>x[0]===label);if(!t)return null;
+          const sub=label==="Operations"?["Analytics","Support"]:label==="Communications"?["WhatsApp","Feedback"]:[];
+          const key=label==="Operations"?"operations":"communications";
+          return <div key={label} className="admin-nav-branch"><div className="admin-nav-root"><a href={t[1]} aria-current={active===label?"page":undefined} className={"ow-nav-link"+(active===label?" active":"")}><PortalIcon name={t[2]}/><span>{t[4]}</span></a>{sub.length>0&&<button type="button" className="admin-nav-expand" aria-expanded={!!expanded[key]} aria-label={(expanded[key]?"Collapse ":"Expand ")+label} onClick={()=>setExpanded(e=>({...e,[key]:!e[key]}))}>{expanded[key]?"−":"+"}</button>}</div>{sub.length>0&&expanded[key]&&<div className="admin-nav-children">{tabs.filter(x=>sub.includes(x[0])).map(([l,href,icon,,display])=><a key={href} href={href} aria-current={active===l?"page":undefined} className={"ow-nav-link"+(active===l?" active":"")}><PortalIcon name={icon}/><span>{display}</span></a>)}</div>}</div>;
+        })}{group.name==="Platform"&&<><button type="button" className="admin-nav-admin" aria-expanded={!!expanded.administration} onClick={()=>setExpanded(e=>({...e,administration:!e.administration}))}><PortalIcon name="account"/><span>Administration</span><span aria-hidden="true">{expanded.administration?"−":"+"}</span></button>{expanded.administration&&<div className="admin-nav-children">{tabs.filter(x=>["Capacity","Audit","Admins","AI & Models"].includes(x[0])).map(([l,href,icon,,display])=><a key={href} href={href} aria-current={active===l?"page":undefined} className={"ow-nav-link"+(active===l?" active":"")}><PortalIcon name={icon}/><span>{display}</span></a>)}</div>}</>}</div>)}
       </nav>
       <div className="ow-nav-foot">
         {admin?.email && <div className="ow-nav-user" title={admin.email}>{admin.email}</div>}

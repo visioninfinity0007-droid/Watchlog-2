@@ -20,6 +20,7 @@ export default function CustomerSettingsV2(){
 
       <Section title="Account and team" note="These settings apply to every site on this account.">
         <div className="ow-rows">
+          <Row compact tone="neutral" title="Business profile" body="Confirm your industry, operating hours and management priorities." action={<a href={"/business-profile/?site="+encodeURIComponent(s.siteId||"")}>Open profile</a>}/>
           <Row compact tone="neutral" title="Team" body="People with access, their roles and pending invitations." action={<a href="/team/">Manage team</a>}/>
           <Row compact tone="neutral" title="Plan, billing and agreements" body="Current plan, account status, payments and documents." action={<a href="/settings/account/">Open</a>}/>
           <Row compact tone="neutral" title="Your sign-in" body={s.email||"Signed in"} meta={[s.role?"Role: "+s.role.replace(/^./,c=>c.toUpperCase()):null]}/>

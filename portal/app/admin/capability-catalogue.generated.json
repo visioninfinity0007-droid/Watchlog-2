@@ -2,9 +2,7 @@
   "office": [
     {
       "key": "activity_detections",
-      "evidence": "daily intelligence person activity per camera (events",
-      "10-minute periods": null,
-      "first/last time)": null,
+      "evidence": "daily intelligence person activity per camera (events, 10-minute periods, first/last time)",
       "status": "implemented"
     },
     {
@@ -39,10 +37,7 @@
     },
     {
       "key": "period_comparison_7_30",
-      "evidence": "office 7/30-day comparison (person activity",
-      "after-hours": null,
-      "attention": null,
-      "coverage)": null,
+      "evidence": "office 7/30-day comparison (person activity, after-hours, attention, coverage)",
       "status": "implemented"
     },
     {
@@ -308,9 +303,7 @@
   "retail": [
     {
       "key": "person_activity",
-      "evidence": "daily intelligence person activity per camera (events",
-      "10-minute periods": null,
-      "first/last time)": null,
+      "evidence": "daily intelligence person activity per camera (events, 10-minute periods, first/last time)",
       "status": "implemented"
     },
     {
@@ -375,8 +368,7 @@
     },
     {
       "key": "period_comparison",
-      "evidence": "site-neutral period facts (wl_site_period",
-      "site-period-v1; pending migration 0143)": null,
+      "evidence": "site-neutral period facts (wl_site_period, site-period-v1; pending migration 0143)",
       "status": "derivable"
     },
     {
@@ -423,9 +415,7 @@
   "factory": [
     {
       "key": "person_activity",
-      "evidence": "daily intelligence person activity per camera (events",
-      "10-minute periods": null,
-      "first/last time)": null,
+      "evidence": "daily intelligence person activity per camera (events, 10-minute periods, first/last time)",
       "status": "implemented"
     },
     {
@@ -485,8 +475,7 @@
     },
     {
       "key": "period_comparison",
-      "evidence": "site-neutral period facts (wl_site_period",
-      "site-period-v1; pending migration 0143)": null,
+      "evidence": "site-neutral period facts (wl_site_period, site-period-v1; pending migration 0143)",
       "status": "derivable"
     },
     {
@@ -533,9 +522,7 @@
   "warehouse": [
     {
       "key": "person_activity",
-      "evidence": "daily intelligence person activity per camera (events",
-      "10-minute periods": null,
-      "first/last time)": null,
+      "evidence": "daily intelligence person activity per camera (events, 10-minute periods, first/last time)",
       "status": "implemented"
     },
     {
@@ -595,8 +582,7 @@
     },
     {
       "key": "period_comparison",
-      "evidence": "site-neutral period facts (wl_site_period",
-      "site-period-v1; pending migration 0143)": null,
+      "evidence": "site-neutral period facts (wl_site_period, site-period-v1; pending migration 0143)",
       "status": "derivable"
     },
     {
