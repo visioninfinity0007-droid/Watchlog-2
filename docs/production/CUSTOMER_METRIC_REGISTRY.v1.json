@@ -19,9 +19,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "internal diagnostic only",
+      "review_status": "excluded_customer_headline",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Activity detections",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "daily intelligence person activity per camera (events, 10-minute periods, first/last time)",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "not a customer KPI",
+      "reporting_placement": "not a customer KPI",
+      "ai_availability": "not a people or business total",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "office.peak_activity_hour",
@@ -33,9 +48,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Peak activity hour",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "daily intelligence peak hour",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "office.opening_activity",
@@ -50,9 +80,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Opening activity",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "configured opening + first activity per camera",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "office.closing_activity",
@@ -67,9 +112,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Closing activity",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "configured closing + last activity per camera",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "office.after_hours_presence",
@@ -84,9 +144,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "After hours presence",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "configured after-hours window + daily intelligence",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "office.attention_items",
@@ -95,12 +170,27 @@
       "policy_status": "implemented",
       "policy_prerequisite": "incidents/attention",
       "definition": null,
-      "unit": null,
-      "aggregation": null,
-      "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "unit": "reviewed items",
+      "aggregation": "count reviewed relevant concerns; not raw detection counts",
+      "source_contract": "wl_notifications and saved report concerns",
+      "customer_placement": "Safety & Security / Reports",
+      "review_status": "contract_mapped_candidate",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Attention items",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "incidents/attention",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "confirmed hours for directional counts; qualifying sessions for dining; scheduled interval for coverage; reviewed items for concerns",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "Safety & Security / Reports",
+      "reporting_placement": "only qualified figures for matching date and scope",
+      "ai_availability": "qualified source only; never infer missing numbers",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "office.monitoring_coverage",
@@ -112,12 +202,27 @@
         "class": "measured",
         "definition": "verified LIVE / RECOVERED / UNVERIFIED monitoring coverage for the window"
       },
-      "unit": null,
-      "aggregation": null,
-      "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "unit": "ratio",
+      "aggregation": "governed covered interval divided by scheduled interval",
+      "source_contract": "wl_my_business_day_monitoring",
+      "customer_placement": "My System / report limitations",
+      "review_status": "contract_mapped_candidate",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Monitoring coverage",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "live/recovered/unverified seconds",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "confirmed hours for directional counts; qualifying sessions for dining; scheduled interval for coverage; reviewed items for concerns",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "My System / report limitations",
+      "reporting_placement": "only qualified figures for matching date and scope",
+      "ai_availability": "qualified source only; never infer missing numbers",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "office.period_comparison_7_30",
@@ -129,9 +234,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Period comparison 7 30",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "office 7/30-day comparison (person activity, after-hours, attention, coverage)",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "office.activity_rule_counts",
@@ -143,9 +263,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "internal diagnostic only",
+      "review_status": "excluded_customer_headline",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Activity rule counts",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "line crossing / zone presence counts per rule",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "not a customer KPI",
+      "reporting_placement": "not a customer KPI",
+      "ai_availability": "not a people or business total",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "office.reception_activity",
@@ -157,9 +292,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Reception activity",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "activity episodes on reception cameras",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "office.meeting_area_dwell",
@@ -171,9 +321,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Meeting area dwell",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "per-camera person episode dwell_seconds on meeting_area cameras",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "office.restricted_area_activity",
@@ -188,9 +353,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Restricted area activity",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "episodes on restricted/management cameras",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "office.parking_vehicle_dwell",
@@ -202,9 +382,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Parking vehicle dwell",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "per-camera vehicle episode dwell_seconds",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "office.quiet_periods",
@@ -216,9 +411,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Quiet periods",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "activity episodes + coverage classes for the same window",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "office.vehicle_site_time",
@@ -230,9 +440,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Vehicle site time",
+      "release_gate": "validated complete journey logic",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "needs cross-camera vehicle correlation",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "office.visitor_count",
@@ -244,9 +469,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Visitor count",
+      "release_gate": "authorized field calibration and measurement validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "needs a validated counting line and visitor separation",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "office.staff_vs_visitor_split",
@@ -258,9 +498,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Staff vs visitor split",
+      "release_gate": "authorized field calibration and measurement validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "no validated staff/visitor separation",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "office.attendance_or_hours_worked",
@@ -272,9 +527,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "integration dependent",
+      "review_status": "external_dependency",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Attendance or hours worked",
+      "release_gate": "authorized authoritative integration",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "requires HR/access-control records",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "hidden until authorized integration is validated",
+      "reporting_placement": "external source only",
+      "ai_availability": "unavailable until authorized integration",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "school.activity_detections",
@@ -294,9 +564,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "internal diagnostic only",
+      "review_status": "excluded_customer_headline",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Activity detections",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "daily intelligence activity per camera",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "not a customer KPI",
+      "reporting_placement": "not a customer KPI",
+      "ai_availability": "not a people or business total",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "school.people_entered",
@@ -314,12 +599,27 @@
           "unique_people"
         ]
       },
-      "unit": null,
-      "aggregation": null,
-      "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "unit": "crossings",
+      "aggregation": "sum confirmed directional counts only",
+      "source_contract": "wl_my_room_occupancy_v2.metrics[people_entered]",
+      "customer_placement": "School Insights / Reports",
+      "review_status": "contract_mapped_candidate",
+      "site_readiness": "not_evaluated",
+      "customer_label": "People entered",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "review custom metric on the counting camera",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "confirmed hours for directional counts; qualifying sessions for dining; scheduled interval for coverage; reviewed items for concerns",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "School Insights / Reports",
+      "reporting_placement": "only qualified figures for matching date and scope",
+      "ai_availability": "qualified source only; never infer missing numbers",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "school.people_left",
@@ -336,12 +636,27 @@
           "unique_people"
         ]
       },
-      "unit": null,
-      "aggregation": null,
-      "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "unit": "crossings",
+      "aggregation": "sum confirmed directional counts only",
+      "source_contract": "wl_my_room_occupancy_v2.metrics[people_left]",
+      "customer_placement": "School Insights / Reports",
+      "review_status": "contract_mapped_candidate",
+      "site_readiness": "not_evaluated",
+      "customer_label": "People left",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "review custom metric on the counting camera",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "confirmed hours for directional counts; qualifying sessions for dining; scheduled interval for coverage; reviewed items for concerns",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "School Insights / Reports",
+      "reporting_placement": "only qualified figures for matching date and scope",
+      "ai_availability": "qualified source only; never infer missing numbers",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "school.arrival_activity",
@@ -357,9 +672,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Arrival activity",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "configured opening + gate/entrance activity",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "school.dismissal_activity",
@@ -374,9 +704,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Dismissal activity",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "configured close + gate/entrance activity",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "school.after_hours_presence",
@@ -391,9 +736,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "After hours presence",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "configured after-hours window + daily intelligence",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "school.attention_items",
@@ -402,12 +762,27 @@
       "policy_status": "implemented",
       "policy_prerequisite": "incidents/attention",
       "definition": null,
-      "unit": null,
-      "aggregation": null,
-      "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "unit": "reviewed items",
+      "aggregation": "count reviewed relevant concerns; not raw detection counts",
+      "source_contract": "wl_notifications and saved report concerns",
+      "customer_placement": "Safety & Security / Reports",
+      "review_status": "contract_mapped_candidate",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Attention items",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "incidents/attention",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "confirmed hours for directional counts; qualifying sessions for dining; scheduled interval for coverage; reviewed items for concerns",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "Safety & Security / Reports",
+      "reporting_placement": "only qualified figures for matching date and scope",
+      "ai_availability": "qualified source only; never infer missing numbers",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "school.monitoring_coverage",
@@ -419,12 +794,27 @@
         "class": "measured",
         "definition": "verified LIVE / RECOVERED / UNVERIFIED monitoring coverage for the window"
       },
-      "unit": null,
-      "aggregation": null,
-      "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "unit": "ratio",
+      "aggregation": "governed covered interval divided by scheduled interval",
+      "source_contract": "wl_my_business_day_monitoring",
+      "customer_placement": "My System / report limitations",
+      "review_status": "contract_mapped_candidate",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Monitoring coverage",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "live/recovered/unverified seconds",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "confirmed hours for directional counts; qualifying sessions for dining; scheduled interval for coverage; reviewed items for concerns",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "My System / report limitations",
+      "reporting_placement": "only qualified figures for matching date and scope",
+      "ai_availability": "qualified source only; never infer missing numbers",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "school.attendance",
@@ -436,9 +826,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "integration dependent",
+      "review_status": "external_dependency",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Attendance",
+      "release_gate": "authorized authoritative integration",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "needs the school's own attendance register",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "hidden until authorized integration is validated",
+      "reporting_placement": "external source only",
+      "ai_availability": "unavailable until authorized integration",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.visible_diners",
@@ -450,9 +855,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Visible diners",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "restaurant camera review of dining-floor cameras",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.occupied_tables",
@@ -464,9 +884,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Occupied tables",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "calibrated table anchors (calibrated sites only)",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.table_utilization_pct",
@@ -478,9 +913,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Table utilization pct",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "calibrated table anchors over valid observations",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.estimated_table_sessions",
@@ -489,12 +939,27 @@
       "policy_status": "implemented",
       "policy_prerequisite": "calibrated table occupancy changes",
       "definition": null,
-      "unit": null,
-      "aggregation": null,
-      "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "unit": "estimated sessions",
+      "aggregation": "reconciled qualifying physical-table sessions",
+      "source_contract": "wl_restaurant_business_day.metrics.estimated_table_sessions",
+      "customer_placement": "Dining sessions / Reports / Ask",
+      "review_status": "contract_mapped_candidate",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Estimated table sessions",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "calibrated table occupancy changes",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "confirmed hours for directional counts; qualifying sessions for dining; scheduled interval for coverage; reviewed items for concerns",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "Dining sessions / Reports / Ask",
+      "reporting_placement": "only qualified figures for matching date and scope",
+      "ai_availability": "qualified source only; never infer missing numbers",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.estimated_covers",
@@ -503,12 +968,27 @@
       "policy_status": "implemented",
       "policy_prerequisite": "de-duplicated peak visible party size per estimated table session",
       "definition": null,
-      "unit": null,
-      "aggregation": null,
-      "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "unit": "estimated covers",
+      "aggregation": "reconciled peak party size per qualifying session",
+      "source_contract": "wl_restaurant_business_day.metrics.estimated_covers",
+      "customer_placement": "Dining sessions / Reports / Ask",
+      "review_status": "contract_mapped_candidate",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Estimated covers",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "de-duplicated peak visible party size per estimated table session",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "confirmed hours for directional counts; qualifying sessions for dining; scheduled interval for coverage; reviewed items for concerns",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "Dining sessions / Reports / Ask",
+      "reporting_placement": "only qualified figures for matching date and scope",
+      "ai_availability": "qualified source only; never infer missing numbers",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.modeled_full_day_covers",
@@ -520,9 +1000,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Modeled full day covers",
+      "release_gate": "authorized field calibration and measurement validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "represented covers plus explicit bounded model for unverified trading time",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.visual_gender_presentation_estimate",
@@ -534,9 +1029,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "excluded from this release",
+      "review_status": "excluded_release_scope",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Visual gender presentation estimate",
+      "release_gate": "authorized field calibration and measurement validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "de-duplicated diner/session-level visible presentation with unclear retained",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "excluded",
+      "reporting_placement": "excluded",
+      "ai_availability": "excluded",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.average_party_size",
@@ -545,12 +1055,27 @@
       "policy_status": "derivable",
       "policy_prerequisite": "estimated covers divided by qualifying table sessions",
       "definition": null,
-      "unit": null,
-      "aggregation": null,
-      "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "unit": "people per qualifying session",
+      "aggregation": "estimated covers divided by cover sample sessions",
+      "source_contract": "wl_restaurant_business_day.metrics.average_party_size",
+      "customer_placement": "Dining sessions / Reports / Ask",
+      "review_status": "contract_mapped_candidate",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Average party size",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "estimated covers divided by qualifying table sessions",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "confirmed hours for directional counts; qualifying sessions for dining; scheduled interval for coverage; reviewed items for concerns",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "Dining sessions / Reports / Ask",
+      "reporting_placement": "only qualified figures for matching date and scope",
+      "ai_availability": "qualified source only; never infer missing numbers",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.party_size_mix",
@@ -559,12 +1084,27 @@
       "policy_status": "derivable",
       "policy_prerequisite": "qualifying table sessions grouped by neutral visible party-size buckets",
       "definition": null,
-      "unit": null,
-      "aggregation": null,
-      "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "unit": "sessions by visible party-size group",
+      "aggregation": "reconciled session counts per bucket",
+      "source_contract": "wl_restaurant_business_day.metrics.party_size_mix",
+      "customer_placement": "Reports",
+      "review_status": "contract_mapped_candidate",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Party size mix",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "qualifying table sessions grouped by neutral visible party-size buckets",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "confirmed hours for directional counts; qualifying sessions for dining; scheduled interval for coverage; reviewed items for concerns",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "Reports",
+      "reporting_placement": "only qualified figures for matching date and scope",
+      "ai_availability": "qualified source only; never infer missing numbers",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.largest_visible_party",
@@ -573,12 +1113,27 @@
       "policy_status": "derivable",
       "policy_prerequisite": "maximum qualifying party size including joined-table parties",
       "definition": null,
-      "unit": null,
-      "aggregation": null,
-      "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "unit": "people in qualified party",
+      "aggregation": "maximum visible party in reconciled sessions",
+      "source_contract": "wl_restaurant_business_day.metrics.largest_visible_party",
+      "customer_placement": "Reports",
+      "review_status": "contract_mapped_candidate",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Largest visible party",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "maximum qualifying party size including joined-table parties",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "confirmed hours for directional counts; qualifying sessions for dining; scheduled interval for coverage; reviewed items for concerns",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "Reports",
+      "reporting_placement": "only qualified figures for matching date and scope",
+      "ai_availability": "qualified source only; never infer missing numbers",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.session_starts_by_period",
@@ -587,12 +1142,27 @@
       "policy_status": "derivable",
       "policy_prerequisite": "qualifying estimated table-session starts grouped by business period",
       "definition": null,
-      "unit": null,
-      "aggregation": null,
-      "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "unit": "sessions",
+      "aggregation": "reconciled session starts by period",
+      "source_contract": "wl_restaurant_business_day.metrics.session_starts_by_period",
+      "customer_placement": "Reports",
+      "review_status": "contract_mapped_candidate",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Session starts by period",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "qualifying estimated table-session starts grouped by business period",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "confirmed hours for directional counts; qualifying sessions for dining; scheduled interval for coverage; reviewed items for concerns",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "Reports",
+      "reporting_placement": "only qualified figures for matching date and scope",
+      "ai_availability": "qualified source only; never infer missing numbers",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.table_turnover",
@@ -601,12 +1171,27 @@
       "policy_status": "derivable",
       "policy_prerequisite": "qualifying session starts per calibrated physical table/zone",
       "definition": null,
-      "unit": null,
-      "aggregation": null,
-      "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "unit": "sessions per physical table",
+      "aggregation": "qualified reconciled sessions by table",
+      "source_contract": "wl_restaurant_business_day.metrics.table_turnover",
+      "customer_placement": "Reports",
+      "review_status": "contract_mapped_candidate",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Table turnover",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "qualifying session starts per calibrated physical table/zone",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "confirmed hours for directional counts; qualifying sessions for dining; scheduled interval for coverage; reviewed items for concerns",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "Reports",
+      "reporting_placement": "only qualified figures for matching date and scope",
+      "ai_availability": "qualified source only; never infer missing numbers",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.visible_table_service_actions",
@@ -618,9 +1203,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Visible table service actions",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "defensible table-service actions in dining views",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.observed_time_to_first_service_minutes",
@@ -629,12 +1229,27 @@
       "policy_status": "derivable",
       "policy_prerequisite": "seated-to-first visible table-service interaction; bounded by actual observation interval",
       "definition": null,
-      "unit": null,
-      "aggregation": null,
-      "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "unit": "minutes",
+      "aggregation": "median of qualified observed intervals",
+      "source_contract": "wl_restaurant_business_day.metrics.median_time_to_first_service_minutes",
+      "customer_placement": "Dining sessions / Reports / Ask",
+      "review_status": "contract_mapped_candidate",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Observed time to first service minutes",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "seated-to-first visible table-service interaction; bounded by actual observation interval",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "confirmed hours for directional counts; qualifying sessions for dining; scheduled interval for coverage; reviewed items for concerns",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "Dining sessions / Reports / Ask",
+      "reporting_placement": "only qualified figures for matching date and scope",
+      "ai_availability": "qualified source only; never infer missing numbers",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.served_table_sessions",
@@ -643,12 +1258,27 @@
       "policy_status": "implemented",
       "policy_prerequisite": "food visibly present in an estimated table session",
       "definition": null,
-      "unit": null,
-      "aggregation": null,
-      "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "unit": "sessions",
+      "aggregation": "qualified sessions with visible served items",
+      "source_contract": "wl_restaurant_business_day.metrics.served_sessions",
+      "customer_placement": "Reports",
+      "review_status": "contract_mapped_candidate",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Served table sessions",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "food visibly present in an estimated table session",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "confirmed hours for directional counts; qualifying sessions for dining; scheduled interval for coverage; reviewed items for concerns",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "Reports",
+      "reporting_placement": "only qualified figures for matching date and scope",
+      "ai_availability": "qualified source only; never infer missing numbers",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.served_session_rate",
@@ -657,12 +1287,27 @@
       "policy_status": "derivable",
       "policy_prerequisite": "served qualifying sessions divided by qualifying occupied sessions",
       "definition": null,
-      "unit": null,
-      "aggregation": null,
-      "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "unit": "percent",
+      "aggregation": "served sessions divided by eligible served-rate sample",
+      "source_contract": "wl_restaurant_business_day.metrics.served_session_rate_pct",
+      "customer_placement": "Reports",
+      "review_status": "contract_mapped_candidate",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Served session rate",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "served qualifying sessions divided by qualifying occupied sessions",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "confirmed hours for directional counts; qualifying sessions for dining; scheduled interval for coverage; reviewed items for concerns",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "Reports",
+      "reporting_placement": "only qualified figures for matching date and scope",
+      "ai_availability": "qualified source only; never infer missing numbers",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.observed_time_to_food_minutes",
@@ -671,12 +1316,27 @@
       "policy_status": "implemented",
       "policy_prerequisite": "seated-to-food visible evidence; bounded by the actual observation interval",
       "definition": null,
-      "unit": null,
-      "aggregation": null,
-      "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "unit": "minutes",
+      "aggregation": "median of qualified observed intervals",
+      "source_contract": "wl_restaurant_business_day.metrics.median_time_to_first_served_items_minutes",
+      "customer_placement": "Dining sessions / Reports / Ask",
+      "review_status": "contract_mapped_candidate",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Observed time to food minutes",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "seated-to-food visible evidence; bounded by the actual observation interval",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "confirmed hours for directional counts; qualifying sessions for dining; scheduled interval for coverage; reviewed items for concerns",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "Dining sessions / Reports / Ask",
+      "reporting_placement": "only qualified figures for matching date and scope",
+      "ai_availability": "qualified source only; never infer missing numbers",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.minimum_observed_dwell_minutes",
@@ -685,12 +1345,27 @@
       "policy_status": "implemented",
       "policy_prerequisite": "first-to-last occupied observation",
       "definition": null,
-      "unit": null,
-      "aggregation": null,
-      "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "unit": "minutes",
+      "aggregation": "median lower-bound observed session duration",
+      "source_contract": "wl_restaurant_business_day.metrics.median_minimum_observed_dwell_minutes",
+      "customer_placement": "Reports / Ask",
+      "review_status": "contract_mapped_candidate",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Minimum observed dwell minutes",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "first-to-last occupied observation",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "confirmed hours for directional counts; qualifying sessions for dining; scheduled interval for coverage; reviewed items for concerns",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "Reports / Ask",
+      "reporting_placement": "only qualified figures for matching date and scope",
+      "ai_availability": "qualified source only; never infer missing numbers",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.kitchen_load",
@@ -702,9 +1377,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Kitchen load",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "restaurant camera review of kitchen cameras",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.handoff_load",
@@ -716,9 +1406,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Handoff load",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "restaurant camera review of service-handoff cameras",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.opening_closing_activity",
@@ -730,9 +1435,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Opening closing activity",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "configured service-day opening/closing + first/last activity per camera",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.after_hours_activity",
@@ -744,9 +1464,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "After hours activity",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "configured after-hours window + daily intelligence",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.peak_activity_hour",
@@ -758,9 +1493,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Peak activity hour",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "daily intelligence peak hour",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.attention_items",
@@ -769,12 +1519,27 @@
       "policy_status": "implemented",
       "policy_prerequisite": "incidents/attention",
       "definition": null,
-      "unit": null,
-      "aggregation": null,
-      "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "unit": "reviewed items",
+      "aggregation": "count reviewed relevant concerns; not raw detection counts",
+      "source_contract": "wl_notifications and saved report concerns",
+      "customer_placement": "Safety & Security / Reports",
+      "review_status": "contract_mapped_candidate",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Attention items",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "incidents/attention",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "confirmed hours for directional counts; qualifying sessions for dining; scheduled interval for coverage; reviewed items for concerns",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "Safety & Security / Reports",
+      "reporting_placement": "only qualified figures for matching date and scope",
+      "ai_availability": "qualified source only; never infer missing numbers",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.monitoring_coverage",
@@ -783,12 +1548,27 @@
       "policy_status": "implemented",
       "policy_prerequisite": "live/recovered/unverified seconds",
       "definition": null,
-      "unit": null,
-      "aggregation": null,
-      "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "unit": "ratio",
+      "aggregation": "governed covered interval divided by scheduled interval",
+      "source_contract": "wl_my_business_day_monitoring",
+      "customer_placement": "My System / report limitations",
+      "review_status": "contract_mapped_candidate",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Monitoring coverage",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "live/recovered/unverified seconds",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "confirmed hours for directional counts; qualifying sessions for dining; scheduled interval for coverage; reviewed items for concerns",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "My System / report limitations",
+      "reporting_placement": "only qualified figures for matching date and scope",
+      "ai_availability": "qualified source only; never infer missing numbers",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.activity_rule_counts",
@@ -800,9 +1580,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "internal diagnostic only",
+      "review_status": "excluded_customer_headline",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Activity rule counts",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "line crossing / zone presence counts per rule",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "not a customer KPI",
+      "reporting_placement": "not a customer KPI",
+      "ai_availability": "not a people or business total",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.period_comparison",
@@ -814,9 +1609,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Period comparison",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "daily intelligence + restaurant reports across completed service days",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.customer_footfall",
@@ -828,9 +1638,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Customer footfall",
+      "release_gate": "authorized field calibration and measurement validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "needs a validated customer-entry counting line",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.counter_queue_length",
@@ -842,9 +1667,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Counter queue length",
+      "release_gate": "authorized field calibration and measurement validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "needs validated counter geometry",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.staff_vs_customer_split",
@@ -856,9 +1696,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Staff vs customer split",
+      "release_gate": "authorized field calibration and measurement validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "no validated staff/customer separation beyond role context",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.sales_revenue_or_pos_timing",
@@ -870,9 +1725,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "integration dependent",
+      "review_status": "external_dependency",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Sales revenue or pos timing",
+      "release_gate": "authorized authoritative integration",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "requires POS data",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "hidden until authorized integration is validated",
+      "reporting_placement": "external source only",
+      "ai_availability": "unavailable until authorized integration",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "restaurant.attendance",
@@ -884,9 +1754,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "integration dependent",
+      "review_status": "external_dependency",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Attendance",
+      "release_gate": "authorized authoritative integration",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "requires HR/rota records",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "hidden until authorized integration is validated",
+      "reporting_placement": "external source only",
+      "ai_availability": "unavailable until authorized integration",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "retail.person_activity",
@@ -898,9 +1783,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "internal diagnostic only",
+      "review_status": "excluded_customer_headline",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Person activity",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "daily intelligence person activity per camera (events, 10-minute periods, first/last time)",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "not a customer KPI",
+      "reporting_placement": "not a customer KPI",
+      "ai_availability": "not a people or business total",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "retail.peak_activity_hour",
@@ -912,9 +1812,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Peak activity hour",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "daily intelligence peak hour",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "retail.opening_closing_activity",
@@ -926,9 +1841,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Opening closing activity",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "configured opening/closing + first/last activity per camera",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "retail.after_hours_activity",
@@ -943,9 +1873,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "After hours activity",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "configured after-hours window + daily intelligence",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "retail.attention_items",
@@ -954,12 +1899,27 @@
       "policy_status": "implemented",
       "policy_prerequisite": "incidents/attention",
       "definition": null,
-      "unit": null,
-      "aggregation": null,
-      "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "unit": "reviewed items",
+      "aggregation": "count reviewed relevant concerns; not raw detection counts",
+      "source_contract": "wl_notifications and saved report concerns",
+      "customer_placement": "Safety & Security / Reports",
+      "review_status": "contract_mapped_candidate",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Attention items",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "incidents/attention",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "confirmed hours for directional counts; qualifying sessions for dining; scheduled interval for coverage; reviewed items for concerns",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "Safety & Security / Reports",
+      "reporting_placement": "only qualified figures for matching date and scope",
+      "ai_availability": "qualified source only; never infer missing numbers",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "retail.monitoring_coverage",
@@ -971,12 +1931,27 @@
         "class": "measured",
         "definition": "verified LIVE / RECOVERED / UNVERIFIED monitoring coverage for the window"
       },
-      "unit": null,
-      "aggregation": null,
-      "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "unit": "ratio",
+      "aggregation": "governed covered interval divided by scheduled interval",
+      "source_contract": "wl_my_business_day_monitoring",
+      "customer_placement": "My System / report limitations",
+      "review_status": "contract_mapped_candidate",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Monitoring coverage",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "live/recovered/unverified seconds",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "confirmed hours for directional counts; qualifying sessions for dining; scheduled interval for coverage; reviewed items for concerns",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "My System / report limitations",
+      "reporting_placement": "only qualified figures for matching date and scope",
+      "ai_availability": "qualified source only; never infer missing numbers",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "retail.activity_rule_counts",
@@ -996,9 +1971,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "internal diagnostic only",
+      "review_status": "excluded_customer_headline",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Activity rule counts",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "line crossing / zone presence counts per rule",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "not a customer KPI",
+      "reporting_placement": "not a customer KPI",
+      "ai_availability": "not a people or business total",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "retail.entrance_activity",
@@ -1019,9 +2009,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Entrance activity",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "daily intelligence + episodes on entrance cameras",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "retail.sales_floor_activity",
@@ -1041,9 +2046,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Sales floor activity",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "activity episodes filtered by sales_floor/product_zone/promotional_zone purpose",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "retail.zone_dwell",
@@ -1064,9 +2084,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Zone dwell",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "per-camera person episode dwell_seconds",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "retail.checkout_activity",
@@ -1087,9 +2122,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Checkout activity",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "episodes on checkout/queue_area cameras",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "retail.quiet_periods",
@@ -1109,9 +2159,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Quiet periods",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "activity episodes + coverage classes for the same window",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "retail.stock_room_after_hours",
@@ -1123,9 +2188,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Stock room after hours",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "episodes on stock_room cameras outside configured hours",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "retail.period_comparison",
@@ -1137,9 +2217,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Period comparison",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "site-neutral period facts (wl_site_period, site-period-v1; pending migration 0143)",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "retail.footfall_unique_visitors",
@@ -1151,9 +2246,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Footfall unique visitors",
+      "release_gate": "authorized field calibration and measurement validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "needs a validated counting line",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "retail.queue_length_or_wait",
@@ -1165,9 +2275,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Queue length or wait",
+      "release_gate": "authorized field calibration and measurement validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "no validated queue capability",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "retail.staff_vs_customer_split",
@@ -1179,9 +2304,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Staff vs customer split",
+      "release_gate": "authorized field calibration and measurement validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "no validated staff/customer separation",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "retail.customer_journey_in_store",
@@ -1193,9 +2333,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "excluded from this release",
+      "review_status": "excluded_release_scope",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Customer journey in store",
+      "release_gate": "validated complete journey logic",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "needs cross-camera correlation",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "excluded",
+      "reporting_placement": "excluded",
+      "ai_availability": "excluded",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "retail.sales_or_revenue",
@@ -1207,9 +2362,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "integration dependent",
+      "review_status": "external_dependency",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Sales or revenue",
+      "release_gate": "authorized authoritative integration",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "requires POS data",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "hidden until authorized integration is validated",
+      "reporting_placement": "external source only",
+      "ai_availability": "unavailable until authorized integration",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "retail.conversion_rate",
@@ -1221,9 +2391,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "integration dependent",
+      "review_status": "external_dependency",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Conversion rate",
+      "release_gate": "authorized authoritative integration",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "requires POS transactions + validated footfall",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "hidden until authorized integration is validated",
+      "reporting_placement": "external source only",
+      "ai_availability": "unavailable until authorized integration",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "retail.basket_or_till_timing",
@@ -1235,9 +2420,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "integration dependent",
+      "review_status": "external_dependency",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Basket or till timing",
+      "release_gate": "authorized authoritative integration",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "requires POS data",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "hidden until authorized integration is validated",
+      "reporting_placement": "external source only",
+      "ai_availability": "unavailable until authorized integration",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "retail.attendance",
@@ -1249,9 +2449,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "integration dependent",
+      "review_status": "external_dependency",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Attendance",
+      "release_gate": "authorized authoritative integration",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "requires HR/rota records",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "hidden until authorized integration is validated",
+      "reporting_placement": "external source only",
+      "ai_availability": "unavailable until authorized integration",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "factory.person_activity",
@@ -1272,9 +2487,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "internal diagnostic only",
+      "review_status": "excluded_customer_headline",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Person activity",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "daily intelligence person activity per camera (events, 10-minute periods, first/last time)",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "not a customer KPI",
+      "reporting_placement": "not a customer KPI",
+      "ai_availability": "not a people or business total",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "factory.peak_activity_hour",
@@ -1286,9 +2516,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Peak activity hour",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "daily intelligence peak hour",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "factory.opening_closing_activity",
@@ -1300,9 +2545,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Opening closing activity",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "configured opening/closing + first/last activity per camera",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "factory.after_hours_activity",
@@ -1317,9 +2577,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "After hours activity",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "configured after-hours window + daily intelligence",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "factory.attention_items",
@@ -1328,12 +2603,27 @@
       "policy_status": "implemented",
       "policy_prerequisite": "incidents/attention",
       "definition": null,
-      "unit": null,
-      "aggregation": null,
-      "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "unit": "reviewed items",
+      "aggregation": "count reviewed relevant concerns; not raw detection counts",
+      "source_contract": "wl_notifications and saved report concerns",
+      "customer_placement": "Safety & Security / Reports",
+      "review_status": "contract_mapped_candidate",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Attention items",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "incidents/attention",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "confirmed hours for directional counts; qualifying sessions for dining; scheduled interval for coverage; reviewed items for concerns",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "Safety & Security / Reports",
+      "reporting_placement": "only qualified figures for matching date and scope",
+      "ai_availability": "qualified source only; never infer missing numbers",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "factory.monitoring_coverage",
@@ -1345,12 +2635,27 @@
         "class": "measured",
         "definition": "verified LIVE / RECOVERED / UNVERIFIED monitoring coverage for the window"
       },
-      "unit": null,
-      "aggregation": null,
-      "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "unit": "ratio",
+      "aggregation": "governed covered interval divided by scheduled interval",
+      "source_contract": "wl_my_business_day_monitoring",
+      "customer_placement": "My System / report limitations",
+      "review_status": "contract_mapped_candidate",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Monitoring coverage",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "live/recovered/unverified seconds",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "confirmed hours for directional counts; qualifying sessions for dining; scheduled interval for coverage; reviewed items for concerns",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "My System / report limitations",
+      "reporting_placement": "only qualified figures for matching date and scope",
+      "ai_availability": "qualified source only; never infer missing numbers",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "factory.activity_rule_counts",
@@ -1370,9 +2675,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "internal diagnostic only",
+      "review_status": "excluded_customer_headline",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Activity rule counts",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "line crossing / zone presence counts per rule",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "not a customer KPI",
+      "reporting_placement": "not a customer KPI",
+      "ai_availability": "not a people or business total",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "factory.production_area_activity",
@@ -1393,9 +2713,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Production area activity",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "activity episodes filtered by production_zone/assembly/packing purpose",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "factory.quiet_periods",
@@ -1416,9 +2751,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Quiet periods",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "activity episodes + coverage classes for the same window",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "factory.materials_area_access",
@@ -1438,9 +2788,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Materials area access",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "episodes on raw_materials/finished_goods cameras",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "factory.maintenance_after_hours",
@@ -1452,9 +2817,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Maintenance after hours",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "episodes on maintenance cameras outside configured hours",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "factory.dispatch_vehicle_dwell",
@@ -1475,9 +2855,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Dispatch vehicle dwell",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "per-camera vehicle episode dwell_seconds",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "factory.period_comparison",
@@ -1489,9 +2884,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Period comparison",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "site-neutral period facts (wl_site_period, site-period-v1; pending migration 0143)",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "factory.vehicle_site_time",
@@ -1503,9 +2913,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Vehicle site time",
+      "release_gate": "validated complete journey logic",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "needs cross-camera vehicle correlation",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "factory.shift_level_activity",
@@ -1517,9 +2942,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Shift level activity",
+      "release_gate": "authorized field calibration and measurement validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "only opening/closing are configured; shifts need configuration and validation",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "factory.ppe_safety_compliance",
@@ -1531,9 +2971,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Ppe safety compliance",
+      "release_gate": "authorized field calibration and measurement validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "no validated PPE/safety capability",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "factory.staff_count_per_zone",
@@ -1545,9 +3000,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Staff count per zone",
+      "release_gate": "authorized field calibration and measurement validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "no validated unique counting",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "factory.production_output",
@@ -1559,9 +3029,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "integration dependent",
+      "review_status": "external_dependency",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Production output",
+      "release_gate": "authorized authoritative integration",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "requires MES/ERP production records",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "hidden until authorized integration is validated",
+      "reporting_placement": "external source only",
+      "ai_availability": "unavailable until authorized integration",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "factory.machine_downtime_or_oee",
@@ -1573,9 +3058,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "integration dependent",
+      "review_status": "external_dependency",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Machine downtime or oee",
+      "release_gate": "authorized authoritative integration",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "requires machine/MES data",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "hidden until authorized integration is validated",
+      "reporting_placement": "external source only",
+      "ai_availability": "unavailable until authorized integration",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "factory.orders_or_tonnes",
@@ -1587,9 +3087,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "integration dependent",
+      "review_status": "external_dependency",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Orders or tonnes",
+      "release_gate": "authorized authoritative integration",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "requires ERP/dispatch/weighbridge data",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "hidden until authorized integration is validated",
+      "reporting_placement": "external source only",
+      "ai_availability": "unavailable until authorized integration",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "factory.attendance",
@@ -1601,9 +3116,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "integration dependent",
+      "review_status": "external_dependency",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Attendance",
+      "release_gate": "authorized authoritative integration",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "requires HR/access-control records",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "hidden until authorized integration is validated",
+      "reporting_placement": "external source only",
+      "ai_availability": "unavailable until authorized integration",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "warehouse.person_activity",
@@ -1624,9 +3154,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "internal diagnostic only",
+      "review_status": "excluded_customer_headline",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Person activity",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "daily intelligence person activity per camera (events, 10-minute periods, first/last time)",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "not a customer KPI",
+      "reporting_placement": "not a customer KPI",
+      "ai_availability": "not a people or business total",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "warehouse.peak_activity_hour",
@@ -1638,9 +3183,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Peak activity hour",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "daily intelligence peak hour",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "warehouse.opening_closing_activity",
@@ -1652,9 +3212,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Opening closing activity",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "configured opening/closing + first/last activity per camera",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "warehouse.after_hours_activity",
@@ -1669,9 +3244,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "After hours activity",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "configured after-hours window + daily intelligence",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "warehouse.attention_items",
@@ -1680,12 +3270,27 @@
       "policy_status": "implemented",
       "policy_prerequisite": "incidents/attention",
       "definition": null,
-      "unit": null,
-      "aggregation": null,
-      "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "unit": "reviewed items",
+      "aggregation": "count reviewed relevant concerns; not raw detection counts",
+      "source_contract": "wl_notifications and saved report concerns",
+      "customer_placement": "Safety & Security / Reports",
+      "review_status": "contract_mapped_candidate",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Attention items",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "incidents/attention",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "confirmed hours for directional counts; qualifying sessions for dining; scheduled interval for coverage; reviewed items for concerns",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "Safety & Security / Reports",
+      "reporting_placement": "only qualified figures for matching date and scope",
+      "ai_availability": "qualified source only; never infer missing numbers",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "warehouse.monitoring_coverage",
@@ -1697,12 +3302,27 @@
         "class": "measured",
         "definition": "verified LIVE / RECOVERED / UNVERIFIED monitoring coverage for the window"
       },
-      "unit": null,
-      "aggregation": null,
-      "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "unit": "ratio",
+      "aggregation": "governed covered interval divided by scheduled interval",
+      "source_contract": "wl_my_business_day_monitoring",
+      "customer_placement": "My System / report limitations",
+      "review_status": "contract_mapped_candidate",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Monitoring coverage",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "live/recovered/unverified seconds",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "confirmed hours for directional counts; qualifying sessions for dining; scheduled interval for coverage; reviewed items for concerns",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "My System / report limitations",
+      "reporting_placement": "only qualified figures for matching date and scope",
+      "ai_availability": "qualified source only; never infer missing numbers",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "warehouse.activity_rule_counts",
@@ -1722,9 +3342,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "internal diagnostic only",
+      "review_status": "excluded_customer_headline",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Activity rule counts",
+      "release_gate": "source and site readiness validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "line crossing / zone presence counts per rule",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "not a customer KPI",
+      "reporting_placement": "not a customer KPI",
+      "ai_availability": "not a people or business total",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "warehouse.dock_activity",
@@ -1745,9 +3380,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Dock activity",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "activity episodes filtered by receiving/loading_dock/dispatch camera purpose",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "warehouse.dock_vehicle_dwell",
@@ -1768,9 +3418,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Dock vehicle dwell",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "per-camera vehicle episode dwell_seconds",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "warehouse.gate_vehicle_activity",
@@ -1790,9 +3455,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Gate vehicle activity",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "vehicle episodes on gate cameras",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "warehouse.quiet_periods",
@@ -1813,9 +3493,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Quiet periods",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "activity episodes + coverage classes for the same window",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "warehouse.restricted_storage_after_hours",
@@ -1827,9 +3522,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Restricted storage after hours",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "episodes on restricted_storage cameras outside configured hours",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "warehouse.period_comparison",
@@ -1841,9 +3551,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Period comparison",
+      "release_gate": "governed implementation and source reconciliation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "site-neutral period facts (wl_site_period, site-period-v1; pending migration 0143)",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "warehouse.vehicle_site_time",
@@ -1855,9 +3580,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Vehicle site time",
+      "release_gate": "validated complete journey logic",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "needs cross-camera vehicle correlation gate-to-dock-to-gate",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "warehouse.vehicle_turnaround",
@@ -1869,9 +3609,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Vehicle turnaround",
+      "release_gate": "validated complete journey logic",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "needs cross-camera vehicle correlation",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "warehouse.forklift_activity",
@@ -1883,9 +3638,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Forklift activity",
+      "release_gate": "authorized field calibration and measurement validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "no validated forklift object class (person/vehicle only)",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "warehouse.ppe_safety_compliance",
@@ -1897,9 +3667,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Ppe safety compliance",
+      "release_gate": "authorized field calibration and measurement validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "no validated PPE/safety capability",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "warehouse.staff_vs_visitor_split",
@@ -1911,9 +3696,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Staff vs visitor split",
+      "release_gate": "authorized field calibration and measurement validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "no validated staff/visitor separation",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "warehouse.unique_people_or_vehicles",
@@ -1925,9 +3725,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
+      "customer_placement": "not released as a new numeric KPI",
       "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "site_readiness": "not_evaluated",
+      "customer_label": "Unique people or vehicles",
+      "release_gate": "authorized field calibration and measurement validation",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "no validated unique counting",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "withheld until contract verified",
+      "reporting_placement": "withheld until contract verified",
+      "ai_availability": "withheld as a numerical claim until contract verified",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "warehouse.shipment_throughput",
@@ -1939,9 +3754,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "integration dependent",
+      "review_status": "external_dependency",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Shipment throughput",
+      "release_gate": "authorized authoritative integration",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "requires WMS/dispatch records",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "hidden until authorized integration is validated",
+      "reporting_placement": "external source only",
+      "ai_availability": "unavailable until authorized integration",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "warehouse.orders_or_tonnes",
@@ -1953,9 +3783,24 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "integration dependent",
+      "review_status": "external_dependency",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Orders or tonnes",
+      "release_gate": "authorized authoritative integration",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "requires WMS/ERP/weighbridge data",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "hidden until authorized integration is validated",
+      "reporting_placement": "external source only",
+      "ai_availability": "unavailable until authorized integration",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
     },
     {
       "id": "warehouse.attendance",
@@ -1967,9 +3812,49 @@
       "unit": null,
       "aggregation": null,
       "source_contract": null,
-      "customer_placement": null,
-      "review_status": "requires_metric_contract_review",
-      "site_readiness": "not_evaluated"
+      "customer_placement": "integration dependent",
+      "review_status": "external_dependency",
+      "site_readiness": "not_evaluated",
+      "customer_label": "Attendance",
+      "release_gate": "authorized authoritative integration",
+      "availability": "not_asserted",
+      "supported_time_ranges": [
+        "site-local business day",
+        "configured working-day periods where supported"
+      ],
+      "prerequisites": "requires HR/access-control records",
+      "quality_requirement": "confirmed eligible observation or authoritative source; missing measurement is unknown",
+      "sample_denominator": "requires documented denominator before release",
+      "permissions": "authorized tenant/site access; named people and external data require additional role checks",
+      "frontend_placement": "hidden until authorized integration is validated",
+      "reporting_placement": "external source only",
+      "ai_availability": "unavailable until authorized integration",
+      "validation_status": "policy inventory reviewed; live metric readiness not asserted"
+    }
+  ],
+  "additional_contracts": [
+    {
+      "id": "shared.per_view_peak",
+      "unit": "people seen at once in a single view",
+      "source": "wl_my_room_occupancy_v2",
+      "aggregation": "maximum qualified hourly per-view count; never sum camera peaks",
+      "placements": [
+        "Overview",
+        "Business Insights",
+        "Reports",
+        "Ask WatchLog"
+      ],
+      "readiness": "full-schema rollback checks passed; actual configured view availability varies",
+      "window": "site-local configured business day; complete elapsed UTC-hour slots only",
+      "limitations": "not unique people, current presence or site-wide occupancy"
+    },
+    {
+      "id": "shared.per_view_peak_period",
+      "unit": "daily per-view peak people",
+      "source": "wl_my_room_occupancy_period_v2",
+      "aggregation": "7/30 configured completed business-day windows; no imputed days",
+      "readiness": "fixture and full-schema rollback tested; current weekly schedule only",
+      "limitations": "historical schedule versions, holidays and shifts not yet supported"
     }
   ]
 }

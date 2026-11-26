@@ -193,7 +193,7 @@ export function Bars({series,question,legend,showValues=true,height}){
     <div className="ow-bars" style={height?{height}:undefined} role="img" aria-label={(question||"Chart")+": "+series.map(s=>s.label+" "+(s.gap?"not verified":s.value)).join(", ")}>
       {series.map((s,i)=><div key={i} tabIndex={0} data-tip={s.title||(s.label+": "+(s.gap?"not watched":(s.display??s.value)))} style={{"--i":i}}>
         {showValues&&!s.gap&&s.showValue!==false&&Number(s.value)>0&&<span className="ow-bar-val" style={{bottom:Math.max(2,(Number(s.value)/max)*100)+"%"}}>{s.display??s.value}</span>}
-        <i className={"ow-bar"+(s.gap?" gap":s.prev?" prev":s.peak?" peak":"")} style={s.gap?undefined:{height:Math.max(1.5,(Number(s.value||0)/max)*100)+"%"}}/>
+        <i className={"ow-bar"+(s.gap?" gap":s.prev?" prev":s.peak?" peak":"")} style={s.gap||num(s.value)===null?undefined:{height:Math.max(0,(Number(s.value||0)/max)*100)+"%"}}/>
       </div>)}
     </div>
     <div className="ow-bars-labels" aria-hidden="true">{series.map((s,i)=><span key={i}>{s.label}</span>)}</div>
@@ -207,7 +207,7 @@ export function HBars({items,question}){
     {question&&<figcaption className="ow-chart-q">{question}</figcaption>}
     <div className="ow-hbars">{items.map((x,i)=><div className="ow-hbar" key={x.key||i}>
       <span>{x.label}{x.note&&<small>{x.note}</small>}</span>
-      <i aria-hidden="true"><i style={{width:Math.max(2,(Number(x.value||0)/max)*100)+"%"}}/></i>
+      <i aria-hidden="true"><i style={{width:Math.max(0,(Number(x.value||0)/max)*100)+"%"}}/></i>
       <b>{fmt(x.value)}</b>
     </div>)}</div>
   </figure>;
@@ -216,14 +216,16 @@ export function HBars({items,question}){
 // Current vs previous governed period. A row is drawn only when both values exist.
 export function Compare({rows}){
   return <div className="ow-compare">{rows.map((r,i)=>{
-    const max=Math.max(1,Number(r.current||0),Number(r.previous||0));
+    const current=num(r.current),previous=num(r.previous);
+    const max=Math.max(1,current??0,previous??0);
+    const width=n=>n===null?null:Math.max(0,n/max*100)+"%";
     return <div className="ow-compare-row" key={r.label||i}>
-      <span>{r.label}{r.note&&<small>{r.note}</small>}</span>
+      <span>{r.label}{r.note&&<small>{r.note}</small>}<small>This period: {current===null?"Not confirmed":current} · Previous: {previous===null?"Not confirmed":previous}</small></span>
       <div className="ow-compare-bars" aria-hidden="true">
-        <i style={{width:Math.max(2,(Number(r.current||0)/max)*100)+"%"}}/>
-        <i className="prev" style={{width:Math.max(2,(Number(r.previous||0)/max)*100)+"%"}}/>
+        {current!==null&&<i style={{width:width(current)}}/>}
+        {previous!==null&&<i className="prev" style={{width:width(previous)}}/>}
       </div>
-      <Delta value={r.delta} suffix={r.suffix} label={r.deltaLabel}/>
+      <Delta value={current===null||previous===null?null:r.delta} suffix={r.suffix} label={current===null||previous===null?"No comparison":r.deltaLabel}/>
     </div>;
   })}</div>;
 }

@@ -5,6 +5,7 @@ import {withSite} from "../site-context";
 import {supabase,say} from "../../lib/supabase";
 import useReport from "./use-report";
 import UnifiedRestaurantReport from "./unified-restaurant-report";
+import IndustryPeriod from "../owner/industry-period";
 import {deriveSiteDay,eligible,askQuestions,acceptPeriod,periodMeasure,periodAreas} from "../owner/site-profiles";
 import {SiteOperations,SiteRailFacts,operationalLead} from "../owner/site-modules";
 import {coverageTruth,OwnerPage,Lead,Section,Row,Metrics,Status,Ledger,RailSection,Stat,Figure,Summary,Bars,HBars,Compare,Delta,Empty,Loading,Notice,fmt as fmtN,wasLabel,wasPct} from "../owner/ui";
@@ -86,7 +87,7 @@ function OfficePeriodReport({data,days,profile}){
   const m=periodMeasure(profile),areas=periodAreas(profile,data);
   const observed=Number(s.observed_days||0),prevObserved=Number(p.observed_days||0),minimum=Math.min(4,Number(s.days||days));
   const comparable=observed>=minimum&&prevObserved>=minimum;
-  const series=daily.map(d=>{const seen=Number(d.coverage_ratio||0)>0;return{label:days===7?dayShort(d.date):shortDate(d.date).replace(/ .*/,""),value:seen?Number(d[m.key]||0):0,gap:!seen,prev:!d.working_day&&seen,title:d.date+": "+(seen?fmtN(d[m.key])+" · "+m.note:"not observed")}});
+  const series=daily.map(d=>{const seen=Number(d.coverage_ratio||0)>0;return{label:days===7?dayShort(d.date):shortDate(d.date).replace(/ .*/,""),value:seen&&num(d[m.key])!=null?Number(d[m.key]):null,gap:!seen||num(d[m.key])==null,prev:!d.working_day&&seen,title:d.date+": "+(seen?fmtN(d[m.key])+" · "+m.note:"not observed")}});
   const working=daily.filter(x=>x.working_day),nonWorking=daily.filter(x=>!x.working_day);
   const sum=(rows,key)=>rows.reduce((n,x)=>n+Number(x[key]||0),0);
   return <>
@@ -105,7 +106,7 @@ function OfficePeriodReport({data,days,profile}){
       <p className="ow-muted" style={{fontSize:12,marginTop:10}}>{observed} of {val(s.days)} days observed. The same person can be seen many times; days the cameras were not watched are left out, not counted as zero.</p>
     </Section>
     {comparable&&areas.length>0&&<Section title="Area activity vs the previous period" note="How busy each area was · not output or sales">
-      <Compare rows={areas.map(a=>({label:a.label,note:"busy periods",current:a.current,previous:a.previous,delta:a.delta,deltaLabel:wasLabel(a.current,a.delta)}))}/>
+      <Compare rows={areas.map(a=>({label:a.label,note:"people activity periods",current:a.current,previous:a.previous,delta:a.delta,deltaLabel:wasLabel(a.current,a.delta)}))}/>
     </Section>}
     <Section title="Period totals">
       <Metrics items={[
@@ -491,7 +492,7 @@ export default function CustomerReports(){
       </>;
     }else{
       const days=r.view==="week"?7:30;
-      reportBody=<><OfficePeriodReport data={r.officePeriod} days={days} profile={r.profile}/><SavedReportHistory windowData={r.reportWindow} siteId={r.siteId}/><ManagementReading busy={r.readingBusy} answer={r.answer} label={days===7?"What the last 7 "+r.profile.dayNoun+"s suggest":"What the last 30 days suggest"}/></>;
+      reportBody=<><IndustryPeriod siteId={r.siteId} profile={r.profile.key} days={days}/><OfficePeriodReport data={r.officePeriod} days={days} profile={r.profile}/><SavedReportHistory windowData={r.reportWindow} siteId={r.siteId}/><ManagementReading busy={r.readingBusy} answer={r.answer} label={days===7?"What the last 7 "+r.profile.dayNoun+"s suggest":"What the last 30 days suggest"}/></>;
     }
   }else{
     reportBody=r.view==="yesterday"?(r.snapshot?<EvidenceReport snapshot={r.snapshot} siteId={r.siteId}/>:<Empty title="No saved management brief is available for the last completed business day yet.">The daily report appears here once the business day is complete.</Empty>)

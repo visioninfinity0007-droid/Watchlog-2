@@ -1,3 +1,4 @@
+import { restaurantDayFigures, restaurantPeriodFigures } from "./restaurant_figures.mjs";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { coerceModelResult, UNREADABLE_ANSWER } from "./model_result.ts";
 import { applyCustomerVocabulary, customerCardData, harnessMessage, harnessTenantKey, modelToolView } from "./harness.ts";
@@ -33,6 +34,7 @@ FACTUAL AUTHORITY
 - Behavioral identity is uncertain unless an approved identity source explicitly proves it. Use natural customer language such as "appears to be regular staff", "an unidentified person", or "could not be identified" instead of internal classification labels.
 - A saved historical report is the authority for an already-generated report. Keep its figures consistent unless an authorized updated report exists.
 - Raw camera detections are evidence, not automatically unique people, visits, access events, or serious incidents.
+- For room occupancy, use business_occupancy figures exclusively: maximum simultaneous people observed in a single camera view, not unique people or current presence. Never sum overlapping views or nonconcurrent maxima. For restaurant covers and table sessions, use only the qualified physical-table reconciliation tools and their qualifying session counts; legacy narratives or unrelated metrics cannot establish those figures.
 - When WATCHLOG_TOOL_RESULTS.visual_day contains a completed image-by-image visual review, prefer that visual-day summary for questions about what visibly happened on that date. Use other camera/event data as supporting context, not as a substitute for the visual review.
 - For questions about whether a configured business/service day was fully monitored, WATCHLOG_TOOL_RESULTS.business_day_monitoring is authoritative. Its service-day boundaries override calendar-day coverage.
 - An empty event/evidence index does NOT mean there is no retained evidence when a completed visual review or saved report exists. A completed reviewed report outranks an empty event index for that same historical business day.
@@ -53,7 +55,7 @@ CUSTOMER COMMUNICATION
 - For a business owner, prioritize the site's actual operating context. Offices may care about opening/closing, reception, visitors, restricted areas and after-hours access. Restaurants may care about customer-area demand, occupied tables, table utilization, observed service timing, handoff/kitchen pressure, access points and late-night exceptions.
 - "Yesterday" means the tool-provided latest completed configured business/service day when that date is available. Do not assume midnight-to-midnight previous calendar day.
 - For office sites, the tenant's office_intelligence_context defines working-day semantics, confirmed/uncertain camera meaning and allowed office metrics. Treat legacy or ambiguous camera-role labels as unconfirmed until current physical mapping is verified.
-- Questions about named staff, arrival and leaving times, lateness, who is on site, staff counts, staff productivity or visitors: answer only from the people tool data (attendance, headcount, people_productivity) when it is present; productivity is hours on site, hours within working hours, time in the person's work area, longest time away from it, and the site's staffed hours against working hours. If it is absent, say people recognition is not switched on for this site, or that it needs owner or admin access. Never identify or name anyone from camera views yourself.
+- Questions about named staff may use only the authorized people tools. First/last sightings are not arrival/departure or continuous attendance; recent sightings are not current presence; observation spans are not hours worked or productivity. Unknown people are not automatically visitors. Never identify anyone from camera imagery yourself. Payroll, lateness, actual attendance and work hours need an authoritative attendance source. If measurements or permission are unavailable, say so.
 - For office sites, camera activity detections are not unique people. Do not turn low-confidence behavioral labels into identities or firm visitor/staff counts.
 - For restaurant sites, the tenant's restaurant_intelligence_context defines what each metric means. It is a semantic contract, not evidence that a value occurred.
 - For restaurant numbers, prefer the structured restaurant service-day result or an already-saved report. Never derive business KPIs from raw detector/event counts.
@@ -407,10 +409,10 @@ async function gatherTools(sb: any, prompt: string, siteId: string, ctx: Json) {
   const restaurantIntent = siteType === "restaurant" && /restaurant|table|diner|customer|cover|served|food|service|kitchen|handoff|counter|utili[sz]ation|busy|busiest|quiet|slow|wait|footfall|occup|management brief|daily brief|report|what happened|today|yesterday|last night|overnight|last completed/.test(p);
   if (restaurantIntent) {
     const periodDays = /30 day|last 30|month/.test(p) ? 30 : /7 day|last 7|week/.test(p) ? 7 : null;
-    if (periodDays) out.restaurant_period = await rpcOptional(sb, "wl_restaurant_period", { p_site_id: siteId, p_days: periodDays, p_end_date: null });
+    if (periodDays) out.restaurant_period = await rpcOptional(sb, "wl_restaurant_business_period", { p_site_id: siteId, p_days: periodDays, p_end_date: null });
     else {
       const restaurantDate = serviceDayIntent ? lastCompletedBusinessDate : null;
-      out.restaurant_day = await rpcOptional(sb, "wl_restaurant_day", { p_site_id: siteId, p_date: restaurantDate });
+      out.restaurant_day = await rpcOptional(sb, "wl_restaurant_business_day", { p_site_id: siteId, p_date: restaurantDate });
     }
     out.restaurant_config = await rpcOptional(sb, "wl_restaurant_site_config", { p_site_id: siteId });
   }
@@ -443,12 +445,28 @@ async function gatherTools(sb: any, prompt: string, siteId: string, ctx: Json) {
   if (namedDay) {
     out.requested_window = "named_day";
     out.named_day = namedDay;
+    if (restaurantIntent && !periodWindow) out.restaurant_day = await rpcOptional(sb, "wl_restaurant_business_day", { p_site_id: siteId, p_date: namedDay });
     out.daily_intelligence = await rpcOptional(sb, "wl_my_daily_intelligence", { p_site_id: siteId, p_date: namedDay });
     out.visual_day = await rpcOptional(sb, "wl_my_visual_day", { p_site_id: siteId, p_date: namedDay });
   }
   if (/analytics|trend|visitor flow|vehicle flow|occupancy|busiest|dwell|traffic/.test(p)) {
     const days = /30 day|month/.test(p) ? 30 : /7 day|week/.test(p) ? 7 : 1;
     out.analytics = await rpcOptional(sb, "wl_analytics_overview", { p_days: days, p_site_id: siteId });
+  }
+  const occupancyIntent=/occupancy|people seen at once|how many people.*(?:room|area|reception|classroom|floor|view)|peak.*people|people.*peak/.test(p);
+  if (occupancyIntent) {
+    const explicitCompleted=serviceDayIntent&&!businessDateResult?.ok;
+    if(explicitCompleted) out.business_occupancy={ok:false,unavailable:true};
+    else if(periodWindow) out.business_occupancy=await rpcOptional(sb,"wl_my_room_occupancy_period_v2",{p_site_id:siteId,p_days:periodWindow,p_end_date:serviceDayIntent?lastCompletedBusinessDate:null});
+    else out.business_occupancy=await rpcOptional(sb,"wl_my_room_occupancy_v2",{p_site_id:siteId,p_date:namedDay||(serviceDayIntent?lastCompletedBusinessDate:null)});
+    if(out.business_occupancy?.ok&&String(out.business_occupancy.data?.site_id)!==String(siteId))out.business_occupancy={ok:false,unavailable:true};
+    out.analytics=null;
+  }
+  // Restaurant business tools are authoritative for covers/sessions.
+  if (restaurantIntent) {
+    if(out.restaurant_day?.ok&&out.restaurant_day.data?.schema!=="restaurant-business-day-v1")out.restaurant_day={ok:false,unavailable:true};
+    if(out.restaurant_period?.ok&&out.restaurant_period.data?.schema!=="restaurant-business-period-v1")out.restaurant_period={ok:false,unavailable:true};
+    out.analytics=null;
   }
   return out;
 }
@@ -541,101 +559,61 @@ function reviewedHistoricalReportFallback(prompt: string, ctx: Json, tools: Json
   };
 }
 
-function restaurantPeriodFallback(prompt: string, ctx: Json, tools: Json) {
-  const p = prompt.toLowerCase();
-  const wrapped = tools?.restaurant_period;
-  if (!wrapped?.ok || !wrapped.data?.enabled) return null;
-  if (!/7 day|last 7|week|30 day|last 30|month/.test(p)) return null;
-  const d = wrapped.data || {}, s = d.summary || {}, c = d.comparison || {}, aq = d.analytics_quality || {};
-  const days = Number(d.days || 0), observed = Number(s.observed_service_days || 0);
-  if (!observed) {
-    // Figures not ready is not the same as unmonitored: say what monitoring actually covered.
-    const pm = tools?.period_monitoring;
-    const monitored = pm?.avg_monitored_pct == null ? ""
-      : Number(pm.days_with_monitoring || 0) === 0 ? ` WatchLog could not verify monitoring on any of those days.`
-      : ` The cameras were monitored for about ${pm.avg_monitored_pct}% of service hours across those days.`;
-    return {
-      answer: `Restaurant figures for the last ${days} service days are not ready yet, so I won’t guess demand, covers or service times.${monitored}`,
-      cards: [{ type: "report", title: `${days}-day restaurant review`, data: { period: d.period, summary: s, status: "waiting_for_observations" } }],
-      suggestions: ["Check monitoring coverage", "What can these cameras measure?", "Open Reports"],
-      proposed_actions: [{ kind: "navigate", label: "Open Reports", data: { href: "/reports/" } }],
-      mode: "guided_fallback",
-    };
+function businessOccupancyFallback(tools: Json, ctx: Json) {
+  const wrap=tools?.business_occupancy;
+  if(!wrap)return null;
+  const d=wrap.ok?wrap.data:null;
+  const unavailable={answer:"A confirmed occupancy measurement is not available for this selection. Missing measurements are unknown, not zero.",cards:[],suggestions:["Open Business Insights"],proposed_actions:[{kind:"navigate",label:"Open Business Insights",data:{href:"/analytics/"}}],mode:"guided_fallback"};
+  if(d?.schema==="room-occupancy-v2"){
+    const slots=new Set((d.hour_slots||[]).map((x:Json)=>x.key));
+    const rows=(d.rooms||[]).flatMap((r:Json)=>{
+      const values=Object.entries(r.hours||{}).filter(([k,v]:[string,any])=>slots.has(k)&&Number.isInteger(v?.max)&&v.max>=0).map(([,v]:[string,any])=>v.max);
+      return values.length?[{area:r.room,peak:Math.max(...values),confirmed_hours:values.length}]:[];
+    }).sort((a:Json,b:Json)=>b.peak-a.peak||String(a.area).localeCompare(String(b.area))).slice(0,12);
+    if(!rows.length)return unavailable;
+    return {...unavailable,answer:"For "+customerDate(String(d.date)+"T12:00:00Z",d.timezone||ctx?.site?.timezone)+", the highest observed simultaneous counts in separate views were: "+rows.slice(0,5).map((r:Json)=>r.area+" — "+r.peak+" across "+r.confirmed_hours+" confirmed hours").join("; ")+". These are peaks in individual views, not unique people, combined occupancy or who is present now.",
+      cards:[{type:"report",title:"Measured people by area",data:{date:d.date,window:d.window,areas:rows}}]};
   }
-  const coverage = s.avg_coverage_ratio == null ? null : Math.round(Number(s.avg_coverage_ratio) * 100);
-  const bits = [
-    `estimated covers ${s.total_estimated_covers ?? "—"}`,
-    `average ${s.avg_estimated_covers_per_observed_day ?? "—"} per observed service day`,
-    `served table sessions ${s.served_sessions ?? "—"}`,
-    s.median_observed_time_to_food_minutes == null ? null : `median observed time to food ${s.median_observed_time_to_food_minutes} min`,
-    coverage == null ? null : `figures prepared for about ${coverage}% of service hours`,
-  ].filter(Boolean);
-  const comparison = c.estimated_covers_pct == null ? "" : ` Estimated covers changed ${Number(c.estimated_covers_pct)>0?"+":""}${c.estimated_covers_pct}% versus the previous ${days}-day period.`;
-  const caution = coverage != null && coverage < 70 ? " Coverage is partial, so trend comparisons should be treated cautiously." : "";
-  const qualityRecs = Array.isArray(aq?.recommendations) ? aq.recommendations : [];
-  const highQualityIssues = qualityRecs.filter((x: Json) => x?.severity === "high").length;
-  const qualityText = highQualityIssues
-    ? ` There are ${highQualityIssues} high-priority camera-quality improvement${highQualityIssues===1?"":"s"} affecting how confidently the period can be interpreted.`
-    : "";
-  return {
-    answer: `Across the last ${days} service days, ${bits.join(", ")}.${comparison}${caution}${qualityText}`,
-    cards: [{ type: "report", title: `${days}-day restaurant review`, data: { period: d.period, summary: s, comparison: c, busiest_day: s.busiest_day, busiest_hour: s.busiest_hour } }],
-    suggestions: ["Which hours were busiest?", "Which tables were used most?", "How did service timing change?"],
-    proposed_actions: [{ kind: "navigate", label: "Open Reports", data: { href: "/reports/" } }],
-    mode: "guided_fallback",
-  };
+  if(d?.schema==="room-occupancy-period-v2"){
+    const rows=(d.days||[]).map((day:Json)=>({date:day.date,views:(day.views||[]).filter((r:Json)=>Number.isInteger(r.peak)&&r.peak>=0&&Number(r.confirmed_hours)>0).map((r:Json)=>({area:r.room,peak:r.peak,confirmed_hours:r.confirmed_hours}))}));
+    const confirmed=rows.filter((r:Json)=>r.views.length).length;
+    if(!confirmed)return unavailable;
+    return {...unavailable,answer:"There are confirmed per-view people counts on "+confirmed+" of "+rows.length+" selected configured business days. The period comparison in Business Insights keeps missing days blank and does not add overlapping views. These figures do not establish attendance or whole-site occupancy.",cards:[{type:"report",title:"Measured business-day occupancy",data:{days:rows}}]};
+  }
+  return unavailable;
+}
+
+function restaurantPeriodFallback(prompt: string, ctx: Json, tools: Json) {
+  const p=prompt.toLowerCase();
+  if (!/7 day|last 7|week|30 day|last 30|month/.test(p) || String(ctx?.business_context?.site_type||"").toLowerCase()!=="restaurant") return null;
+  if (!tools?.restaurant_period) return null;
+  const figures=restaurantPeriodFigures(tools.restaurant_period?.ok?tools.restaurant_period.data:null);
+  const bits=figures?[figures.averageCovers==null?null:"average estimated covers "+figures.averageCovers+" per reconciled represented service day",
+    figures.averageSessions==null?null:"average table sessions "+figures.averageSessions,
+    figures.averageParty==null?null:"average party size "+figures.averageParty+" across "+figures.partySamples+" qualifying sessions",
+    figures.firstService==null?null:"median time to first visible service "+figures.firstService+" minutes across "+figures.firstSamples+" qualifying sessions",
+    figures.food==null?null:"median time to visible served items "+figures.food+" minutes across "+figures.foodSamples+" qualifying sessions"].filter(Boolean):[];
+  return {answer:figures&&bits.length?"Across "+figures.represented+" of "+figures.days+" reconciled service days: "+bits.join("; ")+". Missing or unreconciled days are not zero demand.":"A reliable reconciled restaurant trend is not available for this period yet. Missing days are unknown, not zero demand.",
+    cards:figures?[{type:"report",title:"Reconciled restaurant review",data:figures}]:[],
+    suggestions:["Open Reports","What can these cameras measure?"],proposed_actions:[{kind:"navigate",label:"Open Reports",data:{href:"/reports/"}}],mode:"guided_fallback"};
 }
 
 function restaurantFallback(prompt: string, ctx: Json, tools: Json) {
-  const p = prompt.toLowerCase();
-  if (String(ctx?.business_context?.site_type || "").toLowerCase() !== "restaurant") return null;
+  const p=prompt.toLowerCase();
+  if (String(ctx?.business_context?.site_type||"").toLowerCase()!=="restaurant") return null;
   if (!/restaurant|table|diner|customer|cover|served|food|service|kitchen|handoff|counter|utili[sz]ation|busy|busiest|quiet|slow|wait|footfall|occup/.test(p)) return null;
-  const wrapped = tools?.restaurant_day;
-  if (!wrapped?.ok || !wrapped.data?.enabled) return null;
-  const d = wrapped.data || {}, q = d.data_quality || {}, sessions = d.sessions || {}, aq = d.analytics_quality || {};
-  const hourly = Array.isArray(d.hourly) ? d.hourly.filter((h: Json) => Number(h?.samples || 0) > 0) : [];
-  const floors = Array.isArray(d.floors) ? d.floors.filter((x: Json) => Number(x?.samples || 0) > 0) : [];
-  const coverage = q.business_analytics_coverage_ratio == null ? null : Number(q.business_analytics_coverage_ratio);
-  const observations = Number(q.camera_observations || 0);
-  if (!observations) {
-    return {
-      answer: "Restaurant figures for this service day are not ready yet, so I won’t guess customer, table or service numbers.",
-      cards: [{ type: "report", title: "Restaurant operations", data: { service_date: d.service_date, coverage: q, status: "waiting_for_observations" } }],
-      suggestions: ["Check camera coverage", "Open Reports", "What can these cameras measure?"],
-      proposed_actions: [{ kind: "navigate", label: "Open Reports", data: { href: "/reports/" } }],
-      mode: "guided_fallback",
-    };
-  }
-  const peakVisible = hourly.reduce((m: number, h: Json) => Math.max(m, Number(h?.peak_visible_customers || 0)), 0);
-  const peakTables = hourly.reduce((m: number, h: Json) => Math.max(m, Number(h?.peak_occupied_tables || 0)), 0);
-  const serviceLabel = d.service_date ? customerDate(String(d.service_date) + "T12:00:00Z", ctx?.site?.timezone) : "the selected";
-  const bits = [
-    hourly.length ? `peak visible diners ${peakVisible}` : null,
-    hourly.length ? `peak occupied tables ${peakTables}` : null,
-    sessions.estimated_covers != null ? `estimated covers ${sessions.estimated_covers}` : null,
-    sessions.served_sessions != null ? `served table sessions ${sessions.served_sessions}` : null,
-    sessions.median_observed_time_to_food_minutes != null ? `median observed time to food ${sessions.median_observed_time_to_food_minutes} min` : null,
-  ].filter(Boolean);
-  const coverageText = coverage == null ? "" : coverage < 0.7
-    ? " Coverage is partial, so comparisons should be treated cautiously."
-    : "";
-  const qualityRecs = Array.isArray(aq?.recommendations) ? aq.recommendations : [];
-  const highQualityIssues = qualityRecs.filter((x: Json) => x?.severity === "high").length;
-  const qualityText = highQualityIssues
-    ? ` Camera analytics quality needs attention: ${highQualityIssues} high-priority camera improvement${highQualityIssues===1?"":"s"} are documented in the report, so count/service conclusions should be treated cautiously until those are addressed.`
-    : "";
-  return {
-    answer: bits.length ? `For the ${serviceLabel} service day, ${bits.join(", ")}.${coverageText}${qualityText}`
-      : `Restaurant observations are available for the ${serviceLabel} service day, but a complete site-level dining composite is not available yet.${coverageText}${qualityText}`,
-    cards: [{ type: "report", title: "Restaurant operations", data: {
-      service_date: d.service_date, hourly, floors, tables: d.tables || [], sessions,
-      data_quality: q, analytics_quality: aq,
-      measurement_note: "Visible diners are concurrent visible people, estimated covers are camera-derived, and observed time to food is not POS order-to-serve time."
-    } }],
-    suggestions: ["Which floor was busiest?", "Which tables were used most?", "Was observed service time slow?"],
-    proposed_actions: [{ kind: "navigate", label: "Open Reports", data: { href: "/reports/" } }],
-    mode: "guided_fallback",
-  };
+  const wrapped=tools?.restaurant_day;
+  if (!wrapped) return null;
+  const f=restaurantDayFigures(wrapped.ok?wrapped.data:null);
+  const bits=f?[f.covers==null?null:"estimated covers "+f.covers+" across "+f.coverSamples+" qualifying sessions",
+    f.sessions==null?null:"estimated table sessions "+f.sessions,
+    f.averageParty==null?null:"average party size "+f.averageParty+" across "+f.partySamples+" qualifying sessions",
+    f.firstService==null?null:"median time to first visible service "+f.firstService+" minutes across "+f.firstSamples+" qualifying sessions",
+    f.food==null?null:"median time to visible served items "+f.food+" minutes across "+f.foodSamples+" qualifying sessions",
+    f.dwell==null?null:"median minimum observed dwell "+f.dwell+" minutes across "+f.dwellSamples+" qualifying sessions"].filter(Boolean):[];
+  return {answer:f&&bits.length?"For "+(f.date||"the selected service day")+" ("+(f.scope==="full_service_day"?"supported full service day":"represented service period")+"): "+bits.join("; ")+". These are camera-derived estimates and observed timings, not POS sales, unique customers or ticket times.":"Restaurant session figures are unavailable for this service day. A confirmed physical-table mapping and qualifying sessions are required; I won't guess or sum overlapping views.",
+    cards:f?[{type:"report",title:"Reconciled dining sessions",data:f}]:[],
+    suggestions:["Open Reports","Review available business measurements"],proposed_actions:[{kind:"navigate",label:"Open Reports",data:{href:"/reports/"}}],mode:"guided_fallback"};
 }
 
 function officePeriodFallback(prompt: string, ctx: Json, tools: Json) {
@@ -763,6 +741,8 @@ function fallback(prompt: string, ctx: Json, tools: Json) {
     const steps = ctx?.onboarding?.steps || [], next = steps.find((s: Json) => !s?.done), advice = tools?.setup_advisor || deterministicSetupAdvice(ctx);
     return { answer: next ? `The next setup step is ${String(next.label || next.key).toLowerCase()}.` : "The main setup is complete. I can help you fine-tune the cameras, monitoring and reports for this site.", cards: [{ type: "setup", title: "WatchLog setup", data: { steps, recorder: multiRecorder ? undefined : ([recorder.vendor, recorder.model].filter(Boolean).join(" ") || "Not identified"), recorders: multiRecorder ? recorders : undefined, cameras_discovered: cameras.length, cameras_monitored: cameras.filter((c: Json) => c.monitor).length, recommendation_summary: advice?.recommendations, software_analytics: advice?.software_analytics, human_questions: advice?.human_questions } }], suggestions: next ? ["Continue setup", "Check my cameras", multiRecorder ? "What can each recorder support?" : "What can my recorder support?"] : ["What happened today?", "Check site health"], proposed_actions: [{ kind: "navigate", label: "Open guided setup", data: { href: "/setup/" } }], mode: "guided_fallback" };
   }
+  const occupancy=businessOccupancyFallback(tools,ctx);
+  if(occupancy&&!/\b(?:saved|completed) report\b/.test(p))return occupancy;
   const restaurantPeriod = restaurantPeriodFallback(prompt, ctx, tools);
   if (restaurantPeriod) return restaurantPeriod;
   const officePeriod = officePeriodFallback(prompt, ctx, tools);

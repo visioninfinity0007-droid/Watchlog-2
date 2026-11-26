@@ -9,9 +9,9 @@ import {selectSiteProfile,deriveSiteDay,eligible,askQuestions,acceptPeriod,perio
 import {SiteOperations,SiteRailFacts,operationalLead} from "../owner/site-modules";
 import RoomOccupancy from "../owner/room-occupancy";
 import IndustryPeriod from "../owner/industry-period";
+import RestaurantSessions from "../owner/restaurant-sessions";
 import HourHighlights from "../owner/hour-highlights";
 import ClosingCheck from "../owner/closing-check";
-import RestaurantIntelligence from "./restaurant-intelligence-v4";
 import StaffToday,{staffToday} from "../owner/staff-today";
 import AttentionPanel,{itemWhen} from "../owner/attention-panel";
 import PeopleChange from "../owner/people-change";
@@ -389,20 +389,11 @@ export default function CustomerHome(){
     {value:coverage===null?"Not verified":coverage+"%",label:"Monitoring coverage",muted:coverage===null,ledger:coverage===null?null:coverage/100,classes:currentCoverage!==null?daily?.coverage?.classes:null},
     {value:camRatio||"—",label:"Cameras working",muted:!camRatio},
     staffFacts&&staffFacts.total>0?{value:staffFacts.seen.length+" of "+staffFacts.total,label:"Staff seen today"}:
-    restaurantComposer&&completedMetrics.length?{value:String(completedMetrics[0].value??"—"),label:completedMetrics[0].label||"Latest business figure"}:day&&!day.opening&&day.openTime?{value:"Not yet",label:"Activity began · opens "+day.openTime}:day&&(day.opening||day.firstActivity)?{value:(day.opening&&day.opening.at)||day.firstActivity,label:day.opening&&day.opening.verified?"Activity began today":"First observed activity"}:null,
+    null,
   ]}/>;
 
-  // The detailed restaurant view (Chai Wala pilot) is one click away (?view=restaurant); Home itself
-  // is the shared owner Home so a restaurant also leads with attention, connection and real counts.
-  // Tenant access and evidence reads remain authorized in database RPCs.
-  const restaurantView=restaurantComposer&&String(siteId)==="1a1fab32-10b3-4082-b61c-180ec04c758c";
-  if (restaurantView && typeof location!=="undefined" && new URLSearchParams(location.search).get("view")==="restaurant") {
-    return <RestaurantIntelligence site={site} siteId={siteId} email={email}
-      sites={sites} onSelect={choose} ctx={ctx} daily={daily}
-      latestReport={latestReport} latestReportDate={latestReportDate}
-      reportWindow={reportWindow} currentCoverage={currentCoverage}
-      connected={connected} healthy={healthy} cams={cams} partial={partial}/>;
-  }
+  const restaurantView=restaurantComposer;
+
 
   return <OwnerPage active="Home" email={email} siteId={siteId}
     kicker={["Home",site?.timezone?"Site time "+site.timezone.replace(/^.*\//,"").replace(/_/g," "):null]}
@@ -413,6 +404,7 @@ export default function CustomerHome(){
     {partial&&<Notice>Some parts of this overview could not be refreshed. Available information is shown.</Notice>}
     {busy?<Loading label="Loading WatchLog overview"/>:<>
       {!bh.business_discovery?.approved_at&&<Notice>Tell WatchLog about your business so setup reflects your priorities. <a href={withSite("/business-profile/",siteId)}>Complete business profile</a>.</Notice>}
+      {restaurantComposer&&siteId&&<RestaurantSessions siteId={siteId}/>}
       <RoomOccupancy key={siteId} siteId={siteId} profile={profile.key} trim first/>
       <Lead tone={leadTone} title={title} body={body} action={cta} meta={coverageStatus}/>
 
@@ -430,7 +422,7 @@ export default function CustomerHome(){
       <IndustryPeriod siteId={siteId} profile={profile.key}/>
       <Section title="What changed" note="A reliable comparison is not ready yet for every business metric. View measured patterns and historical reports." action={<a href={withSite("/analytics/",siteId)}>Open insights</a>}>
         <Row title="Business reports" body={latestReportDate?reportDayLabel(latestReportDate):"Business activity insights are not ready yet."} action={<a href={reportHref}>View reports</a>}/>
-        {restaurantView&&<Row title="Existing restaurant analysis" body="Pilot-specific historical view; its figures require separate validation." action={<a href={withSite("/home/?view=restaurant",siteId)}>Open pilot view</a>}/>}
+        {restaurantView&&<Row title="Restaurant intelligence" body="Explore reconciled dining sessions and service-day reports." action={<a href={withSite("/reports/?view=yesterday",siteId)}>Open restaurant reports</a>}/>}
       </Section>
 
       {nameless.length>0&&<Section title="Finish setting up">

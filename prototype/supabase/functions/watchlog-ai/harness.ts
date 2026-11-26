@@ -1,3 +1,4 @@
+import { restaurantDayFigures, restaurantPeriodFigures } from "./restaurant_figures.mjs";
 // WatchLog AI harness -> model context.
 //
 // Every model-routed answer carries the governing harness rules (core truth + site-type policy) and the
@@ -78,7 +79,11 @@ export function modelToolView(tools: Json): Json {
   const out: Json = { ...tools };
   for (const key of BUSINESS_FIGURE_TOOLS) {
     if (!out[key]?.data) continue;
-    out[key] = { ...out[key], meaning: FIGURES_MEANING, data: relabelFigureCoverage(out[key].data) };
+    const original=out[key].data;
+    if(original.schema==="restaurant-business-day-v1"||original.schema==="restaurant-business-period-v1"){
+      const qualified=key==="restaurant_day"?restaurantDayFigures(original):restaurantPeriodFigures(original);
+      out[key]={...out[key],meaning:FIGURES_MEANING+" Only these qualified values may be used; null means unavailable.",data:qualified||{status:"not_ready"}};
+    }else out[key] = { ...out[key], meaning: FIGURES_MEANING, data: relabelFigureCoverage(original) };
   }
   return out;
 }

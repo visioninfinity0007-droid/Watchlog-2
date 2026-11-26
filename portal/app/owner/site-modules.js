@@ -145,7 +145,7 @@ export function SiteOperations({ profile, day, siteId, first, include, date, com
   const want = k => !include || include.includes(k);
   // compact (Home): only the hours that have counts, and the latest hour of highlights.
   return <>
-    {(want("timeline") || want("zones")) && <RoomOccupancy siteId={siteId} date={date} first={first} trim={compact} />}
+    {(want("timeline") || want("zones")) && <RoomOccupancy siteId={siteId} date={date} first={first} trim={compact} profile={profile.key} />}
     {/* 0195 (Phase 3): the hourly highlights, alongside the room counts, for every site type here. */}
     {(want("timeline") || want("zones")) && <HourHighlights siteId={siteId} date={date} shown={compact ? 1 : undefined} />}
     {/* 0196 (general analytics): doors, lights and people 30 minutes after closing. */}

@@ -8,7 +8,7 @@ import {MAIN_TABS,MORE_TABS,MORE_ACTIVE,ACTIVE_ROUTE} from "./nav-config";
 
 function allowedSite(list,id){return Boolean(id)&&list.some(s=>String(s.id)===String(id))}
 function siteState(s){
-  if(s.online)return["Monitoring","ok"];
+  if(s.online)return["Connected","ok"];
   if(s.setup_state==="ready")return["Needs attention","warn"];
   return["Setup required",""];
 }
@@ -20,7 +20,9 @@ export function Nav({active,email,right,currentSiteId=""}){
   const[conversations,setConversations]=useState([]);
   const[navReady,setNavReady]=useState(false);
   const[siteId,setSiteId]=useState(currentSiteId||"");
-  const[moreOpen,setMoreOpen]=useState(MORE_ACTIVE.has(active));
+  const[role,setRole]=useState("viewer");
+  const[systemOpen,setSystemOpen]=useState(["Control Room","Site Health","Archive","Site Control"].includes(active));
+  const[settingsOpen,setSettingsOpen]=useState(["Settings","Business Profile","Team"].includes(active));
   const[mobileOpen,setMobileOpen]=useState(false);
   const[convId,setConvId]=useState("");
   useEffect(()=>{try{setConvId(new URLSearchParams(window.location.search).get("conversation")||"")}catch{}},[]);
@@ -28,13 +30,15 @@ export function Nav({active,email,right,currentSiteId=""}){
   useEffect(()=>{let live=true;(async()=>{
     const sb=supabase();
     try{
-      const[p,s,c]=await Promise.all([
+      const[p,s,c,r]=await Promise.all([
         sb.rpc("wl_platform_me"),
         sb.rpc("wl_sites"),
-        sb.rpc("wl_ai_conversations",{p_limit:12})
+        sb.rpc("wl_ai_conversations",{p_limit:12}),
+        sb.rpc("wl_my_role")
       ]);
       if(!live)return;
       if(p.data?.role)setPlatform(p.data);
+      if(!r.error)setRole(String(r.data||"viewer").toLowerCase());
       const next=s.data||[];
       setSites(next);
       setConversations(c.data||[]);
@@ -75,7 +79,7 @@ export function Nav({active,email,right,currentSiteId=""}){
   return <>
     <div className="ow-topbar">
       <a href={withSite("/home/",siteId)} aria-label="WatchLog Home"><Mark size={20}/><b>WatchLog</b></a>
-      <span>{currentSite?.name||""}</span>
+      <span>{currentSite?.name||""}</span><a className="ow-mobile-attention" aria-label="Safety and security" href={withSite("/notifications/",siteId)}><PortalIcon name="Attention"/></a>
     </div>
     {mobileOpen&&<button type="button" className="ow-scrim" onClick={()=>setMobileOpen(false)} aria-label="Close navigation"/>}
     <aside className={"ow-nav"+(mobileOpen?" open":"")} aria-busy={!navReady} aria-label="WatchLog">
@@ -96,9 +100,17 @@ export function Nav({active,email,right,currentSiteId=""}){
       </div>
 
       <nav className="ow-nav-links" aria-label="WatchLog navigation">
-        {MAIN_TABS.map(([label,href,match])=><a key={href} href={withSite(href,siteId)} aria-current={active===match?"page":undefined} className={"ow-nav-link"+(active===match?" active":"")}><PortalIcon name={label}/><span>{label}</span></a>)}
-        <button type="button" className="ow-nav-more" onClick={()=>setMoreOpen(v=>!v)} aria-expanded={moreOpen} aria-controls="ow-nav-more-list"><PortalIcon name="More"/><span>More</span><b aria-hidden="true">{moreOpen?"−":"+"}</b></button>
-        {moreOpen&&<div className="ow-nav-sub" id="ow-nav-more-list">{MORE_TABS.map(([label,href,match])=><a key={href} href={withSite(href,siteId)} aria-current={active===match?"page":undefined} className={"ow-nav-link"+(active===match?" active":"")}><PortalIcon name={label}/><span>{label}</span></a>)}</div>}
+        <div className="ow-nav-label">Business intelligence</div>
+        {[...MAIN_TABS.filter(x=>["Home","Analytics"].includes(x[2])),
+          ...(role==="owner"||role==="admin"?MORE_TABS.filter(x=>x[2]==="People"):[]),
+          ...MAIN_TABS.filter(x=>x[2]==="Notifications"),
+          ...MAIN_TABS.filter(x=>["Reports","WatchLog AI"].includes(x[2]))].map(([label,href,match])=><a key={href} href={withSite(href,siteId)} aria-current={active===match?"page":undefined} className={"ow-nav-link"+(active===match?" active":"")}><PortalIcon name={label}/><span>{match==="Home"?"Overview":match==="Analytics"?"Business Insights":match==="Notifications"?"Safety & Security":label}</span></a>)}
+        <div className="ow-nav-label">Manage</div>
+        <button type="button" className="ow-nav-more" onClick={()=>setSystemOpen(v=>!v)} aria-expanded={systemOpen} aria-controls="ow-system-list"><PortalIcon name="System Health"/><span>My System</span><b aria-hidden="true">{systemOpen?"−":"+"}</b></button>
+        {systemOpen&&<div className="ow-nav-sub" id="ow-system-list">{MORE_TABS.filter(x=>["Control Room","Site Health","Archive"].includes(x[2])).map(([label,href,match])=><a key={href} href={withSite(href,siteId)} aria-current={active===match?"page":undefined} className={"ow-nav-link"+(active===match?" active":"")}><PortalIcon name={label}/><span>{label}</span></a>)}</div>}
+        <button type="button" className="ow-nav-more" onClick={()=>setSettingsOpen(v=>!v)} aria-expanded={settingsOpen} aria-controls="ow-settings-list"><PortalIcon name="Account"/><span>Settings</span><b aria-hidden="true">{settingsOpen?"−":"+"}</b></button>
+        {settingsOpen&&<div className="ow-nav-sub" id="ow-settings-list">{MORE_TABS.filter(x=>["Settings","Business Profile","Team"].includes(x[2])).map(([label,href,match])=><a key={href} href={withSite(href,siteId)} aria-current={active===match?"page":undefined} className={"ow-nav-link"+(active===match?" active":"")}><PortalIcon name={label}/><span>{label}</span></a>)}</div>}
+        <a href={withSite("/setup/",siteId)} aria-current={active==="Setup"?"page":undefined} className={"ow-nav-link"+(active==="Setup"?" active":"")}><PortalIcon name="Setup"/><span>Help &amp; Support</span></a>
       </nav>
 
       {active==="WatchLog AI"&&<>

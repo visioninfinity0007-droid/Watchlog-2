@@ -1,0 +1,23 @@
+import {readFileSync} from "node:fs";
+import assert from "node:assert/strict";
+import {restaurantDayFigures,restaurantPeriodFigures} from "../supabase/functions/watchlog-ai/restaurant_figures.mjs";
+const d={schema:"restaurant-business-day-v1",enabled:true,reconciliation:{ready:true},service_date:"2026-11-25",cover_scope:"represented_period",metrics:{estimated_covers:15,cover_sample_sessions:5,estimated_table_sessions:6,session_sample_size:6,average_party_size:3,party_size_sample_sessions:5,median_time_to_first_service_minutes:4,first_service_sample_sessions:3,median_time_to_first_served_items_minutes:8,served_items_time_sample_sessions:0,median_minimum_observed_dwell_minutes:0,dwell_sample_sessions:1}};
+assert.equal(restaurantDayFigures(d).covers,15);
+assert.equal(restaurantDayFigures(d).scope,"represented_period");
+assert.equal(restaurantDayFigures(d).food,null);
+assert.equal(restaurantDayFigures(d).dwell,0);
+assert.equal(restaurantDayFigures({...d,reconciliation:{ready:false}}),null);
+assert.equal(restaurantDayFigures({...d,enabled:false}),null);
+assert.equal(restaurantDayFigures({...d,schema:"legacy"}),null);
+assert.equal(restaurantDayFigures({...d,metrics:{...d.metrics,estimated_covers:"15"}}).covers,null);
+assert.equal(restaurantDayFigures({...d,metrics:{...d.metrics,cover_sample_sessions:0}}).covers,null);
+const p={schema:"restaurant-business-period-v1",enabled:true,days:7,summary:{reconciled_service_days:4,avg_estimated_covers_per_reconciled_day:15,party_size_sample_sessions:20,avg_table_sessions_per_reconciled_day:6,average_party_size:3,median_time_to_first_service_minutes:4,first_service_sample_sessions:0}};
+assert.equal(restaurantPeriodFigures(p).averageCovers,15);
+assert.equal(restaurantPeriodFigures(p).firstService,null);
+assert.equal(restaurantPeriodFigures({...p,summary:{...p.summary,reconciled_service_days:3}}),null);
+assert.equal(restaurantPeriodFigures({...p,days:30}),null);
+assert.equal(restaurantPeriodFigures({...p,days:300}),null);
+assert.equal(restaurantPeriodFigures({...p,summary:{...p.summary,reconciled_service_days:8}}),null);
+console.log("PASS reconciled restaurant day/period readiness, sample gating, unknown, zero and invalid inputs");
+
+assert.equal(readFileSync(new URL("../supabase/functions/watchlog-ai/restaurant_figures.mjs",import.meta.url),"utf8").replace(/\r\n/g,"\n"),readFileSync(new URL("../../portal/app/owner/restaurant-figures.mjs",import.meta.url),"utf8").replace(/\r\n/g,"\n"),"portal and AI must qualify identical figures");

@@ -754,3 +754,8 @@ body:has(.ow){background:var(--ow-paper)}
 .ow-filter .ow-field{flex-direction:row;display:flex;align-items:center;gap:6px;font-size:12.5px}
 .ow-filter .ow-field input{width:auto;min-height:30px;height:30px}
 @media(max-width:760px){.ow-filter .ow-field input{min-height:44px;height:44px}}
+
+/* Grouped customer navigation, with a compact mobile attention link. */
+.ow-topbar .ow-mobile-attention{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;border-radius:var(--ow-r-control);color:inherit}
+.ow-topbar .ow-mobile-attention svg{width:19px;height:19px}
+.ow-nav .ow-nav-links>.ow-nav-label{padding-top:13px}
