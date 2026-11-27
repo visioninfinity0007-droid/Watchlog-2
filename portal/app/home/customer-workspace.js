@@ -271,7 +271,8 @@ export default function CustomerHome(){
   const tz=site?.timezone;
   // 0180: one camera summary (unused inputs are not cameras); every page shows the same count.
   const camSummary=cameraSummary(ctx);
-  const camRatio=workingRatio(camSummary);
+  const camUnconfirmed=Number(camSummary.not_confirmed||0)>0;
+  const camRatio=camUnconfirmed?null:workingRatio(camSummary);
   const cams=((ctx&&ctx.cameras)||[]).filter(isCountedCamera);
   const healthy=camSummary.working;
   const connected=Boolean(ctx&&ctx.connectivity&&ctx.connectivity.agent_online);
@@ -364,7 +365,7 @@ export default function CustomerHome(){
       <div style={{marginTop:10}}><Ledger ratio={coverage===null?null:coverage/100} classes={currentCoverage!==null?daily?.coverage?.classes:null}/></div>
       <div style={{marginTop:8}}>
         <Stat label="Site connection" value={<Status tone={connected?"ok":seen?"bad":"unknown"}>{connected?"Connected":seen?"Disconnected":"Not connected yet"}</Status>}/>
-        <Stat label="Cameras working" value={camRatio?camRatio.replace("/"," of "):null} note={cams.length&&!connected?"not verified while disconnected":camSummary.unused_inputs?camSummary.unused_inputs+" recorder input"+(camSummary.unused_inputs===1?"":"s")+" with no camera":null}/>
+        <Stat label="Cameras working" value={camRatio?camRatio.replace("/"," of "):null} note={cams.length&&!connected?"not verified while disconnected":camUnconfirmed?"Some cameras are not confirmed yet":camSummary.unused_inputs?camSummary.unused_inputs+" recorder input"+(camSummary.unused_inputs===1?"":"s")+" with no camera":null}/>
       </div>
     </RailSection>
     {staffFacts&&staffFacts.total>0&&<RailSection label="Staff today" action={<a href={withSite("/people/",siteId)}>People</a>}>
@@ -372,9 +373,9 @@ export default function CustomerHome(){
       <Stat label="Recognised in the last hour" value={String(staffFacts.onSiteNow)}/>
     </RailSection>}
     <RailSection label="Attention" action={<a href={withSite("/notifications/",siteId)}>Open</a>}>
-      <Stat label="Needs review" value={String(attention.length)}/>
-      <Stat label="Urgent" value={String(urgent.length)}/>
-      <Stat label="Monitoring issues" value={String(faults.length)}/>
+      <Stat label="Needs review" value={partial?null:String(attention.length)}/>
+      <Stat label="Urgent" value={partial?null:String(urgent.length)}/>
+      <Stat label="Monitoring issues" value={ctx?String(faults.length):null}/>
     </RailSection>
     <RailSection label="Latest report">
       {latestReportDate?<a className="ow-rail-link" href={reportHref}><span>{restaurantComposer?"Completed service day":"Completed day"}<br/><small>{reportDayLabel(latestReportDate)}</small></span><i>Open</i></a>:<p className="ow-rail-note">No completed report is available yet.</p>}
@@ -385,9 +386,9 @@ export default function CustomerHome(){
   </>;
 
   const mobileSummary=busy?null:<Summary items={[
-    {value:String(attention.length),label:"Need review"},
+    {value:partial?"Not verified":String(attention.length),label:"Items listed for review",muted:partial},
     {value:coverage===null?"Not verified":coverage+"%",label:"Monitoring coverage",muted:coverage===null,ledger:coverage===null?null:coverage/100,classes:currentCoverage!==null?daily?.coverage?.classes:null},
-    {value:camRatio||"—",label:"Cameras working",muted:!camRatio},
+    {value:camRatio||"—",label:camUnconfirmed?"Camera status not confirmed":"Cameras working",muted:!camRatio},
     staffFacts&&staffFacts.total>0?{value:staffFacts.seen.length+" of "+staffFacts.total,label:"Staff seen today"}:
     null,
   ]}/>;

@@ -30,6 +30,7 @@ export default function IndustryPeriod({siteId,profile,days=7}){
     const m=measurements[i];
     return {label:row.date.slice(5),value:m.value,gap:m.value===null,title:row.date+": "+(m.value===null?"Not verified":m.value+"; "+m.note)};
    });
+   if(series.every(point=>point.gap))return <div key={card.label} style={{marginBottom:16}}><div className="ow-chart-q">{card.label}</div><p className="ow-muted">No confirmed count for this area during these business days.</p></div>;
    return <div key={card.label} style={{marginBottom:20}}><Bars height={95} question={card.label} series={series} showValues={days===7} legend={<><span>Peak people seen at once in one view</span><span className="gap">Not verified</span></>}/></div>;
   })}
   <p className="ow-muted" style={{fontSize:12}}>Dates follow the approved operating calendar where configured. Earlier dates use the legacy weekly schedule; historical accuracy is not guaranteed. These are observations, not attendance or complete site occupancy.</p>

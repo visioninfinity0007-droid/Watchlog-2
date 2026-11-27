@@ -1,4 +1,4 @@
-import { restaurantDayFigures, restaurantPeriodFigures } from "./restaurant_figures.mjs";
+import { restaurantDayFigures, restaurantPeriodFigures, restaurantCalendarDayFigures, restaurantCalendarPeriodFigures } from "./restaurant_figures.mjs";
 // WatchLog AI harness -> model context.
 //
 // Every model-routed answer carries the governing harness rules (core truth + site-type policy) and the
@@ -80,7 +80,10 @@ export function modelToolView(tools: Json): Json {
   for (const key of BUSINESS_FIGURE_TOOLS) {
     if (!out[key]?.data) continue;
     const original=out[key].data;
-    if(original.schema==="restaurant-business-day-v1"||original.schema==="restaurant-business-period-v1"){
+    if(original.schema==="restaurant-business-day-v2"||original.schema==="restaurant-business-period-v2"){
+      const qualified=key==="restaurant_day"?restaurantCalendarDayFigures(original):restaurantCalendarPeriodFigures(original);
+      out[key]={...out[key],meaning:FIGURES_MEANING+" Only these qualified represented-period values may be used; null means unavailable. Cover and session day counts are separate.",data:qualified||{status:"not_ready"}};
+    }else if(original.schema==="restaurant-business-day-v1"||original.schema==="restaurant-business-period-v1"){
       const qualified=key==="restaurant_day"?restaurantDayFigures(original):restaurantPeriodFigures(original);
       out[key]={...out[key],meaning:FIGURES_MEANING+" Only these qualified values may be used; null means unavailable.",data:qualified||{status:"not_ready"}};
     }else out[key] = { ...out[key], meaning: FIGURES_MEANING, data: relabelFigureCoverage(original) };

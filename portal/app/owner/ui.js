@@ -192,7 +192,7 @@ export function Bars({series,question,legend,showValues=true,height}){
     {question&&<figcaption className="ow-chart-q">{question}</figcaption>}
     <div className="ow-bars" style={height?{height}:undefined} role="img" aria-label={(question||"Chart")+": "+series.map(s=>s.label+" "+(s.gap?"not verified":s.value)).join(", ")}>
       {series.map((s,i)=><div key={i} tabIndex={0} data-tip={s.title||(s.label+": "+(s.gap?"not watched":(s.display??s.value)))} style={{"--i":i}}>
-        {showValues&&!s.gap&&s.showValue!==false&&Number(s.value)>0&&<span className="ow-bar-val" style={{bottom:Math.max(2,(Number(s.value)/max)*100)+"%"}}>{s.display??s.value}</span>}
+        {showValues&&!s.gap&&s.showValue!==false&&num(s.value)!==null&&Number(s.value)>=0&&<span className="ow-bar-val" style={{bottom:Math.max(2,(Number(s.value)/max)*100)+"%"}}>{s.display??s.value}</span>}
         <i className={"ow-bar"+(s.gap?" gap":s.prev?" prev":s.peak?" peak":"")} style={s.gap||num(s.value)===null?undefined:{height:Math.max(0,(Number(s.value||0)/max)*100)+"%"}}/>
       </div>)}
     </div>

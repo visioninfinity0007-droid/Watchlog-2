@@ -3,7 +3,7 @@ import {useEffect,useState} from "react";
 import {supabase} from "../../lib/supabase";
 import {withSite} from "../site-context";
 import {Section,Empty,Loading,Metrics} from "./ui";
-import {restaurantDayFigures,restaurantPeriodFigures} from "./restaurant-figures.mjs";
+import {restaurantCalendarDayFigures,restaurantCalendarPeriodFigures} from "./restaurant-figures.mjs";
 export default function RestaurantSessions({siteId,date,days=1}){
  const key=siteId+":"+String(date||"")+":"+days;
  const [state,setState]=useState({key:null,data:null,failed:false});
@@ -13,9 +13,9 @@ export default function RestaurantSessions({siteId,date,days=1}){
   setState({key:null,data:null,failed:false});
   const daily=days===1;
   const args=daily?{p_site_id:siteId,p_date:date||null}:{p_site_id:siteId,p_days:days,p_end_date:date||null};
-  supabase().rpc(daily?"wl_restaurant_business_day":"wl_restaurant_business_period",args).then(r=>{
+  supabase().rpc(daily?"wl_restaurant_business_day_v2":"wl_restaurant_business_period_v2",args).then(r=>{
    if(!live)return;
-   const data=daily?restaurantDayFigures(r.data):restaurantPeriodFigures(r.data);
+   const data=daily?restaurantCalendarDayFigures(r.data,siteId,date||null):restaurantCalendarPeriodFigures(r.data,siteId,days);
    setState({key,data:daily&&date&&data?.date!==date?null:data,failed:!!r.error});
   }).catch(()=>{if(live)setState({key,data:null,failed:true})});
   return()=>{live=false};
@@ -27,10 +27,10 @@ export default function RestaurantSessions({siteId,date,days=1}){
  const f=state.data,daily=days===1;
  const show=(label,v,n)=>({label,value:v,note:n==null?undefined:n+" qualifying sessions"});
  const minutes=(v)=>v===null?null:v+" min";
- return <Section title={heading} note={daily?(f.scope==="full_service_day"?"Supported full service day":"Represented service period")+" · "+f.date:f.represented+" of "+f.days+" reconciled service days"} action={<a href={link}>Full restaurant report</a>}>
+ return <Section title={heading} note={daily?(f.scope==="full_service_day"?"Supported full service day":"Represented service period")+" · "+f.date:f.represented+" of "+f.days+" requested completed service days with qualifying sessions"} action={<a href={link}>Full restaurant report</a>}>
   <Metrics items={[
-    show(daily?"Estimated dining covers":"Average estimated covers per reconciled day",daily?f.covers:f.averageCovers,daily?f.coverSamples:null),
-    show(daily?"Estimated table sessions":"Average table sessions per reconciled day",daily?f.sessions:f.averageSessions,daily?f.sessionSamples:null),
+    {...show(daily?"Estimated dining covers":"Average estimated covers per qualifying day",daily?f.covers:f.averageCovers,daily?f.coverSamples:null),...(!daily?{note:f.coverDays+" days with qualifying cover counts"}:{})},
+    {...show(daily?"Estimated table sessions":"Average table sessions per qualifying day",daily?f.sessions:f.averageSessions,daily?f.sessionSamples:null),...(!daily?{note:f.represented+" days with qualifying sessions"}:{})},
     show("Average visible party size",f.averageParty,f.partySamples),
     show("Median time to first visible service",minutes(f.firstService),f.firstSamples),
     show("Median time to visible served items",minutes(f.food),f.foodSamples)
