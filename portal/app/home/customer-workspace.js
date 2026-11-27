@@ -153,6 +153,7 @@ export default function CustomerHome(){
   const[siteId,setSiteId]=useState("");
   const[ctx,setCtx]=useState(null);
   const[items,setItems]=useState([]);
+  const[attentionKnown,setAttentionKnown]=useState(false);
   const[daily,setDaily]=useState(null);
   const[analytics,setAnalytics]=useState(null);
   const[restaurantConfig,setRestaurantConfig]=useState(null);
@@ -169,7 +170,7 @@ export default function CustomerHome(){
   const loadSite=useCallback(async(id,studioType)=>{
     if(!id)return;
     const seq=++loadSequence.current;const current=()=>seq===loadSequence.current;
-    setBusy(true);setPartial(false);setError("");setDaily(null);setCtx(null);setItems([]);setAnalytics(null);
+    setBusy(true);setPartial(false);setError("");setDaily(null);setCtx(null);setItems([]);setAttentionKnown(false);setAnalytics(null);
     const sb=supabase();
     setRestaurantConfig(null);setLatestReport(null);setLatestReportDate("");setReportWindow(null);setOfficePeriod(null);setStaff(null);
     // 0223: the day summary can take a few seconds to work out; the page shows without waiting for it.
@@ -183,11 +184,12 @@ export default function CustomerHome(){
     if(!current())return;
     const c=results[0],q=results[1],a=results[2],rc=results[3];
     setCtx(c.error?null:(c.data||null));
-    setItems(q.error?[]:(q.data||[]));
+    const verifiedList=!q.error&&Array.isArray(q.data);
+    setItems(verifiedList?q.data:[]);setAttentionKnown(verifiedList);
     setAnalytics(a.error?null:(a.data||null));
     const isRestaurant=!rc.error&&rc.data?.enabled===true;
     setRestaurantConfig(isRestaurant?(rc.data||null):null);
-    if(c.error||q.error||a.error||rc.error)setPartial(true);
+    if(c.error||!verifiedList||a.error||rc.error)setPartial(true);
     setBusy(false);
     dailyLoad.then(d=>{if(!current())return;setDaily(d.error?null:(d.data||null));if(d.error)setPartial(true);});
     // Staff today (People module): owners/admins of a site with the module on. Anyone else gets an
@@ -266,7 +268,7 @@ export default function CustomerHome(){
   const healthy=camSummary.working;
   const connected=Boolean(ctx&&ctx.connectivity&&ctx.connectivity.agent_online);
   const seen=Boolean(ctx&&ctx.connectivity&&ctx.connectivity.last_seen);
-  const faults=(ctx&&ctx.faults)||[];
+  const faults=Array.isArray(ctx?.faults)?ctx.faults:[];
   const unread=items.filter(function(x){return !x.read});
   const attention=byUrgency(unread.filter(needsAttention));
   const urgent=attention.filter(function(x){return sev(x.severity)==="critical"});
@@ -295,9 +297,12 @@ export default function CustomerHome(){
   // One decisive owner statement, driven only by governed facts.
   let title="Attention status is not yet verified.";
   let body="";
-  let leadTone=coverage===null?"unknown":"ok";
+  let leadTone="unknown";
   let cta=null;
-  if(!seen&&!connected){
+  if(!ctx){
+    body="WatchLog could not confirm the current monitoring status.";
+    cta=<a className="ow-btn" href={withSite("/site-health/",siteId)}>Check monitoring</a>;
+  }else if(!seen&&!connected){
     title="WatchLog is getting this site ready.";
     body="Monitoring information appears here after this site connects.";
     leadTone="unknown";
@@ -322,25 +327,26 @@ export default function CustomerHome(){
     body=faults.length+" monitoring "+(faults.length===1?"item needs":"items need")+" checking.";
     leadTone="warn";
     cta=<a className="ow-btn" href={withSite("/site-health/",siteId)}>Check monitoring</a>;
-  }else if(coverage!==null&&coverage<100){
+  }else if(!attentionKnown){
+    title="Attention status is not yet verified.";
+    body="The current attention list could not be confirmed. Check Safety & Security; this is not an all-clear.";
+  }else if(currentCoverage===null||currentCoverage<100){
     title="No reviewed items currently listed";
-    body="Unverified time is not treated as quiet time.";
+    body="Current monitoring coverage is "+(currentCoverage===null?"not verified":"partial")+". Unverified time is not treated as quiet time.";
     leadTone="warn";
-  }else if(coverage!==null){
+  }else{
     // Do not claim "Nothing needs your attention right now." from an empty list.
     title="No items currently awaiting review";
-    body="Monitoring coverage is "+coverage+"% for the "+coverageScope+".";
-  }else{
-    body="Monitoring coverage for the current period is not verified yet.";
+    body="The latest list contains no items awaiting review. This is not confirmation of site safety.";
   }
 
   // Lead with the site's operating story when no urgent or connection issue takes precedence.
-  if(opLead&&connected&&!urgent.length){
+  if(opLead&&connected&&attentionKnown&&currentCoverage!==null&&!attention.length&&!faults.length){
     title=opLead+(attention.length?" · "+attention.length+" "+(attention.length===1?"item needs":"items need")+" review":"");
   }
 
   // Coverage sits beside the conclusion as its own status, instead of inside the sentence.
-  const coverageStatus=connected||seen?<Status tone={coverage===null?"unknown":coverage<100?"warn":"ok"}>{coverage===null?"Monitoring not verified yet":"Monitoring "+coverage+"% verified"}</Status>:null;
+  const coverageStatus=connected||seen?<Status tone={currentCoverage===null?"unknown":currentCoverage<100?"warn":"ok"}>{currentCoverage===null?"Today’s monitoring not verified yet":"Today’s monitoring "+currentCoverage+"% verified"}</Status>:null;
   const now=new Date();
   const bh=(ctx&&ctx.business_context)||{};
   const describe=item=>{const s=String(item.body||"");return item.kind==="health"&&!/\.\s*$/.test(s)?faultLabel({reason:s.trim().toLowerCase().replace(/\s+/g,"_")}):s};
@@ -362,8 +368,8 @@ export default function CustomerHome(){
       <Stat label="Recognised in the last hour" value={String(staffFacts.onSiteNow)}/>
     </RailSection>}
     <RailSection label="Attention" action={<a href={withSite("/notifications/",siteId)}>Open</a>}>
-      <Stat label="Needs review" value={partial?null:String(attention.length)}/>
-      <Stat label="Urgent" value={partial?null:String(urgent.length)}/>
+      <Stat label="Needs review" value={!attentionKnown?null:String(attention.length)}/>
+      <Stat label="Urgent" value={!attentionKnown?null:String(urgent.length)}/>
       <Stat label="Monitoring issues" value={ctx?String(faults.length):null}/>
     </RailSection>
     <RailSection label="Latest report">
@@ -375,8 +381,8 @@ export default function CustomerHome(){
   </>;
 
   const mobileSummary=busy?null:<Summary items={[
-    {value:partial?"Not verified":String(attention.length),label:"Items listed for review",muted:partial},
-    {value:coverage===null?"Not verified":coverage+"%",label:"Monitoring coverage",muted:coverage===null,ledger:coverage===null?null:coverage/100,classes:currentCoverage!==null?daily?.coverage?.classes:null},
+    {value:!attentionKnown?"Not verified":String(attention.length),label:"Items listed for review",muted:!attentionKnown},
+    {value:coverage===null?"Not verified":coverage+"%",label:currentCoverage!==null?"Today’s monitoring coverage":completedCoverage!==null?"Latest report coverage":"Monitoring coverage",muted:currentCoverage===null,ledger:coverage===null?null:coverage/100,classes:currentCoverage!==null?daily?.coverage?.classes:null},
     {value:camRatio||"—",label:camUnconfirmed?"Camera status not confirmed":"Cameras working",muted:!camRatio},
     staffFacts&&staffFacts.total>0?{value:staffFacts.seen.length+" of "+staffFacts.total,label:"Staff seen today"}:
     null,
@@ -404,7 +410,7 @@ export default function CustomerHome(){
           actionFor={item=>item.kind==="health"?"Check monitoring":item.kind==="report"?"Open report":"Review"}
           hrefFor={item=>item.href||withSite("/notifications/",siteId)} viewAllHref={withSite("/notifications/",siteId)}/>
         :faults.length?<div className="ow-rows">{faults.slice(0,3).map(function(f,i){return <Row key={f.id||i} tone="warn" title={f.camera||"Site monitoring"} body={faultLabel(f)} action={<a href={withSite("/site-health/",siteId)}>Check monitoring</a>}/>})}</div>
-        :<Empty title={coverage===null||partial?"Attention status not fully verified":"No items awaiting review"}>Anything WatchLog cannot verify stays marked as not verified.</Empty>}
+        :<Empty title={!attentionKnown?"Attention information is unavailable":currentCoverage===null||currentCoverage<100?"No reviewed items currently listed":"No items awaiting review"}>An empty list is not confirmation of site safety or complete monitoring. Anything WatchLog cannot verify stays marked as not verified.</Empty>}
       </Section>
 
       {staff&&<StaffToday attendance={staff.attendance} headcount={staff.headcount} coverage={currentCoverage} siteId={siteId}/>}
