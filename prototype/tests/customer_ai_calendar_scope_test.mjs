@@ -31,4 +31,7 @@ eq(peopleCalendarScope("last Saturday",b,a,a,"2026-11-21",false).calendar_date,"
 eq(peopleCalendarScope("yesterday",b,a,null,null,true),null);
 eq(peopleCalendarScope("today",b,a,a,null,false).explicit_day,true);
 eq(peopleCalendarScope("this week",b,a,a,null,false).explicit_day,false);
-console.log("26 calendar scope assertions passed");
+eq(monitoringDay(row(a,0.996),site,a).monitored_pct,99.6);
+eq(monitoringDay(row(a,0.5,"camera_time",{fully_monitored:true}),site,a).fully_monitored,null);
+eq(summarizeBusinessCoverage(7,[monitoringDay(row(a,0.996),site,a),monitoringDay(row(b,1),site,b)]).avg_monitored_pct,99.8);
+console.log("29 calendar scope assertions passed");
