@@ -10,8 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 MIGRATIONS = ("0130_business_day_evidence_window.sql", "0243_room_occupancy_truth.sql",
-              "0244_business_calendar.sql", "0084_delivery_outbox.sql", "0245_report_transport_history.sql")
-FIXTURES = ("customer_occupancy_v2_fixture.sql", "customer_calendar_fixture.sql", "customer_delivery_fixture.sql")
+              "0244_business_calendar.sql", "0084_delivery_outbox.sql", "0245_report_transport_history.sql", "0246_completed_business_dates.sql")
+FIXTURES = ("customer_occupancy_v2_fixture.sql", "customer_calendar_fixture.sql", "customer_delivery_fixture.sql", "completed_business_dates_fixture.sql")
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)

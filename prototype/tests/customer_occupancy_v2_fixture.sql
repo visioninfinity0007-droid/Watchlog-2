@@ -91,3 +91,5 @@ reset role;
 \ir customer_calendar_fixture.sql
 
 \ir customer_delivery_fixture.sql
+
+\ir completed_business_dates_fixture.sql

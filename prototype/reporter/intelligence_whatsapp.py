@@ -29,7 +29,7 @@ def _incident_lines(report: dict) -> list[str]:
     incidents = report.get("incidents") or []
     total = headline_metrics(report)["incidents_total"]   # shared canonical count
     if total == 0:
-        return ["*No incidents* — a quiet day. Routine activity summary below."]
+        return ["*No concern recorded in the available report.* Unobserved time remains unknown."]
     out = [f"*{total} incident{'s' if total != 1 else ''} need attention:*"]
     for i in sorted(incidents, key=lambda x: (_SEV_ORDER.get(str(x.get("severity")).lower(), 9),
                                               str(x.get("time")))):
@@ -47,9 +47,8 @@ def _activity_line(report: dict) -> "str | None":
     if not (first and last):
         return None
     tail = "" if cov.get("full_day") else " (partial day)"
-    ah = int(o.get("after_hours_total") or 0)
-    ah_txt = f"; {ah} after-hours detection{'s' if ah != 1 else ''}" if ah else "; no after-hours activity"
-    return f"Active {first}–{last}{tail}{ah_txt}."
+    # Do not turn the legacy raw activity count into a headcount or a safety claim.
+    return f"Observed activity {first}–{last}{tail}."
 
 
 def _coverage_line(report: dict) -> "str | None":
@@ -92,7 +91,7 @@ def render_whatsapp(report: dict) -> str:
         lines.append(f"Coverage: live {cc.get('live_hours')}h · recovered from NVR "
                      f"{cc.get('recovered_hours')}h · unverified {cc.get('unverified_hours')}h.")
 
-    lines += ["", "_Figures are camera detections, not a unique headcount._"]
+    lines += ["", "_Repeated observations are not a count of unique people._"]
     msg = "\n".join(lines)
     if len(msg) > MAX_CHARS:
         msg = msg[:MAX_CHARS - 1].rstrip() + "…"

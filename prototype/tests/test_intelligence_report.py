@@ -74,7 +74,9 @@ class OneDatasetThreeSurfaces(unittest.TestCase):
     def test_empty_sections_do_not_crash(self):
         out = ir.render_report(alkhalid_payload(incidents=False, coverage_ratio=1.0))
         self.assertTrue(out["pdf_bytes"].startswith(b"%PDF"))
-        self.assertIn("quiet day", out["pdf_html"].lower())
+        self.assertIn("no concern recorded", out["pdf_html"].lower())
+        self.assertIn("unobserved time remains unknown", out["pdf_html"].lower())
+        self.assertNotIn("quiet day", out["pdf_html"].lower())
 
     def test_coverage_warning_rendered(self):
         self.assertIn("not continuous", ipdf.render_pdf_html(alkhalid_payload(coverage_ratio=0.82)))
@@ -100,7 +102,7 @@ class OneDatasetThreeSurfaces(unittest.TestCase):
     def test_visitor_staff_uncertainty_retained(self):
         out = ir.render_report(alkhalid_payload())
         self.assertIn("estimated behavioral classifications", out["pdf_html"])
-        self.assertIn("not a unique headcount", out["whatsapp"])
+        self.assertIn("not a count of unique people", out["whatsapp"])
 
     def test_minimal_payload_is_safe(self):
         out = ir.render_report({})     # totally empty

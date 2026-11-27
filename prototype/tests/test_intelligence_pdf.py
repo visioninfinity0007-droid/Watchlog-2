@@ -72,7 +72,9 @@ class RenderHtml(unittest.TestCase):
 
     def test_quiet_day_has_no_incident_table(self):
         h = ip.render_html(sample(incidents=False))
-        self.assertIn("quiet day", h)
+        self.assertIn("No concern recorded", h)
+        self.assertIn("Unobserved time remains unknown", h)
+        self.assertNotIn("quiet day", h.lower())
         self.assertNotIn("What needs attention", h)
 
     def test_partial_day_badge(self):
@@ -85,7 +87,8 @@ class RenderHtml(unittest.TestCase):
         self.assertIn("82%", ip.render_html(sample(coverage_ratio=0.82)))
 
     def test_honesty_caveat_rendered(self):
-        self.assertIn("not a headcount", ip.render_html(sample()))
+        self.assertIn("not a count of unique people", ip.render_html(sample()))
+        self.assertNotIn("<th>Detections</th>", ip.render_html(sample()))
 
     def test_html_escaping(self):
         r = sample()

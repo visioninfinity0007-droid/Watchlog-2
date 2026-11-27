@@ -357,7 +357,7 @@ async function gatherTools(sb: any, prompt: string, siteId: string, ctx: Json) {
   const p = prompt.toLowerCase(), tz = ctx?.site?.timezone || "UTC";
   const today = dateInZone(tz), calendarYesterday = dateInZone(tz, -1);
   const businessDateResult = await rpcOptional(sb, "wl_my_last_completed_business_date", { p_site_id: siteId });
-  const lastCompletedBusinessDate = businessDateResult?.ok && businessDateResult.data ? String(businessDateResult.data) : calendarYesterday;
+  const lastCompletedBusinessDate = businessDateResult?.ok && businessDateResult.data ? String(businessDateResult.data) : null;
   const yesterdayIntent = /\byesterday\b|last completed|last working day|previous working day|last service day/.test(p);
   const overnightIntent = /overnight|last night/.test(p);
   const siteType = String(ctx?.business_context?.site_type || "").toLowerCase();
@@ -380,6 +380,11 @@ async function gatherTools(sb: any, prompt: string, siteId: string, ctx: Json) {
     office_period: null, site_period: null, report_config: null, attendance: null, headcount: null, people_productivity: null
   };
   if (/setup|configure|configuration|support|capabilit|recorder|nvr|dvr|monitoring rule|what can/.test(p)) out.setup_advisor = deterministicSetupAdvice(ctx);
+  if (serviceDayIntent && !lastCompletedBusinessDate) {
+    out.business_day_monitoring = {ok:false,unavailable:true,reason:"No completed business date could be established."};
+    out.business_occupancy = {ok:false,unavailable:true};
+    return out;
+  }
   if (serviceDayIntent) {
     out.business_day_monitoring = await rpcOptional(sb, "wl_my_business_day_monitoring", { p_site_id: siteId, p_date: lastCompletedBusinessDate });
   }
@@ -418,7 +423,7 @@ async function gatherTools(sb: any, prompt: string, siteId: string, ctx: Json) {
   }
   // Office period results already carry monitoring coverage; every other site type needs it fetched.
   const periodWindow = /30 day|last 30|month/.test(p) ? 30 : /7 day|last 7|week/.test(p) ? 7 : null;
-  if (periodWindow && siteType !== "office") out.period_monitoring = await periodMonitoring(sb, siteId, lastCompletedBusinessDate, periodWindow);
+  if (periodWindow && lastCompletedBusinessDate && siteType !== "office") out.period_monitoring = await periodMonitoring(sb, siteId, lastCompletedBusinessDate, periodWindow);
   const officeIntent = siteType === "office" && /office|security|opening|closing|visitor|reception|restricted|armory|admin|after.?hours|activity|incident|management brief|daily brief|report|today|yesterday|week|month|30 day|7 day/.test(p);
   if (officeIntent) {
     const periodDays = /30 day|last 30|month/.test(p) ? 30 : /7 day|last 7|week/.test(p) ? 7 : null;

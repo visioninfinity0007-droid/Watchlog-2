@@ -221,11 +221,12 @@ export default function useReport(){
       }
 
       if(view==="yesterday"){
-        let date=requestedReportDate||dateInZone(site?.timezone||"Asia/Karachi",-1),rest=null;
+        let date=requestedReportDate||"",rest=null;
         if(!requestedReportDate){
           const resolved=await sb.rpc("wl_my_last_completed_business_date",{p_site_id:siteId});
           if(!live)return;
           if(!resolved.error&&resolved.data)date=String(resolved.data);
+          else {setBusy(false);setError("The last completed business date could not be established. Choose a saved report from the report history.");return;}
         }
         if(restaurantEnabled){
           const [rr,securityDay,businessDay]=await Promise.all([

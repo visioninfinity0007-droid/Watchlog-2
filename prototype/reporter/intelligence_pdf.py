@@ -69,7 +69,7 @@ def _attention_hero(attn: dict) -> str:
     total = int(attn.get("incidents_total") or 0)
     if total == 0:
         return (f'<div class="hero quiet"><div class="hero-n">0</div>'
-                f'<div class="hero-t">No incidents promoted — a quiet day. Routine activity '
+                f'<div class="hero-t">No concern recorded. Unobserved time remains unknown. Routine activity '
                 f'is summarised below.</div></div>')
     cells = ""
     for sev in ("critical", "warning", "info"):
@@ -112,11 +112,11 @@ def _access_table(windows: list) -> str:
             f'<td><b>{_esc(w.get("camera"))}</b><span class="sub">{_esc(w.get("purpose"))}</span></td>'
             f'<td class="num">{_esc(w.get("start"))}–{_esc(w.get("end"))}</td>'
             f'<td class="num">{_dur(w.get("dwell_seconds"))}</td>'
-            f'<td class="num">{_esc(w.get("detections"))}</td>'
+
             "</tr>")
     return _section("Access windows",
                     '<table class="grid"><thead><tr><th>Area</th><th>Window</th>'
-                    '<th>Dwell</th><th>Detections</th></tr></thead>'
+                    '<th>Observed interval</th></tr></thead>'
                     f'<tbody>{rows}</tbody></table>')
 
 
@@ -133,15 +133,10 @@ def _office_block(office: dict) -> str:
     first, last = cov.get("first"), cov.get("last")
     if first and last:
         rows += row("Active", f"{first}–{last}" + ("" if cov.get("full_day") else " (partial day)"))
-    ph = office.get("peak_hour") or {}
-    if ph.get("count"):
-        rows += row("Busiest hour", f"{int(ph['hour']):02d}:00 — {ph['count']} detections")
-    for a in (office.get("by_area") or [])[:6]:
-        rows += row(str(a.get("camera")), f"{a.get('events')} detections")
-    rows += row("After-hours activity", str(int(office.get("after_hours_total") or 0)))
+    # The older office aggregate is a raw observation count, not a business measure.
     if not rows:
         return ""
-    return _section("Office activity",
+    return _section("Recorded activity window",
                     f'<table class="kv">{rows}</table>')
 
 
@@ -153,9 +148,7 @@ COVERAGE_UNKNOWN = ("Monitoring coverage could not be confirmed for this window.
 
 
 def _coverage_block(coverage: dict) -> str:
-    if not coverage:
-        return ""
-    if coverage.get("coverage_ratio") is None:
+    if not coverage or coverage.get("coverage_ratio") is None:
         return _section("Monitoring coverage",
                         f'<div class="cov"><span class="cov-n">Unknown</span></div>'
                         f'<div class="warn">{_esc(COVERAGE_UNKNOWN)}</div>')
@@ -259,7 +252,7 @@ def render_html(report: dict) -> str:
         f' · {_esc(meta.get("timezone"))}<br>{partial}</div></header>'
         f"{body}"
         f'<footer class="foot">Generated {generated} · WatchLog {_esc(report.get("schema"))} · '
-        'Detections are events observed on site, not a headcount.</footer>'
+        'Repeated observations are not a count of unique people.</footer>'
         "</div></body></html>"
     )
 
@@ -282,14 +275,12 @@ def render_pdf_html(report: dict) -> str:
         f'<td>{_esc(i.get("camera"))}</td><td>{_esc(i.get("time"))}</td></tr>' for i in incidents)
     inc_block = (f'<h2>What needs attention</h2><table class="grid" repeat="1"><thead><tr><th>Severity</th>'
                  f'<th>Type</th><th>Camera</th><th>Time</th></tr></thead><tbody>{inc_rows}</tbody></table>'
-                 if incidents else '<h2>What needs attention</h2><p class="quiet">No incidents promoted — a quiet day.</p>')
+                 if incidents else '<h2>What needs attention</h2><p class="quiet">No concern recorded. Unobserved time remains unknown.</p>')
     restr_block = ("".join(f'<tr><td>{_esc(r.get("camera"))}</td><td>{_esc(r.get("purpose"))}</td>'
                            f'<td>{_esc(r.get("episodes"))}</td><td>{_esc(r.get("last"))}</td></tr>' for r in restricted))
     restr_block = (f'<h2>Restricted-area access</h2><table class="grid"><thead><tr><th>Camera</th><th>Purpose</th>'
                    f'<th>Windows</th><th>Last</th></tr></thead><tbody>{restr_block}</tbody></table>' if restricted else "")
-    if not cov:
-        cov_warn = ""
-    elif ratio is None:
+    if not cov or ratio is None:
         cov_warn = f'<p class="warn">{_esc(COVERAGE_UNKNOWN)}</p>'
     elif float(ratio) >= 0.999:
         cov_warn = ""
@@ -338,7 +329,7 @@ def render_pdf_html(report: dict) -> str:
         f'<table><tr><td><h1>WatchLog</h1><div class="sub">Daily Site Intelligence &middot; by Vision Infinity</div></td>'
         f'<td align="right"><b>{_esc(m["site"])}</b><br/>{_esc(m["date"])} &middot; {_esc(meta.get("timezone"))}{partial}</td></tr></table>'
         f'<div class="hero"><table class="kv">'
-        f'<tr><td>Opening</td><td><b>{_esc(m["opening"] or "—")}</b></td><td>Closing</td><td><b>{_esc(m["closing"] or "—")}</b></td>'
+        f'<tr><td>First observed activity</td><td><b>{_esc(m["opening"] or "—")}</b></td><td>Last observed activity</td><td><b>{_esc(m["closing"] or "—")}</b></td>'
         f'<td>Coverage</td><td><b>{_esc((str(m["coverage_pct"])+"%") if m["coverage_pct"] is not None else "—")}</b></td></tr>'
         f'<tr><td>Alerts</td><td>{alerts_cell}</td>'
         f'<td>After-hours</td><td><b>{_esc(m["after_hours"] if m["after_hours_verified"] else "not verified")}</b></td>'
@@ -346,7 +337,7 @@ def render_pdf_html(report: dict) -> str:
         f'</table></div>'
         f'{cov_warn}{cov_classes}{inc_block}{restr_block}'
         f'<ul class="honesty">{honesty_html}</ul>'
-        f'<div class="sub">Generated {_esc(meta.get("generated_at"))} &middot; {_esc(m["schema"])} &middot; detections are events observed on site, not a headcount.</div>'
+        f'<div class="sub">Generated {_esc(meta.get("generated_at"))} &middot; {_esc(m["schema"])} &middot; Repeated observations are not a count of unique people.</div>'
         '</body></html>')
 
 
