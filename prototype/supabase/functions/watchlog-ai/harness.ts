@@ -77,6 +77,11 @@ function relabelFigureCoverage(value: any): any {
 }
 export function modelToolView(tools: Json): Json {
   const out: Json = { ...tools };
+  const saved=out.frozen_report?.data;
+  const block=saved?.payload?.business_measurements;
+  if(block?.schema==="business-measurements-v1"&&block.date===saved.report_date){
+    out.frozen_report={...out.frozen_report,meaning:"For questions about this saved report, use the stored business_measurements only for its numerical business figures. Do not replace them with later recomputations or legacy mixed counts."};
+  }
   for (const key of BUSINESS_FIGURE_TOOLS) {
     if (!out[key]?.data) continue;
     const original=out[key].data;

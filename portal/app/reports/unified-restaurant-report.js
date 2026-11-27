@@ -4,6 +4,7 @@ import {useMemo,useState} from "react";
 import {withSite} from "../site-context";
 import CompactRestaurantOverview from "./compact-restaurant-overview";
 import RoomOccupancy from "../owner/room-occupancy";
+import {restaurantCalendarDayFigures,restaurantCalendarPeriodFigures} from "../owner/restaurant-figures.mjs";
 import {Lead,Section,Row,Metrics,Status,Ledger,RailSection,Stat,Summary,Bars,HBars,Findings,Empty} from "../owner/ui";
 
 function oneSentence(v,max=96){const t=String(v||"").replace(/\s+/g," ").trim();if(t.length<=max)return t;return t.slice(0,max-1).replace(/\s+\S*$/,"").trim()+"…";}
@@ -16,7 +17,7 @@ function weekdayLabel(v){if(!v)return"—";try{return new Intl.DateTimeFormat("e
 function clampLevel(v,max){const n=num(v),m=num(max);if(n==null||!m)return 0;return Math.max(0,Math.min(4,Math.round((n/m)*4)))}
 function periodName(view){return view==="daily"?"Today":view==="yesterday"?"Yesterday":view==="week"?"Last 7 days":"Last 30 days"}
 function metricValue(v,suffix=""){return num(v)==null?null:String(v)+suffix}
-function businessReady(data){return Boolean(data&&data.enabled!==false&&data.reconciliation&&data.reconciliation.ready===true)}
+function businessReady(data){return restaurantCalendarDayFigures(data)!==null}
 function sampleNote(n,label="qualifying sessions"){return num(n)==null?"":String(n)+" "+label}
 
 // Restaurant reports share one decision-first shell for Today / Yesterday / 7 days / 30 days:
@@ -262,22 +263,23 @@ function normalizePeriod({view,period,businessPeriod,windowData}){
   const days=view==="week"?7:30,data=period||windowData&&windowData.structured_restaurant_metrics||{},business=businessPeriod||{},businessSummary=business.summary||{},businessDaily=business.daily||[],s=data.summary||{},daily=data.daily||[],weeks=data.weekly_trend||[],saved=windowData&&windowData.saved_reports||[];
   const observed=Number(s.observed_service_days||0),previousObserved=Number(data.previous_period&&data.previous_period.observed_service_days||0),minimum=days===7?4:10;
   const businessObserved=Number(businessSummary.reconciled_service_days||0);
-  const businessTrendReady=business.enabled===true&&businessObserved>=minimum;
+  const qualified=restaurantCalendarPeriodFigures(business,null,days);
+  const businessTrendReady=qualified!==null;
   // Site-wide cover/session trends come only from the reconciled physical-table contract.
   // The older restaurant-period estimated_covers can double-count overlapping dining views,
   // so it remains available only for legacy drill-down data and is never charted as a site total here.
   const trendReady=businessTrendReady,comparisonReady=false,weekdayReady=false;
   const busiestDay=s.busiest_day||null,busiestHour=s.busiest_hour||null;
-  const safeDays=businessDaily.filter(function(x){return x&&x.reconciliation_ready===true&&num(x.estimated_covers)!=null});
+  const safeDays=businessDaily.filter(function(x){return x&&x.reconciliation_ready===true&&x.calendar_complete===true&&Number.isSafeInteger(x.cover_sample_sessions)&&x.cover_sample_sessions>0&&x.cover_sample_sessions<=x.session_sample_size&&Number.isSafeInteger(x.estimated_covers)&&x.estimated_covers>=x.cover_sample_sessions});
   const maxTrend=Math.max.apply(null,[1].concat(safeDays.map(function(x){return Number(x.estimated_covers||0)})));
   const timeline=trendReady?safeDays.map(function(x){return {time:shortDate(x.service_date),level:clampLevel(x.estimated_covers,maxTrend),label:"Estimated covers "+x.estimated_covers,detail:val(x.table_sessions)+" qualifying table sessions"}}):[];
-  const bars=business.enabled===true?businessDaily.map(function(x){const seen=x&&x.reconciliation_ready===true&&num(x.estimated_covers)!=null;return {label:weekdayLabel(x.service_date),value:seen?Number(x.estimated_covers):0,gap:!seen,title:shortDate(x.service_date)+": "+(seen?val(x.estimated_covers)+" estimated covers":"session totals unavailable")}}):[];
+  const bars=businessTrendReady?businessDaily.map(function(x){const seen=x&&x.reconciliation_ready===true&&x.calendar_complete===true&&Number.isSafeInteger(x.cover_sample_sessions)&&x.cover_sample_sessions>0&&x.cover_sample_sessions<=x.session_sample_size&&Number.isSafeInteger(x.estimated_covers)&&x.estimated_covers>=x.cover_sample_sessions;return {label:weekdayLabel(x.service_date),value:seen?Number(x.estimated_covers):0,gap:!seen,title:shortDate(x.service_date)+": "+(seen?val(x.estimated_covers)+" estimated covers":"session totals unavailable")}}):[];
   const coverDelta=null;
   const metrics=businessTrendReady?[
-    {value:val(businessSummary.avg_estimated_covers_per_reconciled_day),label:"Avg estimated covers",note:"Per reconciled represented service day"},
-    {value:val(businessSummary.avg_table_sessions_per_reconciled_day),label:"Avg table sessions",note:businessObserved+" reconciled service days"},
-    {value:metricValue(businessSummary.average_party_size),label:"Average party size",note:sampleNote(businessSummary.party_size_sample_sessions)},
-    {value:metricValue(businessSummary.median_time_to_first_service_minutes," min"),label:"Median time to first visible service",note:sampleNote(businessSummary.first_service_sample_sessions)}
+    {value:val(qualified?.averageCovers),label:"Avg estimated covers",note:(qualified?.coverDays||0)+" days with qualifying cover counts"},
+    {value:val(qualified?.averageSessions),label:"Avg table sessions",note:businessObserved+" reconciled service days"},
+    {value:metricValue(qualified?.averageParty),label:"Average party size",note:sampleNote(businessSummary.party_size_sample_sessions)},
+    {value:metricValue(qualified?.firstService," min"),label:"Median time to first visible service",note:sampleNote(businessSummary.first_service_sample_sessions)}
   ]:trendReady?[
     {value:busiestHour&&busiestHour.local_hour||"—",label:"Busiest time",note:"Strongest recurring visible demand"},
     {value:val(observed),label:"Represented service days",note:"Session totals withheld until physical-table reconciliation is available"}
@@ -298,7 +300,7 @@ function normalizePeriod({view,period,businessPeriod,windowData}){
       ?"Only "+businessObserved+" of "+days+" service days currently have reconciled table-session figures. Completed daily reports remain available; missing or unreconciled days are unknown, not zero demand."
       :"Restaurant session reconciliation is not available yet for this reporting period, so WatchLog is withholding site-wide cover/session trends rather than using potentially duplicated camera totals.";
   const highlights=trendReady?[
-    businessSummary.avg_estimated_covers_per_reconciled_day!=null?"Average estimated covers were "+businessSummary.avg_estimated_covers_per_reconciled_day+" per reconciled service day.":null,
+    qualified?.averageCovers!=null?"Average estimated covers were "+qualified.averageCovers+" per day with qualifying cover counts.":null,
     businessSummary.average_party_size!=null?"Average visible party size was "+businessSummary.average_party_size+" across "+businessSummary.party_size_sample_sessions+" qualifying sessions.":null,
     businessSummary.median_time_to_first_service_minutes!=null?"Median time to first visible table-service interaction was "+businessSummary.median_time_to_first_service_minutes+" minutes across "+businessSummary.first_service_sample_sessions+" qualifying sessions.":null
   ].filter(Boolean):[

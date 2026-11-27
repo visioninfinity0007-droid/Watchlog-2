@@ -95,3 +95,5 @@ reset role;
 \ir completed_business_dates_fixture.sql
 
 \ir customer_calendar_monitoring_fixture.sql
+
+\ir frozen_business_measurements_fixture.sql

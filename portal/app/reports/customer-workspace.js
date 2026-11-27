@@ -4,6 +4,7 @@ import RichText from "../rich-text";
 import {withSite} from "../site-context";
 import {supabase,say} from "../../lib/supabase";
 import useReport from "./use-report";
+import {frozenBusinessMeasurements} from "./frozen-business-measurements.mjs";
 import UnifiedRestaurantReport from "./unified-restaurant-report";
 import IndustryPeriod from "../owner/industry-period";
 import {deriveSiteDay,eligible,askQuestions,acceptPeriod,periodMeasure,periodAreas} from "../owner/site-profiles";
@@ -326,6 +327,20 @@ function CustomMetrics({items}){
   </Section>;
 }
 
+function FrozenBusinessReport({snapshot,siteId,measurements}){
+ const p=snapshot.payload,incidents=p.incidents||[],actions=p.action_items||[],priority=p.priority_actions||[];
+ const c=measurements.coverage,ratio=c?.known===true&&typeof c.coverage_ratio==="number"?c.coverage_ratio:null;
+ return <>
+  <Section title="Business measurements" note={"Saved report for "+dateLabel(measurements.date)+". Figures describe represented observations, not unique people, attendance or complete site totals."}>
+   {measurements.rows.length?<div className="ow-rows">{measurements.rows.map(r=><Row key={r.key} title={r.label} body={r.value+" "+r.unit} meta={[r.denominator+" "+r.denominator_unit]}/>)}</div>:<Empty title="No qualified measurements were available when this report was saved."/>}
+  </Section>
+  <Section title="Operating-period monitoring"><p>{ratio===null?"Coverage not verified":Math.round(ratio*100)+"% of "+(c.coverage_basis==="camera_time"?"camera time":"scheduled operating time")+" verified"}. Missing time remains unknown.</p><Ledger ratio={ratio}/></Section>
+  <Section title="Recorded security concerns">{incidents.length?<InsightCards items={securityCards(incidents)}/>:<Empty title="No concern recorded in the saved report. Unobserved time remains unknown."/>}</Section>
+  {(actions.length>0||priority.length>0)&&<PriorityActions items={actions} fallback={priority} siteId={siteId} reportId={snapshot.report_id}/>}
+  <MonitoringDetail coverage={p.coverage||{}} cameras={p.camera_coverage||[]} restaurant={p.site_type==="restaurant"}/>
+ </>;
+}
+
 function EvidenceReport({snapshot,siteId,activity}){
   const p=snapshot?.payload||{},incidents=p.incidents||[],coverage=p.coverage||{},cameras=p.camera_coverage||[],insights=p.site_insights||[],actionItems=p.action_items||[],actions=p.priority_actions||[];
   const restaurant=p.site_type==="restaurant"||p.report_profile==="restaurant_business_owner_v1";
@@ -499,7 +514,9 @@ export default function CustomerReports(){
       :<Section first title={label+" report"}>{r.answer?<div style={{fontSize:14,lineHeight:1.65}}><RichText text={r.answer}/></div>:<Empty title="No report is available yet."/>}</Section>;
   }
 
-  const lead=r.isRestaurant?null:reportLead({...r,siteDay});
+  const frozen=r.view==="yesterday"?frozenBusinessMeasurements(r.snapshot,r.siteId):null;
+  if(frozen)reportBody=<FrozenBusinessReport snapshot={r.snapshot} siteId={r.siteId} measurements={frozen}/>;
+  const lead=r.isRestaurant||frozen?null:reportLead({...r,siteDay});
   const rr={...r,siteDay,prompt,periodLabel:label};
   const periodView=r.isOffice&&(r.view==="week"||r.view==="monthly");
   const summaryCov=periodView?num(r.officePeriod?.summary?.avg_coverage_ratio):(num(r.snapshot?.payload?.coverage?.coverage_ratio)??num(r.officeDay?.coverage?.coverage_ratio));
@@ -507,8 +524,8 @@ export default function CustomerReports(){
     kicker={["Reports",periodHint]}
     title={r.site?.name||"Management report"}
     actions={<a className="ow-btn quiet" href={withSite("/reports/delivery/",r.siteId)}>Delivery & recipients</a>}
-    rail={r.isRestaurant||r.busy?null:<ReportRail r={rr} lead={lead}/>}
-    summary={r.isRestaurant||r.busy?null:<Summary items={[
+    rail={r.isRestaurant||r.busy||frozen?null:<ReportRail r={rr} lead={lead}/>}
+    summary={r.isRestaurant||r.busy||frozen?null:<Summary items={[
       {value:r.periodLabel||label,label:"Period"},
       {value:summaryCov==null?"Not confirmed":Math.round(summaryCov*100)+"%",label:periodView?"Average monitoring coverage":"Monitoring coverage",muted:summaryCov==null,ledger:summaryCov},
     ]}/>}>

@@ -11,9 +11,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 MIGRATIONS = ("0130_business_day_evidence_window.sql", "0243_room_occupancy_truth.sql",
               "0244_business_calendar.sql", "0084_delivery_outbox.sql", "0245_report_transport_history.sql", "0246_completed_business_dates.sql",
-              "0247_calendar_monitoring_truth.sql", "0248_watchlog_crm_outbox.sql", "0249_restaurant_calendar_period_truth.sql")
+              "0247_calendar_monitoring_truth.sql", "0248_watchlog_crm_outbox.sql", "0249_restaurant_calendar_period_truth.sql", "0250_frozen_business_measurements.sql")
 FIXTURES = ("customer_occupancy_v2_fixture.sql", "customer_calendar_fixture.sql", "customer_delivery_fixture.sql", "completed_business_dates_fixture.sql",
-            "watchlog_crm_outbox.fixture.sql", "restaurant_calendar_period.fixture.sql", "customer_calendar_monitoring_fixture.sql")
+            "watchlog_crm_outbox.fixture.sql", "restaurant_calendar_period.fixture.sql", "customer_calendar_monitoring_fixture.sql", "frozen_business_measurements_fixture.sql")
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)

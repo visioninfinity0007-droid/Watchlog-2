@@ -80,4 +80,27 @@ def headline_metrics(payload: dict) -> dict:
     }
 
 
-__all__ = ["headline_metrics"]
+def frozen_measurements(payload: dict) -> list[dict]:
+    """Read only the qualified values frozen by 0250; never recalculate old reports."""
+    p=payload or {}
+    block=p.get("business_measurements")
+    if not isinstance(block,dict) or block.get("schema")!="business-measurements-v1" or block.get("date")!=(p.get("meta") or {}).get("date"):
+        return []
+    out=[]
+    for row in block.get("measurements") or []:
+        if not isinstance(row,dict):
+            continue
+        v,n=row.get("value"),row.get("denominator")
+        if isinstance(v,bool) or not isinstance(v,(int,float)) or not 0<=v<float("inf") or isinstance(n,bool) or not isinstance(n,(int,float)) or not 0<n<float("inf") or n!=int(n):
+            continue
+        if not all(isinstance(row.get(k),str) and row[k] for k in ("label","unit","denominator_unit")):
+            continue
+        out.append(row)
+    return out
+
+
+def measurement_lines(payload: dict) -> list[str]:
+    return [f"{r['label']}: {r['value']} {r['unit']} ({int(r['denominator'])} {r['denominator_unit']})" for r in frozen_measurements(payload)]
+
+
+__all__ = ["headline_metrics", "frozen_measurements", "measurement_lines"]

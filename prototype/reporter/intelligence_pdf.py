@@ -15,11 +15,11 @@ from __future__ import annotations
 import html as _html
 
 try:
-    from report_metrics import headline_metrics
+    from report_metrics import headline_metrics, measurement_lines
 except ImportError:                                   # pragma: no cover - path shim
     import sys, pathlib
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-    from report_metrics import headline_metrics
+    from report_metrics import headline_metrics, measurement_lines
 
 # Brand palette — identical to office_reporting so the PDF matches the WhatsApp/email surfaces.
 VIOLET = "#5B21FF"
@@ -226,6 +226,13 @@ _CSS = f"""
 """
 
 
+def _frozen_business_block(report: dict) -> str:
+    lines = measurement_lines(report)
+    if not lines:
+        return ""
+    return '<h2>Business measurements</h2><ul>' + ''.join('<li>'+_esc(line)+'</li>' for line in lines) + '</ul><p>Represented observations only; not unique people or attendance.</p>'
+
+
 def render_html(report: dict) -> str:
     """Complete standalone print-ready A4 HTML document for the daily intelligence report."""
     meta = report.get("meta") or {}
@@ -237,6 +244,7 @@ def render_html(report: dict) -> str:
         + _incidents_table(report.get("incidents") or [])
         + _access_table(report.get("access_windows") or [])
         + _office_block(report.get("office") or {})
+        + _frozen_business_block(report)
         + _coverage_block(report.get("coverage") or {})
         + _honesty(report.get("honesty") or [])
     )
@@ -335,7 +343,7 @@ def render_pdf_html(report: dict) -> str:
         f'<td>After-hours</td><td><b>{_esc(m["after_hours"] if m["after_hours_verified"] else "not verified")}</b></td>'
         f'<td>People</td><td class="sub">{people_cell}</td></tr>'
         f'</table></div>'
-        f'{cov_warn}{cov_classes}{inc_block}{restr_block}'
+        f'{_frozen_business_block(report)}{cov_warn}{cov_classes}{inc_block}{restr_block}'
         f'<ul class="honesty">{honesty_html}</ul>'
         f'<div class="sub">Generated {_esc(meta.get("generated_at"))} &middot; {_esc(m["schema"])} &middot; Repeated observations are not a count of unique people.</div>'
         '</body></html>')

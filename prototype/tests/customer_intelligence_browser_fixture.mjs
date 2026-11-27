@@ -164,6 +164,14 @@ try{
  for(industry of ["clinic","other"]){
   await nav("/home/?site="+site,"Entrance-area peak");await capture(industry+"-general");
  }
+ industry="office";
+ fixtures.wl_my_report_snapshot=p=>({report_id:report,site_id:site,report_date:p.p_date,payload:{schema:"daily_intelligence.v4",meta:{date:p.p_date},business_measurements:{schema:"business-measurements-v1",site_id:site,date:p.p_date,measurements:[{key:"test_peak",label:"Peak people seen at once - Reception",value:0,unit:"people in one view",denominator:2,denominator_unit:"confirmed hours"},{key:"test_gate",label:"Confirmed entry movements",value:15,unit:"movements",denominator:5,denominator_unit:"confirmed hours"}],coverage:{known:true,coverage_basis:"wall_time",coverage_ratio:0.75}},coverage:{coverage_ratio:0.9},incidents:[]}});
+ await nav("/reports/?view=yesterday&date=2026-11-25&site="+site,"Business measurements");
+ check(await until("0 people in one view"),"saved report preserves confirmed zero");
+ check(await until("15 movements"),"saved report preserves frozen value");
+ check(await until("75% of scheduled operating time verified"),"calendar coverage shown separately from legacy report window");
+ await capture("saved-business-measurements");
+ fixtures.wl_my_report_snapshot=null;
  industry="office";captured=false;draft={};approved={};revision=0;
  await nav("/setup/?site="+site,"Confirm your business profile");await capture("setup-discovery-entry");
  await click("Meet your WatchLog guide");check(await until("When is this location normally open?"),"existing industry resumes at schedule");

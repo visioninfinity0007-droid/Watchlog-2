@@ -527,6 +527,13 @@ function visualDayFallback(tools: Json) {
   };
 }
 
+function frozenMeasurementsFallback(prompt:string,ctx:Json,tools:Json){
+  if(!/report|management brief|daily brief|executive summary/.test(prompt.toLowerCase()))return null;
+  const report=tools?.frozen_report?.ok?tools.frozen_report.data:null,b=report?.payload?.business_measurements;
+  if(!b||b.schema!=="business-measurements-v1"||b.site_id!==ctx?.site?.id||b.date!==report.report_date||!Array.isArray(b.measurements))return null;
+  const rows=b.measurements.filter((r:Json)=>typeof r?.label==="string"&&typeof r?.unit==="string"&&typeof r?.denominator_unit==="string"&&typeof r?.value==="number"&&Number.isFinite(r.value)&&r.value>=0&&Number.isSafeInteger(r.denominator)&&r.denominator>0);
+  return {answer:`The saved report for ${b.date} contains ${rows.length?rows.slice(0,8).map((r:Json)=>`${r.label}: ${r.value} ${r.unit} (${r.denominator} ${r.denominator_unit})`).join("; "):"no qualified business measurements"}. Figures describe represented observations; missing measurements are unknown.`,cards:[{type:"report",title:"Saved business measurements",data:{date:b.date,measurements:rows}}],suggestions:["Open the saved report","Check monitoring coverage"],proposed_actions:[{kind:"navigate",label:"Open reports",data:{href:"/reports/"}}],mode:"guided_fallback"};
+}
 function reviewedHistoricalReportFallback(prompt: string, ctx: Json, tools: Json) {
   if (tools?.requested_window !== "last_completed_business_day") return null;
   const r = tools?.frozen_report;
@@ -729,6 +736,8 @@ function dailyFallback(tools: Json) {
 function fallback(prompt: string, ctx: Json, tools: Json) {
   const p = prompt.toLowerCase(), cameras = ctx?.cameras || [], faults = ctx?.faults || [], recorder = ctx?.recorder || {}, recorders = Array.isArray(ctx?.recorders) ? ctx.recorders : [], coverage = ctx?.coverage || {};
   const multiRecorder = recorders.length > 1;
+  const savedMeasurements=frozenMeasurementsFallback(prompt,ctx,tools);
+  if(savedMeasurements&&!/monitoring|coverage|security|incident|priority action/.test(p))return savedMeasurements;
   const serviceMonitoring = businessDayMonitoringFallback(prompt, ctx, tools);
   if (serviceMonitoring) return serviceMonitoring;
   if (tools?.evidence) {

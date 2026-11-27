@@ -18,11 +18,11 @@ _SEV_ORDER = {"critical": 0, "warning": 1, "info": 2}
 
 
 try:
-    from report_metrics import headline_metrics
+    from report_metrics import headline_metrics, measurement_lines
 except ImportError:                                   # pragma: no cover - path shim
     import sys, pathlib
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-    from report_metrics import headline_metrics
+    from report_metrics import headline_metrics, measurement_lines
 
 
 def _incident_lines(report: dict) -> list[str]:
@@ -83,6 +83,9 @@ def render_whatsapp(report: dict) -> str:
             lines += ["", "*Activity*"]
         lines.append(act)
 
+    measured = measurement_lines(report)
+    if measured:
+        lines += ["", "*Business measurements*", *measured[:8], "Represented observations only; not unique people or attendance."]
     cov = _coverage_line(report)
     if cov:
         lines.append(cov)

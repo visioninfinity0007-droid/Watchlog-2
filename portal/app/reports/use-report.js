@@ -186,7 +186,7 @@ export default function useReport(){
         const structured=savedWindow?.structured_restaurant_metrics||null;
         const [period,businessPeriod]=await Promise.all([
           structured?Promise.resolve({data:structured,error:null}):sb.rpc("wl_restaurant_period",{p_site_id:siteId,p_days:7,p_end_date:null}),
-          sb.rpc("wl_restaurant_business_period",{p_site_id:siteId,p_days:7,p_end_date:null})
+          sb.rpc("wl_restaurant_business_period_v2",{p_site_id:siteId,p_days:7,p_end_date:null})
         ]);
         if(!live)return;
         if(period.error){setBusy(false);setError(say(period.error));return}
@@ -210,7 +210,7 @@ export default function useReport(){
         const structured=savedWindow?.structured_restaurant_metrics||null;
         const [period,businessPeriod]=await Promise.all([
           structured?Promise.resolve({data:structured,error:null}):sb.rpc("wl_restaurant_period",{p_site_id:siteId,p_days:30,p_end_date:null}),
-          sb.rpc("wl_restaurant_business_period",{p_site_id:siteId,p_days:30,p_end_date:null})
+          sb.rpc("wl_restaurant_business_period_v2",{p_site_id:siteId,p_days:30,p_end_date:null})
         ]);
         if(!live)return;
         if(period.error){setBusy(false);setError(say(period.error));return}
@@ -232,7 +232,7 @@ export default function useReport(){
           const [rr,securityDay,businessDay]=await Promise.all([
             sb.rpc("wl_restaurant_day",{p_site_id:siteId,p_date:date}),
             sb.rpc("wl_my_daily_intelligence",{p_site_id:siteId,p_date:date}),
-            sb.rpc("wl_restaurant_business_day",{p_site_id:siteId,p_date:date})
+            sb.rpc("wl_restaurant_business_day_v2",{p_site_id:siteId,p_date:date})
           ]);
           if(!live)return;
           if(!rr.error)rest=rr.data||null;
@@ -275,7 +275,7 @@ export default function useReport(){
         const [rr,securityDay,businessDay]=await Promise.all([
           sb.rpc("wl_restaurant_day",{p_site_id:siteId,p_date:null}),
           sb.rpc("wl_my_daily_intelligence",{p_site_id:siteId,p_date:null}),
-          sb.rpc("wl_restaurant_business_day",{p_site_id:siteId,p_date:null})
+          sb.rpc("wl_restaurant_business_day_v2",{p_site_id:siteId,p_date:null})
         ]);
         if(!live)return;
         if(rr.error){setBusy(false);setError(say(rr.error));return}

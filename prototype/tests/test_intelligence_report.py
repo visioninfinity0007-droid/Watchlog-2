@@ -104,6 +104,20 @@ class OneDatasetThreeSurfaces(unittest.TestCase):
         self.assertIn("estimated behavioral classifications", out["pdf_html"])
         self.assertIn("not a count of unique people", out["whatsapp"])
 
+    def test_saved_business_measurements_use_same_values_and_denominators(self):
+        p=alkhalid_payload()
+        p["business_measurements"]={"schema":"business-measurements-v1","date":p["meta"]["date"],"measurements":[
+            {"label":"Peak people seen at once - Reception","value":0,"unit":"people in one view","denominator":2,"denominator_unit":"confirmed hours"},
+            {"label":"Estimated dining covers","value":15,"unit":"covers","denominator":5,"denominator_unit":"qualifying sessions"},
+            {"label":"Unsupported value","value":None,"unit":"covers","denominator":0,"denominator_unit":"qualifying sessions"}]}
+        out=ir.render_report(p)
+        for k in ("whatsapp","html","pdf_html"):
+            self.assertIn("0 people in one view (2 confirmed hours)",out[k])
+            self.assertIn("15 covers (5 qualifying sessions)",out[k])
+            self.assertNotIn("Unsupported value",out[k])
+        p["business_measurements"]["date"]="2026-06-02"
+        self.assertEqual(rm.measurement_lines(p),[])
+
     def test_minimal_payload_is_safe(self):
         out = ir.render_report({})     # totally empty
         self.assertTrue(out["pdf_bytes"] is None or out["pdf_bytes"].startswith(b"%PDF"))
