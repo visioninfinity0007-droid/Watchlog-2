@@ -102,7 +102,8 @@ def run() -> int:
                  "the photo became Ahmed's face template")
 
             # Recent views (the worker reads the last day only): a start 3 hours ago, on the hour.
-            base = one("select date_trunc('hour', now() - interval '3 hours')")[0]
+            # Keep the entire synthetic visit on one site-local date, within the worker's last-day window.
+            base = one("select case when (now() at time zone 'Asia/Karachi')::time < time '04:00' then (((now() at time zone 'Asia/Karachi')::date-1)+time '18:00') at time zone 'Asia/Karachi' else date_trunc('hour', now()-interval '3 hours','Asia/Karachi') end")[0]
 
             def view(cam, minutes):
                 at = one("select %s::timestamptz + make_interval(mins => %s)", base, minutes)[0]
@@ -148,9 +149,10 @@ def run() -> int:
                  json.dumps({k: hc[k] for k in ("staff_today", "visitors_today")}))
             prod = as_auth(owner, "select wl_my_people_productivity(%s,%s,%s)", site, seen_day, seen_day)[0]
             pa = [p for p in prod["people"] if p["name"] == "Ahmed"][0]
-            step(pa["days_present"] == 1 and float(pa["hours_in_work_area"]) == 0.5 and pa["work_area_set"] is True
-                 and (not same_day or float(pa["hours_on_site"]) == 1.3),
-                 "productivity: 1 day present, 1.3 h on site, two work-area quarter-hours", json.dumps(pa))
+            step(pa["days_present"] == 1 and pa["hours_in_work_area"] is None and pa["longest_away_minutes"] is None
+                 and pa["work_area_sightings"] == 2 and pa["work_area_set"] is True
+                 and same_day and float(pa["hours_on_site"]) == 1.3,
+                 "one recognised day, 80-minute sighting span, two work-area sightings; no inferred duration", json.dumps(pa))
 
             possible = one("select id from face_sightings where status='possible' and site_id=%s", site)[0]
             as_auth(owner, "select wl_confirm_face_sighting(%s,%s)", possible, ahmed)

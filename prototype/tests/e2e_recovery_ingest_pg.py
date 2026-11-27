@@ -15,6 +15,7 @@ lands correctly:
 from __future__ import annotations
 
 import json, os, re, sys
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -84,7 +85,7 @@ def run() -> int:
             step(row is not None and row[0] == "recovered_activity", "stored as recovered_activity",
                  str(row[0] if row else None))
             # HISTORICAL footage time preserved as device_ts (June), distinct from recovery time (agent_ts)
-            step(row[1].year == 2026 and row[1].month == 6 and row[1].hour == 22,
+            step(row[1] == datetime.fromisoformat(HIST_TS),
                  "historical footage time preserved as device_ts", str(row[1]))
             step(row[2] > row[1], "agent_ts (recovery time) is later than device_ts (footage time)",
                  f"{row[2]} > {row[1]}")

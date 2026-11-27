@@ -65,7 +65,7 @@ try{
  const check=(x,label)=>{if(!x)throw Error('FAIL '+label);console.log('PASS '+label)};
  const nav=async(path,label)=>{auditRoute=path;await send('Page.navigate',{url:base+path});check(await until(label),path+' '+label)};
  const click=async label=>{const expression='(()=>{const b=[...document.querySelectorAll("button,a")].find(b=>b.textContent.trim()==='+JSON.stringify(label)+');if(!b||b.disabled||!b.getClientRects().length)return false;b.click();return true})()';for(let i=0;i<65;i++){if(await ev(expression)){console.log('PASS click '+label);return}await wait(200)}throw Error('FAIL click '+label)};
- const dir=resolve('../qa/customer-intelligence-v2-release-matrix');await mkdir(dir,{recursive:true});
+ const dir=resolve('../qa/customer-intelligence-v2-permission-matrix');await mkdir(dir,{recursive:true});
  const shots=[];
  const capture=async(name,path,after)=>{if(path){await send('Page.navigate',{url:base+path});await wait(1500)}if(after){try{await click(after);await wait(850)}catch(e){console.log('CLICK FAIL',name,e.message)}}await wait(500);const details=await ev('(()=>({url:location.pathname+location.search,headings:[...document.querySelectorAll("main h1,main h2,main h3")].map(x=>x.innerText),buttons:[...document.querySelectorAll("main button")].filter(x=>x.offsetWidth>0).map(x=>({text:x.innerText,disabled:x.disabled})),width:document.documentElement.scrollWidth,viewport:innerWidth,height:document.documentElement.scrollHeight,body:document.querySelector("main")?.innerText?.slice(0,1600)||""}))()');const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await writeFile(join(dir,name+'.png'),Buffer.from(shot.data,'base64'));shots.push({name,...details});console.log('CAPTURE',name,details.url,details.headings.slice(0,3).join(' | '));};
  delete fixtures.wl_platform_me;
@@ -214,6 +214,18 @@ try{
   ["team","/team/","Who has access"], ["account-plan","/settings/account/","Account and plan"]
  ];
  for(const [name,path,label] of routes){await nav(path+"?site="+site,label);await capture("route-"+name);}
+ // Verify the capable archive case, including the server-enforced viewer role.
+ const oldStudio=fixtures.wl_analytics_studio;
+ fixtures.wl_analytics_studio=()=>({can_manage:fixtures.wl_my_role!=="viewer",sites:[{id:site,name:"QA Main",timezone:"Asia/Karachi",runtime_capabilities:["archive_processing"],cameras:[],schedules:[]}]});
+ await nav("/archive/?site="+site,"Saved-video search available");
+ check(await ev('!![...document.querySelectorAll("button")].find(b=>b.textContent.trim()==="Search saved video")'),"owner can create supported saved-video search");await capture("archive-capable-owner");
+ fixtures.wl_my_role="viewer";fixtures.wl_members=[{is_you:true,role:"viewer",email:"fixture@example.invalid"}];
+ await nav("/archive/?site="+site,"Search creation unavailable");
+ check(await ev('![...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="Search saved video")'),"viewer cannot start saved-video search");await capture("archive-capable-viewer");
+ fixtures.wl_my_role="owner";fixtures.wl_members=[{is_you:true,role:"owner",email:"fixture@example.invalid"}];
+ fixtures.wl_analytics_studio=()=>({sites:[]});
+ await nav("/archive/?site="+site,"Availability not confirmed");await capture("archive-unknown-capability");
+ fixtures.wl_analytics_studio=oldStudio;
  await nav("/notifications/?site="+site,"No unread items in this attention list.");
  check(await until("This is not confirmation of site safety or complete monitoring"),"empty attention is not an all-clear");
  delete fixtures.wl_notifications;

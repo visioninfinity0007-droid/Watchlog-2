@@ -92,7 +92,8 @@ def run() -> int:
                 ph = as_auth(owner, "select wl_add_person_photo(%s,%s)", who, "/9j/4AAQSkZJRg==")[0]
                 one("select wl_people_worker_save_photo(%s,'enrolled',null,%s::real[])", ph, emb(seed))
 
-            base = one("select date_trunc('hour', now() - interval '3 hours')")[0]
+            # Keep the entire synthetic visit on one site-local date, within the worker's last-day window.
+            base = one("select case when (now() at time zone 'Asia/Karachi')::time < time '04:00' then (((now() at time zone 'Asia/Karachi')::date-1)+time '18:00') at time zone 'Asia/Karachi' else date_trunc('hour', now()-interval '3 hours','Asia/Karachi') end")[0]
 
             def view(cam, minutes):
                 at = one("select %s::timestamptz + make_interval(mins => %s)", base, minutes)[0]

@@ -3,7 +3,8 @@ import {Section,Status} from "../owner/ui";
 import styles from "./archive.module.css";
 
 export default function SavedVideoForm({v}){
-  if(!v.available)return <Section first title="Search saved video">
+  if(v.available===null)return <Section first title="Search saved video"><Status tone="unknown">Availability not confirmed</Status><p>WatchLog has not verified saved-video support for this site.</p></Section>;
+  if(v.available===false)return <Section first title="Search saved video">
     <div className={styles.unavailable}>
       <Status tone="unknown">Not available at this site</Status>
       <h3>Saved-video search is not enabled for this camera system.</h3>
@@ -12,6 +13,7 @@ export default function SavedVideoForm({v}){
     </div>
   </Section>;
 
+  if(!v.canSearch)return <Section first title="Search saved video"><Status tone="unknown">Search creation unavailable</Status><p>Only an owner or administrator with confirmed site settings can start a search. Existing search results remain available to authorized viewers.</p></Section>;
   return <Section first title="Search saved video" note="Pick cameras and a time window of up to seven days.">
     <div className={styles.form}>
       <div className={styles.siteLine}>
