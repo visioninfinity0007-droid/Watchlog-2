@@ -364,11 +364,12 @@ async function gatherTools(sb: any, prompt: string, siteId: string, ctx: Json) {
   const namedDay = serviceDayIntent ? null : resolveNamedDay(prompt, today);
   const periodWindow = /30 day|last 30|month/.test(p) ? 30 : /7 day|last 7|week/.test(p) ? 7 : null;
   // A request explicitly about calendar days is not an approved completed-business-day comparison.
-  const calendarPeriodIntent = /\bcalendar days?\b/.test(p);
+  const calendarPeriodIntent = /\bcalendar days?\b|\b(?:this|last) month\b/.test(p);
+  const completedPeriodIntent=Boolean(periodWindow&&!calendarPeriodIntent&&!namedDay);
   const out: Json = {
     site_local_date: today,
     last_completed_business_date: lastCompletedBusinessDate,
-    requested_window: periodWindow&&!calendarPeriodIntent&&!namedDay ? "completed_business_period" : serviceDayIntent ? "last_completed_business_day" : overnightIntent ? "overnight_window" : "current",
+    requested_window: completedPeriodIntent ? "completed_business_period" : serviceDayIntent ? "last_completed_business_day" : overnightIntent ? "overnight_window" : "current",
     setup_advisor: null, daily_intelligence: null, visual_day: null, frozen_report: null, analytics: null,
     business_day_monitoring: null,
     restaurant_day: null, restaurant_period: null, restaurant_config: null,
@@ -381,10 +382,10 @@ async function gatherTools(sb: any, prompt: string, siteId: string, ctx: Json) {
     if(periodWindow)out.period_monitoring=await periodMonitoring(sb,siteId,null,periodWindow);
     return out;
   }
-  if (serviceDayIntent) {
+  if (serviceDayIntent&&!completedPeriodIntent) {
     out.business_day_monitoring = await rpcOptional(sb, "wl_my_business_day_monitoring_v2", { p_site_id: siteId, p_date: lastCompletedBusinessDate });
   }
-  if (serviceDayIntent || overnightIntent || /what happened|today|incident|activity|people|visitor|staff|after.?hours|opening|closing|journey|restricted|dwell/.test(p)) {
+  if (!periodWindow && (serviceDayIntent || overnightIntent || /what happened|today|incident|activity|people|visitor|staff|after.?hours|opening|closing|journey|restricted|dwell/.test(p))) {
     if (serviceDayIntent) out.daily_intelligence = await rpcOptional(sb, "wl_my_daily_intelligence", { p_site_id: siteId, p_date: lastCompletedBusinessDate });
     else if (overnightIntent) out.daily_intelligence = {
       interpretation: "overnight_window",
@@ -401,15 +402,15 @@ async function gatherTools(sb: any, prompt: string, siteId: string, ctx: Json) {
       out.people_scope=scope;
       // These legacy People endpoints count site-local calendar-date sightings, not operating intervals.
       // Do not attach an unrelated single day's attendance to an explicit multi-day question.
-      if(!periodWindow||scope.explicit_day){
+      if(!periodWindow||namedDay){
         out.attendance=await rpcOptional(sb,"wl_my_attendance",{p_site_id:siteId,p_date:day});
         out.headcount=await rpcOptional(sb,"wl_my_headcount",{p_site_id:siteId,p_date:day});
       }
       if(productivityIntent(p)){
-        if(periodWindow&&!calendarPeriodIntent){
+        if(completedPeriodIntent){
           out.people_productivity={ok:false,unavailable:true,reason:"A contiguous calendar-date sighting span cannot represent selected completed business days."};
         }else{
-          const period=scope.explicit_day?{from:day,to:day}:productivityPeriod(p,day);
+          const period=!periodWindow&&scope.explicit_day?{from:day,to:day}:productivityPeriod(p,day);
           out.people_period_scope={...period,basis:"site_local_calendar_date_sightings_not_hours_worked"};
           out.people_productivity=await rpcOptional(sb,"wl_my_people_productivity",{p_site_id:siteId,p_from:period.from,p_to:period.to});
         }
@@ -423,7 +424,7 @@ async function gatherTools(sb: any, prompt: string, siteId: string, ctx: Json) {
   const restaurantIntent = siteType === "restaurant" && /restaurant|table|diner|customer|cover|served|food|service|kitchen|handoff|counter|utili[sz]ation|busy|busiest|quiet|slow|wait|footfall|occup|management brief|daily brief|report|what happened|today|yesterday|last night|overnight|last completed/.test(p);
   if (restaurantIntent) {
     const periodDays = /30 day|last 30|month/.test(p) ? 30 : /7 day|last 7|week/.test(p) ? 7 : null;
-    if (periodDays) out.restaurant_period = await rpcOptional(sb, "wl_restaurant_business_period_v2", { p_site_id: siteId, p_days: periodDays, p_end_date: null });
+    if (periodDays) out.restaurant_period = calendarPeriodIntent?{ok:false,unavailable:true,reason:"Restaurant estimates use selected completed service days, not calendar-date periods."}:await rpcOptional(sb, "wl_restaurant_business_period_v2", { p_site_id: siteId, p_days: periodDays, p_end_date: lastCompletedBusinessDate });
     else {
       const restaurantDate = serviceDayIntent ? lastCompletedBusinessDate : null;
       out.restaurant_day = serviceDayIntent && (!businessDateResult?.ok || !businessDateResult.data) ? {ok:false,unavailable:true} : await rpcOptional(sb, "wl_restaurant_business_day_v2", { p_site_id: siteId, p_date: restaurantDate });
@@ -431,24 +432,24 @@ async function gatherTools(sb: any, prompt: string, siteId: string, ctx: Json) {
     out.restaurant_config = await rpcOptional(sb, "wl_restaurant_site_config", { p_site_id: siteId });
   }
   // Approved-calendar periods and legacy calendar-date rollups have different windows.
-  if(periodWindow&&!calendarPeriodIntent)out.period_monitoring=await periodMonitoring(sb,siteId,lastCompletedBusinessDate,periodWindow);
-  if(periodWindow&&!calendarPeriodIntent)out.legacy_period_limitation="Legacy office/site calendar-date observation aggregates do not establish an approved business-period comparison. Do not use them or one day of activity as a period total.";
+  if(completedPeriodIntent)out.period_monitoring=await periodMonitoring(sb,siteId,lastCompletedBusinessDate,periodWindow);
+  if(completedPeriodIntent)out.legacy_period_limitation="Legacy office/site calendar-date observation aggregates do not establish an approved business-period comparison. Do not use them or one day of activity as a period total.";
   const officeIntent = siteType === "office" && /office|security|opening|closing|visitor|reception|restricted|armory|admin|after.?hours|activity|incident|management brief|daily brief|report|today|yesterday|week|month|30 day|7 day/.test(p);
   if (officeIntent) {
     const periodDays = /30 day|last 30|month/.test(p) ? 30 : /7 day|last 7|week/.test(p) ? 7 : null;
-    if(periodDays&&calendarPeriodIntent)out.office_period=await rpcOptional(sb,"wl_office_period",{p_site_id:siteId,p_days:periodDays,p_working_only:false});
+    if(periodDays&&/\bcalendar days?\b/.test(p))out.office_period=await rpcOptional(sb,"wl_office_period",{p_site_id:siteId,p_days:periodDays,p_working_only:false});
   }
   // Warehouse, factory and retail read the site-neutral period facts (site-period-v1), never office semantics;
   // the site-type brief interprets them. Unavailable until migration 0143 is applied (rpcOptional -> not ok).
-  if (periodWindow && calendarPeriodIntent && (siteType === "warehouse" || siteType === "factory" || siteType === "retail")) {
+  if (periodWindow && /\bcalendar days?\b/.test(p) && (siteType === "warehouse" || siteType === "factory" || siteType === "retail")) {
     out.site_period = await rpcOptional(sb, "wl_site_period", { p_site_id: siteId, p_days: periodWindow, p_working_only: false });
   }
   const visualIntent = /what happened|yesterday|today|activity|people|visitor|staff|opening|closing|restricted|armory|dwell|incident|report|management brief|daily brief|last completed/.test(p);
-  if (visualIntent) {
+  if (visualIntent&&!periodWindow) {
     const visualDate = serviceDayIntent ? lastCompletedBusinessDate : overnightIntent ? calendarYesterday : today;
     out.visual_day = await rpcOptional(sb, "wl_my_visual_day", { p_site_id: siteId, p_date: visualDate });
   }
-  if (reportIntent || serviceDayIntent) {
+  if ((reportIntent || serviceDayIntent)&&!periodWindow) {
     const reportDate = serviceDayIntent ? lastCompletedBusinessDate : overnightIntent ? calendarYesterday : today;
     out.frozen_report = await rpcOptional(sb, "wl_my_report_snapshot", { p_site_id: siteId, p_date: reportDate });
   }
@@ -458,6 +459,7 @@ async function gatherTools(sb: any, prompt: string, siteId: string, ctx: Json) {
   if (namedDay) {
     out.requested_window = "named_day";
     out.named_day = namedDay;
+    if(reportIntent)out.frozen_report=await rpcOptional(sb,"wl_my_report_snapshot",{p_site_id:siteId,p_date:namedDay});
     if (restaurantIntent && !periodWindow) out.restaurant_day = await rpcOptional(sb, "wl_restaurant_business_day_v2", { p_site_id: siteId, p_date: namedDay });
     out.daily_intelligence = await rpcOptional(sb, "wl_my_daily_intelligence", { p_site_id: siteId, p_date: namedDay });
     out.visual_day = await rpcOptional(sb, "wl_my_visual_day", { p_site_id: siteId, p_date: namedDay });
@@ -470,7 +472,7 @@ async function gatherTools(sb: any, prompt: string, siteId: string, ctx: Json) {
   if (occupancyIntent) {
     const explicitCompleted=serviceDayIntent&&!businessDateResult?.ok;
     if(explicitCompleted) out.business_occupancy={ok:false,unavailable:true};
-    else if(periodWindow) out.business_occupancy=await rpcOptional(sb,"wl_my_room_occupancy_period_v2",{p_site_id:siteId,p_days:periodWindow,p_end_date:serviceDayIntent?lastCompletedBusinessDate:null});
+    else if(periodWindow) out.business_occupancy=calendarPeriodIntent?{ok:false,unavailable:true}:await rpcOptional(sb,"wl_my_room_occupancy_period_v2",{p_site_id:siteId,p_days:periodWindow,p_end_date:lastCompletedBusinessDate});
     else out.business_occupancy=await rpcOptional(sb,"wl_my_room_occupancy_v2",{p_site_id:siteId,p_date:namedDay||(serviceDayIntent?lastCompletedBusinessDate:null)});
     if(out.business_occupancy?.ok&&String(out.business_occupancy.data?.site_id)!==String(siteId))out.business_occupancy={ok:false,unavailable:true};
     out.analytics=null;
@@ -661,7 +663,7 @@ function businessDayMonitoringFallback(prompt: string, ctx: Json, tools: Json) {
   if (!/fully monitored|monitored|monitoring|coverage|unverified|downtime|missed|gap|gaps/.test(p)) return null;
 
   const wrapped = tools?.business_day_monitoring;
-  if (!wrapped?.ok || !wrapped.data || wrapped.data.coverage?.known!==true) return {answer:"WatchLog cannot confirm monitoring coverage for the last completed business day. Unverified time is not treated as no activity.",cards:[],suggestions:["Open reports","Check monitoring"],proposed_actions:[{kind:"navigate",label:"Open Reports",data:{href:"/reports/"}}],mode:"guided_fallback"};
+  if (!wrapped?.ok || !wrapped.data || monitoringDay(wrapped,String(ctx?.site?.id||wrapped.data?.site_id||""),tools.last_completed_business_date).monitored_pct===null) return {answer:"WatchLog cannot confirm monitoring coverage for the last completed business day. Unverified time is not treated as no activity.",cards:[],suggestions:["Open reports","Check monitoring"],proposed_actions:[{kind:"navigate",label:"Open Reports",data:{href:"/reports/"}}],mode:"guided_fallback"};
   const d = wrapped.data || {}, coverage = d.coverage || {};
   const ratio = typeof coverage.coverage_ratio==="number"?coverage.coverage_ratio:NaN;
   const pct = Number.isFinite(ratio) ? Math.round(ratio * 100) : null;
@@ -735,7 +737,7 @@ function dailyFallback(tools: Json) {
   const caveats = [...new Set(datasets.flatMap((d: Json) => Array.isArray(d?.honesty) ? d.honesty : []))];
   const overnight = daily?.interpretation === "overnight_window";
   const lastCompleted = tools?.requested_window === "last_completed_business_day";
-  const label = overnight ? "For the overnight period" : lastCompleted ? "For the last completed business day" : "For today";
+  const label = overnight ? "Across the two calendar dates associated with the overnight question (not an isolated overnight interval)" : lastCompleted ? "On the selected business date (calendar-date observations, not a filtered operating interval)" : tools?.named_day ? "On "+tools.named_day : "For today";
   return {
     answer: `${label}, ${attention===null?"the number of attention items could not be confirmed":`there ${attention===1?"is":"are"} ${attention} listed attention item${attention===1?"":"s"}`}. This is not confirmation of complete monitoring or site safety.${caveats.length ? ` ${String(caveats[0])}` : ""}`,
     cards: [{ type: "incident", title: overnight ? "Overnight intelligence" : lastCompleted ? "Last completed business day" : "Today's intelligence", data: { incidents: incidents.slice(0, 8), attention } }, ...(datasets[0]?.coverage ? [{ type: "coverage", title: "Monitoring coverage", data: datasets[0].coverage }] : [])],
@@ -750,6 +752,9 @@ function fallback(prompt: string, ctx: Json, tools: Json) {
   if(savedMeasurements&&!/monitoring|coverage|security|incident|priority action/.test(p))return savedMeasurements;
   const serviceMonitoring = businessDayMonitoringFallback(prompt, ctx, tools);
   if (serviceMonitoring) return serviceMonitoring;
+  if(tools?.requested_window==="completed_business_period"&&/monitoring|monitored|coverage|unverified|downtime|missed|gaps?/.test(p)){
+    const monitoring=officePeriodFallback(prompt,ctx,tools);if(monitoring)return monitoring;
+  }
   if (tools?.evidence) {
     const ev = tools.evidence, sum = evidenceSummary(ev);
     const hasEvidence = sum.events > 0 || (Array.isArray(ev?.bundles) && ev.bundles.length > 0);
