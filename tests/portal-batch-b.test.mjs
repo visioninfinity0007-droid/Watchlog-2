@@ -205,8 +205,14 @@ test("B5: the daily report carries staff and visitor counts, never names", async
   assert.deepEqual(staffLines(null), []);
   const lines = staffLines({ on_list: 5, present: 4, late: 1, left_early: null, visitors: 3, to_confirm: 0 });
   assert.deepEqual(lines.map((l) => [l.label, l.value]),
-    [["Staff recognised", "4 of 5"], ["Unidentified sightings", "3"]]);
+    [["Staff recognised", "4 of 5"], ["Unidentified sighting groups", "3"]]);
   assert.doesNotMatch(JSON.stringify(lines), /name/i);
+  const saved=staffLines({on_list:3,present:1,stayed_late_count:0,visitors:null});
+  assert.equal(saved.find(x=>x.label==="Staff flagged outside working hours").value,"0");
+  assert.ok(!saved.some(x=>x.label==="Unidentified sighting groups"));
+  const legacy=staffLines({on_list:3,present:1,stayed_late:[{name:"Private fixture",until:"23:00"}]});
+  assert.equal(legacy.find(x=>x.label==="Staff flagged outside working hours").value,"1");
+  assert.doesNotMatch(JSON.stringify(legacy),/Private fixture|23:00/);
 });
 
 test("B6: Check names shows the camera view, measures accuracy and sets strictness in owner words", async () => {

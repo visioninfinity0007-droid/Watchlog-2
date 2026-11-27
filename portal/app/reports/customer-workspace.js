@@ -297,9 +297,9 @@ function MonitoringDetail({coverage,cameras,restaurant}){
 export function staffLines(st){
   if(!st)return [];
   const out=[{value:Number.isSafeInteger(st.present)&&Number.isSafeInteger(st.on_list)&&st.on_list>0?st.present+" of "+st.on_list:null,label:"Staff recognised",note:"Recorded sightings, not attendance"}];
-  const late=Array.isArray(st.stayed_late)?st.stayed_late:null;
-  if(late!==null)out.push({value:String(late.length),label:"Staff seen after closing",note:"Recorded sightings do not establish continuous presence"});
-  if(Number.isSafeInteger(st.visitors)&&st.visitors>=0)out.push({value:String(st.visitors),label:"Unidentified sightings",note:"Not a count of unique visitors"});
+  const late=Number.isSafeInteger(st.stayed_late_count)&&st.stayed_late_count>=0?st.stayed_late_count:Array.isArray(st.stayed_late)?st.stayed_late.length:null;
+  if(late!==null)out.push({value:String(late),label:"Staff flagged outside working hours",note:"Based on the saved schedule and sightings, not continuous presence"});
+  if(Number.isSafeInteger(st.visitors)&&st.visitors>=0)out.push({value:String(st.visitors),label:"Unidentified sighting groups",note:"Not a count of unique visitors"});
   return out;
 }
 function StaffDay({staff,siteId}){

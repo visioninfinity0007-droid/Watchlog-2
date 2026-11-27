@@ -36,15 +36,18 @@ try{
  wl_platform_audit:[],wl_platform_admins:[],wl_ai_admin_config:{providers:[],modes:{}},wl_ai_route_audit:[],wl_platform_recommendation_feedback:{items:[]}
  };
  const runtimeErrors=[];
+ const unexpectedRequests=[];
+ let auditRoute="initial";
  ws.addEventListener('message',async e=>{const v=JSON.parse(e.data);if(v.id&&pending.has(v.id)){const p=pending.get(v.id);pending.delete(v.id);v.error?p.fail(v.error):p.ok(v.result);return}
  if(v.method==='Runtime.exceptionThrown')runtimeErrors.push(v.params.exceptionDetails?.text||'exception');
  if(v.method==='Fetch.requestPaused'){
  const q=v.params.request,u=new URL(q.url),key=u.pathname.split('/').pop();let payload=null,status=200;
  if(q.method==='OPTIONS')payload={};
- else if(u.pathname.includes('/rest/v1/rpc/')){const f=fixtures[key];if(f===undefined){status=400;payload={message:'Fixture not configured: '+key}}else payload=typeof f==='function'?f(JSON.parse(q.postData||'{}')):f}
+ else if(u.pathname.includes('/rest/v1/rpc/')){const f=fixtures[key];if(f===undefined){unexpectedRequests.push({route:auditRoute,key});status=400;payload={message:'Fixture not configured: '+key}}else payload=typeof f==='function'?f(JSON.parse(q.postData||'{}')):f}
  else if(u.pathname.endsWith('/functions/v1/watchlog-ai')){
  const request=JSON.parse(q.postData||"{}");if(request.task==="business_discovery"){check(!request.answers&&!request.profile,"discovery does not send raw answers");payload={question:"Which management patterns matter most for your business?",mode:"personalised"};}else payload={answer:"Isolated test response",mode:"guided_fallback"};
  }
+ else if(u.pathname.includes('/rest/v1/')&&['cameras','monitoring_rules','archive_scans'].includes(key)){payload=key==='cameras'?cams.map(c=>({...c,site_id:site,channel:'1'})):[];}
  else if(u.pathname.endsWith('/auth/v1/user'))payload={id:actor,email:'fixture@example.invalid',role:'authenticated'};
  else {status=404;payload={message:'Unconfigured fixture'}}
  await send('Fetch.fulfillRequest',{requestId:v.params.requestId,responseCode:status,responseHeaders:[{name:'Content-Type',value:'application/json'},{name:'Access-Control-Allow-Origin',value:base},{name:'Access-Control-Allow-Headers',value:'*'},{name:'Access-Control-Allow-Methods',value:'GET,POST,OPTIONS'}],body:Buffer.from(JSON.stringify(payload)).toString('base64')});
@@ -60,9 +63,9 @@ try{
  const ev=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value};
  const until=async s=>{for(let i=0;i<65;i++){try{if((await ev('document.body?.innerText||""')).includes(s))return true}catch{}await wait(200)}return false};
  const check=(x,label)=>{if(!x)throw Error('FAIL '+label);console.log('PASS '+label)};
- const nav=async(path,label)=>{await send('Page.navigate',{url:base+path});check(await until(label),path+' '+label)};
+ const nav=async(path,label)=>{auditRoute=path;await send('Page.navigate',{url:base+path});check(await until(label),path+' '+label)};
  const click=async label=>{const expression='(()=>{const b=[...document.querySelectorAll("button,a")].find(b=>b.textContent.trim()==='+JSON.stringify(label)+');if(!b||b.disabled||!b.getClientRects().length)return false;b.click();return true})()';for(let i=0;i<65;i++){if(await ev(expression)){console.log('PASS click '+label);return}await wait(200)}throw Error('FAIL click '+label)};
- const dir=resolve('../qa/customer-intelligence-v2-consolidated-fixture');await mkdir(dir,{recursive:true});
+ const dir=resolve('../qa/customer-intelligence-v2-release-matrix');await mkdir(dir,{recursive:true});
  const shots=[];
  const capture=async(name,path,after)=>{if(path){await send('Page.navigate',{url:base+path});await wait(1500)}if(after){try{await click(after);await wait(850)}catch(e){console.log('CLICK FAIL',name,e.message)}}await wait(500);const details=await ev('(()=>({url:location.pathname+location.search,headings:[...document.querySelectorAll("main h1,main h2,main h3")].map(x=>x.innerText),buttons:[...document.querySelectorAll("main button")].filter(x=>x.offsetWidth>0).map(x=>({text:x.innerText,disabled:x.disabled})),width:document.documentElement.scrollWidth,viewport:innerWidth,height:document.documentElement.scrollHeight,body:document.querySelector("main")?.innerText?.slice(0,1600)||""}))()');const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await writeFile(join(dir,name+'.png'),Buffer.from(shot.data,'base64'));shots.push({name,...details});console.log('CAPTURE',name,details.url,details.headings.slice(0,3).join(' | '));};
  delete fixtures.wl_platform_me;
@@ -191,7 +194,46 @@ try{
  industry="office";empty=true;await nav("/home/?site="+site,"Room counts are not available");await capture("empty-home");
  empty=false;await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});await nav("/home/?site="+site,"Reception peak");check(await until("Camera status not confirmed"),"mobile unknown camera status");await capture("mobile-home");
  await nav("/analytics/?site="+site,"Reception peak");await capture("mobile-insights");
+ await send("Emulation.clearDeviceMetricsOverride");
+ // Shell and negative-state coverage of the remaining customer workspaces.
+ // The mocked data plane deliberately records any unsupported requests: these
+ // captures are not proof of live or full workflow acceptance.
+ Object.assign(fixtures,{
+  wl_my_site_recorders:[],wl_my_site_context:sc,wl_onboarding_status:{steps:[]},
+  wl_operations_incidents_v2:[],wl_my_recent_people:[],wl_analytics_catalog:{analytics:[],primitives:[]},
+  wl_analytics_studio:()=>({can_manage:fixtures.wl_my_role!=="viewer",sites:[{id:site,name:"QA Main",site_type:industry,timezone:"Asia/Karachi",cameras:[],schedules:[],runtime_capabilities:[]}]}),
+  wl_billing_overview:{},wl_customer_documents:{},wl_site_health_details:{sites:[]},wl_control_room_layouts:[],
+  wl_my_site_diagnosis:()=>({role:fixtures.wl_my_role,site_control_enabled:false,connectivity:{agent_online:online,last_seen:now},cameras:[],recorders:[],tiers:{approve:false,recommend:false}})
+ });
+ const routes=[
+  ["ai","/ai/","Ask WatchLog about"], ["people","/people/","People at"],
+  ["security","/incidents/","Security review for"], ["attention","/notifications/","What needs your attention"],
+  ["camera-evidence","/control-room/","Cameras & evidence at"], ["saved-video","/archive/","Find earlier activity at"],
+  ["system-health","/site-health/","Can WatchLog observe this site?"], ["camera-settings","/site-control/","Camera settings"],
+  ["activity-rules","/analytics/studio/","Activity Rules"], ["schedules","/analytics/schedules/","Schedules"],
+  ["team","/team/","Who has access"], ["account-plan","/settings/account/","Account and plan"]
+ ];
+ for(const [name,path,label] of routes){await nav(path+"?site="+site,label);await capture("route-"+name);}
+ await nav("/notifications/?site="+site,"No unread items in this attention list.");
+ check(await until("This is not confirmation of site safety or complete monitoring"),"empty attention is not an all-clear");
+ delete fixtures.wl_notifications;
+ await nav("/notifications/?site="+site,"Attention information is unavailable.");
+ check(!(await ev("document.body.innerText")).includes("No unread items in this attention list."),"failed attention never shows all-clear");await capture("attention-error");
+ fixtures.wl_notifications=[];
+ delete fixtures.wl_operations_incidents_v2;
+ await nav("/incidents/?site="+site,"Security information is unavailable.");await capture("security-error");
+ fixtures.wl_operations_incidents_v2=[];
+ fixtures.wl_my_role="admin";fixtures.wl_members=[{is_you:true,role:"admin",email:"fixture@example.invalid"}];
+ await send("Emulation.setDeviceMetricsOverride",{width:820,height:1180,deviceScaleFactor:1,mobile:true});
+ await nav("/settings/?site="+site,"Operating calendar");await capture("admin-tablet-settings");
+ await nav("/home/?site="+site,"Reception peak");await capture("admin-tablet-home");
+ await nav("/analytics/?site="+site,"Reception peak");await capture("admin-tablet-insights");
+ fixtures.wl_my_role="viewer";fixtures.wl_members=[{is_you:true,role:"viewer",email:"fixture@example.invalid"}];
+ calendarWritable=false;online=false;
+ await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
+ for(const [name,path,label] of routes.filter(x=>["attention","security","system-health","camera-settings","saved-video","team"].includes(x[0]))){await nav(path+"?site="+site,label);await capture("viewer-mobile-"+name);}
+ await send("Emulation.clearDeviceMetricsOverride");
  check(runtimeErrors.length===0,"no runtime exceptions");
  check(shots.every(s=>s.width<=s.viewport+1),"no horizontal overflow in captured views");
- await writeFile(join(dir,"audit.json"),JSON.stringify({shots,runtimeErrors},null,2));console.log("AUDIT COMPLETE",shots.length,dir,"runtime errors",runtimeErrors.length);
+ await writeFile(join(dir,"audit.json"),JSON.stringify({shots,runtimeErrors,unexpectedRequests},null,2));console.log("AUDIT COMPLETE",shots.length,dir,"runtime errors",runtimeErrors.length);
 }finally{ws?.close();chrome.kill();server.close();await wait(500);await rm(profile,{recursive:true,force:true}).catch(()=>{});}

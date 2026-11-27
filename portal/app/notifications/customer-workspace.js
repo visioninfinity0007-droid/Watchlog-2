@@ -1,5 +1,5 @@
 "use client";
-import {useCallback,useEffect,useMemo,useState} from "react";
+import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {supabase,say} from "../../lib/supabase";
 import {requireTenant} from "../shell";
 import {rememberSite,selectedSiteId,withSite} from "../site-context";
@@ -52,17 +52,21 @@ export default function CustomerNotifications(){
   const[siteId,setSiteId]=useState("");
   const[items,setItems]=useState([]);
   const[busy,setBusy]=useState(true);
+  const[listReady,setListReady]=useState(false);
+  const loadRevision=useRef(0);
   const[error,setError]=useState("");
   const[pinned,setPinned]=useState(null);
   const[openGroups,setOpenGroups]=useState({});
   const[filter,setFilter]=useState(()=>{try{const f=new URLSearchParams(location.search).get("filter");return ["security","monitoring","reports","staff"].includes(f)?f:"all"}catch{return "all"}});
 
   const load=useCallback(async(id)=>{
-    setBusy(true);setError("");
+    const revision=++loadRevision.current;
+    setBusy(true);setListReady(false);setItems([]);setPinned(null);setError("");
     const r=await supabase().rpc("wl_notifications",{p_site_id:id||null,p_limit:100});
+    if(revision!==loadRevision.current)return;
     setBusy(false);
     if(r.error){setError(say(r.error));return}
-    setItems(r.data||[]);
+    setItems(Array.isArray(r.data)?r.data:[]);setListReady(Array.isArray(r.data));
   },[]);
 
   useEffect(()=>{(async()=>{
@@ -125,9 +129,9 @@ export default function CustomerNotifications(){
   const site=sites.find(x=>String(x.id)===String(siteId));
   const tz=site?.timezone;
 
-  let leadTitle="Nothing needs your attention right now.";
-  let leadBody="No unread security or monitoring item requires review.";
-  let leadTone="ok";
+  let leadTitle="No unread items in this attention list.";
+  let leadBody="This is not confirmation of site safety or complete monitoring. Check System Health for coverage.";
+  let leadTone="unknown";
   if(urgent.length){
     leadTitle=urgent.length+" urgent "+(urgent.length===1?"item needs":"items need")+" review";
     leadBody="Start with "+(urgent[0].title||"the urgent item")+".";
@@ -171,7 +175,7 @@ export default function CustomerNotifications(){
     </div>;
   }
 
-  const rail=busy?null:<>
+  const rail=busy||!listReady?null:<>
     <RailSection label="Priority">
       <Stat label="Urgent" value={String(urgent.length)}/>
       <Stat label="Needs attention" value={String(attention.length)}/>
@@ -194,11 +198,11 @@ export default function CustomerNotifications(){
   return <OwnerPage active="Notifications" email={email} siteId={siteId}
     kicker={["Attention",site?.name]}
     title="What needs your attention"
-    actions={<><SiteSelect sites={sites} value={siteId} onChange={choose}/><button type="button" className="ow-btn quiet" onClick={markAll} disabled={!unread.length}>Mark all read</button></>}
+    actions={<><SiteSelect sites={sites} value={siteId} onChange={choose}/><button type="button" className="ow-btn quiet" onClick={markAll} disabled={busy||!listReady||!unread.length}>Mark all read</button></>}
     rail={rail}
-    summary={busy?null:<Summary items={[{value:String(urgent.length),label:"Urgent"},{value:String(attention.length),label:"Needs attention"}]}/>}>
+    summary={busy||!listReady?null:<Summary items={[{value:String(urgent.length),label:"Urgent"},{value:String(attention.length),label:"Needs attention"}]}/>}>
     {error&&<Notice tone="bad">{error}</Notice>}
-    {busy?<Loading label="Checking for updates"/>:<>
+    {busy?<Loading label="Checking for updates"/>:!listReady?<Empty title="Attention information is unavailable.">Monitoring and security status cannot be confirmed from this list.</Empty>:<>
       <Lead tone={leadTone} title={leadTitle} body={leadBody}/>
       <div className="ow-tabs" role="tablist" aria-label="Attention categories">
         {[["all","All"],["security","Security"],["staff","Staff"],["monitoring","Monitoring"],["reports","Reports"]].map(([key,name])=><button key={key} type="button" role="tab" aria-selected={filter===key} className="ow-tab" onClick={()=>pick(key)}>{name}<em>{counts[key]||0}</em></button>)}
@@ -208,7 +212,7 @@ export default function CustomerNotifications(){
 
       <Section first title="Needs review" count={queue.length||null}>
         {queue.length?<div className="ow-rows">{groupRepeats(queue).map(g=><GroupRow key={g.key} group={g}/>)}</div>
-          :<Empty title={filter==="all"?"Nothing needs your attention right now.":"No "+filter+" item needs review."}>Anything WatchLog cannot verify stays marked as not verified.</Empty>}
+          :<Empty title={filter==="all"?"No unread items requiring review in this list.":"No unread "+filter+" item requiring review in this list."}>Anything WatchLog cannot verify stays marked as not verified.</Empty>}
       </Section>
 
       {updates.length>0&&<Section title="Updates" count={updates.length}>

@@ -98,8 +98,10 @@ def run() -> int:
             step(len(tpl["people"]) == 1 and tpl["people"][0]["person_id"] == str(ahmed),
                  "the photo became Ahmed's face template")
 
-            # Recent views (the worker reads the last day only): a start 3 hours ago, on the hour.
-            base = one("select date_trunc('hour', now() - interval '3 hours')")[0]
+            # Keep fixture sightings in one completed local date, independently of when CI runs.
+            base = one("select (((now() at time zone 'Asia/Karachi' - interval '4 hours')::date + case when (now() at time zone 'Asia/Karachi')::time < time '04:00' then time '20:00' else time '01:00' end) at time zone 'Asia/Karachi')")[0]
+            # Force the legacy schedule flag in this synthetic fixture: v2 is after closing.
+            cur.execute("update site_business_context set open_time='00:00', close_time=((%s::timestamptz + interval '30 minutes') at time zone 'Asia/Karachi')::time where site_id=%s",(base,site))
 
             def view(cam, minutes):
                 at = one("select %s::timestamptz + make_interval(mins => %s)", base, minutes)[0]
@@ -126,6 +128,12 @@ def run() -> int:
             step(st.get("on_list") == 1 and st.get("present") == 1 and st.get("visitors") == 1 and st.get("to_confirm") == 1,
                  "the day facts carry staff on the list, present, visitors and sightings to confirm", json.dumps(st))
             step("Ahmed" not in json.dumps(day), "the day facts name nobody")
+            step(st.get("stayed_late_count")==1 and "stayed_late" not in st,
+                 "only the aggregate count survives, never a per-person list", json.dumps(st))
+            # Public report data must not carry name or individual times, even for an owner.
+            owner_day=as_auth(owner,"select wl_my_daily_intelligence(%s,%s)",site,seen_day)[0]
+            step("Ahmed" not in json.dumps(owner_day.get("staff")) and owner_day["staff"].get("stayed_late_count")==1,
+                 "owner daily read uses the same counts-only dataset")
             as_auth(owner, "select wl_set_people_module(%s,false,false)", site)
             day = one("select wl_daily_intelligence(%s,%s,false)", site, seen_day)[0]
             step("staff" not in day, "with the module off there is no staff section")
