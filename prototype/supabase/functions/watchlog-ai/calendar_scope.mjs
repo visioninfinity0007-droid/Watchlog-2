@@ -9,13 +9,13 @@ export function selectedBusinessDates(payload,siteId,days,endDate){
 export function monitoringDay(wrapped,siteId,date){
  const d=wrapped?.ok===true?wrapped.data:null,c=d?.coverage;
  const valid=d?.schema==="business-day-monitoring-v2"&&String(d.site_id)===String(siteId)&&d.business_date===date&&c?.known===true&&["camera_time","wall_time"].includes(c.coverage_basis)&&typeof c.coverage_ratio==="number"&&Number.isFinite(c.coverage_ratio)&&c.coverage_ratio>=0&&c.coverage_ratio<=1;
- return {business_date:date,monitored_pct:valid?Math.round(c.coverage_ratio*100):null,coverage_basis:valid?c.coverage_basis:null,fully_monitored:valid&&typeof d.fully_monitored==="boolean"?d.fully_monitored:null};
+ return {business_date:date,monitored_pct:valid?Math.round(c.coverage_ratio*10000)/100:null,coverage_basis:valid?c.coverage_basis:null,fully_monitored:valid&&typeof d.fully_monitored==="boolean"&&(!d.fully_monitored||c.coverage_ratio===1)?d.fully_monitored:null};
 }
 
 export function summarizeBusinessCoverage(days,daily){
  const known=daily.filter(d=>d.monitored_pct!==null);
  const basis=known.length>0&&known.every(d=>d.coverage_basis===known[0].coverage_basis)?known[0].coverage_basis:null;
- return {days,selected_days:daily.length,known_days:known.length,daily,days_with_monitoring:known.length?known.filter(d=>d.monitored_pct>0).length:null,coverage_basis:basis,avg_monitored_pct:basis?Math.round(known.reduce((n,d)=>n+d.monitored_pct,0)/known.length):null,meaning:"Monitoring only; the average describes verified daily coverage ratios with a common measurement basis, not activity, staffing or business outcomes. Unknown dates are not zero."};
+ return {days,selected_days:daily.length,known_days:known.length,daily,days_with_monitoring:known.length?known.filter(d=>d.monitored_pct>0).length:null,coverage_basis:basis,avg_monitored_pct:basis?Math.round(100*known.reduce((n,d)=>n+d.monitored_pct,0)/known.length)/100:null,meaning:"Monitoring only; the average describes verified daily coverage ratios with a common measurement basis, not activity, staffing or business outcomes. Unknown dates are not zero."};
 }
 
 export function peopleCalendarScope(prompt,today,calendarYesterday,completedDate,namedDay,serviceDayIntent){
