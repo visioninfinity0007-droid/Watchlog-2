@@ -827,6 +827,8 @@ jobs:
       - name: Ask WatchLog answers after-closing questions for the last working day
         working-directory: prototype/supabase/functions/watchlog-ai
         run: deno test closing_window_test.ts people_intent_test.ts
+      - name: Calendar scope and verified monitoring denominator assertions
+        run: deno run prototype/tests/customer_ai_calendar_scope_test.mjs
       - name: Type-check the WatchLog AI edge function (provider router + secure config)
         working-directory: prototype/supabase/functions/watchlog-ai
         run: deno check index.ts
