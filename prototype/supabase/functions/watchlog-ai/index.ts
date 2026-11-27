@@ -367,6 +367,7 @@ async function gatherTools(sb: any, prompt: string, siteId: string, ctx: Json) {
   const calendarPeriodIntent = /\bcalendar days?\b|\b(?:this|last) month\b/.test(p);
   const completedPeriodIntent=Boolean(periodWindow&&!calendarPeriodIntent&&!namedDay);
   const out: Json = {
+    site_id:siteId,
     site_local_date: today,
     last_completed_business_date: lastCompletedBusinessDate,
     requested_window: completedPeriodIntent ? "completed_business_period" : serviceDayIntent ? "last_completed_business_day" : overnightIntent ? "overnight_window" : "current",
@@ -383,7 +384,8 @@ async function gatherTools(sb: any, prompt: string, siteId: string, ctx: Json) {
     return out;
   }
   if (serviceDayIntent&&!completedPeriodIntent) {
-    out.business_day_monitoring = await rpcOptional(sb, "wl_my_business_day_monitoring_v2", { p_site_id: siteId, p_date: lastCompletedBusinessDate });
+    const result=await rpcOptional(sb,"wl_my_business_day_monitoring_v2",{p_site_id:siteId,p_date:lastCompletedBusinessDate});
+    out.business_day_monitoring=result.ok&&result.data?.schema==="business-day-monitoring-v2"&&String(result.data?.site_id)===String(siteId)&&result.data?.business_date===lastCompletedBusinessDate?result:{ok:false,unavailable:true};
   }
   if (!periodWindow && (serviceDayIntent || overnightIntent || /what happened|today|incident|activity|people|visitor|staff|after.?hours|opening|closing|journey|restricted|dwell/.test(p))) {
     if (serviceDayIntent) out.daily_intelligence = await rpcOptional(sb, "wl_my_daily_intelligence", { p_site_id: siteId, p_date: lastCompletedBusinessDate });
@@ -434,6 +436,7 @@ async function gatherTools(sb: any, prompt: string, siteId: string, ctx: Json) {
   // Approved-calendar periods and legacy calendar-date rollups have different windows.
   if(completedPeriodIntent)out.period_monitoring=await periodMonitoring(sb,siteId,lastCompletedBusinessDate,periodWindow);
   if(completedPeriodIntent)out.legacy_period_limitation="Legacy office/site calendar-date observation aggregates do not establish an approved business-period comparison. Do not use them or one day of activity as a period total.";
+  if(calendarPeriodIntent)out.legacy_period_limitation="Explicit calendar-date observations are not operating-window results. Legacy period summaries can coalesce unknown quantities to zero: do not assert those zeros or treat their coverage as verified. Do not claim comparable business-day trends from them.";
   const officeIntent = siteType === "office" && /office|security|opening|closing|visitor|reception|restricted|armory|admin|after.?hours|activity|incident|management brief|daily brief|report|today|yesterday|week|month|30 day|7 day/.test(p);
   if (officeIntent) {
     const periodDays = /30 day|last 30|month/.test(p) ? 30 : /7 day|last 7|week/.test(p) ? 7 : null;
@@ -663,11 +666,12 @@ function businessDayMonitoringFallback(prompt: string, ctx: Json, tools: Json) {
   if (!/fully monitored|monitored|monitoring|coverage|unverified|downtime|missed|gap|gaps/.test(p)) return null;
 
   const wrapped = tools?.business_day_monitoring;
-  if (!wrapped?.ok || !wrapped.data || monitoringDay(wrapped,String(ctx?.site?.id||wrapped.data?.site_id||""),tools.last_completed_business_date).monitored_pct===null) return {answer:"WatchLog cannot confirm monitoring coverage for the last completed business day. Unverified time is not treated as no activity.",cards:[],suggestions:["Open reports","Check monitoring"],proposed_actions:[{kind:"navigate",label:"Open Reports",data:{href:"/reports/"}}],mode:"guided_fallback"};
+  const qualified=monitoringDay(wrapped,tools.site_id,tools.last_completed_business_date);
+  if (!wrapped?.ok || !wrapped.data || qualified.monitored_pct===null) return {answer:"WatchLog cannot confirm monitoring coverage for the last completed business day. Unverified time is not treated as no activity.",cards:[],suggestions:["Open reports","Check monitoring"],proposed_actions:[{kind:"navigate",label:"Open Reports",data:{href:"/reports/"}}],mode:"guided_fallback"};
   const d = wrapped.data || {}, coverage = d.coverage || {};
   const ratio = typeof coverage.coverage_ratio==="number"?coverage.coverage_ratio:NaN;
-  const pct = Number.isFinite(ratio) ? Math.round(ratio * 100) : null;
-  const fully = typeof d.fully_monitored==="boolean"?d.fully_monitored:null;
+  const pct=qualified.monitored_pct;
+  const fully=qualified.fully_monitored;
   const win = d.window || {};
   const gaps = Array.isArray(coverage.gaps) ? coverage.gaps : [];
   const visual = d.visual_review || {};
