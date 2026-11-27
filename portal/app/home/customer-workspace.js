@@ -14,7 +14,6 @@ import HourHighlights from "../owner/hour-highlights";
 import ClosingCheck from "../owner/closing-check";
 import StaffToday,{staffToday} from "../owner/staff-today";
 import AttentionPanel,{itemWhen} from "../owner/attention-panel";
-import PeopleChange from "../owner/people-change";
 import {coverageTruth,OwnerPage,AskBar,SiteSelect,Lead,Section,Row,Status,Ledger,RailSection,Stat,Figure,Summary,Bars,HBars,Compare,Empty,Loading,Notice,AskLinks,ratioPct,num,fmt,afterHoursSentence,wasLabel,wasPct} from "../owner/ui";
 
 function sev(v){return String(v||"info").toLowerCase()}
@@ -161,7 +160,6 @@ export default function CustomerHome(){
   const[latestReportDate,setLatestReportDate]=useState("");
   const[reportWindow,setReportWindow]=useState(null);
   const[officePeriod,setOfficePeriod]=useState(null);
-  const[peoplePeriod,setPeoplePeriod]=useState(null);
   const[staff,setStaff]=useState(null);
   const[busy,setBusy]=useState(true);
   const[partial,setPartial]=useState(false);
@@ -173,7 +171,7 @@ export default function CustomerHome(){
     const seq=++loadSequence.current;const current=()=>seq===loadSequence.current;
     setBusy(true);setPartial(false);setError("");setDaily(null);setCtx(null);setItems([]);setAnalytics(null);
     const sb=supabase();
-    setRestaurantConfig(null);setLatestReport(null);setLatestReportDate("");setReportWindow(null);setOfficePeriod(null);setPeoplePeriod(null);setStaff(null);
+    setRestaurantConfig(null);setLatestReport(null);setLatestReportDate("");setReportWindow(null);setOfficePeriod(null);setStaff(null);
     // 0223: the day summary can take a few seconds to work out; the page shows without waiting for it.
     const dailyLoad=sb.rpc("wl_my_daily_intelligence",{p_site_id:id,p_date:null});
     const results=await Promise.all([
@@ -226,18 +224,9 @@ export default function CustomerHome(){
     }
     const loaded=selectSiteProfile({restaurantConfig:isRestaurant?rc.data:null,contextType:c.data?.business_context?.site_type,studioType});
     if(loaded.composer==="business"&&loaded.period){
-      const[op,pp]=await Promise.all([
-        sb.rpc(loaded.period.rpc,{p_site_id:id,p_days:7,p_working_only:true}),
-        // 0219: real people figures for "What changed" (staff present, most at once, after closing, men/women).
-        sb.rpc("wl_my_people_period",{p_site_id:id,p_days:7})
-      ]);
+      const op=await sb.rpc(loaded.period.rpc,{p_site_id:id,p_days:7,p_working_only:true});
       if(!current())return;
       if(!op.error)setOfficePeriod(op.data||null);
-      if(current()&&!pp.error&&pp.data&&pp.data.schema==="people-period-v1")setPeoplePeriod(pp.data);
-    }else if(loaded.composer==="restaurant"){
-      // Restaurants get the same people figures (most people at once, after closing, men/women).
-      const pp=await sb.rpc("wl_my_people_period",{p_site_id:id,p_days:7});
-      if(!pp.error&&pp.data&&pp.data.schema==="people-period-v1")setPeoplePeriod(pp.data);
     }
   },[]);
 

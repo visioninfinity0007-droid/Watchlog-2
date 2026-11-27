@@ -334,7 +334,7 @@ async function rpcOptional(sb: any, name: string, args: Json) {
 async function periodMonitoring(sb: any, siteId: string, lastDate: string, days: number) {
   const selected=await rpcOptional(sb,"wl_my_business_dates_v2",{p_site_id:siteId,p_days:days,p_end_date:lastDate});
   if(!selected?.ok||selected.data?.schema!=="business-dates-v2"||String(selected.data?.site_id)!==String(siteId)) return {days,daily:[],avg_monitored_pct:null,days_with_monitoring:null};
-  const dates=(selected.data.days||[]).filter((d:Json)=>d.state==="scheduled"&&d.complete===true).map((d:Json)=>String(d.date));
+  const dates:string[]=(selected.data.days||[]).filter((d:Json)=>d.state==="scheduled"&&d.complete===true).map((d:Json)=>String(d.date));
   const daily: Json[] = [];
   for (let i = 0; i < dates.length; i += 7) {
     const batch = await Promise.all(dates.slice(i, i + 7).map((d) =>

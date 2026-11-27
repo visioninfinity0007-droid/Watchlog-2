@@ -163,7 +163,7 @@ test("0205 audit: alerts the review closed are folded away and say what the revi
   assert.equal(closedTitle({ review_status: "dismissed", incident_type: "restricted_area_activity" }), "False alarm");
   assert.equal(closedText({ review_status: "resolved", camera: "Armory Gate" }), "Checked at Armory Gate: nothing that needs your action.");
   assert.doesNotMatch(read("owner/closing-check.js"), /has not been completed/);
-  assert.match(read("owner/room-occupancy.js"), /allMetrics\.filter\(\(m\) => typeof m\.total === "number"\)/);
+  assert.match(read("owner/room-occupancy.js"), /allMetrics\.filter\(m => Object\.values\(m\.hours \|\| \{\}\)\.some\(v => typeof v === "number"\)\)/);
 });
 
 test("0207 audit: System Health lists camera views the review asked the owner to improve", async () => {
@@ -186,13 +186,13 @@ test("People module page: consent first, owner words, the right figures", async 
   }
   assert.match(src, /p_consent:true/);
   assert.match(src, /Record the person's consent before adding them\./);
-  assert.match(src, /never named/);
+  assert.match(src, /People not recognised from the approved list remain unidentified/);
   assert.doesNotMatch(src, /detection|ChatGPT|SFace|YuNet|embedding/i);
   assert.match(read("nav-config.js"), /\["People","\/people\/","People"\]/);
   const { minutesLabel, attendanceNote, photoProblem } = await pick("people/customer-workspace.js", ["minutesLabel", "attendanceNote", "photoProblem"]);
   assert.equal(minutesLabel(80), "1 h 20 min");
   assert.equal(minutesLabel(0), "—");
-  assert.equal(attendanceNote({ present: true, late: true, left_early: false }), "Late");
+  assert.equal(attendanceNote({ present: true, late: true, left_early: false }), "Recognised");
   assert.equal(attendanceNote({ present: false }), "Not seen");
   assert.equal(photoProblem({ photos_problem: 2 }), "2 photos had no clear single face — add others");
 });
@@ -205,7 +205,7 @@ test("B5: the daily report carries staff and visitor counts, never names", async
   assert.deepEqual(staffLines(null), []);
   const lines = staffLines({ on_list: 5, present: 4, late: 1, left_early: null, visitors: 3, to_confirm: 0 });
   assert.deepEqual(lines.map((l) => [l.label, l.value]),
-    [["Staff present", "4 of 5"], ["Arrived late", "1"], ["Visitors", "3"]]);
+    [["Staff recognised", "4 of 5"], ["Unidentified sightings", "3"]]);
   assert.doesNotMatch(JSON.stringify(lines), /name/i);
 });
 
@@ -238,20 +238,20 @@ test("People figures as planned: month attendance, staffed hours, time away, wor
   const src = read("people/customer-workspace.js");
   assert.ok(src.includes('rpc("wl_update_person"'), "work area can be changed for a person already on the list");
   // 2026-11-11 (0221): one presence for every page; "longest away" was dropped as it was not supported by the data.
-  assert.match(src, /Time on site/);
-  assert.match(src, /In working hours/);
-  assert.match(src, /Late stays/);
-  assert.match(src, /Days this month/);
+  assert.match(src, /First-to-last sighting span/);
+  assert.match(src, /Span during working hours/);
+  assert.match(src, /Days seen outside hours/);
+  assert.match(src, /Days recognised this month/);
   assert.match(src, /Copy sign text/);
   assert.match(src, /a person seen as a visitor can also be named on Check names/);
-  const { staffedLine, monthLine } = await pick("people/customer-workspace.js", ["staffedLine", "monthLine"]);
+  const { monthLine } = await pick("people/customer-workspace.js", ["monthLine"]);
   const SIGN_TEXT = src.match(/export const SIGN_TEXT="([^"]+)"/)[1];
-  assert.deepEqual(staffedLine({ working_hours: 9, staffed_hours: 5 }),
-    { value: "5.0 of 9 h", label: "Staffed during working hours", note: "56% of working hours had staff on site" });
-  assert.equal(staffedLine({ working_hours: null, staffed_hours: null }), null);
+  assert.match(src, /not continuous presence or hours worked/);
+  assert.doesNotMatch(src, /Staffed during working hours|Time on site/);
   assert.equal(monthLine({ days_present_month: 12 }, { month_working_days: 15 }), "12 of 15 days");
   assert.equal(monthLine({}, { month_working_days: 15 }), "—");
-  assert.match(SIGN_TEXT, /Visitors are not identified/);
+  assert.match(SIGN_TEXT, /Visitors who are not enrolled with consent are not identified/);
+  assert.match(SIGN_TEXT, /not to establish attendance/);
   assert.doesNotMatch(SIGN_TEXT, /AI|ChatGPT|WatchLog/);
 });
 

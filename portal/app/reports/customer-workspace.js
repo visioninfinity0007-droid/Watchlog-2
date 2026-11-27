@@ -296,18 +296,16 @@ function MonitoringDetail({coverage,cameras,restaurant}){
 // People module (0212): the day's staff and visitors in counts. Names stay on the People page.
 export function staffLines(st){
   if(!st)return [];
-  const out=[Number(st.on_list)>0?{value:(st.present??0)+" of "+st.on_list,label:"Staff present"}:{value:null,unknown:"No staff list yet",label:"Staff present",note:"add staff on the People page"}];
-  if(st.late!=null)out.push({value:String(st.late),label:"Arrived late",note:"more than 15 minutes after opening"});
-  if(st.left_early!=null)out.push({value:String(st.left_early),label:"Left early",note:"more than 15 minutes before closing"});
-  const late=Array.isArray(st.stayed_late)?st.stayed_late:[];
-  if(late.length)out.push({value:String(late.length),label:late.length===1?"Stayed late":"Staff stayed late",note:late.map(l=>l.name+" until "+clock12(l.until)).join(", ")});
-  out.push({value:String(st.visitors??0),label:"Visitors",note:"each counted once a day"});
+  const out=[{value:Number.isSafeInteger(st.present)&&Number.isSafeInteger(st.on_list)&&st.on_list>0?st.present+" of "+st.on_list:null,label:"Staff recognised",note:"Recorded sightings, not attendance"}];
+  const late=Array.isArray(st.stayed_late)?st.stayed_late:null;
+  if(late!==null)out.push({value:String(late.length),label:"Staff seen after closing",note:"Recorded sightings do not establish continuous presence"});
+  if(Number.isSafeInteger(st.visitors)&&st.visitors>=0)out.push({value:String(st.visitors),label:"Unidentified sightings",note:"Not a count of unique visitors"});
   return out;
 }
 function StaffDay({staff,siteId}){
   if(!staff)return null;
   const n=Number(staff.to_confirm||0);
-  return <Section title="Staff and visitors" note="From people recognition · names are on the People page"
+  return <Section title="Staff observations" note="From people recognition · names are on the People page"
     action={<a className="ow-btn quiet small" href={withSite("/people/",siteId)}>Open People</a>}>
     <Metrics items={staffLines(staff)}/>
     {n>0&&<p className="ow-muted" style={{fontSize:13,marginTop:10}}>{n===1?"1 face needs":n+" faces need"} your confirmation on the People page.</p>}

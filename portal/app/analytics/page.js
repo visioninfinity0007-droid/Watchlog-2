@@ -147,7 +147,7 @@ function GenericInsights({siteId,data,period,days,profile,siteDay,dayDate,failed
   return <>
     <Lead tone={failed?"warn":"unknown"} title={failed?"Some business information could not be loaded":unconfigured?"Activity insights are not configured yet":hasDay?"Business intelligence for your location":"Your business intelligence is not ready yet"}
       body={failed?"Try refreshing the page. Missing information is not zero.":hasDay?"Review the latest completed business day. Figures are shown only where the corresponding measurement is available.":"Choose the information that matters to your business and complete the site setup."}/>
-    {hasDay&&<><div className="ow-label" style={{marginBottom:10}}>{"Latest completed "+profile.dayNoun+(dayDate?" · "+dateLabel(dayDate):"")}</div><SiteOperations profile={profile} day={siteDay} siteId={siteId} date={dayDate||null} first include={["timeline","zones"]}/></>}
+
     {!hasDay&&<Empty title="No confirmed business figures for this selection" action={<a className="ow-btn" href={withSite("/setup/",siteId)}>Open setup</a>}>WatchLog will show the measurements supported by your location. WatchLog does not turn missing measurements into zero activity.</Empty>}
     <Section title="Business measurements" action={<a href={withSite("/analytics/studio/",siteId)}>Manage measurements</a>}>
       <p className="ow-muted">People, vehicle movements and area activity are different measurements. They are not combined into one business total.</p>

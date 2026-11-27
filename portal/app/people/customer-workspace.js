@@ -31,12 +31,7 @@ export function nextLevel(current,direction){
   return order[Math.max(0,Math.min(order.length-1,i+(direction==="stricter"?1:-1)))];
 }
 // Text for the sign at each entrance (the plan: signage text supplied to the tenant).
-export const SIGN_TEXT="This site uses CCTV with staff recognition. Our cameras recognise members of staff who have agreed to it, to record attendance. Visitors are not identified. Please ask at reception if you have any questions.";
-export function staffedLine(pr){
-  if(!pr||pr.working_hours==null||pr.staffed_hours==null)return null;
-  const w=Number(pr.working_hours),st=Number(pr.staffed_hours);if(!w)return null;
-  return{value:st.toFixed(1)+" of "+w.toFixed(0)+" h",label:"Staffed during working hours",note:Math.round(st/w*100)+"% of working hours had staff on site"};
-}
+export const SIGN_TEXT="This site uses CCTV with staff recognition. Our cameras recognise members of staff who have agreed to it, to record when they are recognised, not to establish attendance. Visitors who are not enrolled with consent are not identified. Please ask at reception if you have any questions.";
 export function monthLine(p,att){
   if(p?.days_present_month==null||att?.month_working_days==null)return"—";
   return p.days_present_month+" of "+att.month_working_days+(Number(att.month_working_days)===1?" day":" days");
@@ -356,7 +351,7 @@ export default function CustomerPeople(){
     {note&&<Notice>{note}</Notice>}
     {!canManage&&<Notice>Only an owner or admin can see and manage people.</Notice>}
     {!settings?<Loading label="Loading people"/>:!enabled?<>
-      <Lead tone="unknown" title="Recognise your staff, count visitors and see attendance"
+      <Lead tone="unknown" title="Review staff observations and manage approved recognition"
         body="WatchLog recognises the people you add, from your cameras. You can review recorded staff observations and when people were recognised. People not recognised from the approved list remain unidentified."/>
       <Section first title="How it works">
         <ol style={{margin:0,paddingLeft:20,display:"grid",gap:6,maxWidth:640}}>
@@ -471,8 +466,8 @@ export default function CustomerPeople(){
           </Section>}
           <Section first={!possible.length} title={"Attendance · "+calendarDate(day)} note={(attendance.working_day?"Working day":"Not a working day")+" · site time · from the moments WatchLog recognised each face"}>
             {!(attendance.people||[]).length?<Empty title="No staff on the list yet.">Add staff on the People tab.</Empty>
-            :<div className="ow-scroll-x" role="region" aria-label="Attendance" tabIndex={0}><table className="ow-table">
-              <thead><tr><th>Name</th><th>First recognised</th><th>Last recognised</th><th>First-to-last sighting span</th><th>After closing</th><th>Times recognised</th><th>Days this month</th><th>Status</th></tr></thead>
+            :<div className="ow-scroll-x" role="region" aria-label="Staff observations" tabIndex={0}><table className="ow-table">
+              <thead><tr><th>Name</th><th>First recognised</th><th>Last recognised</th><th>First-to-last sighting span</th><th>After closing</th><th>Times recognised</th><th>Days recognised this month</th><th>Status</th></tr></thead>
               <tbody>{attendance.people.map(p=>{const rp=(dayRec?.people||[]).find(x=>x.person_id===p.person_id);return <tr key={p.person_id}><td><b>{p.name}</b></td>
                 <td>{p.arrived?clock12(p.arrived):"—"}</td><td>{p.left&&p.left!==p.arrived?clock12(p.left):p.arrived?"same moment":"—"}</td>
                 <td>{!p.present?"—":Number(p.minutes_on_site)>0?minutesLabel(p.minutes_on_site):"seen once"}</td>

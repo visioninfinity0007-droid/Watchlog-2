@@ -73,6 +73,10 @@ export function slotLabel(data, key) {
   const slot = (data?.hour_slots || []).find(s => s.key === key);
   return slot ? slot.label + (slot.date !== data.date ? " (next day)" : "") : hourLabel(key);
 }
+export function confirmedViewCount(v) {
+  return Number.isSafeInteger(v?.max) && v.max >= 0 ? v.max : null;
+}
+
 export function metricTotal(m) {
   return typeof m?.total === "number" ? m.total : "not confirmed";
 }
@@ -130,7 +134,7 @@ export default function RoomOccupancy({ siteId, date, title, first, trim, profil
             <td className="ow-sticky-col"><b>{r.room}</b></td>
             {cols.map((h) => {
               const v = r.hours?.[String(h)];
-              const n = typeof v?.max === "number" ? v.max : null;
+              const n = confirmedViewCount(v);
               return <td key={h} title={n === null ? "Count not confirmed" : String(n)+" at most"+(typeof v.avg==="number"?", "+v.avg.toFixed(1)+" on average":"")}
                 style={{ ...cell, background: shade(n, max), color: n !== null && n / max > 0.6 ? "#fff" : !Number(n) ? "var(--ow-muted)" : undefined }}>
                 {n === null ? "—" : n}

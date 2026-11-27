@@ -27,6 +27,7 @@ export function restaurantPeriodFigures(data){
 }
 
 // Calendar-v2: current read paths must validate exact scope and separate metric denominators.
+/** @param {any} data @param {string|null} expectedSite @param {string|null} expectedDate */
 export function restaurantCalendarDayFigures(data, expectedSite=null, expectedDate=null){
  const date=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v);
  const n=v=>typeof v==="number"&&Number.isFinite(v)&&v>=0?v:null;
@@ -43,6 +44,7 @@ export function restaurantCalendarDayFigures(data, expectedSite=null, expectedDa
   food:pick("median_time_to_first_served_items_minutes","served_items_time_sample_sessions"),foodSamples:sample("served_items_time_sample_sessions"),
   dwell:pick("median_minimum_observed_dwell_minutes","dwell_sample_sessions"),dwellSamples:sample("dwell_sample_sessions")};
 }
+/** @param {any} data @param {string|null} expectedSite @param {number|null} expectedDays */
 export function restaurantCalendarPeriodFigures(data,expectedSite=null,expectedDays=null){
  const n=v=>typeof v==="number"&&Number.isFinite(v)&&v>=0?v:null;
  const count=v=>Number.isSafeInteger(v)&&v>0?v:null;
