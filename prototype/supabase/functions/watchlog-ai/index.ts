@@ -1,4 +1,4 @@
-import { restaurantDayFigures, restaurantPeriodFigures } from "./restaurant_figures.mjs";
+import { restaurantCalendarDayFigures, restaurantCalendarPeriodFigures } from "./restaurant_figures.mjs";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { coerceModelResult, UNREADABLE_ANSWER } from "./model_result.ts";
 import { applyCustomerVocabulary, customerCardData, harnessMessage, harnessTenantKey, modelToolView } from "./harness.ts";
@@ -409,10 +409,10 @@ async function gatherTools(sb: any, prompt: string, siteId: string, ctx: Json) {
   const restaurantIntent = siteType === "restaurant" && /restaurant|table|diner|customer|cover|served|food|service|kitchen|handoff|counter|utili[sz]ation|busy|busiest|quiet|slow|wait|footfall|occup|management brief|daily brief|report|what happened|today|yesterday|last night|overnight|last completed/.test(p);
   if (restaurantIntent) {
     const periodDays = /30 day|last 30|month/.test(p) ? 30 : /7 day|last 7|week/.test(p) ? 7 : null;
-    if (periodDays) out.restaurant_period = await rpcOptional(sb, "wl_restaurant_business_period", { p_site_id: siteId, p_days: periodDays, p_end_date: null });
+    if (periodDays) out.restaurant_period = await rpcOptional(sb, "wl_restaurant_business_period_v2", { p_site_id: siteId, p_days: periodDays, p_end_date: null });
     else {
       const restaurantDate = serviceDayIntent ? lastCompletedBusinessDate : null;
-      out.restaurant_day = await rpcOptional(sb, "wl_restaurant_business_day", { p_site_id: siteId, p_date: restaurantDate });
+      out.restaurant_day = serviceDayIntent && (!businessDateResult?.ok || !businessDateResult.data) ? {ok:false,unavailable:true} : await rpcOptional(sb, "wl_restaurant_business_day_v2", { p_site_id: siteId, p_date: restaurantDate });
     }
     out.restaurant_config = await rpcOptional(sb, "wl_restaurant_site_config", { p_site_id: siteId });
   }
@@ -445,7 +445,7 @@ async function gatherTools(sb: any, prompt: string, siteId: string, ctx: Json) {
   if (namedDay) {
     out.requested_window = "named_day";
     out.named_day = namedDay;
-    if (restaurantIntent && !periodWindow) out.restaurant_day = await rpcOptional(sb, "wl_restaurant_business_day", { p_site_id: siteId, p_date: namedDay });
+    if (restaurantIntent && !periodWindow) out.restaurant_day = await rpcOptional(sb, "wl_restaurant_business_day_v2", { p_site_id: siteId, p_date: namedDay });
     out.daily_intelligence = await rpcOptional(sb, "wl_my_daily_intelligence", { p_site_id: siteId, p_date: namedDay });
     out.visual_day = await rpcOptional(sb, "wl_my_visual_day", { p_site_id: siteId, p_date: namedDay });
   }
@@ -464,8 +464,8 @@ async function gatherTools(sb: any, prompt: string, siteId: string, ctx: Json) {
   }
   // Restaurant business tools are authoritative for covers/sessions.
   if (restaurantIntent) {
-    if(out.restaurant_day?.ok&&out.restaurant_day.data?.schema!=="restaurant-business-day-v1")out.restaurant_day={ok:false,unavailable:true};
-    if(out.restaurant_period?.ok&&out.restaurant_period.data?.schema!=="restaurant-business-period-v1")out.restaurant_period={ok:false,unavailable:true};
+    if(out.restaurant_day?.ok&&(!restaurantCalendarDayFigures(out.restaurant_day.data,siteId,namedDay||(serviceDayIntent?lastCompletedBusinessDate:null))))out.restaurant_day={ok:false,unavailable:true};
+    if(out.restaurant_period?.ok&&(!restaurantCalendarPeriodFigures(out.restaurant_period.data,siteId,periodWindow)))out.restaurant_period={ok:false,unavailable:true};
     out.analytics=null;
   }
   return out;
@@ -587,13 +587,13 @@ function restaurantPeriodFallback(prompt: string, ctx: Json, tools: Json) {
   const p=prompt.toLowerCase();
   if (!/7 day|last 7|week|30 day|last 30|month/.test(p) || String(ctx?.business_context?.site_type||"").toLowerCase()!=="restaurant") return null;
   if (!tools?.restaurant_period) return null;
-  const figures=restaurantPeriodFigures(tools.restaurant_period?.ok?tools.restaurant_period.data:null);
-  const bits=figures?[figures.averageCovers==null?null:"average estimated covers "+figures.averageCovers+" per reconciled represented service day",
+  const figures=restaurantCalendarPeriodFigures(tools.restaurant_period?.ok?tools.restaurant_period.data:null);
+  const bits=figures?[figures.averageCovers==null?null:"average estimated covers "+figures.averageCovers+" per represented day with qualifying covers ("+figures.coverDays+" days)",
     figures.averageSessions==null?null:"average table sessions "+figures.averageSessions,
     figures.averageParty==null?null:"average party size "+figures.averageParty+" across "+figures.partySamples+" qualifying sessions",
     figures.firstService==null?null:"median time to first visible service "+figures.firstService+" minutes across "+figures.firstSamples+" qualifying sessions",
     figures.food==null?null:"median time to visible served items "+figures.food+" minutes across "+figures.foodSamples+" qualifying sessions"].filter(Boolean):[];
-  return {answer:figures&&bits.length?"Across "+figures.represented+" of "+figures.days+" reconciled service days: "+bits.join("; ")+". Missing or unreconciled days are not zero demand.":"A reliable reconciled restaurant trend is not available for this period yet. Missing days are unknown, not zero demand.",
+  return {answer:figures&&bits.length?"Across "+figures.represented+" of "+figures.days+" requested completed service days with qualifying sessions: "+bits.join("; ")+". Missing or unreconciled days are not zero demand.":"A reliable reconciled restaurant trend is not available for this period yet. Missing days are unknown, not zero demand.",
     cards:figures?[{type:"report",title:"Reconciled restaurant review",data:figures}]:[],
     suggestions:["Open Reports","What can these cameras measure?"],proposed_actions:[{kind:"navigate",label:"Open Reports",data:{href:"/reports/"}}],mode:"guided_fallback"};
 }
@@ -604,7 +604,7 @@ function restaurantFallback(prompt: string, ctx: Json, tools: Json) {
   if (!/restaurant|table|diner|customer|cover|served|food|service|kitchen|handoff|counter|utili[sz]ation|busy|busiest|quiet|slow|wait|footfall|occup/.test(p)) return null;
   const wrapped=tools?.restaurant_day;
   if (!wrapped) return null;
-  const f=restaurantDayFigures(wrapped.ok?wrapped.data:null);
+  const f=restaurantCalendarDayFigures(wrapped.ok?wrapped.data:null);
   const bits=f?[f.covers==null?null:"estimated covers "+f.covers+" across "+f.coverSamples+" qualifying sessions",
     f.sessions==null?null:"estimated table sessions "+f.sessions,
     f.averageParty==null?null:"average party size "+f.averageParty+" across "+f.partySamples+" qualifying sessions",
