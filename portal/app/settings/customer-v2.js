@@ -1,6 +1,7 @@
 "use client";
 import AddSite from "./add-site";
 import BusinessCalendar from "./business-calendar";
+import AccountContactSharing from "./account-contact-sharing";
 import SiteList from "./site-list";
 import useCustomerSettings from "./use-customer-settings";
 import {OwnerPage,Section,Row,Notice,Loading} from "../owner/ui";
@@ -20,6 +21,7 @@ export default function CustomerSettingsV2(){
       </Section>
 
       <BusinessCalendar key={s.siteId} siteId={s.siteId}/>
+      <AccountContactSharing key={"contact:"+s.siteId} siteId={s.siteId} role={s.role}/>
       <Section title="Account and team" note="These settings apply to every site on this account.">
         <div className="ow-rows">
           <Row compact tone="neutral" title="Business profile" body="Confirm your industry, operating hours and management priorities." action={<a href={"/business-profile/?site="+encodeURIComponent(s.siteId||"")}>Open profile</a>}/>
