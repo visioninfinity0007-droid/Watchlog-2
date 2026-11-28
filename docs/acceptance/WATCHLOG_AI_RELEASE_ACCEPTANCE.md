@@ -13,8 +13,8 @@ Rollout: 28 November 2026. Times are PKT (UTC+5) unless marked UTC. Hosted GitHu
 | Edge functions | **Deployed** `watchlog-ai` and `watchlog-vision-worker` from `3b291d72` (unchanged since) |
 | Report runner | **Deployed** `dc2076f5` via Coolify (10:15 UTC) |
 | Portal and admin workspace | **Deployed** `5904e4a9` (review-operations headline fix), verified live |
-| ChatGPT routines | v2.1 on all five tasks; manual run saved receipts 1326–1329; cause found: shared task thread. Fresh-thread hourly task saved all five sites at 00:10 PKT 29 Nov; event and daily tasks still to recreate (section 7) |
-| 24 h sustained operation, reporting cycle | **Open**: observation started 28 Nov 14:40 PKT; first v2 daily compile due 29 Nov 06:30 PKT |
+| ChatGPT routines | v2.1 on all five tasks; manual run saved receipts 1326–1329; cause found: shared task thread. All five recreated with a new chat per run on 29 Nov 00:10–00:38 PKT; first hourly and event runs saved for all five sites (section 7) |
+| 24 h sustained operation, reporting cycle | **Open**: observation restarted 29 Nov 00:10 PKT, when scheduled runs first worked; first v2 daily compile due 29 Nov 06:30 PKT |
 
 ## 2. Commits and pull requests
 - Before this rollout: #227 `ecacfbd5`, #228 `f015246d`, #229 `b4c9cdd9`, #230 `3b291d72`.
@@ -143,9 +143,13 @@ First receipts (28 Nov, production database):
   sites saved: 1333 Al-Khalid (partial, 15 views, 3 occupancy rows), 1334 Chai Wala, 1335 Eden, 1337 Resource
   Linked (unavailable, honestly worded), 1336 HASCO (complete, 24 views, 8 occupancy rows); two quarter-hour
   intervals recovered (partial). Conclusion: the shared task thread was the cause.
-- **Next:** the three event tasks and the daily compile still run in shared threads (the 23:55 event run made
-  3 calls). Recreate each with "Start each run in new chat" on, same v2.1 text and schedule, pausing the old
-  one first (five-task limit); delete the paused tasks only with operator approval.
+- **All five recreated (operator-approved, 00:27–00:38 PKT 29 Nov):** "WatchLog Event Review :25 / :40 / :55
+  (new chat)" (Custom hourly at minute 25 / 40 / 55, 2,528 characters each) and "WatchLog Daily Report Compile
+  (new chat)" (Daily 06:30, 2,146 characters); all GPT-6 Sol / Medium, Asia/Karachi, new chat per run. The five
+  old tasks are paused, not deleted (deleting them needs operator approval).
+- **First fresh event runs (00:40 and 00:55 PKT):** about 220 connector calls each (was 1–6). Quarter-hours
+  19:15 and 19:30 UTC saved for all five sites (19:15: 1 complete, 1 partial, 3 unavailable; 19:30: 2 partial,
+  3 unavailable). Event claims: 128 complete, 4 deferred (no available frame).
 
 ## 8. Tenant findings and field actions
 | Site | Finding (28 Nov) | Action |
@@ -185,4 +189,6 @@ First receipts (28 Nov, production database):
 5. Customer-dashboard and mobile visual audit.
 
 ## 13. Production stability evidence
-Observation window opened 28 Nov 14:40 PKT. Not yet 24 hours; not closed.
+Observation window first opened 28 Nov 14:40 PKT, but scheduled runs saved little until the tasks were
+recreated, so the window restarts 29 Nov 00:10 PKT (first working scheduled run); it can close no earlier
+than 30 Nov 00:10 PKT. The 28 Nov daily reports will be provisional (few hours saved that day). Not closed.
