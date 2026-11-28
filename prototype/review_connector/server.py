@@ -281,12 +281,39 @@ async def get_rules(site_id: str) -> dict:
     return {"owner_text_rules": RULES.get("owner_text_rules"), "incident_guide": RULES.get("incident_guide"),
             "site_context": _brief(s["tenant"], s["site"]),
             "site": {k: s[k] for k in ("tenant", "site", "site_type", "timezone", "open_time", "close_time", "overnight", "working_days")},
-            "custom_metrics": await _call("select public.wl_review_custom_metrics(%s::uuid)", site_id)}
+            "custom_metrics": await _call("select public.wl_review_custom_metrics(%s::uuid)", site_id),
+            "business_calendar": await _call("select public.wl_review_calendar(%s::uuid)", site_id),
+            "analytics_manifest": await _call("select public.wl_review_manifest(%s::uuid)", site_id)}
+
+
+@mcp.tool(annotations=WRITE)
+async def claim_interval(site_id: str, interval_start_utc: str) -> dict:
+    """Claim one completed 15-minute UTC interval. Review only its offered frame IDs.
+    A failed claim is not permission to work. Claims expire; retries are bounded.
+    The offered sample is not proof of continuous monitoring."""
+    return await _call("select public.wl_review_claim_interval(%s::uuid,%s::timestamptz)",site_id,interval_start_utc)
+
+
+@mcp.tool(annotations=WRITE)
+async def save_interval(site_id: str, interval_start_utc: str, claim_token: str, observations: list[dict]) -> dict:
+    """Save one observation per camera with clear reviewed views: camera_id, event_ids,
+    sample_count, people_max and people_avg. No identities or demographics. Omit unclear
+    views; an empty list records unavailable evidence, not zero occupancy. The server
+    validates frame scope and returns a persistence receipt."""
+    return await _call("select public.wl_review_save_interval(%s::uuid,%s::timestamptz,%s::uuid,%s::jsonb)",
+                       site_id,interval_start_utc,claim_token,json.dumps(observations))
+
+
+@mcp.tool(annotations=READ)
+async def get_intervals(site_id: str, from_utc: str, to_utc: str) -> list:
+    """List persisted 15-minute observations, including explicit missing intervals.
+    Complete means the offered sample was reviewed, not continuous camera coverage."""
+    return await _call("select public.wl_review_interval_status(%s::uuid,%s::timestamptz,%s::timestamptz)",site_id,from_utc,to_utc)
 
 
 @mcp.tool(annotations=READ)
 async def get_hour(site_id: str, hour_start_utc: str, max_stills_per_camera: int = 4,
-                   cameras: list[str] | None = None) -> dict:
+                   cameras: list[str] | None = None, camera_ids: list[str] | None = None) -> dict:
     """One hour of evidence for a site. hour_start_utc is ISO 8601 (e.g. 2026-10-27T08:00:00Z). Returns monitoring
     gaps, event counts and the stills grouped by camera channel, sampled to at most max_stills_per_camera per camera
     (spread across the hour; total counts are kept). Then call get_stills with the event_ids you want to see.
@@ -300,25 +327,28 @@ async def get_hour(site_id: str, hour_start_utc: str, max_stills_per_camera: int
     # Grouped by channel, not name: recorders often give every camera the same default name
     # (HASCO: eight "Camera 01"), which sampled a whole site as one camera.
     wanted = {str(c).strip().lower() for c in (cameras or []) if str(c).strip()}
+    wanted_ids = {str(c) for c in (camera_ids or [])}
     by_cam: dict[tuple[str, str], list] = defaultdict(list)
     for s in h.pop("stills", []):
+        if wanted_ids and str(s.get("camera_id")) not in wanted_ids:
+            continue
         if wanted and str(s.get("camera") or "").strip().lower() not in wanted:
             continue
         by_cam[(str(s.get("channel") or ""), s.get("camera") or "Camera")].append(s)
-    n = max(1, min(int(max_stills_per_camera), 60 if wanted else 12))
+    n = max(1, min(int(max_stills_per_camera), 60 if wanted or wanted_ids else 12))
     ordered = sorted(by_cam.items(), key=lambda kv: (len(kv[0][0]), kv[0][0], kv[0][1]))
     # A fair share per site (review_budget): a 32-camera site no longer takes 128 views of the run;
     # every camera keeps at least one view, the busiest cameras get the rest. Not for named cameras.
-    quota = [n] * len(ordered) if wanted else review_budget.hour_quota([len(v) for _, v in ordered], n)
+    quota = [n] * len(ordered) if wanted or wanted_ids else review_budget.hour_quota([len(v) for _, v in ordered], n)
     cams = []
     for ((ch, name), items), n in zip(ordered, quota):
         pick = items if len(items) <= n else [items[round(i * (len(items) - 1) / (n - 1))] for i in range(n)] if n > 1 else [items[len(items) // 2]]
         cams.append({"camera": f"{name} (ch {ch})" if ch else name, "channel": ch or None,
-                     "camera_purpose": items[0].get("camera_purpose"), "total_stills": len(items),
+                     "camera_id": items[0].get("camera_id"), "camera_purpose": items[0].get("camera_purpose"), "total_stills": len(items),
                      "sampled": [{"event_id": s["event_id"], "captured_at": s["captured_at"], "capture_source": s["capture_source"]} for s in pick]})
     h["cameras"] = cams
     h["total_stills"] = sum(c["total_stills"] for c in cams)
-    if not wanted:
+    if not wanted and not wanted_ids:
         h["sampling"] = (f"At most {review_budget.SITE_HOUR_VIEWS} views for this site this hour: one per camera, "
                          "the rest to the busiest cameras.")
     # The event runs' verdicts for this hour and their notes (0185): one record for both routines.
@@ -326,6 +356,7 @@ async def get_hour(site_id: str, hour_start_utc: str, max_stills_per_camera: int
                       site_id, hour_start_utc, hour_start_utc)
     h["reviewed_moments"] = ctx["recent_moments"]
     h["review_notes"] = ctx["notes"]
+    h["interval_reviews"] = await _call("select public.wl_review_interval_status(%s::uuid,%s::timestamptz,%s::timestamptz + interval '1 hour')",site_id,hour_start_utc,hour_start_utc)
     cc = await _call("select public.wl_review_closing_frames(%s::uuid, %s::timestamptz)", site_id, hour_start_utc)
     if cc and cc.get("due"):
         h["closing_check"] = cc
@@ -334,12 +365,37 @@ async def get_hour(site_id: str, hour_start_utc: str, max_stills_per_camera: int
 
 @mcp.tool(annotations=READ)
 async def get_stills(event_ids: list[int]) -> list:
-    """Up to 6 camera stills (images) by event_id, each preceded by its camera and capture time."""
+    """Up to 6 camera stills by event_id. Each reference returns a status; only successful
+    references are followed by an image. Unavailable references never establish a verdict."""
+    if len(event_ids) > 6:
+        raise ValueError("request at most six event IDs per batch")
     out: list = []
-    for eid in event_ids[:6]:
-        s = await _call("select public.wl_review_still(%s)", int(eid))
-        out.append(f"event_id {s['event_id']} | {s.get('camera')} (ch {s.get('channel')}) | captured {s['captured_at']}")
-        out.append(Image(data=base64.b64decode(s["image_b64"]), format="jpeg"))
+    outcomes: list[dict] = []
+    for eid in event_ids:
+        try:
+            frame = await _call("select public.wl_review_still(%s)", int(eid))
+            if not frame or not frame.get("image_b64"):
+                raise ValueError("missing evidence")
+            if int(frame["event_id"]) != int(eid):
+                raise ValueError("mismatched evidence")
+            data = base64.b64decode("".join(frame["image_b64"].split()), validate=True)
+            if not data.startswith(b"\xff\xd8") or not data.endswith(b"\xff\xd9"):
+                raise ValueError("invalid JPEG")
+            captured_at = frame["captured_at"]
+            rendered = Image(data=data, format="jpeg")
+        except Exception:
+            # Do not expose database errors, private-camera details or credentials.
+            outcomes.append({"event_id": eid, "available": False})
+            out.append(f"event_id {eid} | status: unavailable")
+            continue
+        out.append(f"event_id {eid} | status: available | {frame.get('camera')} (ch {frame.get('channel')}) | captured {captured_at}")
+        out.append(rendered)
+        outcomes.append({"event_id": eid, "available": True})
+    try:
+        await _call("select public.wl_review_record_frame_results(%s::jsonb)", json.dumps(outcomes))
+    except Exception:
+        # Evidence already retrieved remains available; telemetry is best-effort.
+        pass
     return out
 
 
@@ -361,6 +417,29 @@ def _room(o: dict) -> dict:
 
 
 @mcp.tool(annotations=WRITE)
+async def claim_hour(site_id: str, hour_start_utc: str) -> dict:
+    """Claim one completed hour. A complete or pre-existing legacy review is not overwritten."""
+    return await _call("select public.wl_review_claim_hour(%s::uuid,%s::timestamptz)",site_id,hour_start_utc)
+
+
+@mcp.tool(annotations=WRITE)
+async def save_hour_review_v2(site_id: str, hour_start_utc: str, claim_token: str, summary: str,
+                             stills_reviewed: list[int], occupancy: list[dict], metrics: list[dict],
+                             observations: list[dict] | None = None, attention: list[dict] | None = None,
+                             quality_notes: str = "", closing_check: dict | None = None) -> dict:
+    """Save a claimed hour: occupancy {camera_id,event_ids,sample_count,people_max,people_avg};
+    metrics {key,value,note,event_ids} for every active metric. For direction use chronological
+    evidence on configured cameras. Unconfirmed counts (including unverifiable zero) are null.
+    Follow the site incident guide. No names, identities or appearance-derived demographics. Only inspected evidence IDs."""
+    review = {"occupancy": occupancy, "metrics": metrics, "observations": observations or [],
+              "attention": attention or [], "quality_notes": quality_notes}
+    if closing_check is not None:
+        review["closing_check"] = closing_check
+    return await _call("select public.wl_review_save_hour_v2(%s::uuid,%s::timestamptz,%s::uuid,%s,%s::jsonb,%s::bigint[])",
+                       site_id,hour_start_utc,claim_token,summary,json.dumps(review),stills_reviewed)
+
+
+@mcp.tool(annotations=WRITE)
 async def save_hour_review(site_id: str, hour_start_utc: str, summary: str, observations: list[dict] | None = None,
                            attention: list[dict] | None = None, quality_notes: str | None = None,
                            stills_reviewed: list[int] | None = None, metrics: list[dict] | None = None,
@@ -373,11 +452,10 @@ async def save_hour_review(site_id: str, hour_start_utc: str, summary: str, obse
     metrics: this hour's value for each custom metric from get_rules [{key, value, note}]. value is the count you
     confirmed (0 only when the view was clear and nobody did it); value null when it cannot be confirmed (for
     example the direction through a door is not visible) - never 0 for an unconfirmed count; say why in note.
-    occupancy: people visible in each camera's room this hour [{camera, people_max, people_avg, men, women}] -
+    occupancy: supply for each camera with usable reviewed views; omit unverified rooms, never invent zero. People visible in each camera's room this hour [{camera, people_max, people_avg}] -
     people_max is the most people seen at once in any still you opened, people_avg the average over those stills;
     men and women: of the people_max people in that busiest still, how many look like men and how many like women
-    (an estimate from appearance; anyone you cannot tell leave out of both, so men + women <= people_max; null
-    when you cannot tell anyone). Counts only - never describe or name a person by gender.
+    (legacy fields only; do not supply appearance-derived demographic estimates in new reviews). Counts only - never describe or name a person by gender.
     closing_check: only when get_hour returned closing_check - {summary: one sentence, cameras: [{camera (as
     get_hour names it, with its ch), doors: closed|open|none|not_visible (none when the view has no door),
     lights: off|on|not_visible, people: how many inside or null when it cannot be told, note}]}.
@@ -387,7 +465,7 @@ async def save_hour_review(site_id: str, hour_start_utc: str, summary: str, obse
              for m in (metrics or []) if isinstance(m, dict) and m.get("key")
              and (m.get("value") is None or (isinstance(m.get("value"), (int, float))
                                              and not isinstance(m.get("value"), bool)))]
-    rooms = [_room(o) for o in (occupancy or []) if isinstance(o, dict) and o.get("camera")
+    rooms = [_room({k: v for k, v in o.items() if k not in ("men", "women")}) for o in (occupancy or []) if isinstance(o, dict) and o.get("camera")
              and isinstance(o.get("people_max"), (int, float))
              and isinstance(o.get("people_avg", 0), (int, float))]
     review = {"observations": observations or [], "attention": attention or [], "quality_notes": quality_notes or "",
@@ -407,19 +485,14 @@ async def save_hour_review(site_id: str, hour_start_utc: str, summary: str, obse
 
 @mcp.tool(annotations=READ)
 async def get_day(site_id: str, business_date: str) -> dict:
-    """Everything needed to compile one business day (YYYY-MM-DD, the site's local business date): its window,
-    the deterministic report (coverage, metrics, incidents), every hourly review saved inside the window and the
-    closing check (0196: status all_clear | attention | unclear | not_checked | no_check, each camera's doors,
-    lights and people) - mention it in the summary and make any problem an action item. staff_recognised (0228):
-    staff recognised by face that day and who stayed late (stayed_late: name, until, minutes_after) - when people
-    remained after closing and stayed_late names them, say who and until when instead of "authorization not
-    established"."""
-    day = await _call("select public.wl_review_day(%s::uuid, %s::date)", site_id, business_date)
+    """Compile the site's local business date from verified coverage, metrics, saved hourly
+    reviews and closing observations. Use aggregate counts only in shared reports; never name
+    or identify staff or infer attendance. Missing evidence is unknown."""
+    day = await _call("select public.wl_review_day_v2(%s::uuid, %s::date)", site_id, business_date)
+    if day.get("status") == "not_eligible":
+        return day
     day["closing_check"] = await _call("select public.wl_review_closing_check(%s::uuid, %s::date)", site_id, business_date)
-    try:
-        day["staff_recognised"] = await _call("select public.wl_review_day_staff(%s::uuid, %s::date)", site_id, business_date)
-    except Exception:                                                    # noqa: BLE001 - People module off or not set up
-        day["staff_recognised"] = None
+    day.pop("staff_recognised", None)
     return day
 
 
@@ -440,6 +513,16 @@ async def publish_day_report(site_id: str, business_date: str, summary: str, hig
     return await _call("select public.wl_review_publish_day(%s::uuid, %s::date, %s, %s::jsonb, %s::jsonb, %s::jsonb)",
                        site_id, business_date, summary, json.dumps(highlights), json.dumps(action_items),
                        json.dumps(custom_metrics))
+
+
+@mcp.tool(annotations=WRITE)
+async def publish_day_report_v2(site_id: str, business_date: str, report_id: str, report_revision: int,
+                               summary: str, highlights: list[str], action_items: list[dict]) -> dict:
+    """Publish one governed frozen report revision. Use only its saved business_measurements
+    for numerical business facts. The server preserves that block, freezes the review status,
+    rejects stale revisions, and returns an idempotent receipt. Do not send messages yourself."""
+    return await _call("select public.wl_review_publish_day_v2(%s::uuid,%s::date,%s::uuid,%s,%s,%s::jsonb,%s::jsonb)",
+                       site_id,business_date,report_id,report_revision,summary,json.dumps(highlights),json.dumps(action_items))
 
 
 @mcp.tool(annotations=READ)
@@ -531,9 +614,35 @@ async def get_pending_events(site_id: str, minutes: int = 60, max_moments: int =
                           int(minutes), max(limit * 5, 60), int(frames_per_moment))
     offered = pending.get("moments") or []
     pending["moments"] = review_budget.pick_moments(offered, limit)
+    pending["offered_without_evidence"] = sum(not m.get("frames") for m in offered)
+    pending["selected_without_evidence"] = sum(not m.get("frames") for m in pending["moments"])
+    for moment in pending["moments"]:
+        moment["evidence_status"] = "available_reference" if moment.get("frames") else "unavailable"
     pending["left_for_later"] = max(0, int(pending.get("pending_moments") or len(offered)) - len(pending["moments"]))
     pending["context"] = await _call("select public.wl_review_event_context(%s::uuid)", site_id)
     return pending
+
+
+@mcp.tool(annotations=WRITE)
+async def claim_event_moment(site_id: str, event_ids: list[int]) -> dict:
+    """Reserve one offered same-camera moment for ten minutes. Skip if not granted."""
+    return await _call("select public.wl_review_claim_moment(%s::uuid,%s::bigint[])",site_id,event_ids)
+
+
+@mcp.tool(annotations=WRITE)
+async def defer_event_moment(site_id: str, claim_token: str) -> dict:
+    """Record unavailable evidence without inventing a verdict. Retry is delayed and bounded."""
+    return await _call("select public.wl_review_defer_moment(%s::uuid,%s::uuid)",site_id,claim_token)
+
+
+@mcp.tool(annotations=WRITE)
+async def finish_event_moment(site_id: str, claim_token: str, verdict: str, stills_reviewed: list[int],
+                              people: int | None = None, attention: str = "none",
+                              title: str | None = None, note: str | None = None) -> dict:
+    """Save a verdict only from actually inspected, same-camera evidence in the claimed moment.
+    Follow the incident guide and owner wording. Missing evidence must use defer_event_moment."""
+    return await _call("select public.wl_review_finish_moment(%s::uuid,%s::uuid,%s,%s,%s,%s,%s,%s::bigint[])",
+                       site_id,claim_token,verdict,people,attention,title,note,stills_reviewed)
 
 
 @mcp.tool(annotations=WRITE)

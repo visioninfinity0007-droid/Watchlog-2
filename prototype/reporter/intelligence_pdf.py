@@ -15,11 +15,11 @@ from __future__ import annotations
 import html as _html
 
 try:
-    from report_metrics import headline_metrics, measurement_lines
+    from report_metrics import headline_metrics, measurement_lines, review_completeness_line
 except ImportError:                                   # pragma: no cover - path shim
     import sys, pathlib
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-    from report_metrics import headline_metrics, measurement_lines
+    from report_metrics import headline_metrics, measurement_lines, review_completeness_line
 
 # Brand palette — identical to office_reporting so the PDF matches the WhatsApp/email surfaces.
 VIOLET = "#5B21FF"
@@ -239,8 +239,9 @@ def render_html(report: dict) -> str:
     attn = report.get("attention") or {}
     partial = ('<span class="partial">PARTIAL DAY — up to report time</span>'
                if meta.get("partial_day") else "")
-    body = (
-        _attention_hero(attn)
+    completeness = review_completeness_line(report)
+    body = (('<p class="warn">'+_esc(completeness)+'</p>' if completeness else "")
+        + _attention_hero(attn)
         + _incidents_table(report.get("incidents") or [])
         + _access_table(report.get("access_windows") or [])
         + _office_block(report.get("office") or {})

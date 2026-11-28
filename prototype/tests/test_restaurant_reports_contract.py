@@ -262,7 +262,7 @@ def test_restaurant_day_has_floor_totals_and_coverage_truth():
 
 
 def test_chaiwala_has_four_tenant_specific_report_windows():
-    assert 'RESTAURANT_VIEWS=[["daily","Today"],["yesterday","Yesterday"],["week","Last 7 days"],["monthly","Last 30 days"]]' in REPORT
+    assert 'RESTAURANT_VIEWS=[["daily","Today"],["yesterday","Completed day"],["week","Last 7 days"],["monthly","Last 30 days"]]' in REPORT
     # Since 74a91984 every restaurant site (not only Chai Wala) gets the restaurant composer.
     assert 'restaurantLayout=selected.composer==="restaurant"' in HOOK
     assert 'wl_restaurant_period' in HOOK

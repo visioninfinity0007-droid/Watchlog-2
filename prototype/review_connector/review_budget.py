@@ -54,8 +54,8 @@ def moment_rank(moment: dict) -> int:
 
 
 def pick_moments(moments: list[dict], limit: int) -> list[dict]:
-    """The `limit` most important moments (rank, then newest), returned oldest first for the reviewer."""
-    ranked = sorted(moments, key=lambda m: (moment_rank(m), _neg_time(m.get("started_at"))))
+    """Prefer moments with evidence, then rank and recency; return selected moments oldest first."""
+    ranked = sorted(moments, key=lambda m: (not bool(m.get("frames")), moment_rank(m), _neg_time(m.get("started_at"))))
     chosen = ranked[: max(0, int(limit))]
     return sorted(chosen, key=lambda m: -_neg_time(m.get("started_at")))
 

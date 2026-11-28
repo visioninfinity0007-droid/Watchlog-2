@@ -124,4 +124,17 @@ def measurement_lines(payload: dict) -> list[str]:
     return [f"{r['label']}: {r['value']} {r['unit']} ({int(r['denominator'])} {r['denominator_unit']})" for r in frozen_measurements(payload)]
 
 
+def review_completeness_line(payload: dict) -> str | None:
+    block = (payload or {}).get("review_completeness")
+    if not isinstance(block, dict) or block.get("schema") != "review-completeness-v1":
+        return None
+    if block.get("status") == "provisional":
+        return "Provisional business intelligence: available observations are incomplete; missing periods remain unknown."
+    if block.get("status") == "reviewed":
+        return "Business observations compiled for the operating period; sampled figures are not continuous counts."
+    if block.get("status") == "not_eligible":
+        return "Operating-period business figures are not confirmed for this date."
+    return None
+
+
 __all__ = ["headline_metrics", "frozen_measurements", "measurement_lines"]
