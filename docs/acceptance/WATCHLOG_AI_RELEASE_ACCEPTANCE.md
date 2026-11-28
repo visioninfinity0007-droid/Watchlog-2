@@ -1,6 +1,6 @@
 # WatchLog AI review release — production rollout and acceptance tracker
 
-Release: main `3b291d72` (PRs #227–#230), follow-up `dc2076f5` (PR #231), routines v2.1 (this PR).
+Release: main `3b291d72` (PRs #227–#230), follow-ups `dc2076f5` (PR #231) and `5904e4a9` (PR #232).
 Rollout: 28 November 2026. Times are PKT (UTC+5) unless marked UTC. Hosted GitHub CI did **not** run
 (billing restriction); every result here is from local test runs or live production checks.
 
@@ -12,8 +12,8 @@ Rollout: 28 November 2026. Times are PKT (UTC+5) unless marked UTC. Hosted GitHu
 | Review connector | **Deployed** `dc2076f5`; 18 required tools exposed; ChatGPT tool list refreshed 09:39 UTC |
 | Edge functions | **Deployed** `watchlog-ai` and `watchlog-vision-worker` from `3b291d72` (unchanged since) |
 | Report runner | **Deployed** `dc2076f5` via Coolify (10:15 UTC) |
-| Portal and admin workspace | Running `f015246d`; no portal code changed after it, so no rebuild needed |
-| ChatGPT routines | **v2.1 live** on all five tasks; first receipts 15:20–15:35 PKT (section 7) |
+| Portal and admin workspace | **Deployed** `5904e4a9` (review-operations headline fix), verified live |
+| ChatGPT routines | v2.1 on all five tasks; manual run saved receipts 1326–1329; **scheduled runs still stop early** (section 7) |
 | 24 h sustained operation, reporting cycle | **Open**: observation started 28 Nov 14:40 PKT; first v2 daily compile due 29 Nov 06:30 PKT |
 
 ## 2. Commits and pull requests
@@ -62,7 +62,7 @@ Rollout: 28 November 2026. Times are PKT (UTC+5) unless marked UTC. Hosted GitHu
 | Review connector | files from `dc2076f5`, healthy, `/health` 200, unauthenticated `/mcp` 401 |
 | Edge runtime | `supabase/edge-runtime:v1.76.2`; `watchlog-ai` boots and answers `not_authenticated` without a user session; live-only `watchlog-update-manifest` (unmerged PR #218) left untouched |
 | Report runner | `jrnhfklw01a27mz9xm145fz2:dc2076f5a1b3e0aed696b571f7a7b1aa784377a0`, public 200 |
-| Portal | `u10fp0bsvkwjmj8kpty5zk40:f015246d…` |
+| Portal | `u10fp0bsvkwjmj8kpty5zk40:5904e4a9…`, `/admin/review-operations` headline shows 74% |
 | Push bridge, billing | `8e934b27` (not part of this release) |
 
 The saved Coolify API token was revoked (401); the runner was deployed from the Coolify UI by the operator's
@@ -102,6 +102,18 @@ First receipts (28 Nov, production database):
   Al-Khalid 14 / 0; Eden 12 / 0 (26 Nov recovery); Resource Linked 5 / 13.
 - Open: several quarter-hour claims stayed `pending` and expired without a save; they are retried with bounded
   attempts. Watch the completion rate over the 24-hour window.
+- Correction (16:20–16:30 PKT): the first v2.1 edit had inserted the new text in front of the old v2.0 text
+  instead of replacing it (stored lengths 8,645 / 6,459 / 4,367 characters), so scheduled runs between 15:20
+  and 16:20 still followed the old instructions and stopped early (the 16:10 hourly made 2 calls; "Run now"
+  had used the new text and saved four hours). All five tasks were cleared and re-saved with v2.1 only and
+  re-read from the editor: hourly 2,653, each event task 2,528, daily 2,146 characters, no v2.0 text.
+- **Open blocker (17:17 PKT):** scheduled runs still stop after about two connector calls even with the clean
+  v2.1 text (16:45 event run, 17:10 hourly run: no claims, no saves), while a manual "Run now" of the same
+  hourly task saved four site-hours within minutes. The connector, tools and database accept the work; the
+  remaining fault is in how the scheduled ChatGPT runs execute. Next steps: read the 17:10 run's own output in
+  ChatGPT (the stop reason was not visible because the browser window was minimized), and if the long task
+  threads are the cause, recreate the five tasks with the same v2.1 text and schedules in fresh threads
+  (operator approval needed). Until then, scheduled hourly, quarter-hour and event receipts are not proven.
 
 ## 8. Tenant findings and field actions
 | Site | Finding (28 Nov) | Action |
