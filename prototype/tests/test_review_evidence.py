@@ -27,6 +27,21 @@ def test_mixed_batch_keeps_success_and_redacts_errors():
     assert "event_id 3 | status: available" in results[2]
     assert results[3]["data"] == bytes.fromhex("ffd8ffd9")
 
+def test_hikvision_nul_padding_after_end_marker_is_usable():
+    # Live HASCO (Hikvision DS-7608NI-Q1) views end with FFD9 followed by 1-4 NUL bytes (28 Nov 2026);
+    # the strict check marked all six offered views unavailable.
+    padded = base64.b64encode(bytes.fromhex("ffd8ffd9000000")).decode()
+    async def call(sql, eid):
+        if eid == 9:
+            return {"event_id": 9, "image_b64": base64.b64encode(bytes.fromhex("ffd8ff00")).decode()}
+        return {"event_id": eid, "camera": "Reception", "channel": "2",
+                "captured_at": "2026-11-28T09:32:32Z", "image_b64": padded}
+    results = asyncio.run(load("get_stills", call)([8, 9]))
+    assert "event_id 8 | status: available" in results[0]
+    assert results[1]["data"] == bytes.fromhex("ffd8ffd9")
+    assert results[2] == "event_id 9 | status: unavailable"   # truncated JPEG still refused
+
+
 def test_daily_read_does_not_fetch_named_staff():
     calls = []
     async def call(sql, *args):
