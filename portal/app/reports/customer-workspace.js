@@ -12,9 +12,9 @@ import {SiteOperations,SiteRailFacts,operationalLead} from "../owner/site-module
 import {coverageTruth,OwnerPage,Lead,Section,Row,Metrics,Status,Ledger,RailSection,Stat,Figure,Summary,Bars,HBars,Compare,Delta,Empty,Loading,Notice,fmt as fmtN,wasLabel,wasPct} from "../owner/ui";
 import {clock12} from "../time";
 
-const VIEWS=[["daily","Today"],["yesterday","Yesterday"],["monthly","30 days"],["executive","Executive"]];
-const RESTAURANT_VIEWS=[["daily","Today"],["yesterday","Yesterday"],["week","Last 7 days"],["monthly","Last 30 days"]];
-const OFFICE_VIEWS=[["daily","Today"],["yesterday","Yesterday"],["week","Last 7 days"],["monthly","Last 30 days"]];
+const VIEWS=[["daily","Today"],["yesterday","Completed day"],["monthly","30 days"],["executive","Executive"]];
+const RESTAURANT_VIEWS=[["daily","Today"],["yesterday","Completed day"],["week","Last 7 days"],["monthly","Last 30 days"]];
+const OFFICE_VIEWS=[["daily","Today"],["yesterday","Completed day"],["week","Last 7 days"],["monthly","Last 30 days"]];
 function dateLabel(v){if(!v)return"—";try{return new Intl.DateTimeFormat("en-PK",{timeZone:"UTC",weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(new Date(v+"T00:00:00Z"))}catch{return String(v)}}
 function shortDate(v){if(!v)return"—";try{return new Intl.DateTimeFormat("en-PK",{timeZone:"UTC",day:"numeric",month:"short"}).format(new Date(v+"T00:00:00Z"))}catch{return String(v)}}
 function val(v,suffix=""){return v==null?"—":String(v)+suffix}
@@ -186,7 +186,7 @@ const RECOMMENDATION_TEAM_STATUS={
   closed:"Closed",
 };
 
-function RecommendationFeedback({action,existing,siteId,reportId,onSaved}){
+function RecommendationFeedback({action,existing,siteId,reportId,reportDate,onSaved}){
   const[open,setOpen]=useState(false);
   const[choice,setChoice]=useState(existing?.response_code||"");
   const[note,setNote]=useState(existing?.client_note||"");
@@ -202,7 +202,7 @@ function RecommendationFeedback({action,existing,siteId,reportId,onSaved}){
 
   if(!action?.id||!siteId||!reportId)return null;
 
-  const discussPrompt=`I want to discuss this recommendation from my WatchLog report: "${action.title}". Recommendation: ${action.body}. Explain why it matters, what practical options I have, and help me decide what to do next.`;
+  const discussPrompt=`${reportDate?"In the saved report for "+reportDate+", discuss":"I want to discuss this recommendation from my WatchLog report:"} "${action.title}". Recommendation: ${action.body}. Explain why it matters, what practical options I have, and help me decide what to do next.`;
   const savedLabel=existing?.response_code?(RECOMMENDATION_RESPONSES.find(x=>x[0]===existing.response_code)?.[1]||existing.response_code)+(existing.team_status?" · "+(RECOMMENDATION_TEAM_STATUS[existing.team_status]||existing.team_status):""):"";
 
   async function save(){
@@ -236,18 +236,18 @@ function RecommendationFeedback({action,existing,siteId,reportId,onSaved}){
   </div>;
 }
 
-function RecommendationRow({action,index,existing,siteId,reportId,onSaved}){
+function RecommendationRow({action,index,existing,siteId,reportId,reportDate,onSaved}){
   return <div className="ow-action">
     <span className="ow-action-n">{index+1}</span>
     <div>
       <h3>{action.title||"Action"}{action.priority&&<span className="ow-pill" style={{marginLeft:8}}>{action.priority}</span>}</h3>
       <p>{action.body||action.detail||action}</p>
-      <RecommendationFeedback action={action} existing={existing} siteId={siteId} reportId={reportId} onSaved={onSaved}/>
+      <RecommendationFeedback action={action} existing={existing} siteId={siteId} reportId={reportId} reportDate={reportDate} onSaved={onSaved}/>
     </div>
   </div>;
 }
 
-function PriorityActions({items=[],fallback=[],siteId,reportId}){
+function PriorityActions({items=[],fallback=[],siteId,reportId,reportDate}){
   const rows=items.length?items:fallback.map((x,i)=>({id:null,title:"Action "+(i+1),body:x,priority:i===0?"Priority":"Next"}));
   const[feedback,setFeedback]=useState({});
   const[loadError,setLoadError]=useState("");
@@ -271,8 +271,8 @@ function PriorityActions({items=[],fallback=[],siteId,reportId}){
   if(!rows.length)return null;
   return <Section title="Recommended action" count={rows.length>1?rows.length:null} id="recommended-action">
     {loadError&&<Notice tone="warn">{loadError}</Notice>}
-    <div className="ow-actions">{rows.slice(0,3).map((a,i)=><RecommendationRow key={(a.id||a.title||i)+"-"+i} action={a} index={i} existing={feedback[a.id]} siteId={siteId} reportId={a.report_id||reportId} onSaved={saved}/>)}</div>
-    {rows.length>3&&<details className="ow-details"><summary>Show {rows.length-3} more improvements</summary><div className="ow-actions">{rows.slice(3).map((a,i)=><RecommendationRow key={(a.id||a.title||i)+"-"+i} action={a} index={i+3} existing={feedback[a.id]} siteId={siteId} reportId={a.report_id||reportId} onSaved={saved}/>)}</div></details>}
+    <div className="ow-actions">{rows.slice(0,3).map((a,i)=><RecommendationRow key={(a.id||a.title||i)+"-"+i} action={a} index={i} existing={feedback[a.id]} siteId={siteId} reportId={a.report_id||reportId} reportDate={reportDate} onSaved={saved}/>)}</div>
+    {rows.length>3&&<details className="ow-details"><summary>Show {rows.length-3} more improvements</summary><div className="ow-actions">{rows.slice(3).map((a,i)=><RecommendationRow key={(a.id||a.title||i)+"-"+i} action={a} index={i+3} existing={feedback[a.id]} siteId={siteId} reportId={a.report_id||reportId} reportDate={reportDate} onSaved={saved}/>)}</div></details>}
   </Section>;
 }
 
@@ -325,17 +325,22 @@ function CustomMetrics({items}){
   </Section>;
 }
 
-function FrozenBusinessReport({snapshot,siteId,measurements}){
+function FrozenBusinessReport({snapshot,siteId,measurements,windowData}){
  const p=snapshot.payload,incidents=p.incidents||[],actions=p.action_items||[],priority=p.priority_actions||[];
  const c=measurements.coverage,ratio=c?.known===true&&typeof c.coverage_ratio==="number"?c.coverage_ratio:null;
  return <>
   <Section title="Business measurements" note={"Saved report for "+dateLabel(measurements.date)+". Figures describe represented observations, not unique people, attendance or complete site totals."}>
    {measurements.rows.length?<div className="ow-rows">{measurements.rows.map(r=><Row key={r.key} title={r.label} body={r.value+" "+r.unit} meta={[r.denominator+" "+r.denominator_unit]}/>)}</div>:<Empty title="No qualified measurements were available when this report was saved."/>}
   </Section>
-  <Section title="Operating-period monitoring"><p>{ratio===null?"Coverage not verified":Math.round(ratio*100)+"% of "+(c.coverage_basis==="camera_time"?"camera time":"scheduled operating time")+" verified"}. Missing time remains unknown.</p><Ledger ratio={ratio}/></Section>
+  <Section title="Operating-period monitoring"><p>{ratio===null?"Coverage not verified":Math.round(ratio*10000)/100+"% of "+(c.coverage_basis==="camera_time"?"camera time":"scheduled operating time")+" verified"}. Missing time remains unknown.</p><Ledger ratio={ratio}/></Section>
+  <Section title="Saved operating observations" note="Recorded in this report revision; not recomputed from current activity.">{Array.isArray(p.site_insights)&&p.site_insights.length?<InsightCards items={p.site_insights}/>:<Empty title="No operating observations were saved."/>}</Section>
+  <StaffDay staff={p.staff} siteId={siteId}/>
+  <CustomMetrics items={Array.isArray(p.custom_metrics)?p.custom_metrics.filter(x=>x&&!measurements.rows.some(r=>(r.key!=null&&r.key===x.key)||r.label===x.label)):[]}/>
+  <Section title="Ask WatchLog about this report" note="Questions use this saved report date only."><div className="ow-ask">{[["Explain this report","Explain the saved report for "],["What should I do first?","What priority action is recorded in the saved report for "],["What could WatchLog not verify?","Explain monitoring coverage in the saved report for "]].map(([label,prompt])=><a key={label} href={withSite("/ai/?prompt="+encodeURIComponent(prompt+measurements.date),siteId)}>{label}</a>)}</div></Section>
   <Section title="Recorded security concerns">{incidents.length?<InsightCards items={securityCards(incidents)}/>:<Empty title="No concern recorded in the saved report. Unobserved time remains unknown."/>}</Section>
-  {(actions.length>0||priority.length>0)&&<PriorityActions items={actions} fallback={priority} siteId={siteId} reportId={snapshot.report_id}/>}
-  <MonitoringDetail coverage={p.coverage||{}} cameras={p.camera_coverage||[]} restaurant={p.site_type==="restaurant"}/>
+  {(actions.length>0||priority.length>0)&&<PriorityActions items={actions} fallback={priority} siteId={siteId} reportId={snapshot.report_id} reportDate={measurements.date}/>}
+  <Section title="Saved monitoring detail" note="Original report-window evidence, separate from qualified operating-period coverage."><MonitoringDetail coverage={p.coverage||{}} cameras={p.camera_coverage||[]} restaurant={p.site_type==="restaurant"}/></Section>
+  <SavedReportHistory windowData={windowData} siteId={siteId} excludeDate={measurements.date}/>
  </>;
 }
 
@@ -354,7 +359,7 @@ function EvidenceReport({snapshot,siteId,activity}){
     <StaffDay staff={p.staff} siteId={siteId}/>
     <CustomMetrics items={p.custom_metrics}/>
     {activity||null}
-    {(actionItems.length>0||actions.length>0)&&<PriorityActions items={actionItems} fallback={actions} siteId={siteId} reportId={snapshot?.report_id}/>}
+    {(actionItems.length>0||actions.length>0)&&<PriorityActions items={actionItems} fallback={actions} siteId={siteId} reportId={snapshot?.report_id} reportDate={snapshot?.report_date}/>}
     <MonitoringDetail coverage={coverage} cameras={cameras} restaurant={restaurant}/>
   </>;
 }
@@ -513,7 +518,7 @@ export default function CustomerReports(){
   }
 
   const frozen=r.view==="yesterday"?frozenBusinessMeasurements(r.snapshot,r.siteId):null;
-  if(frozen)reportBody=<FrozenBusinessReport snapshot={r.snapshot} siteId={r.siteId} measurements={frozen}/>;
+  if(frozen)reportBody=<FrozenBusinessReport snapshot={r.snapshot} siteId={r.siteId} measurements={frozen} windowData={r.reportWindow}/>;
   const lead=r.isRestaurant||frozen?null:reportLead({...r,siteDay});
   const rr={...r,siteDay,prompt,periodLabel:label};
   const periodView=r.isOffice&&(r.view==="week"||r.view==="monthly");

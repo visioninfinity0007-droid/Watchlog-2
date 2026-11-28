@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import {savedReportScope,qualifiedSavedReport,savedReportAnswer} from "../supabase/functions/watchlog-ai/saved_report_scope.mjs";
+const site="a",date="2026-11-25",today="2026-11-28",scope=savedReportScope("Explain saved report for "+date,today);
+assert.deepEqual(scope,{date,valid:true});
+assert.equal(savedReportScope("Today?s activity",today),null);
+for(const s of ["report for 2026-02-30","report for 2026-11-29","report for 2026-11-25 versus 2026-11-26"])assert.equal(savedReportScope(s,today).valid,false,s);
+const value={ok:true,data:{report_date:date,payload:{meta:{date},staff:{stayed_late:[{name:"PRIVATE FIXTURE"}]},incidents:[],action_items:[{title:"Review entrance"}],business_measurements:{schema:"business-measurements-v1",site_id:site,date,measurements:[{label:"Peak",value:0,unit:"people in one view",denominator:2,denominator_unit:"hours"},{label:"Movements",value:15,unit:"movements",denominator:5,denominator_unit:"hours"},{label:"Unknown",value:null,unit:"movements",denominator:0,denominator_unit:"hours"}],coverage:{known:true,coverage_basis:"wall_time",coverage_ratio:0.75}}}}};
+const r=qualifiedSavedReport(value,site,date);assert.equal(r.rows.length,2);assert.equal(r.rows[0].value,0);assert.equal(r.ratio,0.75);assert.equal(r.incident_count,0);
+assert.equal(qualifiedSavedReport(value,"wrong",date),null);assert.equal(qualifiedSavedReport(value,site,today),null);assert.equal(qualifiedSavedReport({ok:false,data:value.data},site,date),null);
+const result=savedReportAnswer(scope,value,site,"Explain saved report");assert.match(result.answer,/0 people in one view/);assert.match(result.answer,/15 movements/);assert.match(result.answer,/75%/);assert.doesNotMatch(JSON.stringify(result),/PRIVATE FIXTURE|Unknown/);assert.equal(result.proposed_actions[0].data.href,"/reports/?view=yesterday&date="+date);
+assert.match(savedReportAnswer(scope,value,site,"priority action").answer,/Review entrance/);assert.match(savedReportAnswer(scope,null,site,"coverage").answer,/could not be verified/);assert.match(savedReportAnswer({date:null,valid:false},null,site,"report").answer,/Choose one valid/);
+const legacy={ok:true,data:{report_date:date,payload:{meta:{date},coverage:{coverage_ratio:1}}}};assert.equal(qualifiedSavedReport(legacy,site,date).ratio,null);assert.match(savedReportAnswer(scope,legacy,site,"coverage").answer,/not available/);
+console.log("22 saved report scope assertions passed");

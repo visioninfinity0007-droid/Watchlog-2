@@ -65,7 +65,7 @@ try{
  const check=(x,label)=>{if(!x)throw Error('FAIL '+label);console.log('PASS '+label)};
  const nav=async(path,label)=>{auditRoute=path;await send('Page.navigate',{url:base+path});check(await until(label),path+' '+label)};
  const click=async label=>{const expression='(()=>{const b=[...document.querySelectorAll("button,a")].find(b=>b.textContent.trim()==='+JSON.stringify(label)+');if(!b||b.disabled||!b.getClientRects().length)return false;b.click();return true})()';for(let i=0;i<65;i++){if(await ev(expression)){console.log('PASS click '+label);return}await wait(200)}throw Error('FAIL click '+label)};
- const dir=resolve('../qa/customer-intelligence-v2-calendar-scope-matrix');await mkdir(dir,{recursive:true});
+ const dir=resolve('../qa/customer-intelligence-v2-saved-report-matrix');await mkdir(dir,{recursive:true});
  const shots=[];
  const capture=async(name,path,after)=>{if(path){await send('Page.navigate',{url:base+path});await wait(1500)}if(after){try{await click(after);await wait(850)}catch(e){console.log('CLICK FAIL',name,e.message)}}await wait(500);const details=await ev('(()=>({url:location.pathname+location.search,headings:[...document.querySelectorAll("main h1,main h2,main h3")].map(x=>x.innerText),buttons:[...document.querySelectorAll("main button")].filter(x=>x.offsetWidth>0).map(x=>({text:x.innerText,disabled:x.disabled})),width:document.documentElement.scrollWidth,viewport:innerWidth,height:document.documentElement.scrollHeight,body:document.querySelector("main")?.innerText?.slice(0,1600)||""}))()');const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await writeFile(join(dir,name+'.png'),Buffer.from(shot.data,'base64'));shots.push({name,...details});console.log('CAPTURE',name,details.url,details.headings.slice(0,3).join(' | '));};
  delete fixtures.wl_platform_me;
@@ -168,11 +168,15 @@ try{
   await nav("/home/?site="+site,"Entrance-area peak");await capture(industry+"-general");
  }
  industry="office";
- fixtures.wl_my_report_snapshot=p=>({report_id:report,site_id:site,report_date:p.p_date,payload:{schema:"daily_intelligence.v4",meta:{date:p.p_date},business_measurements:{schema:"business-measurements-v1",site_id:site,date:p.p_date,measurements:[{key:"test_peak",label:"Peak people seen at once - Reception",value:0,unit:"people in one view",denominator:2,denominator_unit:"confirmed hours"},{key:"test_gate",label:"Confirmed entry movements",value:15,unit:"movements",denominator:5,denominator_unit:"confirmed hours"}],coverage:{known:true,coverage_basis:"wall_time",coverage_ratio:0.75}},coverage:{coverage_ratio:0.9},incidents:[]}});
+ fixtures.wl_my_report_snapshot=p=>({report_id:report,site_id:site,report_date:p.p_date,payload:{schema:"daily_intelligence.v4",meta:{date:p.p_date},business_measurements:{schema:"business-measurements-v1",site_id:site,date:p.p_date,measurements:[{key:"test_peak",label:"Peak people seen at once - Reception",value:0,unit:"people in one view",denominator:2,denominator_unit:"confirmed hours"},{key:"test_gate",label:"Confirmed entry movements",value:15,unit:"movements",denominator:5,denominator_unit:"confirmed hours"}],coverage:{known:true,coverage_basis:"wall_time",coverage_ratio:0.75}},coverage:{coverage_ratio:0.9},incidents:[],staff:{present:2,on_list:3,stayed_late_count:0},site_insights:[{title:"Saved operating observation",body:"Fixture observation"}],custom_metrics:[{key:"custom-1",label:"Saved custom count",value:4}]}});
  await nav("/reports/?view=yesterday&date=2026-11-25&site="+site,"Business measurements");
  check(await until("0 people in one view"),"saved report preserves confirmed zero");
  check(await until("15 movements"),"saved report preserves frozen value");
  check(await until("75% of scheduled operating time verified"),"calendar coverage shown separately from legacy report window");
+ check(await until("Staff observations"),"saved staff aggregate retained");
+ check(await until("Saved operating observation"),"saved observations retained");
+ check(await until("Saved custom count"),"non-duplicate custom metric retained");
+ check(await ev('Array.from(document.querySelectorAll("a")).some(a=>a.textContent.includes("Explain this report")&&new URL(a.href).searchParams.get("prompt").includes("2026-11-25")&&new URL(a.href).searchParams.get("site")==="'+site+'")'),"saved report link carries site and exact date");
  await capture("saved-business-measurements");
  fixtures.wl_my_report_snapshot=null;
  industry="office";captured=false;draft={};approved={};revision=0;

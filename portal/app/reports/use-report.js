@@ -250,14 +250,16 @@ export default function useReport(){
         }
         const report=await sb.rpc("wl_my_report_snapshot",{p_site_id:siteId,p_date:date});
         if(!live)return;
-        if(!report.error)setSnapshot(report.data||null);
+        if(!report.error&&report.data?.report_date===date)setSnapshot(report.data);
+        else if(report.error)setError(say(report.error));
+        else if(report.data)setError("The saved report date could not be verified.");
         setRestaurant(report.data?(report.data?.payload?.restaurant||rest):rest);
         if(restaurantLayout){
           setBusy(false);
           return;
         }
         setBusy(false);
-        if(officeLayout)reading(OFFICE_PROMPTS_FOR.yesterday);
+        if(officeLayout&&!report.data?.payload?.business_measurements)reading("Explain the saved report for "+date+". "+REPORT_STYLE);
         return;
       }
 

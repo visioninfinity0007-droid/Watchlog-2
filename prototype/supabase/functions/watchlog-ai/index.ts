@@ -8,6 +8,7 @@ import { reviewRequestAck, reviewRequestRefused, visualReviewIntent } from "./re
 import { closingQuestionUsesLastDay, localClock } from "./closing_window.ts";
 import { peopleIntent, productivityIntent, productivityPeriod } from "./people_intent.ts";
 import { selectedBusinessDates, monitoringDay, summarizeBusinessCoverage, peopleCalendarScope } from "./calendar_scope.mjs";
+import { savedReportScope, savedReportAnswer } from "./saved_report_scope.mjs";
 import { buildProvider, legacyEnvProvider } from "./providers/registry.ts";
 import type { ChatMessage } from "./providers/types.ts";
 import {
@@ -349,6 +350,11 @@ async function gatherTools(sb: any, prompt: string, siteId: string, ctx: Json) {
   const today = dateInZone(tz), calendarYesterday = dateInZone(tz, -1);
   const businessDateResult = await rpcOptional(sb, "wl_my_last_completed_business_date", { p_site_id: siteId });
   const lastCompletedBusinessDate = businessDateResult?.ok && businessDateResult.data ? String(businessDateResult.data) : null;
+  const exactReport=savedReportScope(prompt,today);
+  if(exactReport){
+    const frozen_report=exactReport.valid?await rpcOptional(sb,"wl_my_report_snapshot",{p_site_id:siteId,p_date:exactReport.date}):null;
+    return {site_id:siteId,site_local_date:today,requested_window:"explicit_saved_report",saved_report_scope:exactReport,frozen_report};
+  }
   const yesterdayIntent = /\byesterday\b|last completed|last working day|previous working day|last service day/.test(p);
   const overnightIntent = /overnight|last night/.test(p);
   const siteType = String(ctx?.business_context?.site_type || "").toLowerCase();
@@ -752,6 +758,7 @@ function dailyFallback(tools: Json) {
 function fallback(prompt: string, ctx: Json, tools: Json) {
   const p = prompt.toLowerCase(), cameras = ctx?.cameras || [], faults = ctx?.faults || [], recorder = ctx?.recorder || {}, recorders = Array.isArray(ctx?.recorders) ? ctx.recorders : [], coverage = ctx?.coverage || {};
   const multiRecorder = recorders.length > 1;
+  if(tools?.saved_report_scope)return savedReportAnswer(tools.saved_report_scope,tools.frozen_report,tools.site_id,prompt);
   const savedMeasurements=frozenMeasurementsFallback(prompt,ctx,tools);
   if(savedMeasurements&&!/monitoring|coverage|security|incident|priority action/.test(p))return savedMeasurements;
   const serviceMonitoring = businessDayMonitoringFallback(prompt, ctx, tools);
@@ -824,7 +831,7 @@ function sanitizeResult(value: any) {
   const suggestions = (Array.isArray(src.suggestions) ? src.suggestions : []).map(String).map((s: string) => applyCustomerVocabulary(s.slice(0, 140))).filter(Boolean).slice(0, 4);
   const proposed_actions = (Array.isArray(src.proposed_actions) ? src.proposed_actions : []).filter((a: Json) => ACTION_KINDS.has(String(a?.kind || ""))).slice(0, 4).map((a: Json) => {
     const kind = String(a.kind), label = String(a.label || "Continue").slice(0, 100), data = a.data && typeof a.data === "object" ? { ...a.data } : {};
-    if (kind === "navigate") data.href = SAFE_HREFS.has(String(data.href || "")) ? String(data.href) : "/ai/";
+    if (kind === "navigate") { const href=String(data.href||""); data.href=SAFE_HREFS.has(href)||/^\/reports\/\?view=yesterday(?:&date=\d{4}-\d{2}-\d{2})?$/.test(href)?href:"/ai/"; }
     if (kind === "setup_context" || kind === "setup_camera") data.href = "/setup/";
     if (kind === "watchlog_rule") data.href = "/analytics/studio/";
     if (kind === "site_control_proposal") data.href = "/site-control/";
@@ -923,6 +930,9 @@ async function routeChat(opts: {
   // Status/health/coverage questions: WatchLog computes the verified answer first (no evidence
   // workspace access). The model then answers with that verified result plus the harness and tenant
   // context; if no model is reachable, the verified answer itself is returned.
+  // Explicit saved-report questions must never trigger evidence retrieval or a model
+  // that can mix current context with the selected historical revision.
+  if(tools?.saved_report_scope)return {result:sanitizeResult(savedReportAnswer(tools.saved_report_scope,tools.frozen_report,siteId,prompt)),audit:baseAudit(mode,"no_model",{outcome:"deterministic",tool_calls:toolCalls})};
   const statusOnly = noModelIntent(prompt);
   const verified = statusOnly ? sanitizeResult(fallback(prompt, context, tools)) : null;
   const baseTools = verified ? { ...tools, verified_status_answer: { answer: verified.answer, cards: verified.cards } } : tools;
@@ -1074,7 +1084,7 @@ Deno.serve(async (req) => {
 
     // 0181: a question that needs someone to look at the cameras is queued for the next hourly
     // review; the answer is posted in this conversation. The customer is told when to expect it.
-    if (visualReviewIntent(prompt) && !internalMechanicsIntent(prompt)) {
+    if (visualReviewIntent(prompt) && !internalMechanicsIntent(prompt) && !savedReportScope(prompt,"9999-12-31")) {
       const queued = await sb.rpc("wl_review_request_create", { p_site_id: siteId, p_conversation_id: conversationId, p_question: prompt });
       const ack = queued.error ? reviewRequestRefused(String(queued.error?.message || "")) : reviewRequestAck();
       try {
