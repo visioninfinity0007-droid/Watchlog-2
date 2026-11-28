@@ -13,15 +13,16 @@ function fmt(ts){if(!ts)return"—";try{return new Intl.DateTimeFormat("en-PK",{
 
 export default function Team(){
   const[email,setEmail]=useState(""),[members,setMembers]=useState(null),[invites,setInvites]=useState([]),[myRole,setMyRole]=useState("viewer"),[err,setErr]=useState(""),[note,setNote]=useState(""),[inviteEmail,setInviteEmail]=useState(""),[inviteRole,setInviteRole]=useState("viewer"),[busy,setBusy]=useState(false),[latestLink,setLatestLink]=useState(""),[siteId,setSiteId]=useState("");
-  const load=useCallback(async()=>{const g=await requireTenant();if(!g)return;setEmail(g.session.user.email||"");const sb=supabase();const[m,i]=await Promise.all([sb.rpc("wl_members"),sb.rpc("wl_invitations")]);if(m.error||i.error){setErr(say(m.error||i.error));return;}setErr("");const list=m.data||[];setMembers(list);setInvites(i.data||[]);const me=list.find((x)=>x.is_you);if(me)setMyRole(me.role);},[]);
+  const load=useCallback(async()=>{const g=await requireTenant();if(!g)return;setEmail(g.session.user.email||"");const sb=supabase();const[m,i]=await Promise.all([sb.rpc("wl_members"),sb.rpc("wl_invitations")]);if(m.error||i.error||!Array.isArray(m.data)||!Array.isArray(i.data)){setMyRole("viewer");setMembers(null);setInvites([]);setLatestLink("");setErr(m.error||i.error?say(m.error||i.error):"Team access could not be verified.");return;}setErr("");const list=m.data||[];setMembers(list);setInvites(i.data||[]);const me=list.find((x)=>x.is_you);setMyRole(me&&ROLES.includes(me.role)?me.role:"viewer");},[]);
   useEffect(()=>{load();},[load]);
   useEffect(()=>{setSiteId(selectedSiteId());},[]);
   const canManage=myRole==="owner"||myRole==="admin";
-  async function invite(e){e.preventDefault();setBusy(true);setErr("");setNote("");setLatestLink("");const{data,error}=await supabase().rpc("wl_invite_member",{p_email:inviteEmail.trim(),p_role:inviteRole});setBusy(false);if(error){setErr(say(error));return;}if(data?.ok===false)setNote(data.note||"This person already has access.");else{const link=`${location.origin}/invite/?token=${data.token}`;setLatestLink(link);setNote(`Invitation created for ${inviteEmail.trim()}. Copy the invitation link below and send it to them.`);setInviteEmail("");}load();}
+  const canManageTarget=(targetRole)=>myRole==="owner"||(myRole==="admin"&&targetRole!=="owner");
+  async function invite(e){e.preventDefault();if(!canManage||!canManageTarget(inviteRole)||busy)return;setBusy(true);setErr("");setNote("");setLatestLink("");const{data,error}=await supabase().rpc("wl_invite_member",{p_email:inviteEmail.trim(),p_role:inviteRole});setBusy(false);if(error){setErr(say(error));return;}if(data?.ok===false)setNote(data.note||"This person already has access.");else if(data?.ok===true&&typeof data.token==="string"&&data.token){const link=`${location.origin}/invite/?token=${data.token}`;setLatestLink(link);setNote(`Invitation created for ${inviteEmail.trim()}. Copy the invitation link below and send it to them.`);setInviteEmail("");}else setErr("Invitation creation was not confirmed.");load();}
   async function copyLink(){if(!latestLink)return;try{await navigator.clipboard.writeText(latestLink);setNote("Invitation link copied.");}catch{setErr("Could not copy automatically. Select the link and copy it manually.");}}
-  async function changeRole(uid,role){setErr("");const{error}=await supabase().rpc("wl_set_member_role",{p_user_id:uid,p_role:role});if(error)setErr(say(error));else setNote("Role updated.");load();}
-  async function remove(uid){if(!confirm("Remove this person from your WatchLog account?"))return;setErr("");const{error}=await supabase().rpc("wl_remove_member",{p_user_id:uid});if(error)setErr(say(error));else setNote("Team member removed.");load();}
-  async function revoke(id){if(!confirm("Revoke this pending invitation?"))return;const{error}=await supabase().rpc("wl_revoke_invite",{p_id:id});if(error)setErr(say(error));else setNote("Invitation revoked.");load();}
+  async function changeRole(uid,role){if(myRole!=="owner"||!members?.some(m=>m.user_id===uid&&!m.is_you))return;setErr("");setNote("");const{data,error}=await supabase().rpc("wl_set_member_role",{p_user_id:uid,p_role:role});if(error)setErr(say(error));else if(data?.ok===true)setNote("Role updated.");else setErr("Role change was not confirmed.");load();}
+  async function remove(uid){if(!canManage||!members?.some(m=>m.user_id===uid&&!m.is_you&&canManageTarget(m.role)))return;if(!confirm("Remove this person from your WatchLog account?"))return;setErr("");setNote("");const{data,error}=await supabase().rpc("wl_remove_member",{p_user_id:uid});if(error)setErr(say(error));else if(data?.ok===true)setNote("Team member removed.");else setErr("Member removal was not confirmed.");load();}
+  async function revoke(id){if(!canManage||!invites.some(i=>i.id===id&&canManageTarget(i.role)))return;if(!confirm("Revoke this pending invitation?"))return;setErr("");setNote("");const{data,error}=await supabase().rpc("wl_revoke_invite",{p_id:id});if(error)setErr(say(error));else if(data?.ok===true)setNote("Invitation revoked.");else setErr("Invitation revocation was not confirmed.");load();}
 
   const open=invites.filter((i)=>!i.expired);
   const expired=invites.filter((i)=>i.expired);
@@ -49,20 +50,20 @@ export default function Team(){
               <td>{myRole==="owner"&&!m.is_you?<select aria-label={"Role for "+m.email} value={m.role} onChange={(e)=>changeRole(m.user_id,e.target.value)}>{ROLES.map((r)=><option key={r} value={r}>{ROLE_COPY[r][0]}</option>)}</select>:<span className="ow-pill">{roleName(m.role)}</span>}</td>
               <td>All sites</td>
               <td>Active<small>Joined {fmt(m.joined)}</small></td>
-              <td>{canManage&&!m.is_you?<button type="button" className="ow-btn danger small" onClick={()=>remove(m.user_id)}>Remove</button>:<span className="ow-muted">—</span>}</td>
+              <td>{canManageTarget(m.role)&&!m.is_you?<button type="button" className="ow-btn danger small" onClick={()=>remove(m.user_id)}>Remove</button>:<span className="ow-muted">—</span>}</td>
             </tr>)}
             {invites.map((i)=><tr key={i.id}>
               <td><b>{i.email}</b><small>Invited {fmt(i.created_at)}</small></td>
               <td><span className="ow-pill">{roleName(i.role)}</span></td>
               <td>All sites</td>
               <td>{i.expired?<Status tone="unknown">Invitation expired</Status>:<Status tone="warn">Invitation pending</Status>}{!i.expired&&<small>Expires {fmt(i.expires_at)}</small>}</td>
-              <td>{canManage?<button type="button" className="ow-btn danger small" onClick={()=>revoke(i.id)}>Revoke</button>:<span className="ow-muted">—</span>}</td>
+              <td>{canManageTarget(i.role)?<button type="button" className="ow-btn danger small" onClick={()=>revoke(i.id)}>Revoke</button>:<span className="ow-muted">—</span>}</td>
             </tr>)}
           </tbody>
         </table>}
       </Section>
 
-      <Section id="invite" title="Invite someone" note="Invitations expire after seven days.">
+      <Section id="invite" title={canManage?"Invite someone":"Team access"} note={canManage?"Invitations expire after seven days.":undefined}>
         {canManage?<>
           <form onSubmit={invite} style={{display:"flex",flexWrap:"wrap",alignItems:"flex-end",gap:12}}>
             <label className="ow-field" style={{flex:"1 1 260px"}}>Work email<input type="email" required placeholder="name@company.com" value={inviteEmail} onChange={(e)=>setInviteEmail(e.target.value)}/></label>

@@ -65,7 +65,7 @@ try{
  const check=(x,label)=>{if(!x)throw Error('FAIL '+label);console.log('PASS '+label)};
  const nav=async(path,label)=>{auditRoute=path;await send('Page.navigate',{url:base+path});check(await until(label),path+' '+label)};
  const click=async label=>{const expression='(()=>{const b=[...document.querySelectorAll("button,a")].find(b=>b.textContent.trim()==='+JSON.stringify(label)+');if(!b||b.disabled||!b.getClientRects().length)return false;b.click();return true})()';for(let i=0;i<65;i++){if(await ev(expression)){console.log('PASS click '+label);return}await wait(200)}throw Error('FAIL click '+label)};
- const dir=resolve('../qa/customer-intelligence-v2-saved-report-matrix');await mkdir(dir,{recursive:true});
+ const dir=resolve('../qa/customer-intelligence-v2-team-permissions-matrix');await mkdir(dir,{recursive:true});
  const shots=[];
  const capture=async(name,path,after)=>{if(path){await send('Page.navigate',{url:base+path});await wait(1500)}if(after){try{await click(after);await wait(850)}catch(e){console.log('CLICK FAIL',name,e.message)}}await wait(500);const details=await ev('(()=>({url:location.pathname+location.search,headings:[...document.querySelectorAll("main h1,main h2,main h3")].map(x=>x.innerText),buttons:[...document.querySelectorAll("main button")].filter(x=>x.offsetWidth>0).map(x=>({text:x.innerText,disabled:x.disabled})),width:document.documentElement.scrollWidth,viewport:innerWidth,height:document.documentElement.scrollHeight,body:document.querySelector("main")?.innerText?.slice(0,1600)||""}))()');const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await writeFile(join(dir,name+'.png'),Buffer.from(shot.data,'base64'));shots.push({name,...details});console.log('CAPTURE',name,details.url,details.headings.slice(0,3).join(' | '));};
  delete fixtures.wl_platform_me;
@@ -251,6 +251,10 @@ try{
  fixtures.wl_operations_incidents_v2=[];
  fixtures.wl_my_role="admin";fixtures.wl_members=[{is_you:true,role:"admin",email:"fixture@example.invalid"}];
  await send("Emulation.setDeviceMetricsOverride",{width:820,height:1180,deviceScaleFactor:1,mobile:true});
+ fixtures.wl_members=[{user_id:"fixture-admin",is_you:true,role:"admin",email:"admin@example.invalid"},{user_id:"fixture-owner",is_you:false,role:"owner",email:"owner@example.invalid"},{user_id:"fixture-viewer",is_you:false,role:"viewer",email:"viewer@example.invalid"}];
+ fixtures.wl_invitations=[{id:"owner-invite",email:"owner-invite@example.invalid",role:"owner",expired:false},{id:"viewer-invite",email:"viewer-invite@example.invalid",role:"viewer",expired:false}];
+ await nav("/team/?site="+site,"owner@example.invalid");
+ check(await ev('(()=>{const rows=[...document.querySelectorAll("tr")];return !rows.find(r=>r.textContent.includes("owner@example.invalid")).querySelector("button")&&!!rows.find(r=>r.textContent.includes("viewer@example.invalid")).querySelector("button")&&!rows.find(r=>r.textContent.includes("owner-invite@example.invalid")).querySelector("button")&&!!rows.find(r=>r.textContent.includes("viewer-invite@example.invalid")).querySelector("button")})()'),"admin can manage viewer but not owner or owner invite");await capture("admin-tablet-team");
  await nav("/settings/?site="+site,"Operating calendar");await capture("admin-tablet-settings");
  await nav("/home/?site="+site,"Reception peak");await capture("admin-tablet-home");
  await nav("/analytics/?site="+site,"Reception peak");await capture("admin-tablet-insights");
@@ -258,6 +262,8 @@ try{
  calendarWritable=false;online=false;
  await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
  for(const [name,path,label] of routes.filter(x=>["attention","security","system-health","camera-settings","saved-video","team"].includes(x[0]))){await nav(path+"?site="+site,label);await capture("viewer-mobile-"+name);}
+ check(await until("Read-only team access"),"viewer has explicit read-only team view");
+ check(await ev('!Array.from(document.querySelectorAll("main button, main a")).some(x=>["Create invite","Remove","Revoke","Invite someone"].includes(x.textContent.trim()))'),"viewer has no team mutation controls");
  await send("Emulation.clearDeviceMetricsOverride");
  check(runtimeErrors.length===0,"no runtime exceptions");
  check(shots.every(s=>s.width<=s.viewport+1),"no horizontal overflow in captured views");
