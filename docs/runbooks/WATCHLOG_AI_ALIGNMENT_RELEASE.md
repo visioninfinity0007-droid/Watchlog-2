@@ -1,7 +1,7 @@
 # WatchLog AI alignment - release candidate handoff
 
 ## Scope
-Candidate based on main 8d4dc997. Migrations 0255-0263 are additive and have not been applied to production. Existing customer report revisions are preserved. Account B schedules were updated in place to compatibility-aware v2 instructions; all five remain enabled, cadence unchanged. The actual running connector still needs to expose and validate the new tools.
+Candidate based on main 8d4dc997. Migrations 0255-0264 are additive and have not been applied to production as of the latest verified preflight. Existing customer report revisions are preserved. Account B schedules were updated in place to compatibility-aware v2 instructions; all five remain enabled, cadence unchanged. The actual running connector still needs to expose and validate the new tools.
 
 ## Local verification
 - PostgreSQL 18 fresh database migrations and six focused integration suites, including event/interval/hour claims, stale tokens, camera and tenant scope, missing evidence, weighted interval aggregation, frozen report source parity, publication idempotency and provisional status.
@@ -63,3 +63,13 @@ Deployment access remains a blocker; no attempt to bypass authorization. Do not 
 - Operator explicitly authorized a manual merge in place of unavailable hosted CI. PR #227 merged as ecacfbd583ff07d56146a2fba94ef1a9d2677496; tree identical to candidate ea632fef. Local 28 focused regressions, six PostgreSQL suites through 0264 (48/48 governed review checks), migration lint, generated rule check and secret scan passed. Hosted CI was not executed.
 - Fresh production schema and affected-table backup verified with SHA256SUMS. Production migration execution was blocked by the execution environment. Read-only recheck confirms 251 ledger entries through 0254, no review_intervals table, legacy connector, portal 8d4dc997 and reporter 51572a25. No deployment or production upgrade claimed. Use the established authorized operator release procedure; do not bypass execution restrictions or replay historical migrations.
 - Updated all four hourly/event schedules to accept actual matching legacy image blocks without a v2 status field, and discover recoverable intervals only if the new tool is exposed. Limit the pre-hour customer-request work to two. All five schedules remain enabled, unchanged cadence; v2 writes and post-update persistence not yet verified.
+
+## Approved release continuation ? 28 November 2026
+
+The project operator explicitly approved proceeding without GitHub hosted CI because its billing restriction cannot be resolved, and subsequently approved the production rollout. The approval does not mean that the deployment executed. PRs 227, 228 and 229 are merged; the verified main revision at this preflight is b4c9cdd91956e51bc246bb3c2b4e79e0aa64d214. The additional 0264 recovery contract passed the six isolated integration suites (48/48 contract steps). The explicit queue response correction passed 25 focused tests.
+
+Latest read-only production preflight: 251 migration ledger entries through 0254; migrations 0255 through 0264 remain pending. Portal image f015246d is healthy. Reporter image 51572a25 and the legacy connector remain running; the edge runtime has not been updated. The existing pre-release schema and affected-table backup at /opt/watchlog-local/backups/pre-0255-0264-ea632fef passed SHA256SUMS verification. Recheck the current ledger and backup freshness at the actual deployment boundary. Preserve all historical ledger entries and customer report revisions.
+
+Production migration execution was blocked by the assistant execution environment; approval is no longer the outstanding issue. No migration application receipt has been obtained. Use the authorized operator's normal deployment procedure and the database migration runbook; do not force, rehash, replay historical migrations, modify branch protection, or restart dependent services before their schema prerequisites are verified.
+
+Acceptance remains open: verify the ten migrations and 261 ledger entries, then connector tool discovery and authenticated scope, reporter/portal/edge version alignment, scoped event/interval/hour write receipts, completed business-day publication, cross-surface numerical parity, and at least 24 hours of sustained operation. Field capture restoration and owner-approved calendar/calibration are separate prerequisites; do not invent observations or declare unmonitored sites healthy.
