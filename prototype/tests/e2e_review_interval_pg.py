@@ -158,6 +158,20 @@ def run() -> int:
             step(sums==(1,1),"attributed frame telemetry persisted")
             _, denied=as_auth(owner,"select wl_platform_review_operations()")
             step("Platform operator access required" in denied,"customer cannot access review operations",denied)
+            recovery_start=one("select %s::timestamptz-interval '30 minutes'",start)[0]
+            recovery_id=ev("visual_sample",45,"1",frame="periodic")
+            cur.execute("update snapshots set captured_at=%s+interval '1 minute' where event_id=%s",(recovery_start,recovery_id))
+            recovery=one("select wl_review_recoverable_intervals(%s,2)",site)[0]
+            step(len(recovery)==1 and recovery[0]["status"]=="missing" and recovery[0]["available_references"]==1,"old missing interval found, newest excluded",json.dumps(recovery))
+            rc=one("select wl_review_claim_interval(%s,%s)",site,recovery_start)[0]
+            step(rc["ok"] and one("select wl_review_recoverable_intervals(%s,2)",site)[0]==[],"active claim not rediscovered")
+            cur.execute("update review_intervals set claim_until=now()-interval '1 second' where site_id=%s and interval_start=%s",(site,recovery_start))
+            step(len(one("select wl_review_recoverable_intervals(%s,2)",site)[0])==1,"expired pending claim becomes recoverable")
+            cur.execute("update review_intervals set attempts=3 where site_id=%s and interval_start=%s",(site,recovery_start))
+            step(one("select wl_review_recoverable_intervals(%s,2)",site)[0]==[],"exhausted intervals not rediscovered")
+            _,denied=as_auth(owner,"select wl_review_recoverable_intervals(%s,2)",site)
+            step("permission denied" in denied,"customer cannot inspect internal recovery queue",denied)
+            cur.execute("delete from snapshots where event_id=%s",(recovery_id,))
             hour=one("select date_trunc('hour',now(),'UTC')-interval '1 hour'")[0]
             cur.execute("update snapshots set captured_at=%s+interval '5 minutes' where event_id=%s",(hour,eid))
             hr=one("select wl_review_hour(%s,%s)",site,hour)[0]

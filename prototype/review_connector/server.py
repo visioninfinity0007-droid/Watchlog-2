@@ -317,6 +317,15 @@ async def save_interval(site_id: str, interval_start_utc: str, claim_token: str,
 
 
 @mcp.tool(annotations=READ)
+async def get_recoverable_intervals(site_id: str, limit: int = 2) -> list:
+    """Find oldest missing or retryable completed intervals with usable evidence, excluding
+    the latest completed interval, completed work, live claims and exhausted retries.
+    Read-only discovery; call claim_interval before inspecting or saving any offered interval.
+    Do not claim more than two recovery intervals across one scheduled run."""
+    return await _call("select public.wl_review_recoverable_intervals(%s::uuid,%s)", site_id, limit)
+
+
+@mcp.tool(annotations=READ)
 async def get_intervals(site_id: str, from_utc: str, to_utc: str) -> list:
     """List persisted 15-minute observations, including explicit missing intervals.
     Complete means the offered sample was reviewed, not continuous camera coverage."""
