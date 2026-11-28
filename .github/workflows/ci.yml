@@ -203,6 +203,8 @@ jobs:
         run: python -m pytest prototype/tests/test_update_contract.py prototype/tests/test_remote_update_commit_gate.py prototype/tests/test_installer_lifecycle_contract.py prototype/tests/test_remote_maintenance_hikvision.py -q
       - name: Report pipeline contract (n8n -> runner -> idempotent delivery)
         run: python prototype/tests/test_report_pipeline_contract.py
+      - name: Historical report renderer projection
+        run: python prototype/tests/test_historical_report_projection.py
       - name: Site Control portal capability-aware UX contract
         run: python prototype/tests/test_site_control_portal_contract.py
       - name: Site Control catalog parity — database accepts only actions the Agent runs (MNVR-069)
@@ -728,6 +730,8 @@ jobs:
         run: python prototype/tests/e2e_viewer_rpcs_tenant_scope_pg.py
       - name: Tenant team authorization and last-owner protection
         run: python prototype/tests/e2e_team_management_guard_pg.py
+      - name: Historical report customer staff projection
+        run: python prototype/tests/e2e_historical_report_privacy_pg.py
       - name: Fault, restore and raw recorder signals are never people activity (0168)
         run: python prototype/tests/e2e_event_types_never_presence_pg.py
       - name: Recording and storage truth - disk inventory RPC auth, recorder recording rollup, old Agent signatures (0164)

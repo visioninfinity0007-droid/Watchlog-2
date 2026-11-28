@@ -18,11 +18,13 @@ import hashlib
 try:
     from intelligence_whatsapp import render_whatsapp
     import intelligence_pdf as ipdf
+    from report_metrics import customer_report_payload
 except ImportError:                                   # pragma: no cover - path shim
     import sys, pathlib
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
     from intelligence_whatsapp import render_whatsapp
     import intelligence_pdf as ipdf
+    from report_metrics import customer_report_payload
 
 
 class MockTransport:
@@ -50,9 +52,11 @@ def enqueue_site_day(cur, site_id, tenant_id, report_date):
     """Generate/fetch the frozen snapshot, render+save the PDF, and enqueue each enabled
     WhatsApp recipient into the durable outbox. Idempotent (re-enqueue is a no-op)."""
     gen = cur.execute("select wl_generate_daily_report(%s, %s::date)", (site_id, report_date)).fetchone()[0]
-    rid, payload = gen["report_id"], gen["payload"]
+    rid, payload = gen["report_id"], customer_report_payload(gen["payload"])
 
-    pdf = ipdf.render_pdf(payload)
+    # A redacted legacy report is not the original artifact. Do not overwrite
+    # its saved hash or byte count with a newly rendered projection.
+    pdf = ipdf.render_pdf(payload) if payload == gen["payload"] else None
     if pdf:
         cur.execute("select wl_set_report_pdf(%s, %s, %s)", (rid, hashlib.sha256(pdf).hexdigest(), len(pdf)))
 
@@ -83,7 +87,7 @@ def drain_outbox(cur, channel, transport, limit=100, stale_seconds=300, site_id=
     res = {"attempted": len(claimed), "sent": 0, "failed": 0}
     for row in claimed:
         snap = cur.execute("select wl_get_report_snapshot(%s)", (row["report_id"],)).fetchone()[0]
-        payload = (snap or {}).get("payload") or {}
+        payload = customer_report_payload((snap or {}).get("payload") or {})
         text = render_whatsapp(payload)
         if channel == "email":
             ok, provider_id, err = transport.send(row["destination"], text, row["idempotency_key"], html=ipdf.render_html(payload))

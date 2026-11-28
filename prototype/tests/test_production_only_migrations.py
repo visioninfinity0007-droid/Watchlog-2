@@ -191,6 +191,7 @@ def _live_functions(conn) -> dict:
 # reproduces the old production body (static check), and the applied chain must end at exactly
 # this newer body (--pg check). signature -> (redefining migration, md5(prosrc) after it).
 REDEFINED_LATER = {
+    "wl_my_latest_report_snapshot(uuid)": ("0254_historical_report_staff_projection.sql", "fbe24f481337a249895627db006bef9d"),
     # 0180: camera notifications per fault type; 0181: answered review requests; 0184: reviewed moments
     # needing attention; 0198: only open incidents; 0199: links to the exact item, customer titles;
     # 0200: cameras with the same name told apart; 0202: only incidents the review opened; 0205: an incident

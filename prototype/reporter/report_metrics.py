@@ -15,6 +15,27 @@ def _num(v, default=0):
         return default
 
 
+def customer_report_payload(payload: dict) -> dict:
+    """Counts-only customer rendering projection; never mutate a stored revision."""
+    if not isinstance(payload,dict) or "staff" not in payload:
+        return payload
+    out=dict(payload); staff=out.pop("staff")
+    if not isinstance(staff,dict):return out
+    projected={}
+    for key in ("on_list","present","visitors","to_confirm","stayed_late_count"):
+        if key not in staff:continue
+        value=staff[key]
+        projected[key]=value if type(value) in (int,float) and 0<=value<float("inf") and value==int(value) else None
+    if isinstance(staff.get("stayed_late"),list):projected["stayed_late_count"]=len(staff["stayed_late"])
+    if isinstance(staff.get("date"),str):
+        import re
+        if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}",staff["date"]):projected["date"]=staff["date"]
+    for key in ("late","left_early"):
+        if key in staff:projected[key]=None
+    out["staff"]=projected
+    return out
+
+
 def headline_metrics(payload: dict) -> dict:
     payload = payload or {}
     meta = payload.get("meta") or {}
