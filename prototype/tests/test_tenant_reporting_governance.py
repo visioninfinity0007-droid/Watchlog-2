@@ -148,7 +148,8 @@ def test_portal_uses_business_day_not_calendar_yesterday():
     assert 'wl_office_period' in HOOK
     assert 'p_working_only:true' in HOOK
     assert 'p_working_only:false' in HOOK
-    assert 'OFFICE_VIEWS=[["daily","Today"],["yesterday","Yesterday"],["week","Last 7 days"],["monthly","Last 30 days"]]' in REPORT
+    # 6530d321 renamed the tab to "Completed day": it is the last completed business day, not calendar yesterday.
+    assert 'OFFICE_VIEWS=[["daily","Today"],["yesterday","Completed day"],["week","Last 7 days"],["monthly","Last 30 days"]]' in REPORT
 
 def test_office_report_keeps_detection_truth():
     # 6 Nov 2026: the same truth in the owner's words (counts are sightings, not unique people).

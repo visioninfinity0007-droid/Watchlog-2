@@ -406,6 +406,9 @@ async def get_stills(event_ids: list[int]) -> list:
             if int(frame["event_id"]) != int(eid):
                 raise ValueError("mismatched evidence")
             data = base64.b64decode("".join(frame["image_b64"].split()), validate=True)
+            # Hikvision recorders pad snapshots with NUL bytes after the end-of-image marker; that
+            # padding is not image content, so trim it rather than reject every Hikvision view.
+            data = data.rstrip(b"\x00")
             if not data.startswith(b"\xff\xd8") or not data.endswith(b"\xff\xd9"):
                 raise ValueError("invalid JPEG")
             captured_at = frame["captured_at"]

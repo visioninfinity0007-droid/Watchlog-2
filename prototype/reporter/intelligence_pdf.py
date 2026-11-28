@@ -306,6 +306,9 @@ def render_pdf_html(report: dict) -> str:
                        '</tbody></table><p class="sub">Live, recovered and unverified time are reported separately, never blended.</p>')
     honesty_html = "".join(f"<li>{_esc(h)}</li>" for h in honesty)
     partial = ' &nbsp; <b>PARTIAL DAY</b>' if meta.get("partial_day") else ''
+    # The shipped PDF (xhtml2pdf) must carry the same provisional status as render_html and WhatsApp.
+    completeness = review_completeness_line(report)
+    completeness_html = f'<p class="warn">{_esc(completeness)}</p>' if completeness else ""
 
     css = ("@page { size: A4; margin: 1.5cm; }"
            "body { font-family: Helvetica, Arial, sans-serif; color:#0B0B0F; font-size:10pt; }"
@@ -344,7 +347,7 @@ def render_pdf_html(report: dict) -> str:
         f'<td>After-hours</td><td><b>{_esc(m["after_hours"] if m["after_hours_verified"] else "not verified")}</b></td>'
         f'<td>People</td><td class="sub">{people_cell}</td></tr>'
         f'</table></div>'
-        f'{_frozen_business_block(report)}{cov_warn}{cov_classes}{inc_block}{restr_block}'
+        f'{completeness_html}{_frozen_business_block(report)}{cov_warn}{cov_classes}{inc_block}{restr_block}'
         f'<ul class="honesty">{honesty_html}</ul>'
         f'<div class="sub">Generated {_esc(meta.get("generated_at"))} &middot; {_esc(m["schema"])} &middot; Repeated observations are not a count of unique people.</div>'
         '</body></html>')
