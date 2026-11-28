@@ -33,6 +33,8 @@ jobs:
         run: python -m pytest prototype/tests/test_ci_runs_every_test.py prototype/tests/test_programdata_isolation_guard.py -q
       - name: Review budget and CRM sender regression
         run: python -m pytest prototype/tests/test_review_budget.py prototype/tests/test_crm_sync.py -q
+      - name: Governed review evidence and customer report surfaces
+        run: python -m pytest prototype/tests/test_review_evidence.py prototype/tests/test_review_report_surfaces.py -q
       - name: Release version contract (wl_version == NSIS fallback; release recorded in the installer source of truth)
         run: python -m pytest prototype/tests/test_release_version_contract.py -q
       - name: Windows packaging contract (hash-locked build deps, isolated venvs, Setup imports no Agent runtime, selective Qt inventory, size/payload/manifest tools, version + build SHA identity, field update bootstrap)
@@ -644,6 +646,8 @@ jobs:
         run: python prototype/tests/e2e_clean_signals_pg.py
       - name: Event review — real detections reviewed within minutes, attention at once (0184)
         run: python prototype/tests/e2e_event_review_pg.py
+      - name: Governed event claims, interval and hourly measurements, frozen daily report publication
+        run: python prototype/tests/e2e_review_interval_pg.py
       - name: Shared review context — every run reads earlier verdicts, hourly summaries, camera patterns and notes (0185)
         run: python prototype/tests/e2e_review_context_pg.py
       - name: Incidents from detections — restricted areas and after hours by site hours, review closes the loop (0186, 0188)
@@ -776,6 +780,11 @@ jobs:
         run: python prototype/tests/e2e_multi_recorder_site_removal_pg.py
       - name: Coverage ACL per migration step — no tenant coverage function exposed before its site check (MNVR-065)
         run: python prototype/tests/e2e_coverage_classes_acl_per_step_pg.py
+      - name: Concurrent owner mutation on disposable integration database
+        run: |
+          data_dir=$(PGPASSWORD=postgres psql -h localhost -U postgres -d postgres -Atc 'SHOW data_directory')
+          test -n "$data_dir"
+          python prototype/tests/e2e_team_owner_concurrency_pg.py --isolated-data-directory "$data_dir"
 
   # PRODUCTION-ORDER simulation: production is already at 0001-0039 + 0042-0048 WITHOUT 0040/0041, so the
   # real upgrade applies 0040/0041 out of numeric order on top of 0048. The `integration` job above applies

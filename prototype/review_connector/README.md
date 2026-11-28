@@ -57,4 +57,6 @@ On the WatchLog server it runs as `/opt/watchlog-local/connector` (Docker Compos
 `mcp.watchlog.161.97.175.15.sslip.io`, reaching the database through `watchlog-local-dbproxy`).
 Health: `GET /health`. ChatGPT connects to `https://<host>/mcp`.
 
-Routine prompts: `docs/runbooks/CHATGPT_REVIEW_ROUTINES.md`.
+Routine prompts: `docs/runbooks/CHATGPT_REVIEW_ROUTINES_V2.md` (v2 rollout; legacy fallback until live tool discovery confirms the new tools).
+
+The governed v2 tools are `claim_event_moment`, `finish_event_moment`, `defer_event_moment`, `claim_interval`, `save_interval`, `get_intervals`, `claim_hour`, `save_hour_review_v2` and `publish_day_report_v2`. Apply the release migrations before deploying the connector; preserve its existing OAuth volume. Legacy tools remain available during rollout.
