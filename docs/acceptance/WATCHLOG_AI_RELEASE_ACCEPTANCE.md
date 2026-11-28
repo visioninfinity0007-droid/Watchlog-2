@@ -13,7 +13,7 @@ Rollout: 28 November 2026. Times are PKT (UTC+5) unless marked UTC. Hosted GitHu
 | Edge functions | **Deployed** `watchlog-ai` and `watchlog-vision-worker` from `3b291d72` (unchanged since) |
 | Report runner | **Deployed** `dc2076f5` via Coolify (10:15 UTC) |
 | Portal and admin workspace | **Deployed** `5904e4a9` (review-operations headline fix), verified live |
-| ChatGPT routines | v2.1 on all five tasks; manual run saved receipts 1326–1329; **scheduled runs still stop early**; cause narrowed to the shared task thread, fresh tasks need approval (section 7) |
+| ChatGPT routines | v2.1 on all five tasks; manual run saved receipts 1326–1329; cause found: shared task thread. Fresh-thread hourly task saved all five sites at 00:10 PKT 29 Nov; event and daily tasks still to recreate (section 7) |
 | 24 h sustained operation, reporting cycle | **Open**: observation started 28 Nov 14:40 PKT; first v2 daily compile due 29 Nov 06:30 PKT |
 
 ## 2. Commits and pull requests
@@ -131,6 +131,21 @@ First receipts (28 Nov, production database):
     operator approval before creating or replacing tasks.
   - Al-Khalid's hour claims (13:00, 14:00 UTC) were granted and never saved; claims expire, so nothing is
     locked.
+  - The old hourly task's 23:10 run (unchanged settings) made 17 calls and saved 3 of 5 sites (1330 Al-Khalid
+    partial, its first save; 1331 Chai Wala; 1332 Eden): scheduled runs in the shared thread are unreliable,
+    not always empty.
+- **Fresh-thread test (operator-approved, 23:20 PKT):** Plus allows five active tasks, so the old "WatchLog
+  Hourly Review" was paused (not deleted) and "WatchLog Hourly Review (new chat)" created: same v2.1 text
+  (2,653 characters), Custom hourly at minute 10, Asia/Karachi, GPT-6 Sol / Medium, **"Start each run in new
+  chat" on** (this switch exists only when creating a task; existing tasks show "Same chat for every run",
+  locked).
+- **Result, first scheduled run (29 Nov 00:10 PKT, hour 23:00–00:00):** about 165 connector calls; all five
+  sites saved: 1333 Al-Khalid (partial, 15 views, 3 occupancy rows), 1334 Chai Wala, 1335 Eden, 1337 Resource
+  Linked (unavailable, honestly worded), 1336 HASCO (complete, 24 views, 8 occupancy rows); two quarter-hour
+  intervals recovered (partial). Conclusion: the shared task thread was the cause.
+- **Next:** the three event tasks and the daily compile still run in shared threads (the 23:55 event run made
+  3 calls). Recreate each with "Start each run in new chat" on, same v2.1 text and schedule, pausing the old
+  one first (five-task limit); delete the paused tasks only with operator approval.
 
 ## 8. Tenant findings and field actions
 | Site | Finding (28 Nov) | Action |

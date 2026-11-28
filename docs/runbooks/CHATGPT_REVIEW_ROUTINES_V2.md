@@ -4,6 +4,16 @@ Account B (the WatchLog operator ChatGPT account) only. Schedules unchanged (Asi
 every hour at :10; Event Review at :25, :40 and :55; Daily Report Compile at 06:30. The same event text is
 used for all three event tasks. Paste the text exactly; keep this file and the live tasks in step.
 
+## Task settings (required)
+Create every task with **Advanced → "Start each run in new chat" on**. This switch only exists when a task
+is created; an existing task shows "Runs in: Same chat for every run" and cannot be changed. In a shared
+thread each run reads earlier runs' reports and copies them instead of working: on 21–28 Nov scheduled runs
+made 1–6 connector calls and saved almost nothing, while the first fresh-thread hourly run (29 Nov 00:10 PKT)
+saved all five sites. Other settings: Repeat Custom, hourly, at the task's minute (10, 25, 40 or 55), or Daily
+06:30 for the compile; time zone Pakistan Standard Time; GPT-6 Sol, Medium effort. Plus allows five active
+tasks: pause the task being replaced before creating its successor. When editing task text, clear the field
+first (ctrl+a, Delete); filling it otherwise inserts in front of the old text.
+
 ## Why v2.1 (28 November 2026)
 The v2.0 text (about 7,000 characters of conditional capability checks, plus "authorized Account B only")
 made the scheduled runs check capabilities and stop: after the v2 connector went live every run reported the
