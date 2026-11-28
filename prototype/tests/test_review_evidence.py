@@ -35,3 +35,49 @@ def test_daily_read_does_not_fetch_named_staff():
     result = asyncio.run(load("get_day", call)("test-site", "2026-11-27"))
     assert "staff_recognised" not in result
     assert not any("wl_review_day_staff" in q for q in calls)
+
+
+def test_daily_projection_excludes_legacy_narratives_and_demographics():
+    async def call(sql, *args):
+        if "wl_review_day_v2(" not in sql:
+            return {}
+        return {"hourly_reviews": [
+            {"hour_start": "legacy", "summary": "Synthetic Identity", "review": {"occupancy": [{"men": 4, "name": "Synthetic Identity"}]}},
+            {"hour_start": "governed", "summary": "Four people visible.", "review": {"review_status": "partial", "occupancy": [{"camera_id": "a", "people_max": 4, "people_avg": 3, "sample_count": 2, "men": 3, "name": "Synthetic Identity"}]}}
+        ]}
+    result = asyncio.run(load("get_day", call)("site", "2026-11-27"))
+    legacy, governed = result["hourly_reviews"]
+    assert legacy["review"] is None and legacy["summary"] is None
+    assert governed["review"]["occupancy"] == [{"camera_id": "a", "people_max": 4, "people_avg": 3, "sample_count": 2}]
+    assert "Synthetic Identity" not in str(result)
+
+
+def test_hour_sampling_separates_same_channel_and_name_on_two_recorders():
+    from collections import defaultdict
+    class Budget:
+        SITE_HOUR_VIEWS = 48
+        @staticmethod
+        def hour_quota(counts, n):
+            return [n] * len(counts)
+    async def call(sql, *args):
+        if "wl_review_hour(" in sql:
+            return {"stills": [{"event_id": 1, "camera_id": "a", "camera": "Camera 01", "channel": "1", "captured_at": "2026-11-28T06:00:00Z", "capture_source": "periodic"}, {"event_id": 2, "camera_id": "b", "camera": "Camera 01", "channel": "1", "captured_at": "2026-11-28T06:01:00Z", "capture_source": "periodic"}]}
+        if "wl_review_event_context(" in sql:
+            return {"recent_moments": [], "notes": []}
+        return []
+    node = next(n for n in ast.parse(SRC).body if isinstance(n, ast.AsyncFunctionDef) and n.name == "get_hour")
+    node.decorator_list = []
+    ns = {"_call": call, "defaultdict": defaultdict, "review_budget": Budget}
+    exec(compile(ast.Module(body=[node], type_ignores=[]), "hour_test", "exec"), ns)
+    result = asyncio.run(ns["get_hour"]("site", "2026-11-28T06:00:00Z", 1))
+    assert {c["camera_id"] for c in result["cameras"]} == {"a", "b"}
+    assert result["total_stills"] == 2
+
+
+def test_reviewer_brief_excludes_named_seating_history():
+    node = next(n for n in ast.parse(SRC).body if isinstance(n, ast.FunctionDef) and n.name == "_brief")
+    ns = {"RULES": {"tenant_briefs": [{"tenantName": "Tenant", "siteName": "Site", "brief": "Camera mapping: entry\nWho sits where (historical):\n- Synthetic Identity sits here\nSecurity profile: normal operations\n- Security rule: no inference"}]}}
+    exec(compile(ast.Module(body=[node], type_ignores=[]), "brief_test", "exec"), ns)
+    brief = ns["_brief"]("Tenant", "Site")
+    assert "Synthetic Identity" not in brief
+    assert "Security profile: normal operations" in brief and "Security rule: no inference" in brief

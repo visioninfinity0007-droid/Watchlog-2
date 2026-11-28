@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hourly review room counts carry men/women estimates safely (10 Nov 2026). Pure Python: the helpers are
+"""Hourly review room counts exclude identities and demographic estimates. Pure Python: the helpers are
 loaded from the connector source without importing its server dependencies."""
 from __future__ import annotations
 
@@ -18,25 +18,19 @@ def _load():
     return ns["_room"]
 
 
-def test_men_and_women_are_kept_and_capped():
+def test_demographic_fields_are_never_kept():
     room = _load()
-    assert room({"camera": "Reception (ch 1)", "people_max": 8, "people_avg": 5, "men": 6, "women": 2}) == \
-        {"camera": "Reception (ch 1)", "people_max": 8, "people_avg": 5, "men": 6, "women": 2}
-    assert room({"camera": "A", "people_max": 3, "people_avg": 2, "men": 5, "women": 4})["men"] == 3, "never more than counted"
-    assert room({"camera": "A", "people_max": 3, "people_avg": 2, "men": 2, "women": 4})["women"] == 1
-    assert "men" not in room({"camera": "A", "people_max": 3, "people_avg": 2}), "unknown stays out"
-    assert "men" not in room({"camera": "A", "people_max": 3, "people_avg": 2, "men": True, "women": "x"})
-    assert room({"camera": "A", "people_max": 2, "people_avg": 1, "men": -1, "women": 1}) == \
-        {"camera": "A", "people_max": 2, "people_avg": 1, "men": 0, "women": 1}
+    assert room({"camera": "Reception (ch 1)", "people_max": 8, "people_avg": 5, "men": 6, "women": 2, "name": "Synthetic Identity"}) == {"camera": "Reception (ch 1)", "people_max": 8, "people_avg": 5}
+    assert room({"camera": "A", "people_max": 0, "people_avg": 0}) == {"camera": "A", "people_max": 0, "people_avg": 0}
 
 
 def test_the_review_tool_asks_for_counts_only():
-    assert "men and women: of the people_max people in that busiest still" in SRC
-    assert "never describe or name a person by gender" in SRC
+    assert "Never identify or name anyone or estimate demographics from appearance." in SRC
+    assert "men and women: of the people_max" not in SRC
 
 
 if __name__ == "__main__":
-    test_men_and_women_are_kept_and_capped()
+    test_demographic_fields_are_never_kept()
     test_the_review_tool_asks_for_counts_only()
     print("review connector gender tests: PASS")
     sys.exit(0)

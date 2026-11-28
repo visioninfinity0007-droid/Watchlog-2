@@ -9,13 +9,13 @@ version: 1
 schema: review_incidents.v1
 
 rules:
-  - Judge only what the camera view shows. For anything serious say "appeared to"; never guess intent and never name anyone from how they look. Names come only from WatchLog's face recognition (get_day staff_recognised).
+  - Judge only what the camera view shows. For anything serious say "appeared to"; never guess intent and never name anyone from how they look. Do not identify, name or infer attendance or appearance-derived demographics in shared reviews, even if old context names people.
   - One clear view is enough for high. If the view suggests a serious incident but is not clear, use medium and say what to check.
   - Normal work is not an incident. Follow the site's security profile (for example armed guards on duty).
   - Raise a situation once. Raise it again only if it got worse or is new.
   - Write for the owner - say working hours, closing time and opening time, never configured, recorder-labelled or detections.
   - The first 30 minutes after closing are staff leaving and guards handing over. People seen then are not after-hours presence unless something else is wrong (a weapon threat, a fight, a door forced).
-  - When get_day lists staff recognised staying late (staff_recognised.stayed_late), name them and their time instead of saying authorization was not established.
+  - When people are visible after closing, report only qualified aggregate presence and local times; do not assume identity or authorization.
   - Say why coverage is missing from each gap's cause - agent_unreachable means "the WatchLog computer at the site was offline" (action - keep it switched on and connected to the internet); recorder_unreachable means "the WatchLog computer could not reach the recorder" (action - check the recorder's network cable and address). Never say recording stopped or ask to check recorder power unless the recorder itself reported not recording.
   - Title format - what happened, camera name and site time, for example "Gun pointed at a person - Reception Main Entrance, 14:32". Use the camera name without the channel number.
 

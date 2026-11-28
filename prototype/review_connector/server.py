@@ -253,7 +253,19 @@ WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHin
 def _brief(tenant: str, site: str) -> str | None:
     for b in RULES.get("tenant_briefs", []):
         if b.get("tenantName") == tenant and b.get("siteName") == site:
-            return b.get("brief")
+            # Compiled historical seat/recognition notes may contain names; this
+            # reviewer needs camera mapping, site policy and priorities, not identities.
+            lines = []
+            in_seating = False
+            for line in (b.get("brief") or "").splitlines():
+                if line.startswith("Who sits where"):
+                    in_seating = True
+                    continue
+                if in_seating and line.startswith("- "):
+                    continue
+                in_seating = False
+                lines.append(line)
+            return "\n".join(lines)
     return None
 
 
@@ -324,24 +336,23 @@ async def get_hour(site_id: str, hour_start_utc: str, max_stills_per_camera: int
     day), its frames - the first view from every monitored camera at or after the check time - and what to answer;
     save the answer in save_hour_review closing_check."""
     h = await _call("select public.wl_review_hour(%s::uuid, %s::timestamptz)", site_id, hour_start_utc)
-    # Grouped by channel, not name: recorders often give every camera the same default name
-    # (HASCO: eight "Camera 01"), which sampled a whole site as one camera.
+    # Group by stable camera ID as well as channel/name; separate recorders may reuse both.
     wanted = {str(c).strip().lower() for c in (cameras or []) if str(c).strip()}
     wanted_ids = {str(c) for c in (camera_ids or [])}
-    by_cam: dict[tuple[str, str], list] = defaultdict(list)
+    by_cam: dict[tuple[str, str, str], list] = defaultdict(list)
     for s in h.pop("stills", []):
         if wanted_ids and str(s.get("camera_id")) not in wanted_ids:
             continue
         if wanted and str(s.get("camera") or "").strip().lower() not in wanted:
             continue
-        by_cam[(str(s.get("channel") or ""), s.get("camera") or "Camera")].append(s)
+        by_cam[(str(s.get("channel") or ""), s.get("camera") or "Camera", str(s.get("camera_id") or ""))].append(s)
     n = max(1, min(int(max_stills_per_camera), 60 if wanted or wanted_ids else 12))
-    ordered = sorted(by_cam.items(), key=lambda kv: (len(kv[0][0]), kv[0][0], kv[0][1]))
+    ordered = sorted(by_cam.items(), key=lambda kv: (len(kv[0][0]), kv[0][0], kv[0][1], kv[0][2]))
     # A fair share per site (review_budget): a 32-camera site no longer takes 128 views of the run;
     # every camera keeps at least one view, the busiest cameras get the rest. Not for named cameras.
     quota = [n] * len(ordered) if wanted or wanted_ids else review_budget.hour_quota([len(v) for _, v in ordered], n)
     cams = []
-    for ((ch, name), items), n in zip(ordered, quota):
+    for ((ch, name, camera_id), items), n in zip(ordered, quota):
         pick = items if len(items) <= n else [items[round(i * (len(items) - 1) / (n - 1))] for i in range(n)] if n > 1 else [items[len(items) // 2]]
         cams.append({"camera": f"{name} (ch {ch})" if ch else name, "channel": ch or None,
                      "camera_id": items[0].get("camera_id"), "camera_purpose": items[0].get("camera_purpose"), "total_stills": len(items),
@@ -399,21 +410,9 @@ async def get_stills(event_ids: list[int]) -> list:
     return out
 
 
-def _count(v):
-    return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0 else None
-
-
 def _room(o: dict) -> dict:
-    """One room's counts for the hour. men/women are estimates of the busiest moment, capped so they never add
-    up to more than the people counted there; unknown stays null."""
-    room = {"camera": str(o.get("camera")), "people_max": o.get("people_max"), "people_avg": o.get("people_avg")}
-    men, women = _count(o.get("men")), _count(o.get("women"))
-    cap = int(o.get("people_max") or 0)
-    if men is not None or women is not None:
-        men = min(men or 0, cap)
-        women = min(women or 0, cap - men)
-        room.update(men=men, women=women)
-    return room
+    """Counts-only projection; demographic or identity fields are never written."""
+    return {"camera": str(o.get("camera")), "people_max": o.get("people_max"), "people_avg": o.get("people_avg")}
 
 
 @mcp.tool(annotations=WRITE)
@@ -454,8 +453,7 @@ async def save_hour_review(site_id: str, hour_start_utc: str, summary: str, obse
     example the direction through a door is not visible) - never 0 for an unconfirmed count; say why in note.
     occupancy: supply for each camera with usable reviewed views; omit unverified rooms, never invent zero. People visible in each camera's room this hour [{camera, people_max, people_avg}] -
     people_max is the most people seen at once in any still you opened, people_avg the average over those stills;
-    men and women: of the people_max people in that busiest still, how many look like men and how many like women
-    (legacy fields only; do not supply appearance-derived demographic estimates in new reviews). Counts only - never describe or name a person by gender.
+    Counts only. Never identify or name anyone or estimate demographics from appearance.
     closing_check: only when get_hour returned closing_check - {summary: one sentence, cameras: [{camera (as
     get_hour names it, with its ch), doors: closed|open|none|not_visible (none when the view has no door),
     lights: off|on|not_visible, people: how many inside or null when it cannot be told, note}]}.
@@ -493,6 +491,26 @@ async def get_day(site_id: str, business_date: str) -> dict:
         return day
     day["closing_check"] = await _call("select public.wl_review_closing_check(%s::uuid, %s::date)", site_id, business_date)
     day.pop("staff_recognised", None)
+    projected = []
+    for hour in day.get("hourly_reviews") or []:
+        if not isinstance(hour, dict):
+            continue
+        row = {k: hour.get(k) for k in ("hour_start", "stills_reviewed", "full_business_hour")}
+        review = hour.get("review")
+        if isinstance(review, dict) and review.get("review_status") in ("complete", "partial", "unavailable"):
+            # New governed counts are separate from identities and demographic estimates.
+            row["summary"] = hour.get("summary")
+            row["review"] = {k: review[k] for k in ("review_status", "expected_cameras", "represented_cameras", "observations", "attention", "quality_notes", "metrics", "closing_check") if k in review}
+            row["review"]["occupancy"] = [{k: o[k] for k in ("camera_id", "camera", "people_max", "people_avg", "sample_count", "event_ids") if k in o}
+                                          for o in review.get("occupancy", []) if isinstance(o, dict)]
+        else:
+            # Legacy narratives can name staff and their metrics lack v2 qualifications.
+            # Preserve the archived row, but do not supply it for new compilation.
+            row["summary"] = None
+            row["review"] = None
+            row["review_status"] = "legacy_or_boundary_unqualified"
+        projected.append(row)
+    day["hourly_reviews"] = projected
     return day
 
 
