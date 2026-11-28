@@ -13,7 +13,7 @@ Rollout: 28 November 2026. Times are PKT (UTC+5) unless marked UTC. Hosted GitHu
 | Edge functions | **Deployed** `watchlog-ai` and `watchlog-vision-worker` from `3b291d72` (unchanged since) |
 | Report runner | **Deployed** `dc2076f5` via Coolify (10:15 UTC) |
 | Portal and admin workspace | **Deployed** `5904e4a9` (review-operations headline fix), verified live |
-| ChatGPT routines | v2.1 on all five tasks; manual run saved receipts 1326–1329; **scheduled runs still stop early** (section 7) |
+| ChatGPT routines | v2.1 on all five tasks; manual run saved receipts 1326–1329; **scheduled runs still stop early**; cause narrowed to the shared task thread, fresh tasks need approval (section 7) |
 | 24 h sustained operation, reporting cycle | **Open**: observation started 28 Nov 14:40 PKT; first v2 daily compile due 29 Nov 06:30 PKT |
 
 ## 2. Commits and pull requests
@@ -114,6 +114,23 @@ First receipts (28 Nov, production database):
   ChatGPT (the stop reason was not visible because the browser window was minimized), and if the long task
   threads are the cause, recreate the five tasks with the same v2.1 text and schedules in fresh threads
   (operator approval needed). Until then, scheduled hourly, quarter-hour and event receipts are not proven.
+- **Diagnosis (22:00–22:30 PKT):**
+  - The run outputs (21:09, 22:09 hourly) give no stop reason: each reads `list_sites`, then writes a report
+    in the previous run's layout ("backlog increased from 27 to 29") with every site "Pending".
+  - Connector access log: every scheduled run since the 10:11 UTC connector deploy made 1–6 tool calls; the manual
+    "Run now" at 10:19–10:24 UTC made about 65 calls and saved four site-hours.
+  - Not a plan limit: Usage showed the 5-hour limit 100% left and the weekly limit 85% left (Plus).
+  - Not response size: `list_sites` is about 3 KB and Al-Khalid's busiest hour about 50 KB before sampling.
+  - Saved hourly reviews: about 45 a day on 10–20 Nov (old account), 0–8 a day from 21 Nov, when the tasks moved
+    to Account B. Every Account B task is set to "Same chat for every run" (locked; cannot be changed on an
+    existing task), GPT-6 Sol, Medium effort.
+  - Model test: hourly switched to GPT-6.2 Sol / High for the 22:09 run; it still made one call and saved
+    nothing, so the model is not the cause. Reverted to GPT-6 Sol / Medium.
+  - Remaining explanation: the shared task thread. Every run sees a week of earlier "incomplete" reports in the
+    same chat and repeats that pattern instead of working. A task created now starts a new thread; this needs
+    operator approval before creating or replacing tasks.
+  - Al-Khalid's hour claims (13:00, 14:00 UTC) were granted and never saved; claims expire, so nothing is
+    locked.
 
 ## 8. Tenant findings and field actions
 | Site | Finding (28 Nov) | Action |
