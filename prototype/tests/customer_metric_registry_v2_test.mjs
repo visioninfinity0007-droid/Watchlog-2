@@ -25,4 +25,23 @@ for(const m of v2.metrics){
  if(m.policy_status==="external_data_required")assert.equal(m.measurement_contract.source_status,"external_integration_required",m.id);
  if(["activity_detections","person_activity","visual_gender_presentation_estimate"].includes(m.key))assert.equal(m.measurement_contract.source_status,"excluded",m.id);
 }
-console.log("PASS all 124 policy identities/statuses, complete measurement-contract fields, external and excluded release gates");
+const coverage=v2.metrics.filter(m=>m.key==="monitoring_coverage");
+assert.equal(coverage.length,6);
+for(const m of coverage){
+ assert.equal(m.source_contract,"wl_my_business_day_monitoring_v2",m.id);
+ assert.match(m.measurement_contract.source,/wl_my_business_day_monitoring_v2.*0250/);
+ assert.match(m.measurement_contract.denominator,/verified day count/);
+ assert.match(m.measurement_contract.limitations,/historical|historic/);
+}
+const frozenDining=new Set(["estimated_table_sessions","estimated_covers","average_party_size","observed_time_to_first_service_minutes","observed_time_to_food_minutes","minimum_observed_dwell_minutes"]);
+const dining=v2.metrics.filter(m=>m.industry==="restaurant"&&m.source_contract?.startsWith("wl_restaurant_business_day_v2.metrics."));
+assert.equal(dining.length,12);
+for(const m of dining){
+ assert.match(m.measurement_contract.source,/wl_restaurant_business_day_v2/);
+ if(frozenDining.has(m.key))assert.match(m.measurement_contract.reporting_placement,/0250/);
+ else {
+  assert.match(m.measurement_contract.reporting_placement,/Not in the 0250/);
+  assert.match(m.measurement_contract.ai_availability,/Withheld/);
+ }
+}
+console.log("PASS all 124 policy identities/statuses, complete measurement-contract fields, external and excluded release gates, and versioned source/frozen-report parity metadata");

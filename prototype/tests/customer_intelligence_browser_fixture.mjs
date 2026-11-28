@@ -65,7 +65,7 @@ try{
  const check=(x,label)=>{if(!x)throw Error('FAIL '+label);console.log('PASS '+label)};
  const nav=async(path,label)=>{auditRoute=path;await send('Page.navigate',{url:base+path});check(await until(label),path+' '+label)};
  const click=async label=>{const expression='(()=>{const b=[...document.querySelectorAll("button,a")].find(b=>b.textContent.trim()==='+JSON.stringify(label)+');if(!b||b.disabled||!b.getClientRects().length)return false;b.click();return true})()';for(let i=0;i<65;i++){if(await ev(expression)){console.log('PASS click '+label);return}await wait(200)}throw Error('FAIL click '+label)};
- const dir=resolve('../qa/customer-intelligence-v2-permission-matrix');await mkdir(dir,{recursive:true});
+ const dir=resolve('../qa/customer-intelligence-v2-calendar-scope-matrix');await mkdir(dir,{recursive:true});
  const shots=[];
  const capture=async(name,path,after)=>{if(path){await send('Page.navigate',{url:base+path});await wait(1500)}if(after){try{await click(after);await wait(850)}catch(e){console.log('CLICK FAIL',name,e.message)}}await wait(500);const details=await ev('(()=>({url:location.pathname+location.search,headings:[...document.querySelectorAll("main h1,main h2,main h3")].map(x=>x.innerText),buttons:[...document.querySelectorAll("main button")].filter(x=>x.offsetWidth>0).map(x=>({text:x.innerText,disabled:x.disabled})),width:document.documentElement.scrollWidth,viewport:innerWidth,height:document.documentElement.scrollHeight,body:document.querySelector("main")?.innerText?.slice(0,1600)||""}))()');const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await writeFile(join(dir,name+'.png'),Buffer.from(shot.data,'base64'));shots.push({name,...details});console.log('CAPTURE',name,details.url,details.headings.slice(0,3).join(' | '));};
  delete fixtures.wl_platform_me;
@@ -231,6 +231,16 @@ try{
  delete fixtures.wl_notifications;
  await nav("/notifications/?site="+site,"Attention information is unavailable.");
  check(!(await ev("document.body.innerText")).includes("No unread items in this attention list."),"failed attention never shows all-clear");await capture("attention-error");
+ // A verified historical report is not current attention or current monitoring.
+ const oldReport=fixtures.wl_my_report_snapshot,oldDaily=fixtures.wl_my_daily_intelligence;
+ fixtures.wl_my_report_snapshot=p=>({report_id:report,site_id:site,report_date:p.p_date,payload:{coverage:{coverage_ratio:1},incidents:[]}});
+ fixtures.wl_my_daily_intelligence={};
+ await nav("/home/?site="+site,"Attention information is unavailable");
+ check(await until("verified · latest completed day"),"historical coverage is labelled with report scope");
+ check(!(await ev("document.body.innerText")).includes("No items currently awaiting review"),"failed current attention is not replaced by historical all-clear");
+ check(await until("Today’s monitoring not verified yet"),"historical report does not confirm today's coverage");
+ await capture("overview-attention-error-with-historical-coverage");
+ fixtures.wl_my_report_snapshot=oldReport;fixtures.wl_my_daily_intelligence=oldDaily;
  fixtures.wl_notifications=[];
  delete fixtures.wl_operations_incidents_v2;
  await nav("/incidents/?site="+site,"Security information is unavailable.");await capture("security-error");
