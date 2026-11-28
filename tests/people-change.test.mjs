@@ -79,15 +79,15 @@ test("nobody seen while closed is stated only for days that were checked", async
   assert.match(c.headline, /Nobody was seen while closed on the 2 days that were checked\./);
 });
 
-test("the section shows men and women only as estimated shares and counts", () => {
+test("legacy estimates are not requested or rendered by the customer Home", () => {
   const src = read(PC);
   assert.match(src, /Men and women seen/);
   assert.match(src, /at busy moments · estimate/);
   assert.match(src, /never recorded for any one person/);
   assert.match(src, /estimates start with the next hourly checks/);
   const home = read("home/customer-workspace.js");
-  assert.match(home, /sb\.rpc\("wl_my_people_period",\{p_site_id:id,p_days:7\}\)/);
-  assert.match(home, /<PeopleChange period=\{peoplePeriod\}\/>/);
+  assert.doesNotMatch(home, /sb\.rpc\("wl_my_people_period"/);
+  assert.doesNotMatch(home, /<PeopleChange|import PeopleChange|men and women seen/i);
 });
 
 test("compact closing check: areas needing a look first, at most three", async () => {
@@ -104,9 +104,10 @@ test("unnamed cameras are listed by channel when names repeat", async () => {
     "Channel 1, Channel 2, Channel6");
 });
 
-test("Chai Wala opens the shared Home; the restaurant view is one click away", () => {
-  const home = read("home/customer-workspace.js");
-  assert.match(home, /new URLSearchParams\(location\.search\)\.get\("view"\)==="restaurant"/);
-  assert.match(home, /withSite\("\/home\/\?view=restaurant",siteId\)/);
-  assert.match(home, /\{restaurantComposer&&<>\n\s*<RoomOccupancy siteId=\{siteId\} trim\/>/);
+test("restaurant Home is selected by governed site profile, not pilot name or query flag", () => {
+  const home=read("home/customer-workspace.js");
+  assert.match(home,/const restaurantComposer=profile.composer==="restaurant"/);
+  assert.match(home,/\{restaurantComposer&&siteId&&<RestaurantSessions siteId=\{siteId\}\/>\}/);
+  assert.match(home,/<RoomOccupancy key=\{siteId\} siteId=\{siteId\} profile=\{profile.key\} trim first\/>/);
+  assert.doesNotMatch(home,/Chai Wala|[?&]view=restaurant|\.get\("view"\)==="restaurant"/i);
 });

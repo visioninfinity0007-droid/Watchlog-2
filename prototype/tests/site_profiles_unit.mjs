@@ -214,6 +214,8 @@ t("selectSiteProfile chooses the composer for all five types deterministically",
   assert.equal(uncalibrated.key, "restaurant"); assert.equal(uncalibrated.composer, "general", "no calibrated config -> no table/service modules");
   for (const k of ["office", "warehouse", "factory", "retail"]) assert.equal(selectSiteProfile({ contextType: k }).composer, "business", k);
   assert.equal(selectSiteProfile({ contextType: "clinic" }).composer, "general");
+  assert.equal(selectSiteProfile({ contextType: "clinic", studioType: "retail", restaurantConfig: {enabled:true} }).key, "general");
+  assert.equal(selectSiteProfile({ contextType: "other", studioType: "office_commercial" }).key, "general");
   assert.equal(selectSiteProfile({ restaurantConfig: { enabled: false }, contextType: "warehouse" }).key, "warehouse");
   assert.equal(selectSiteProfile().composer, "general");
 });
@@ -242,7 +244,9 @@ t("warehouse/factory/retail never read office-period-v1; offices never read site
 });
 t("period areas are attributed only through configured purposes of the profile", () => {
   const rows = periodAreas(siteProfile("warehouse"), sitePeriod);
-  assert.deepEqual(rows.map(r => [r.key, r.current, r.previous, r.delta]), [["loading_dock", 6, 8, -2]], "unassigned and checkout are not warehouse areas");
+  assert.deepEqual(rows.map(r => [r.key, r.current, r.previous, r.delta]), [["loading_dock", 5, 8, -3]], "unassigned and checkout are not warehouse areas");
+  assert.equal(rows[0].vehicleCurrent,1,"vehicle episodes remain a separate measurement");
+  assert.equal(rows[0].vehiclePrevious,null,"unknown vehicle counts are not zero");
   assert.deepEqual(periodAreas(siteProfile("warehouse"), officePeriod), []);
 });
 

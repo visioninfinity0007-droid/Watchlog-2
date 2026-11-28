@@ -16,7 +16,7 @@ export function minutesLabel(m){
 }
 
 export function staffNote(p){
-  return [p.late?"Late":null,p.left_early?"Left early":null].filter(Boolean).join(" · ")||"On time";
+  return "Recognised";
 }
 
 /** The facts Home needs from wl_my_attendance + wl_my_headcount, staff only, seen first. */
@@ -37,7 +37,7 @@ export function staffLead(s){
   if(!s.total)return null;
   const parts=[s.seen.length+" of "+s.total+" staff recognised today"];
   if(s.onSiteNow)parts.push(s.onSiteNow+" recognised in the last hour");
-  if(s.visitors)parts.push(s.visitors+" "+(s.visitors===1?"visitor":"visitors"));
+
   return parts.join(" · ");
 }
 
@@ -48,7 +48,7 @@ export default function StaffToday({attendance,headcount,coverage,siteId}){
   if(!s.total){
     return <Section title="Staff today" action={<a href={peopleHref}>People</a>}>
       <Empty title="No staff have been added yet." action={<a className="ow-btn quiet small" href={peopleHref}>Add staff</a>}>
-        Add your staff to see who arrived and when.
+        Add authorised staff to review when they were recognised.
       </Empty>
     </Section>;
   }
@@ -58,8 +58,8 @@ export default function StaffToday({attendance,headcount,coverage,siteId}){
     {s.seen.length>0?<div className="ow-rows">{s.seen.map(p=>{
       const on=minutesLabel(p.minutes_on_site);
       return <Row key={p.person_id} compact tone="unknown" title={p.name}
-        body={"First recognised "+(clock12(p.arrived)||"—")+(p.left&&p.left!==p.arrived?" · last recognised "+clock12(p.left):"")+(on?" · "+on+" on site":"")}
-        action={p.late_stay?<Status tone="warn">{"Stayed late"+(Number(p.minutes_after_close)>0?" · "+minutesLabel(p.minutes_after_close)+" after closing":"")}</Status>:<Status tone="ok">Recognised</Status>}/>;
+        body={"First recognised "+(clock12(p.arrived)||"—")+(p.left&&p.left!==p.arrived?" · last recognised "+clock12(p.left):"")+(on?" · first-to-last sighting span "+on:"")}
+        action={<Status tone="ok">Recognised</Status>}/>;
     })}</div>:<Empty title="No staff have been recognised today yet.">A person is named when a camera sees their face clearly enough to recognise them.</Empty>}
     {s.unseen.length>0&&<p className="ow-muted" style={{fontSize:13,marginTop:10}}>
       Not recognised today: {s.unseen.join(", ")}. Someone can be on site without a camera seeing their face clearly enough to recognise them.

@@ -169,10 +169,15 @@ def run() -> int:
 
             cam = one("insert into cameras (tenant_id,site_id,channel,name,is_configured) "
                       "values (%s,%s,'1','Reception Main Entrance',true) returning id", tenant, site)[0]
+            director = one("insert into cameras (tenant_id,site_id,channel,name,is_configured) "
+                           "values (%s,%s,'2','Directors Office',true) returning id", tenant, site)[0]
             # A working camera (0182 leaves inputs that never worked out of the room table).
             cur.execute("""insert into camera_health (tenant_id,site_id,camera_id,health_state,reason_code,
                                                       observed_at,last_ok_at)
                            values (%s,%s,%s,'operational','ok',now(),now())""", (tenant, site, cam))
+            cur.execute("""insert into camera_health (tenant_id,site_id,camera_id,health_state,reason_code,
+                                                      observed_at,last_ok_at)
+                           values (%s,%s,%s,'operational','ok',now(),now())""", (tenant, site, director))
             cur.execute("""insert into site_review_metrics(tenant_id,site_id,key,label,instruction,camera_ids)
                            values (%s,%s,'people_entered','People entered the office',
                                    'Count each person who comes in through the main door.',%s),
@@ -216,7 +221,7 @@ def run() -> int:
             occ = as_auth(owner, "select wl_my_room_occupancy(%s,%s)", site, day)[0]
             rooms = {r["room"]: r["hours"] for r in occ["rooms"]}
             step(set(rooms) == {"Reception Main Entrance", "Directors Office"}
-                 and rooms["Reception Main Entrance"]["9"] == {"max": 2, "avg": 1.5}
+                 and rooms["Reception Main Entrance"]["9"] == {"max": 2, "avg": 1.5, "named": 0}
                  and rooms["Reception Main Entrance"]["10"]["max"] == 5
                  and occ["hours_reviewed"] == [9, 10],
                  "people per room are served hour by hour in site time, rooms named without the channel",

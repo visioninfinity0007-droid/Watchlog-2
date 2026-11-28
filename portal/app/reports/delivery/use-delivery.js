@@ -1,3 +1,46 @@
 "use client";
-import {useCallback,useEffect,useState} from "react";import {supabase,say} from "../../../lib/supabase";import {requireTenant} from "../../shell";import {selectedSiteId} from "../../site-context";
-export default function useDelivery(){const[email,setEmail]=useState(""),[siteId,setSiteId]=useState(""),[sites,setSites]=useState([]),[recipients,setRecipients]=useState([]),[history,setHistory]=useState([]),[role,setRole]=useState("viewer"),[error,setError]=useState(""),[loaded,setLoaded]=useState(false);const load=useCallback(async()=>{const g=await requireTenant();if(!g)return;setEmail(g.session.user.email||"");const sb=supabase(),[s,r,h,m]=await Promise.all([sb.rpc("wl_sites"),sb.rpc("wl_recipients"),sb.rpc("wl_deliveries",{p_days:90}),sb.rpc("wl_my_role")]);setLoaded(true);if(s.error||r.error||h.error||m.error){setError(say(s.error||r.error||h.error||m.error));return}const list=s.data||[];setSites(list);setRecipients(r.data||[]);setHistory(h.data||[]);setRole(m.data||"viewer");if(!siteId)setSiteId(new URLSearchParams(location.search).get("site")||selectedSiteId()||list[0]?.id||"")},[siteId]);useEffect(()=>{load()},[load]);async function add(form){const r=await supabase().rpc("wl_add_recipient_v2",{p_whatsapp:form.channel==="email"?null:form.whatsapp||null,p_email:form.channel==="whatsapp"?null:form.email||null,p_channel:form.channel,p_name:form.name||null,p_site_id:form.site||null});if(r.error){setError(say(r.error));return false}load();return true}async function toggle(id,enabled){const r=await supabase().rpc("wl_set_recipient",{p_id:id,p_enabled:!enabled});if(r.error)setError(say(r.error));else load()}async function remove(id){const r=await supabase().rpc("wl_remove_recipient",{p_id:id});if(r.error)setError(say(r.error));else load()}return{loaded,email,siteId,sites,recipients,history,role,error,add,toggle,remove}}
+import {useCallback,useEffect,useRef,useState} from "react";
+import {supabase,say} from "../../../lib/supabase";
+import {requireTenant} from "../../shell";
+import {rememberSite,selectedSiteId} from "../../site-context";
+export default function useDelivery(){
+ const [state,setState]=useState({email:"",siteId:"",sites:[],recipients:[],history:[],role:"viewer",error:"",historyError:"",loaded:false,historyLoaded:false});
+ const seq=useRef(0);
+ const load=useCallback(async(preferred)=>{
+  const version=++seq.current;setState(s=>({...s,error:"",historyError:"",history:[],historyLoaded:false}));
+  try{
+   const g=await requireTenant();if(!g||version!==seq.current)return;
+   const sb=supabase(),[s,r,m]=await Promise.all([sb.rpc("wl_sites"),sb.rpc("wl_recipients"),sb.rpc("wl_my_role")]);
+   if(version!==seq.current)return;
+   if(s.error||r.error||m.error)throw s.error||r.error||m.error;
+   const sites=s.data||[],id=sites.find(x=>String(x.id)===String(preferred||selectedSiteId()))?.id||sites[0]?.id||"";
+   if(id){rememberSite(id,sites.find(x=>x.id===id)?.name||"");historyReplace(id);}
+   setState({...stateBase(g.session.user.email,sites,r.data||[],m.data||"viewer",id),loaded:true});
+   if(!id){setState(s=>({...s,historyLoaded:true}));return;}
+   const h=await sb.rpc("wl_my_delivery_history_v2",{p_site_id:id,p_days:90});
+   if(version!==seq.current)return;
+   if(h.error||h.data?.schema!=="delivery-history-v2"||String(h.data?.site_id)!==String(id)){
+    setState(s=>({...s,historyLoaded:true,historyError:"Delivery history could not be verified."}));return;
+   }
+   setState(s=>({...s,history:h.data.items||[],timezone:h.data.timezone,historyLoaded:true}));
+  }catch(e){if(version===seq.current)setState(s=>({...s,error:say(e),loaded:true,historyLoaded:true}));}
+ },[]);
+ useEffect(()=>{void load();return()=>{seq.current++}},[load]);
+ function choose(id){if(state.sites.some(x=>String(x.id)===String(id)))void load(id);}
+ async function mutate(request){
+  if(!["owner","admin"].includes(state.role))return false;
+  const version=seq.current,id=state.siteId;
+  try{
+   const r=await request();
+   if(version!==seq.current)return !r.error;
+   if(r.error)throw r.error;
+   await load(id);return true;
+  }catch(e){if(version===seq.current)setState(s=>({...s,error:say(e)}));return false;}
+ }
+ function add(form){return mutate(()=>supabase().rpc("wl_add_recipient_v2",{p_whatsapp:form.channel==="email"?null:form.whatsapp||null,p_email:form.channel==="whatsapp"?null:form.email||null,p_channel:form.channel,p_name:form.name||null,p_site_id:form.site||null}))}
+ function toggle(id,enabled){return mutate(()=>supabase().rpc("wl_set_recipient",{p_id:id,p_enabled:!enabled}))}
+ function remove(id){return mutate(()=>supabase().rpc("wl_remove_recipient",{p_id:id}))}
+ return {...state,recipients:state.recipients.filter(r=>!r.site_id||String(r.site_id)===String(state.siteId)),choose,add,toggle,remove};
+}
+function historyReplace(id){window.history.replaceState(null,"","/reports/delivery/?site="+encodeURIComponent(id))}
+function stateBase(email,sites,recipients,role,siteId){return {email:email||"",sites,recipients,role,siteId,error:"",history:[],historyError:"",historyLoaded:false}}

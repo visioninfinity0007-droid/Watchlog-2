@@ -5,7 +5,8 @@
 // review; hours are site time. Replaces the older per-hour activity charts.
 import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
-import { Section, Empty, Loading } from "./ui";
+import { Section, Empty, Loading, Metrics, Bars } from "./ui";
+import { industryMetrics } from "./industry-measurements.mjs";
 
 function hourLabel(h) {
   const n = ((Number(h) % 24) + 24) % 24;
@@ -31,6 +32,7 @@ export function siteHourToday(data, now = new Date()) {
 }
 
 export function occupancyColumns(data, now = new Date()) {
+  if (data?.schema === "room-occupancy-v2") return (data.hour_slots || []).map(s => s.key);
   const reviewed = (data?.hours_reviewed || []).map(Number).filter(Number.isFinite);
   const open = Number.isFinite(data?.open_hour) ? data.open_hour : null;
   const close = Number.isFinite(data?.close_hour) ? data.close_hour - 1 : null;
@@ -59,7 +61,7 @@ export function busiestRoom(data) {
   for (const r of data?.rooms || []) {
     for (const [h, v] of Object.entries(r.hours || {})) {
       // 0228: ties go to the earlier hour, then the room name: the same pick as People's "most at once"
-      const hr = Number(h);
+      const hr = data?.schema === "room-occupancy-v2" ? h : Number(h);
       if (typeof v?.max === "number" && v.max > 0 && (!best || v.max > best.max || (v.max === best.max && (hr < best.hour || (hr === best.hour && r.room < best.room)))))
         best = { room: r.room, hour: hr, max: v.max };
     }
@@ -67,63 +69,80 @@ export function busiestRoom(data) {
   return best;
 }
 
+export function slotLabel(data, key) {
+  const slot = (data?.hour_slots || []).find(s => s.key === key);
+  return slot ? slot.label + (slot.date !== data.date ? " (next day)" : "") : hourLabel(key);
+}
+export function confirmedViewCount(v) {
+  return Number.isSafeInteger(v?.max) && v.max >= 0 ? v.max : null;
+}
+
 export function metricTotal(m) {
   return typeof m?.total === "number" ? m.total : "not confirmed";
 }
 
-export default function RoomOccupancy({ siteId, date, title, first, trim }) {
-  const [data, setData] = useState(undefined);
+export default function RoomOccupancy({ siteId, date, title, first, trim, profile }) {
+  const [result, setResult] = useState({key:null,data:undefined});
+  const requestKey=String(siteId||"")+":"+String(date||"");
+  const data=result.key===requestKey?result.data:undefined;
   useEffect(() => {
     let live = true;
-    setData(undefined);
+    setResult({key:requestKey,data:undefined});
     if (!siteId) return undefined;
-    supabase().rpc("wl_my_room_occupancy", { p_site_id: siteId, p_date: date || null })
-      .then((r) => { if (live) setData(r.error ? null : r.data); });
+    supabase().rpc("wl_my_room_occupancy_v2", { p_site_id: siteId, p_date: date || null })
+      .then((r) => { if (live) setResult({key:requestKey,data:r.error || r.data?.schema !== "room-occupancy-v2" || String(r.data?.site_id) !== String(siteId) || (date && r.data?.date !== date) ? null : r.data}); }).catch(() => { if (live) setResult({key:requestKey,data:null}); });
     return () => { live = false; };
   }, [siteId, date]);
 
-  const heading = title || "People in each room";
+  const heading = title || "People seen by area";
   if (data === undefined) return <Section first={first} title={heading}><Loading label="Loading room counts" /></Section>;
+  if(data?.window?.state==="closed")return <Section first={first} title={heading}><Empty title="Closed according to the operating calendar">No scheduled business-day measurements are expected for this date.</Empty></Section>;
+  if(data?.window?.state==="invalid")return <Section first={first} title={heading}><Empty title="Operating intervals need correction">Review the operating calendar in Settings before comparing this date.</Empty></Section>;
   const rooms = (data?.rooms || []).filter((r) => Object.keys(r.hours || {}).length);
   // 0192: total null = no hour confirmed; an hour saved as null was reviewed but not confirmed.
   const allMetrics = (data?.metrics || []).filter((m) => typeof m.total === "number" || m.total === null);
   // 0205 audit: a count no hour could confirm is left out instead of a row of dashes.
-  const metrics = allMetrics.filter((m) => typeof m.total === "number");
+  const metrics = allMetrics.filter(m => Object.values(m.hours || {}).some(v => typeof v === "number"));
   const cols = trim ? trimEmptyColumns(occupancyColumns(data), data) : occupancyColumns(data);
   if (!data || (!rooms.length && !metrics.length) || !cols.length) {
     return <Section first={first} title={heading}>
-      <Empty title="Room counts appear after the first hourly review of this day." />
+      <Empty title={data ? "Room counts are not available for this day." : "Room counts could not be loaded."}>A missing count does not mean the room was empty.</Empty>
     </Section>;
   }
   // 0182: an hour counts as counted only when its review recorded rooms (older reviews did not),
   // so a dash, not a zero, shows for hours reviewed before room counting began.
-  const reviewed = new Set(rooms.flatMap((r) => Object.keys(r.hours || {}).map(Number)));
   const max = Math.max(1, ...rooms.flatMap((r) => Object.values(r.hours || {}).map((v) => Number(v?.max) || 0)));
   const top = busiestRoom(data);
   const cell = { padding: "6px 4px", textAlign: "center", fontVariantNumeric: "tabular-nums", minWidth: 34, borderRadius: 4 };
   return <Section first={first} title={heading}
-    note="Most people seen at once in each room during the hour, including people recognised there · site time · a dash means not reviewed yet">
+    note={(data.date||"")+" · "+(data.window?.schedule_configured?"business-day hours":"calendar-day hours (schedule not configured)")+" · "+(data.timezone||"site time")+". Peak people seen in each camera view, not unique people or combined room totals. A dash means the count is not confirmed."}>
+    {profile&&<Metrics items={industryMetrics(profile, data)}/>}
+    {["school","retail"].includes(profile)&&metrics.some(m=>["people_entered","people_left"].includes(m.key))&&<div style={{marginTop:16,marginBottom:16}}>
+      <h3>{profile==="school"?"Gate movements during confirmed hours":"Entrance movements during confirmed hours"}</h3>
+      <Metrics items={["people_entered","people_left"].map(k=>{const m=metrics.find(x=>x.key===k);return {label:k==="people_entered"?"Confirmed entries":"Confirmed exits",value:m?.total??null,note:m?m.confirmed_hours+" confirmed hours; crossings, not unique "+(profile==="school"?"students":"shoppers"):"No confirmed directional count"};})}/>
+      {metrics.filter(m=>["people_entered","people_left"].includes(m.key)).map(m=><div key={m.key} style={{marginTop:12}}><Bars question={m.key==="people_entered"?"Entries by hour":"Exits by hour"} height={100} series={cols.map(h=>({label:slotLabel(data,h),value:m.hours?.[h]??null,gap:typeof m.hours?.[h]!=="number"}))}/></div>)}
+    </div>}
     {top && top.max > 0 && <p style={{ fontSize: 14, margin: "0 0 10px" }}>
-      Busiest: <b>{top.room}</b>, up to <b>{top.max}</b> {top.max === 1 ? "person" : "people"} at {hourLabel(top.hour)}.
-      {metrics.map((m) => <span key={m.key}> · {m.label}: <b>{metricTotal(m)}</b></span>)}
+      Highest observed count: <b>{top.room}</b>, up to <b>{top.max}</b> {top.max === 1 ? "person" : "people"} at {slotLabel(data,top.hour)}.
+      {metrics.filter(m=>typeof m.total==="number").map((m) => <span key={m.key}> · {m.label}: <b>{metricTotal(m)}</b></span>)}
     </p>}
     <div className="ow-scroll-x" role="region" aria-label="People in each room by hour" tabIndex={0}>
       <table className="ow-table ow-table-grid" style={{ minWidth: 150 + cols.length * 40 }}>
-        <thead><tr><th className="ow-sticky-col">Room</th>{cols.map((h) => <th key={h} style={{ textAlign: "center", whiteSpace: "nowrap" }}>{hourLabel(h)}</th>)}</tr></thead>
+        <thead><tr><th className="ow-sticky-col">Room</th>{cols.map((h) => <th key={h} style={{ textAlign: "center", whiteSpace: "nowrap" }}>{slotLabel(data,h)}</th>)}</tr></thead>
         <tbody>
-          {rooms.map((r) => <tr key={r.room}>
+          {rooms.map((r) => <tr key={r.camera_id||r.room}>
             <td className="ow-sticky-col"><b>{r.room}</b></td>
             {cols.map((h) => {
               const v = r.hours?.[String(h)];
-              const n = typeof v?.max === "number" ? v.max : null;
-              return <td key={h} title={n === null ? "Not reviewed" : `${n} at most · ${Number(v.avg ?? n).toFixed(1)} on average${Number(v.named) ? ` · ${v.named} recognised` : ""}`}
+              const n = confirmedViewCount(v);
+              return <td key={h} title={n === null ? "Count not confirmed" : String(n)+" at most"+(typeof v.avg==="number"?", "+v.avg.toFixed(1)+" on average":"")}
                 style={{ ...cell, background: shade(n, max), color: n !== null && n / max > 0.6 ? "#fff" : !Number(n) ? "var(--ow-muted)" : undefined }}>
-                {n === null ? (reviewed.has(h) ? "0" : "—") : n}
+                {n === null ? "—" : n}
               </td>;
             })}
           </tr>)}
           {metrics.map((m) => <tr key={m.key}>
-            <td className="ow-sticky-col"><b>{m.label}</b><br /><small className="ow-muted">{typeof m.total === "number" ? `${m.total} confirmed` : "Not confirmed"}</small></td>
+            <td className="ow-sticky-col"><b>{m.label}</b><br /><small className="ow-muted">{typeof m.total === "number" ? `${m.total} across ${m.confirmed_hours} confirmed hours` : "Hourly values only"}</small></td>
             {cols.map((h) => {
               const k = String(h);
               const v = m.hours?.[k];

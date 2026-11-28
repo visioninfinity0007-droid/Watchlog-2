@@ -186,7 +186,7 @@ export default function useReport(){
         const structured=savedWindow?.structured_restaurant_metrics||null;
         const [period,businessPeriod]=await Promise.all([
           structured?Promise.resolve({data:structured,error:null}):sb.rpc("wl_restaurant_period",{p_site_id:siteId,p_days:7,p_end_date:null}),
-          sb.rpc("wl_restaurant_business_period",{p_site_id:siteId,p_days:7,p_end_date:null})
+          sb.rpc("wl_restaurant_business_period_v2",{p_site_id:siteId,p_days:7,p_end_date:null})
         ]);
         if(!live)return;
         if(period.error){setBusy(false);setError(say(period.error));return}
@@ -210,7 +210,7 @@ export default function useReport(){
         const structured=savedWindow?.structured_restaurant_metrics||null;
         const [period,businessPeriod]=await Promise.all([
           structured?Promise.resolve({data:structured,error:null}):sb.rpc("wl_restaurant_period",{p_site_id:siteId,p_days:30,p_end_date:null}),
-          sb.rpc("wl_restaurant_business_period",{p_site_id:siteId,p_days:30,p_end_date:null})
+          sb.rpc("wl_restaurant_business_period_v2",{p_site_id:siteId,p_days:30,p_end_date:null})
         ]);
         if(!live)return;
         if(period.error){setBusy(false);setError(say(period.error));return}
@@ -221,17 +221,18 @@ export default function useReport(){
       }
 
       if(view==="yesterday"){
-        let date=requestedReportDate||dateInZone(site?.timezone||"Asia/Karachi",-1),rest=null;
+        let date=requestedReportDate||"",rest=null;
         if(!requestedReportDate){
           const resolved=await sb.rpc("wl_my_last_completed_business_date",{p_site_id:siteId});
           if(!live)return;
           if(!resolved.error&&resolved.data)date=String(resolved.data);
+          else {setBusy(false);setError("The last completed business date could not be established. Choose a saved report from the report history.");return;}
         }
         if(restaurantEnabled){
           const [rr,securityDay,businessDay]=await Promise.all([
             sb.rpc("wl_restaurant_day",{p_site_id:siteId,p_date:date}),
             sb.rpc("wl_my_daily_intelligence",{p_site_id:siteId,p_date:date}),
-            sb.rpc("wl_restaurant_business_day",{p_site_id:siteId,p_date:date})
+            sb.rpc("wl_restaurant_business_day_v2",{p_site_id:siteId,p_date:date})
           ]);
           if(!live)return;
           if(!rr.error)rest=rr.data||null;
@@ -249,14 +250,16 @@ export default function useReport(){
         }
         const report=await sb.rpc("wl_my_report_snapshot",{p_site_id:siteId,p_date:date});
         if(!live)return;
-        if(!report.error)setSnapshot(report.data||null);
+        if(!report.error&&report.data?.report_date===date)setSnapshot(report.data);
+        else if(report.error)setError(say(report.error));
+        else if(report.data)setError("The saved report date could not be verified.");
         setRestaurant(report.data?(report.data?.payload?.restaurant||rest):rest);
         if(restaurantLayout){
           setBusy(false);
           return;
         }
         setBusy(false);
-        if(officeLayout)reading(OFFICE_PROMPTS_FOR.yesterday);
+        if(officeLayout&&!report.data?.payload?.business_measurements)reading("Explain the saved report for "+date+". "+REPORT_STYLE);
         return;
       }
 
@@ -274,7 +277,7 @@ export default function useReport(){
         const [rr,securityDay,businessDay]=await Promise.all([
           sb.rpc("wl_restaurant_day",{p_site_id:siteId,p_date:null}),
           sb.rpc("wl_my_daily_intelligence",{p_site_id:siteId,p_date:null}),
-          sb.rpc("wl_restaurant_business_day",{p_site_id:siteId,p_date:null})
+          sb.rpc("wl_restaurant_business_day_v2",{p_site_id:siteId,p_date:null})
         ]);
         if(!live)return;
         if(rr.error){setBusy(false);setError(say(rr.error));return}

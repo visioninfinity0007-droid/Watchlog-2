@@ -29,7 +29,9 @@ class RenderWhatsApp(unittest.TestCase):
 
     def test_quiet_day(self):
         m = iw.render_whatsapp(sample(incidents=False))
-        self.assertIn("*No incidents*", m)
+        self.assertIn("No concern recorded", m)
+        self.assertIn("Unobserved time remains unknown", m)
+        self.assertNotIn("quiet day", m.lower())
         self.assertNotIn("need attention", m)
 
     def test_partial_day_note(self):
@@ -38,8 +40,9 @@ class RenderWhatsApp(unittest.TestCase):
 
     def test_activity_and_afterhours(self):
         m = iw.render_whatsapp(sample())
-        self.assertIn("Active 09:12–17:40", m)
-        self.assertIn("after-hours", m)
+        self.assertIn("Observed activity 09:12–17:40", m)
+        self.assertNotIn("no after-hours activity", m.lower())
+        self.assertNotIn("after-hours detections", m.lower())
 
     def test_coverage_honest(self):
         self.assertIn("Monitoring coverage: 100%", iw.render_whatsapp(sample(coverage_ratio=1.0)))
@@ -48,7 +51,7 @@ class RenderWhatsApp(unittest.TestCase):
         self.assertIn("unobserved", m)
 
     def test_headcount_caveat(self):
-        self.assertIn("not a unique headcount", iw.render_whatsapp(sample()))
+        self.assertIn("not a count of unique people", iw.render_whatsapp(sample()))
 
     def test_length_bounded(self):
         r = sample()

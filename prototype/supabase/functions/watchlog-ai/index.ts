@@ -1,3 +1,4 @@
+import { restaurantCalendarDayFigures, restaurantCalendarPeriodFigures } from "./restaurant_figures.mjs";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { coerceModelResult, UNREADABLE_ANSWER } from "./model_result.ts";
 import { applyCustomerVocabulary, customerCardData, harnessMessage, harnessTenantKey, modelToolView } from "./harness.ts";
@@ -5,7 +6,9 @@ import { groundRecorderCards, recorderCardData, verifiedOnThisRecorder } from ".
 import { siteControlTarget, targetSiteControlActions } from "./site_control_target.ts";
 import { reviewRequestAck, reviewRequestRefused, visualReviewIntent } from "./review_request.ts";
 import { closingQuestionUsesLastDay, localClock } from "./closing_window.ts";
-import { peopleDay, peopleIntent, productivityIntent, productivityPeriod } from "./people_intent.ts";
+import { peopleIntent, productivityIntent, productivityPeriod } from "./people_intent.ts";
+import { selectedBusinessDates, monitoringDay, summarizeBusinessCoverage, peopleCalendarScope } from "./calendar_scope.mjs";
+import { savedReportScope, savedReportAnswer } from "./saved_report_scope.mjs";
 import { buildProvider, legacyEnvProvider } from "./providers/registry.ts";
 import type { ChatMessage } from "./providers/types.ts";
 import {
@@ -33,6 +36,7 @@ FACTUAL AUTHORITY
 - Behavioral identity is uncertain unless an approved identity source explicitly proves it. Use natural customer language such as "appears to be regular staff", "an unidentified person", or "could not be identified" instead of internal classification labels.
 - A saved historical report is the authority for an already-generated report. Keep its figures consistent unless an authorized updated report exists.
 - Raw camera detections are evidence, not automatically unique people, visits, access events, or serious incidents.
+- For room occupancy, use business_occupancy figures exclusively: maximum simultaneous people observed in a single camera view, not unique people or current presence. Never sum overlapping views or nonconcurrent maxima. For restaurant covers and table sessions, use only the qualified physical-table reconciliation tools and their qualifying session counts; legacy narratives or unrelated metrics cannot establish those figures.
 - When WATCHLOG_TOOL_RESULTS.visual_day contains a completed image-by-image visual review, prefer that visual-day summary for questions about what visibly happened on that date. Use other camera/event data as supporting context, not as a substitute for the visual review.
 - For questions about whether a configured business/service day was fully monitored, WATCHLOG_TOOL_RESULTS.business_day_monitoring is authoritative. Its service-day boundaries override calendar-day coverage.
 - An empty event/evidence index does NOT mean there is no retained evidence when a completed visual review or saved report exists. A completed reviewed report outranks an empty event index for that same historical business day.
@@ -53,7 +57,7 @@ CUSTOMER COMMUNICATION
 - For a business owner, prioritize the site's actual operating context. Offices may care about opening/closing, reception, visitors, restricted areas and after-hours access. Restaurants may care about customer-area demand, occupied tables, table utilization, observed service timing, handoff/kitchen pressure, access points and late-night exceptions.
 - "Yesterday" means the tool-provided latest completed configured business/service day when that date is available. Do not assume midnight-to-midnight previous calendar day.
 - For office sites, the tenant's office_intelligence_context defines working-day semantics, confirmed/uncertain camera meaning and allowed office metrics. Treat legacy or ambiguous camera-role labels as unconfirmed until current physical mapping is verified.
-- Questions about named staff, arrival and leaving times, lateness, who is on site, staff counts, staff productivity or visitors: answer only from the people tool data (attendance, headcount, people_productivity) when it is present; productivity is hours on site, hours within working hours, time in the person's work area, longest time away from it, and the site's staffed hours against working hours. If it is absent, say people recognition is not switched on for this site, or that it needs owner or admin access. Never identify or name anyone from camera views yourself.
+- Questions about named staff may use only the authorized people tools. First/last sightings are not arrival/departure or continuous attendance; recent sightings are not current presence; observation spans are not hours worked or productivity. Unknown people are not automatically visitors. Never identify anyone from camera imagery yourself. Payroll, lateness, actual attendance and work hours need an authoritative attendance source. If measurements or permission are unavailable, say so.
 - For office sites, camera activity detections are not unique people. Do not turn low-confidence behavioral labels into identities or firm visitor/staff counts.
 - For restaurant sites, the tenant's restaurant_intelligence_context defines what each metric means. It is a semantic contract, not evidence that a value occurred.
 - For restaurant numbers, prefer the structured restaurant service-day result or an already-saved report. Never derive business KPIs from raw detector/event counts.
@@ -329,33 +333,28 @@ async function rpcOptional(sb: any, name: string, args: Json) {
 }
 // Monitoring coverage of each completed business/service day in a period, so a period answer says
 // what was actually monitored. Business figures that are not ready yet never stand in for coverage.
-async function periodMonitoring(sb: any, siteId: string, lastDate: string, days: number) {
-  const dates = Array.from({ length: days }, (_, i) =>
-    new Date(Date.parse(`${lastDate}T12:00:00Z`) - (days - 1 - i) * 86400000).toISOString().slice(0, 10));
-  const daily: Json[] = [];
-  for (let i = 0; i < dates.length; i += 7) {
-    const batch = await Promise.all(dates.slice(i, i + 7).map((d) =>
-      rpcOptional(sb, "wl_my_business_day_monitoring", { p_site_id: siteId, p_date: d })));
-    batch.forEach((r, j) => {
-      const c = r?.ok ? r.data?.coverage : null;
-      const ratio = c ? Number(c.classes?.total_coverage_ratio ?? c.coverage_ratio) : NaN;
-      daily.push({ business_date: dates[i + j], monitored_pct: Number.isFinite(ratio) ? Math.round(ratio * 100) : null,
-        fully_monitored: r?.ok ? r.data?.fully_monitored === true : null });
-    });
+async function periodMonitoring(sb: any, siteId: string, lastDate: string | null, days: number) {
+  if (!lastDate) return {...summarizeBusinessCoverage(days, []), selection_available:false};
+  const selected=await rpcOptional(sb,"wl_my_business_dates_v2",{p_site_id:siteId,p_days:days,p_end_date:lastDate});
+  const dates=selected?.ok?selectedBusinessDates(selected.data,siteId,days,lastDate):null;
+  if(dates===null) return {...summarizeBusinessCoverage(days, []),selection_available:false};
+  const daily: Json[]=[];
+  for(let i=0;i<dates.length;i+=7){
+    const batch=await Promise.all(dates.slice(i,i+7).map((d:string)=>rpcOptional(sb,"wl_my_business_day_monitoring_v2",{p_site_id:siteId,p_date:d})));
+    batch.forEach((r,j)=>daily.push(monitoringDay(r,siteId,dates[i+j])));
   }
-  const known = daily.filter((d) => d.monitored_pct != null);
-  return {
-    days, daily,
-    days_with_monitoring: known.filter((d) => d.monitored_pct > 0).length,
-    avg_monitored_pct: known.length ? Math.round(known.reduce((a, d) => a + d.monitored_pct, 0) / known.length) : null,
-    meaning: "Monitoring coverage of each completed business/service day. This, not business figures, says what was monitored.",
-  };
+  return {...summarizeBusinessCoverage(days,daily),selection_available:true};
 }
 async function gatherTools(sb: any, prompt: string, siteId: string, ctx: Json) {
   const p = prompt.toLowerCase(), tz = ctx?.site?.timezone || "UTC";
   const today = dateInZone(tz), calendarYesterday = dateInZone(tz, -1);
   const businessDateResult = await rpcOptional(sb, "wl_my_last_completed_business_date", { p_site_id: siteId });
-  const lastCompletedBusinessDate = businessDateResult?.ok && businessDateResult.data ? String(businessDateResult.data) : calendarYesterday;
+  const lastCompletedBusinessDate = businessDateResult?.ok && businessDateResult.data ? String(businessDateResult.data) : null;
+  const exactReport=savedReportScope(prompt,today);
+  if(exactReport){
+    const frozen_report=exactReport.valid?await rpcOptional(sb,"wl_my_report_snapshot",{p_site_id:siteId,p_date:exactReport.date}):null;
+    return {site_id:siteId,site_local_date:today,requested_window:"explicit_saved_report",saved_report_scope:exactReport,frozen_report};
+  }
   const yesterdayIntent = /\byesterday\b|last completed|last working day|previous working day|last service day/.test(p);
   const overnightIntent = /overnight|last night/.test(p);
   const siteType = String(ctx?.business_context?.site_type || "").toLowerCase();
@@ -368,20 +367,33 @@ async function gatherTools(sb: any, prompt: string, siteId: string, ctx: Json) {
   const workingToday = Array.isArray(bcx.working_days) ? bcx.working_days.map(Number).includes(clock.isoWeekday) : true;
   const lastNightIntent = closingQuestionUsesLastDay(p, clock.hhmm, bcx.close_time, workingToday);
   const serviceDayIntent = yesterdayIntent || overnightServiceDayIntent || lastNightIntent;
+  const namedDay = serviceDayIntent ? null : resolveNamedDay(prompt, today);
+  const periodWindow = /30 day|last 30|month/.test(p) ? 30 : /7 day|last 7|week/.test(p) ? 7 : null;
+  // A request explicitly about calendar days is not an approved completed-business-day comparison.
+  const calendarPeriodIntent = /\bcalendar days?\b|\b(?:this|last) month\b/.test(p);
+  const completedPeriodIntent=Boolean(periodWindow&&!calendarPeriodIntent&&!namedDay);
   const out: Json = {
+    site_id:siteId,
     site_local_date: today,
     last_completed_business_date: lastCompletedBusinessDate,
-    requested_window: serviceDayIntent ? "last_completed_business_day" : overnightIntent ? "overnight_window" : "current",
+    requested_window: completedPeriodIntent ? "completed_business_period" : serviceDayIntent ? "last_completed_business_day" : overnightIntent ? "overnight_window" : "current",
     setup_advisor: null, daily_intelligence: null, visual_day: null, frozen_report: null, analytics: null,
     business_day_monitoring: null,
     restaurant_day: null, restaurant_period: null, restaurant_config: null,
     office_period: null, site_period: null, report_config: null, attendance: null, headcount: null, people_productivity: null
   };
   if (/setup|configure|configuration|support|capabilit|recorder|nvr|dvr|monitoring rule|what can/.test(p)) out.setup_advisor = deterministicSetupAdvice(ctx);
-  if (serviceDayIntent) {
-    out.business_day_monitoring = await rpcOptional(sb, "wl_my_business_day_monitoring", { p_site_id: siteId, p_date: lastCompletedBusinessDate });
+  if (serviceDayIntent && !lastCompletedBusinessDate) {
+    out.business_day_monitoring = {ok:false,unavailable:true,reason:"No completed business date could be established."};
+    out.business_occupancy = {ok:false,unavailable:true};
+    if(periodWindow)out.period_monitoring=await periodMonitoring(sb,siteId,null,periodWindow);
+    return out;
   }
-  if (serviceDayIntent || overnightIntent || /what happened|today|incident|activity|people|visitor|staff|after.?hours|opening|closing|journey|restricted|dwell/.test(p)) {
+  if (serviceDayIntent&&!completedPeriodIntent) {
+    const result=await rpcOptional(sb,"wl_my_business_day_monitoring_v2",{p_site_id:siteId,p_date:lastCompletedBusinessDate});
+    out.business_day_monitoring=result.ok&&result.data?.schema==="business-day-monitoring-v2"&&String(result.data?.site_id)===String(siteId)&&result.data?.business_date===lastCompletedBusinessDate?result:{ok:false,unavailable:true};
+  }
+  if (!periodWindow && (serviceDayIntent || overnightIntent || /what happened|today|incident|activity|people|visitor|staff|after.?hours|opening|closing|journey|restricted|dwell/.test(p))) {
     if (serviceDayIntent) out.daily_intelligence = await rpcOptional(sb, "wl_my_daily_intelligence", { p_site_id: siteId, p_date: lastCompletedBusinessDate });
     else if (overnightIntent) out.daily_intelligence = {
       interpretation: "overnight_window",
@@ -392,12 +404,25 @@ async function gatherTools(sb: any, prompt: string, siteId: string, ctx: Json) {
   }
   if (peopleIntent(p)) {
     // People module (B5): owners/admins only; for anyone else, or a site without it, these stay not ok.
-    const day = peopleDay(p, today, calendarYesterday);
-    out.attendance = await rpcOptional(sb, "wl_my_attendance", { p_site_id: siteId, p_date: day });
-    out.headcount = await rpcOptional(sb, "wl_my_headcount", { p_site_id: siteId, p_date: day });
-    if (productivityIntent(p)) {
-      const period = productivityPeriod(p, today);
-      out.people_productivity = await rpcOptional(sb, "wl_my_people_productivity", { p_site_id: siteId, p_from: period.from, p_to: period.to });
+    const scope=peopleCalendarScope(p,today,calendarYesterday,lastCompletedBusinessDate,namedDay,serviceDayIntent);
+    if(scope){
+      const day=scope.calendar_date;
+      out.people_scope=scope;
+      // These legacy People endpoints count site-local calendar-date sightings, not operating intervals.
+      // Do not attach an unrelated single day's attendance to an explicit multi-day question.
+      if(!periodWindow||namedDay){
+        out.attendance=await rpcOptional(sb,"wl_my_attendance",{p_site_id:siteId,p_date:day});
+        out.headcount=await rpcOptional(sb,"wl_my_headcount",{p_site_id:siteId,p_date:day});
+      }
+      if(productivityIntent(p)){
+        if(completedPeriodIntent){
+          out.people_productivity={ok:false,unavailable:true,reason:"A contiguous calendar-date sighting span cannot represent selected completed business days."};
+        }else{
+          const period=!periodWindow&&scope.explicit_day?{from:day,to:day}:productivityPeriod(p,day);
+          out.people_period_scope={...period,basis:"site_local_calendar_date_sightings_not_hours_worked"};
+          out.people_productivity=await rpcOptional(sb,"wl_my_people_productivity",{p_site_id:siteId,p_from:period.from,p_to:period.to});
+        }
+      }
     }
   }
   const reportIntent = /report|management brief|daily brief|pdf|executive summary/.test(p);
@@ -407,48 +432,65 @@ async function gatherTools(sb: any, prompt: string, siteId: string, ctx: Json) {
   const restaurantIntent = siteType === "restaurant" && /restaurant|table|diner|customer|cover|served|food|service|kitchen|handoff|counter|utili[sz]ation|busy|busiest|quiet|slow|wait|footfall|occup|management brief|daily brief|report|what happened|today|yesterday|last night|overnight|last completed/.test(p);
   if (restaurantIntent) {
     const periodDays = /30 day|last 30|month/.test(p) ? 30 : /7 day|last 7|week/.test(p) ? 7 : null;
-    if (periodDays) out.restaurant_period = await rpcOptional(sb, "wl_restaurant_period", { p_site_id: siteId, p_days: periodDays, p_end_date: null });
+    if (periodDays) out.restaurant_period = calendarPeriodIntent?{ok:false,unavailable:true,reason:"Restaurant estimates use selected completed service days, not calendar-date periods."}:await rpcOptional(sb, "wl_restaurant_business_period_v2", { p_site_id: siteId, p_days: periodDays, p_end_date: lastCompletedBusinessDate });
     else {
       const restaurantDate = serviceDayIntent ? lastCompletedBusinessDate : null;
-      out.restaurant_day = await rpcOptional(sb, "wl_restaurant_day", { p_site_id: siteId, p_date: restaurantDate });
+      out.restaurant_day = serviceDayIntent && (!businessDateResult?.ok || !businessDateResult.data) ? {ok:false,unavailable:true} : await rpcOptional(sb, "wl_restaurant_business_day_v2", { p_site_id: siteId, p_date: restaurantDate });
     }
     out.restaurant_config = await rpcOptional(sb, "wl_restaurant_site_config", { p_site_id: siteId });
   }
-  // Office period results already carry monitoring coverage; every other site type needs it fetched.
-  const periodWindow = /30 day|last 30|month/.test(p) ? 30 : /7 day|last 7|week/.test(p) ? 7 : null;
-  if (periodWindow && siteType !== "office") out.period_monitoring = await periodMonitoring(sb, siteId, lastCompletedBusinessDate, periodWindow);
+  // Approved-calendar periods and legacy calendar-date rollups have different windows.
+  if(completedPeriodIntent&&periodWindow!==null)out.period_monitoring=await periodMonitoring(sb,siteId,lastCompletedBusinessDate,periodWindow);
+  if(completedPeriodIntent)out.legacy_period_limitation="Legacy office/site calendar-date observation aggregates do not establish an approved business-period comparison. Do not use them or one day of activity as a period total.";
+  if(calendarPeriodIntent)out.legacy_period_limitation="Explicit calendar-date observations are not operating-window results. Legacy period summaries can coalesce unknown quantities to zero: do not assert those zeros or treat their coverage as verified. Do not claim comparable business-day trends from them.";
   const officeIntent = siteType === "office" && /office|security|opening|closing|visitor|reception|restricted|armory|admin|after.?hours|activity|incident|management brief|daily brief|report|today|yesterday|week|month|30 day|7 day/.test(p);
   if (officeIntent) {
     const periodDays = /30 day|last 30|month/.test(p) ? 30 : /7 day|last 7|week/.test(p) ? 7 : null;
-    if (periodDays) out.office_period = await rpcOptional(sb, "wl_office_period", { p_site_id: siteId, p_days: periodDays, p_working_only: periodDays === 7 });
+    if(periodDays&&/\bcalendar days?\b/.test(p))out.office_period=await rpcOptional(sb,"wl_office_period",{p_site_id:siteId,p_days:periodDays,p_working_only:false});
   }
   // Warehouse, factory and retail read the site-neutral period facts (site-period-v1), never office semantics;
   // the site-type brief interprets them. Unavailable until migration 0143 is applied (rpcOptional -> not ok).
-  if (periodWindow && (siteType === "warehouse" || siteType === "factory" || siteType === "retail")) {
-    out.site_period = await rpcOptional(sb, "wl_site_period", { p_site_id: siteId, p_days: periodWindow, p_working_only: periodWindow === 7 });
+  if (periodWindow && /\bcalendar days?\b/.test(p) && (siteType === "warehouse" || siteType === "factory" || siteType === "retail")) {
+    out.site_period = await rpcOptional(sb, "wl_site_period", { p_site_id: siteId, p_days: periodWindow, p_working_only: false });
   }
   const visualIntent = /what happened|yesterday|today|activity|people|visitor|staff|opening|closing|restricted|armory|dwell|incident|report|management brief|daily brief|last completed/.test(p);
-  if (visualIntent) {
+  if (visualIntent&&!periodWindow) {
     const visualDate = serviceDayIntent ? lastCompletedBusinessDate : overnightIntent ? calendarYesterday : today;
     out.visual_day = await rpcOptional(sb, "wl_my_visual_day", { p_site_id: siteId, p_date: visualDate });
   }
-  if (reportIntent || serviceDayIntent) {
+  if ((reportIntent || serviceDayIntent)&&!periodWindow) {
     const reportDate = serviceDayIntent ? lastCompletedBusinessDate : overnightIntent ? calendarYesterday : today;
     out.frozen_report = await rpcOptional(sb, "wl_my_report_snapshot", { p_site_id: siteId, p_date: reportDate });
   }
   // A named weekday ("last Saturday") gets that site-local day's governed data, so the model never
   // guesses a date or answers from the wrong day. Business/service-day questions keep their own window.
   out.calendar = recentCalendar(today);
-  const namedDay = serviceDayIntent ? null : resolveNamedDay(prompt, today);
   if (namedDay) {
     out.requested_window = "named_day";
     out.named_day = namedDay;
+    if(reportIntent)out.frozen_report=await rpcOptional(sb,"wl_my_report_snapshot",{p_site_id:siteId,p_date:namedDay});
+    if (restaurantIntent && !periodWindow) out.restaurant_day = await rpcOptional(sb, "wl_restaurant_business_day_v2", { p_site_id: siteId, p_date: namedDay });
     out.daily_intelligence = await rpcOptional(sb, "wl_my_daily_intelligence", { p_site_id: siteId, p_date: namedDay });
     out.visual_day = await rpcOptional(sb, "wl_my_visual_day", { p_site_id: siteId, p_date: namedDay });
   }
-  if (/analytics|trend|visitor flow|vehicle flow|occupancy|busiest|dwell|traffic/.test(p)) {
+  if ((!periodWindow||calendarPeriodIntent)&&/analytics|trend|visitor flow|vehicle flow|occupancy|busiest|dwell|traffic/.test(p)) {
     const days = /30 day|month/.test(p) ? 30 : /7 day|week/.test(p) ? 7 : 1;
     out.analytics = await rpcOptional(sb, "wl_analytics_overview", { p_days: days, p_site_id: siteId });
+  }
+  const occupancyIntent=/occupancy|people seen at once|how many people.*(?:room|area|reception|classroom|floor|view)|peak.*people|people.*peak/.test(p);
+  if (occupancyIntent) {
+    const explicitCompleted=serviceDayIntent&&!businessDateResult?.ok;
+    if(explicitCompleted) out.business_occupancy={ok:false,unavailable:true};
+    else if(periodWindow) out.business_occupancy=calendarPeriodIntent?{ok:false,unavailable:true}:await rpcOptional(sb,"wl_my_room_occupancy_period_v2",{p_site_id:siteId,p_days:periodWindow,p_end_date:lastCompletedBusinessDate});
+    else out.business_occupancy=await rpcOptional(sb,"wl_my_room_occupancy_v2",{p_site_id:siteId,p_date:namedDay||(serviceDayIntent?lastCompletedBusinessDate:null)});
+    if(out.business_occupancy?.ok&&String(out.business_occupancy.data?.site_id)!==String(siteId))out.business_occupancy={ok:false,unavailable:true};
+    out.analytics=null;
+  }
+  // Restaurant business tools are authoritative for covers/sessions.
+  if (restaurantIntent) {
+    if(out.restaurant_day?.ok&&(!restaurantCalendarDayFigures(out.restaurant_day.data,siteId,namedDay||(serviceDayIntent?lastCompletedBusinessDate:null))))out.restaurant_day={ok:false,unavailable:true};
+    if(out.restaurant_period?.ok&&(!restaurantCalendarPeriodFigures(out.restaurant_period.data,siteId,periodWindow)))out.restaurant_period={ok:false,unavailable:true};
+    out.analytics=null;
   }
   return out;
 }
@@ -502,6 +544,13 @@ function visualDayFallback(tools: Json) {
   };
 }
 
+function frozenMeasurementsFallback(prompt:string,ctx:Json,tools:Json){
+  if(!/report|management brief|daily brief|executive summary/.test(prompt.toLowerCase()))return null;
+  const report=tools?.frozen_report?.ok?tools.frozen_report.data:null,b=report?.payload?.business_measurements;
+  if(!b||b.schema!=="business-measurements-v1"||b.site_id!==ctx?.site?.id||b.date!==report.report_date||!Array.isArray(b.measurements))return null;
+  const rows=b.measurements.filter((r:Json)=>typeof r?.label==="string"&&typeof r?.unit==="string"&&typeof r?.denominator_unit==="string"&&typeof r?.value==="number"&&Number.isFinite(r.value)&&r.value>=0&&Number.isSafeInteger(r.denominator)&&r.denominator>0);
+  return {answer:`The saved report for ${b.date} contains ${rows.length?rows.slice(0,8).map((r:Json)=>`${r.label}: ${r.value} ${r.unit} (${r.denominator} ${r.denominator_unit})`).join("; "):"no qualified business measurements"}. Figures describe represented observations; missing measurements are unknown.`,cards:[{type:"report",title:"Saved business measurements",data:{date:b.date,measurements:rows}}],suggestions:["Open the saved report","Check monitoring coverage"],proposed_actions:[{kind:"navigate",label:"Open reports",data:{href:"/reports/"}}],mode:"guided_fallback"};
+}
 function reviewedHistoricalReportFallback(prompt: string, ctx: Json, tools: Json) {
   if (tools?.requested_window !== "last_completed_business_day") return null;
   const r = tools?.frozen_report;
@@ -541,119 +590,80 @@ function reviewedHistoricalReportFallback(prompt: string, ctx: Json, tools: Json
   };
 }
 
-function restaurantPeriodFallback(prompt: string, ctx: Json, tools: Json) {
-  const p = prompt.toLowerCase();
-  const wrapped = tools?.restaurant_period;
-  if (!wrapped?.ok || !wrapped.data?.enabled) return null;
-  if (!/7 day|last 7|week|30 day|last 30|month/.test(p)) return null;
-  const d = wrapped.data || {}, s = d.summary || {}, c = d.comparison || {}, aq = d.analytics_quality || {};
-  const days = Number(d.days || 0), observed = Number(s.observed_service_days || 0);
-  if (!observed) {
-    // Figures not ready is not the same as unmonitored: say what monitoring actually covered.
-    const pm = tools?.period_monitoring;
-    const monitored = pm?.avg_monitored_pct == null ? ""
-      : Number(pm.days_with_monitoring || 0) === 0 ? ` WatchLog could not verify monitoring on any of those days.`
-      : ` The cameras were monitored for about ${pm.avg_monitored_pct}% of service hours across those days.`;
-    return {
-      answer: `Restaurant figures for the last ${days} service days are not ready yet, so I won’t guess demand, covers or service times.${monitored}`,
-      cards: [{ type: "report", title: `${days}-day restaurant review`, data: { period: d.period, summary: s, status: "waiting_for_observations" } }],
-      suggestions: ["Check monitoring coverage", "What can these cameras measure?", "Open Reports"],
-      proposed_actions: [{ kind: "navigate", label: "Open Reports", data: { href: "/reports/" } }],
-      mode: "guided_fallback",
-    };
+function businessOccupancyFallback(tools: Json, ctx: Json) {
+  const wrap=tools?.business_occupancy;
+  if(!wrap)return null;
+  const d=wrap.ok?wrap.data:null;
+  const unavailable={answer:"A confirmed occupancy measurement is not available for this selection. Missing measurements are unknown, not zero.",cards:[],suggestions:["Open Business Insights"],proposed_actions:[{kind:"navigate",label:"Open Business Insights",data:{href:"/analytics/"}}],mode:"guided_fallback"};
+  if(d?.schema==="room-occupancy-v2"){
+    const slots=new Set((d.hour_slots||[]).map((x:Json)=>x.key));
+    const rows=(d.rooms||[]).flatMap((r:Json)=>{
+      const values=Object.entries(r.hours||{}).filter(([k,v]:[string,any])=>slots.has(k)&&Number.isInteger(v?.max)&&v.max>=0).map(([,v]:[string,any])=>v.max);
+      return values.length?[{area:r.room,peak:Math.max(...values),confirmed_hours:values.length}]:[];
+    }).sort((a:Json,b:Json)=>b.peak-a.peak||String(a.area).localeCompare(String(b.area))).slice(0,12);
+    if(!rows.length)return unavailable;
+    return {...unavailable,answer:"For "+customerDate(String(d.date)+"T12:00:00Z",d.timezone||ctx?.site?.timezone)+", the highest observed simultaneous counts in separate views were: "+rows.slice(0,5).map((r:Json)=>r.area+" — "+r.peak+" across "+r.confirmed_hours+" confirmed hours").join("; ")+". These are peaks in individual views, not unique people, combined occupancy or who is present now.",
+      cards:[{type:"report",title:"Measured people by area",data:{date:d.date,window:d.window,areas:rows}}]};
   }
-  const coverage = s.avg_coverage_ratio == null ? null : Math.round(Number(s.avg_coverage_ratio) * 100);
-  const bits = [
-    `estimated covers ${s.total_estimated_covers ?? "—"}`,
-    `average ${s.avg_estimated_covers_per_observed_day ?? "—"} per observed service day`,
-    `served table sessions ${s.served_sessions ?? "—"}`,
-    s.median_observed_time_to_food_minutes == null ? null : `median observed time to food ${s.median_observed_time_to_food_minutes} min`,
-    coverage == null ? null : `figures prepared for about ${coverage}% of service hours`,
-  ].filter(Boolean);
-  const comparison = c.estimated_covers_pct == null ? "" : ` Estimated covers changed ${Number(c.estimated_covers_pct)>0?"+":""}${c.estimated_covers_pct}% versus the previous ${days}-day period.`;
-  const caution = coverage != null && coverage < 70 ? " Coverage is partial, so trend comparisons should be treated cautiously." : "";
-  const qualityRecs = Array.isArray(aq?.recommendations) ? aq.recommendations : [];
-  const highQualityIssues = qualityRecs.filter((x: Json) => x?.severity === "high").length;
-  const qualityText = highQualityIssues
-    ? ` There are ${highQualityIssues} high-priority camera-quality improvement${highQualityIssues===1?"":"s"} affecting how confidently the period can be interpreted.`
-    : "";
-  return {
-    answer: `Across the last ${days} service days, ${bits.join(", ")}.${comparison}${caution}${qualityText}`,
-    cards: [{ type: "report", title: `${days}-day restaurant review`, data: { period: d.period, summary: s, comparison: c, busiest_day: s.busiest_day, busiest_hour: s.busiest_hour } }],
-    suggestions: ["Which hours were busiest?", "Which tables were used most?", "How did service timing change?"],
-    proposed_actions: [{ kind: "navigate", label: "Open Reports", data: { href: "/reports/" } }],
-    mode: "guided_fallback",
-  };
+  if(d?.schema==="room-occupancy-period-v2"){
+    const rows=(d.days||[]).map((day:Json)=>({date:day.date,views:(day.views||[]).filter((r:Json)=>Number.isInteger(r.peak)&&r.peak>=0&&Number(r.confirmed_hours)>0).map((r:Json)=>({area:r.room,peak:r.peak,confirmed_hours:r.confirmed_hours}))}));
+    const confirmed=rows.filter((r:Json)=>r.views.length).length;
+    if(!confirmed)return unavailable;
+    return {...unavailable,answer:"There are confirmed per-view people counts on "+confirmed+" of "+rows.length+" selected configured business days. The period comparison in Business Insights keeps missing days blank and does not add overlapping views. These figures do not establish attendance or whole-site occupancy.",cards:[{type:"report",title:"Measured business-day occupancy",data:{days:rows}}]};
+  }
+  return unavailable;
+}
+
+function restaurantPeriodFallback(prompt: string, ctx: Json, tools: Json) {
+  const p=prompt.toLowerCase();
+  if (!/7 day|last 7|week|30 day|last 30|month/.test(p) || String(ctx?.business_context?.site_type||"").toLowerCase()!=="restaurant") return null;
+  if (!tools?.restaurant_period) return null;
+  const figures=restaurantCalendarPeriodFigures(tools.restaurant_period?.ok?tools.restaurant_period.data:null);
+  const bits=figures?[figures.averageCovers==null?null:"average estimated covers "+figures.averageCovers+" per represented day with qualifying covers ("+figures.coverDays+" days)",
+    figures.averageSessions==null?null:"average table sessions "+figures.averageSessions,
+    figures.averageParty==null?null:"average party size "+figures.averageParty+" across "+figures.partySamples+" qualifying sessions",
+    figures.firstService==null?null:"median time to first visible service "+figures.firstService+" minutes across "+figures.firstSamples+" qualifying sessions",
+    figures.food==null?null:"median time to visible served items "+figures.food+" minutes across "+figures.foodSamples+" qualifying sessions"].filter(Boolean):[];
+  return {answer:figures&&bits.length?"Across "+figures.represented+" of "+figures.days+" requested completed service days with qualifying sessions: "+bits.join("; ")+". Missing or unreconciled days are not zero demand.":"A reliable reconciled restaurant trend is not available for this period yet. Missing days are unknown, not zero demand.",
+    cards:figures?[{type:"report",title:"Reconciled restaurant review",data:figures}]:[],
+    suggestions:["Open Reports","What can these cameras measure?"],proposed_actions:[{kind:"navigate",label:"Open Reports",data:{href:"/reports/"}}],mode:"guided_fallback"};
 }
 
 function restaurantFallback(prompt: string, ctx: Json, tools: Json) {
-  const p = prompt.toLowerCase();
-  if (String(ctx?.business_context?.site_type || "").toLowerCase() !== "restaurant") return null;
+  const p=prompt.toLowerCase();
+  if (String(ctx?.business_context?.site_type||"").toLowerCase()!=="restaurant") return null;
   if (!/restaurant|table|diner|customer|cover|served|food|service|kitchen|handoff|counter|utili[sz]ation|busy|busiest|quiet|slow|wait|footfall|occup/.test(p)) return null;
-  const wrapped = tools?.restaurant_day;
-  if (!wrapped?.ok || !wrapped.data?.enabled) return null;
-  const d = wrapped.data || {}, q = d.data_quality || {}, sessions = d.sessions || {}, aq = d.analytics_quality || {};
-  const hourly = Array.isArray(d.hourly) ? d.hourly.filter((h: Json) => Number(h?.samples || 0) > 0) : [];
-  const floors = Array.isArray(d.floors) ? d.floors.filter((x: Json) => Number(x?.samples || 0) > 0) : [];
-  const coverage = q.business_analytics_coverage_ratio == null ? null : Number(q.business_analytics_coverage_ratio);
-  const observations = Number(q.camera_observations || 0);
-  if (!observations) {
-    return {
-      answer: "Restaurant figures for this service day are not ready yet, so I won’t guess customer, table or service numbers.",
-      cards: [{ type: "report", title: "Restaurant operations", data: { service_date: d.service_date, coverage: q, status: "waiting_for_observations" } }],
-      suggestions: ["Check camera coverage", "Open Reports", "What can these cameras measure?"],
-      proposed_actions: [{ kind: "navigate", label: "Open Reports", data: { href: "/reports/" } }],
-      mode: "guided_fallback",
-    };
-  }
-  const peakVisible = hourly.reduce((m: number, h: Json) => Math.max(m, Number(h?.peak_visible_customers || 0)), 0);
-  const peakTables = hourly.reduce((m: number, h: Json) => Math.max(m, Number(h?.peak_occupied_tables || 0)), 0);
-  const serviceLabel = d.service_date ? customerDate(String(d.service_date) + "T12:00:00Z", ctx?.site?.timezone) : "the selected";
-  const bits = [
-    hourly.length ? `peak visible diners ${peakVisible}` : null,
-    hourly.length ? `peak occupied tables ${peakTables}` : null,
-    sessions.estimated_covers != null ? `estimated covers ${sessions.estimated_covers}` : null,
-    sessions.served_sessions != null ? `served table sessions ${sessions.served_sessions}` : null,
-    sessions.median_observed_time_to_food_minutes != null ? `median observed time to food ${sessions.median_observed_time_to_food_minutes} min` : null,
-  ].filter(Boolean);
-  const coverageText = coverage == null ? "" : coverage < 0.7
-    ? " Coverage is partial, so comparisons should be treated cautiously."
-    : "";
-  const qualityRecs = Array.isArray(aq?.recommendations) ? aq.recommendations : [];
-  const highQualityIssues = qualityRecs.filter((x: Json) => x?.severity === "high").length;
-  const qualityText = highQualityIssues
-    ? ` Camera analytics quality needs attention: ${highQualityIssues} high-priority camera improvement${highQualityIssues===1?"":"s"} are documented in the report, so count/service conclusions should be treated cautiously until those are addressed.`
-    : "";
-  return {
-    answer: bits.length ? `For the ${serviceLabel} service day, ${bits.join(", ")}.${coverageText}${qualityText}`
-      : `Restaurant observations are available for the ${serviceLabel} service day, but a complete site-level dining composite is not available yet.${coverageText}${qualityText}`,
-    cards: [{ type: "report", title: "Restaurant operations", data: {
-      service_date: d.service_date, hourly, floors, tables: d.tables || [], sessions,
-      data_quality: q, analytics_quality: aq,
-      measurement_note: "Visible diners are concurrent visible people, estimated covers are camera-derived, and observed time to food is not POS order-to-serve time."
-    } }],
-    suggestions: ["Which floor was busiest?", "Which tables were used most?", "Was observed service time slow?"],
-    proposed_actions: [{ kind: "navigate", label: "Open Reports", data: { href: "/reports/" } }],
-    mode: "guided_fallback",
-  };
+  const wrapped=tools?.restaurant_day;
+  if (!wrapped) return null;
+  const f=restaurantCalendarDayFigures(wrapped.ok?wrapped.data:null);
+  const bits=f?[f.covers==null?null:"estimated covers "+f.covers+" across "+f.coverSamples+" qualifying sessions",
+    f.sessions==null?null:"estimated table sessions "+f.sessions,
+    f.averageParty==null?null:"average party size "+f.averageParty+" across "+f.partySamples+" qualifying sessions",
+    f.firstService==null?null:"median time to first visible service "+f.firstService+" minutes across "+f.firstSamples+" qualifying sessions",
+    f.food==null?null:"median time to visible served items "+f.food+" minutes across "+f.foodSamples+" qualifying sessions",
+    f.dwell==null?null:"median minimum observed dwell "+f.dwell+" minutes across "+f.dwellSamples+" qualifying sessions"].filter(Boolean):[];
+  return {answer:f&&bits.length?"For "+(f.date||"the selected service day")+" ("+(f.scope==="full_service_day"?"supported full service day":"represented service period")+"): "+bits.join("; ")+". These are camera-derived estimates and observed timings, not POS sales, unique customers or ticket times.":"Restaurant session figures are unavailable for this service day. A confirmed physical-table mapping and qualifying sessions are required; I won't guess or sum overlapping views.",
+    cards:f?[{type:"report",title:"Reconciled dining sessions",data:f}]:[],
+    suggestions:["Open Reports","Review available business measurements"],proposed_actions:[{kind:"navigate",label:"Open Reports",data:{href:"/reports/"}}],mode:"guided_fallback"};
 }
 
 function officePeriodFallback(prompt: string, ctx: Json, tools: Json) {
-  const p = prompt.toLowerCase(), wrapped = tools?.office_period;
-  if (!wrapped?.ok || !wrapped.data?.enabled) return null;
-  if (!/7 day|last 7|week|30 day|last 30|month/.test(p)) return null;
-  const d=wrapped.data||{},s=d.summary||{},c=d.comparison||{};
-  const days=Number(s.days||0),coverage=s.avg_coverage_ratio==null?null:Math.round(Number(s.avg_coverage_ratio)*100);
-  const coverageText=coverage==null?"coverage is unavailable":`average monitoring coverage was ${coverage}%`;
-  const change=c.coverage_delta_points==null?"":` Coverage changed ${Number(c.coverage_delta_points)>0?"+":""}${c.coverage_delta_points} points versus the previous comparable period.`;
-  const caution=coverage!=null&&coverage<70?" Coverage is limited, so activity and incident comparisons should be treated cautiously.":"";
-  return {
-    answer:`Across this ${days}-day office review, ${coverageText}, with ${s.incidents_total??0} alert/incident item${Number(s.incidents_total||0)===1?"":"s"}, ${s.critical_total??0} critical-attention item${Number(s.critical_total||0)===1?"":"s"}, and ${s.after_hours_total??0} after-hours observation${Number(s.after_hours_total||0)===1?"":"s"}.${change}${caution} Activity detections are not unique people, and role-specific conclusions still depend on confirmed physical camera mapping.`,
-    cards:[{type:"report",title:`Office ${days}-day review`,data:{period:d.period,summary:s,comparison:c,daily:d.daily}}],
-    suggestions:["Which days had the weakest coverage?","Were there after-hours exceptions?","What should management improve?"],
-    proposed_actions:[{kind:"navigate",label:"Open Reports",data:{href:"/reports/"}}],
-    mode:"guided_fallback",
-  };
+  if(tools?.requested_window!=="completed_business_period")return null;
+  const d=tools?.period_monitoring;
+  const requested=d?.days;
+  if(![7,30].includes(requested))return null;
+  const selected=d?.selected_days??0,known=d?.known_days??0;
+  let answer=!d?.selection_available||!selected
+    ? "WatchLog could not establish the requested completed business dates. Check the operating calendar; I won't infer activity or coverage."
+    : "Of the requested "+requested+" completed business days, "+selected+" were selected from the operating calendar and "+known+" have verified daily coverage.";
+  if(d?.avg_monitored_pct!=null&&known>0){
+    const basis=d.coverage_basis==="camera_time"?"camera-time":"time";
+    answer+=" The average "+basis+" coverage across those "+known+" verified daily ratios was "+d.avg_monitored_pct+"%.";
+  }else if(selected)answer+=" A comparable average is unavailable.";
+  answer+=" Unknown periods are not zero activity. A reliable business-period comparison of incident, people or operational totals cannot be established from these coverage figures.";
+  return {answer,cards:d?.selection_available?[{type:"coverage",title:"Completed business-day monitoring",data:d}]:[],
+    suggestions:["Check monitoring coverage","Open business insights","Review saved reports"],
+    proposed_actions:[{kind:"navigate",label:"Open Business Insights",data:{href:"/analytics/"}}],mode:"guided_fallback"};
 }
 
 function businessDayMonitoringFallback(prompt: string, ctx: Json, tools: Json) {
@@ -662,11 +672,12 @@ function businessDayMonitoringFallback(prompt: string, ctx: Json, tools: Json) {
   if (!/fully monitored|monitored|monitoring|coverage|unverified|downtime|missed|gap|gaps/.test(p)) return null;
 
   const wrapped = tools?.business_day_monitoring;
-  if (!wrapped?.ok || !wrapped.data) return null;
-  const d = wrapped.data || {}, coverage = d.coverage || {}, classes = coverage.classes || {};
-  const ratio = Number(classes.total_coverage_ratio ?? coverage.coverage_ratio ?? 0);
-  const pct = Number.isFinite(ratio) ? Math.round(ratio * 100) : null;
-  const fully = d.fully_monitored === true;
+  const qualified=monitoringDay(wrapped,tools.site_id,tools.last_completed_business_date);
+  if (!wrapped?.ok || !wrapped.data || qualified.monitored_pct===null) return {answer:"WatchLog cannot confirm monitoring coverage for the last completed business day. Unverified time is not treated as no activity.",cards:[],suggestions:["Open reports","Check monitoring"],proposed_actions:[{kind:"navigate",label:"Open Reports",data:{href:"/reports/"}}],mode:"guided_fallback"};
+  const d = wrapped.data || {}, coverage = d.coverage || {};
+  const ratio = typeof coverage.coverage_ratio==="number"?coverage.coverage_ratio:NaN;
+  const pct=qualified.monitored_pct;
+  const fully=qualified.fully_monitored;
   const win = d.window || {};
   const gaps = Array.isArray(coverage.gaps) ? coverage.gaps : [];
   const visual = d.visual_review || {};
@@ -683,9 +694,13 @@ function businessDayMonitoringFallback(prompt: string, ctx: Json, tools: Json) {
   const siteType = String(ctx?.business_context?.site_type || "").toLowerCase();
   const dayLabel = siteType === "restaurant" ? "service day" : "business day";
 
-  let answer = fully
-    ? `Yes. The last completed ${dayLabel} was fully monitored from ${customerTime(win.from, tz)} to ${customerTime(win.to, tz)}.`
-    : `No. The last completed ${dayLabel} was not fully monitored. WatchLog could verify about ${pct == null ? "part of" : pct + "% of"} the configured ${customerTime(win.from, tz)}–${customerTime(win.to, tz)} window.`;
+  const windows=Array.isArray(d.observed_windows)?d.observed_windows:[];
+  const period=windows.length>1?"across the configured operating intervals":`from ${customerTime(win.from, tz)} to ${customerTime(win.to, tz)}`;
+  let answer = fully===true
+    ? `Yes. The last completed ${dayLabel} was fully monitored ${period}.`
+    : fully===false
+      ? `No. The last completed ${dayLabel} was not fully monitored. WatchLog could verify ${pct==null?"only part": "about "+pct+"%"} of ${coverage.coverage_basis==="camera_time"?"camera coverage during the configured operating intervals":"the configured operating intervals"}.`
+      : `WatchLog cannot establish whether the last completed ${dayLabel} was fully monitored.`;
 
   if (!fully && gapText.length) answer += ` The unverified periods were approximately ${gapText.join(" and ")}.`;
   if (reviewedComplete) {
@@ -727,13 +742,14 @@ function dailyFallback(tools: Json) {
   const datasets = daily?.interpretation === "overnight_window" ? [unwrap(daily.yesterday), unwrap(daily.today)].filter(Boolean) : [unwrap(daily)].filter(Boolean);
   if (!datasets.length) return null;
   const incidents = datasets.flatMap((d: Json) => Array.isArray(d?.incidents) ? d.incidents : []);
-  const attention = datasets.reduce((n: number, d: Json) => n + Number(d?.attention?.incidents_total || 0), 0);
+  const counts=datasets.map((d:Json)=>d?.attention?.incidents_total);
+  const attention=counts.every((n:any)=>Number.isInteger(n)&&n>=0)?counts.reduce((n:number,x:number)=>n+x,0):null;
   const caveats = [...new Set(datasets.flatMap((d: Json) => Array.isArray(d?.honesty) ? d.honesty : []))];
   const overnight = daily?.interpretation === "overnight_window";
   const lastCompleted = tools?.requested_window === "last_completed_business_day";
-  const label = overnight ? "For the overnight period" : lastCompleted ? "For the last completed business day" : "For today";
+  const label = overnight ? "Across the two calendar dates associated with the overnight question (not an isolated overnight interval)" : lastCompleted ? "On the selected business date (calendar-date observations, not a filtered operating interval)" : tools?.named_day ? "On "+tools.named_day : "For today";
   return {
-    answer: `${label}, there ${attention === 1 ? "is" : "are"} ${attention} item${attention === 1 ? "" : "s"} that may need attention.${caveats.length ? ` ${String(caveats[0])}` : ""}`,
+    answer: `${label}, ${attention===null?"the number of attention items could not be confirmed":`there ${attention===1?"is":"are"} ${attention} listed attention item${attention===1?"":"s"}`}. This is not confirmation of complete monitoring or site safety.${caveats.length ? ` ${String(caveats[0])}` : ""}`,
     cards: [{ type: "incident", title: overnight ? "Overnight intelligence" : lastCompleted ? "Last completed business day" : "Today's intelligence", data: { incidents: incidents.slice(0, 8), attention } }, ...(datasets[0]?.coverage ? [{ type: "coverage", title: "Monitoring coverage", data: datasets[0].coverage }] : [])],
     suggestions: ["Show the attention items", "Explain monitoring coverage", "What should management improve?"],
     proposed_actions: [{ kind: "navigate", label: "Open Reports", data: { href: "/reports/" } }], mode: "guided_fallback",
@@ -742,8 +758,14 @@ function dailyFallback(tools: Json) {
 function fallback(prompt: string, ctx: Json, tools: Json) {
   const p = prompt.toLowerCase(), cameras = ctx?.cameras || [], faults = ctx?.faults || [], recorder = ctx?.recorder || {}, recorders = Array.isArray(ctx?.recorders) ? ctx.recorders : [], coverage = ctx?.coverage || {};
   const multiRecorder = recorders.length > 1;
+  if(tools?.saved_report_scope)return savedReportAnswer(tools.saved_report_scope,tools.frozen_report,tools.site_id,prompt);
+  const savedMeasurements=frozenMeasurementsFallback(prompt,ctx,tools);
+  if(savedMeasurements&&!/monitoring|coverage|security|incident|priority action/.test(p))return savedMeasurements;
   const serviceMonitoring = businessDayMonitoringFallback(prompt, ctx, tools);
   if (serviceMonitoring) return serviceMonitoring;
+  if(tools?.requested_window==="completed_business_period"&&/monitoring|monitored|coverage|unverified|downtime|missed|gaps?/.test(p)){
+    const monitoring=officePeriodFallback(prompt,ctx,tools);if(monitoring)return monitoring;
+  }
   if (tools?.evidence) {
     const ev = tools.evidence, sum = evidenceSummary(ev);
     const hasEvidence = sum.events > 0 || (Array.isArray(ev?.bundles) && ev.bundles.length > 0);
@@ -763,6 +785,8 @@ function fallback(prompt: string, ctx: Json, tools: Json) {
     const steps = ctx?.onboarding?.steps || [], next = steps.find((s: Json) => !s?.done), advice = tools?.setup_advisor || deterministicSetupAdvice(ctx);
     return { answer: next ? `The next setup step is ${String(next.label || next.key).toLowerCase()}.` : "The main setup is complete. I can help you fine-tune the cameras, monitoring and reports for this site.", cards: [{ type: "setup", title: "WatchLog setup", data: { steps, recorder: multiRecorder ? undefined : ([recorder.vendor, recorder.model].filter(Boolean).join(" ") || "Not identified"), recorders: multiRecorder ? recorders : undefined, cameras_discovered: cameras.length, cameras_monitored: cameras.filter((c: Json) => c.monitor).length, recommendation_summary: advice?.recommendations, software_analytics: advice?.software_analytics, human_questions: advice?.human_questions } }], suggestions: next ? ["Continue setup", "Check my cameras", multiRecorder ? "What can each recorder support?" : "What can my recorder support?"] : ["What happened today?", "Check site health"], proposed_actions: [{ kind: "navigate", label: "Open guided setup", data: { href: "/setup/" } }], mode: "guided_fallback" };
   }
+  const occupancy=businessOccupancyFallback(tools,ctx);
+  if(occupancy&&!/\b(?:saved|completed) report\b/.test(p))return occupancy;
   const restaurantPeriod = restaurantPeriodFallback(prompt, ctx, tools);
   if (restaurantPeriod) return restaurantPeriod;
   const officePeriod = officePeriodFallback(prompt, ctx, tools);
@@ -807,7 +831,7 @@ function sanitizeResult(value: any) {
   const suggestions = (Array.isArray(src.suggestions) ? src.suggestions : []).map(String).map((s: string) => applyCustomerVocabulary(s.slice(0, 140))).filter(Boolean).slice(0, 4);
   const proposed_actions = (Array.isArray(src.proposed_actions) ? src.proposed_actions : []).filter((a: Json) => ACTION_KINDS.has(String(a?.kind || ""))).slice(0, 4).map((a: Json) => {
     const kind = String(a.kind), label = String(a.label || "Continue").slice(0, 100), data = a.data && typeof a.data === "object" ? { ...a.data } : {};
-    if (kind === "navigate") data.href = SAFE_HREFS.has(String(data.href || "")) ? String(data.href) : "/ai/";
+    if (kind === "navigate") { const href=String(data.href||""); data.href=SAFE_HREFS.has(href)||/^\/reports\/\?view=yesterday(?:&date=\d{4}-\d{2}-\d{2})?$/.test(href)?href:"/ai/"; }
     if (kind === "setup_context" || kind === "setup_camera") data.href = "/setup/";
     if (kind === "watchlog_rule") data.href = "/analytics/studio/";
     if (kind === "site_control_proposal") data.href = "/site-control/";
@@ -824,11 +848,11 @@ async function loadEvidence(sb: any, prompt: string, siteId: string, ctx: Json, 
   const businessDayIntent = tools?.requested_window === "last_completed_business_day" || /\byesterday\b|last completed|last working day|previous working day|last service day/i.test(prompt);
   if (businessDayIntent) {
     const businessDate = String(tools?.last_completed_business_date || "").trim();
-    const win = await rpcOptional(sb, "wl_my_business_day_window", {
-      p_site_id: siteId,
-      p_date: businessDate || null,
-    });
-    if (win?.ok && win.data?.from && win.data?.to) {
+    if(!businessDate)return null;
+    const win = await rpcOptional(sb, "wl_my_business_day_v2", {p_site_id:siteId,p_date:businessDate});
+    // The evidence viewer currently supports a single continuous window. Do not
+    // retrieve an unapproved break or use a calendar-day fallback for split shifts.
+    if(win?.ok && win.data?.schema==="business-day-v2" && win.data?.site_id===siteId && win.data?.date===businessDate && win.data?.complete===true && win.data?.state==="scheduled" && win.data?.windows?.length===1 && win.data?.from && win.data?.to) {
       const cameraId = resolveCameraId(prompt, ctx?.cameras || []);
       const idx = await rpcOptional(sb, "wl_ai_evidence_index", {
         p_site_id: siteId,
@@ -848,7 +872,7 @@ async function loadEvidence(sb: any, prompt: string, siteId: string, ctx: Json, 
           from: String(win.data.from),
           to: String(win.data.to),
           label: "last completed business day",
-          business_date: win.data.business_date || businessDate || null,
+          business_date: businessDate,
         },
         camera_id: cameraId,
         index: index.slice(0, 20),
@@ -856,6 +880,7 @@ async function loadEvidence(sb: any, prompt: string, siteId: string, ctx: Json, 
       };
     }
   }
+  if(businessDayIntent)return null;
   return retrieveEvidence((name, args) => rpcOptional(sb, name, args), prompt, siteId, ctx, new Date());
 }
 function buildMessages(context: Json, tools: Json, history: any[]): ChatMessage[] {
@@ -905,6 +930,9 @@ async function routeChat(opts: {
   // Status/health/coverage questions: WatchLog computes the verified answer first (no evidence
   // workspace access). The model then answers with that verified result plus the harness and tenant
   // context; if no model is reachable, the verified answer itself is returned.
+  // Explicit saved-report questions must never trigger evidence retrieval or a model
+  // that can mix current context with the selected historical revision.
+  if(tools?.saved_report_scope)return {result:sanitizeResult(savedReportAnswer(tools.saved_report_scope,tools.frozen_report,siteId,prompt)),audit:baseAudit(mode,"no_model",{outcome:"deterministic",tool_calls:toolCalls})};
   const statusOnly = noModelIntent(prompt);
   const verified = statusOnly ? sanitizeResult(fallback(prompt, context, tools)) : null;
   const baseTools = verified ? { ...tools, verified_status_answer: { answer: verified.answer, cards: verified.cards } } : tools;
@@ -1056,7 +1084,7 @@ Deno.serve(async (req) => {
 
     // 0181: a question that needs someone to look at the cameras is queued for the next hourly
     // review; the answer is posted in this conversation. The customer is told when to expect it.
-    if (visualReviewIntent(prompt) && !internalMechanicsIntent(prompt)) {
+    if (visualReviewIntent(prompt) && !internalMechanicsIntent(prompt) && !savedReportScope(prompt,"9999-12-31")) {
       const queued = await sb.rpc("wl_review_request_create", { p_site_id: siteId, p_conversation_id: conversationId, p_question: prompt });
       const ack = queued.error ? reviewRequestRefused(String(queued.error?.message || "")) : reviewRequestAck();
       try {

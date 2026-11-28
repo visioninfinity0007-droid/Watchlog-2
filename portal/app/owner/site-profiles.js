@@ -17,6 +17,7 @@ const STUDIO_ALIAS = { office_commercial: "office", warehouse_logistics: "wareho
 export function resolveSiteType(contextType, studioType) {
   const c = String(contextType || "").toLowerCase();
   if (BUSINESS_TYPES.includes(c)) return c;
+  if (c === "clinic" || c === "other") return "general";
   const s = STUDIO_ALIAS[String(studioType || "").toLowerCase()];
   return s || "general";
 }
@@ -225,7 +226,8 @@ export function siteProfile(siteType) {
 //   general    -> generic attention, coverage and activity-rule view
 export function selectSiteProfile({ restaurantConfig, contextType, studioType } = {}) {
   const calibrated = !!(restaurantConfig && restaurantConfig.enabled === true);
-  const profile = siteProfile(calibrated ? "restaurant" : resolveSiteType(contextType, studioType));
+  const explicitGeneral = ["clinic","other"].includes(String(contextType||"").toLowerCase());
+  const profile = siteProfile(explicitGeneral ? "general" : calibrated ? "restaurant" : resolveSiteType(contextType, studioType));
   const composer = profile.requires === "restaurant_config" && !calibrated ? "general" : profile.composer;
   return { ...profile, composer };
 }
@@ -244,9 +246,23 @@ export function periodMeasure(profile) {
 // previous. Unassigned or unmapped purposes are not attributed to any area.
 export function periodAreas(profile, period) {
   if (!acceptPeriod(profile, period) || !Array.isArray(period.summary?.by_purpose)) return [];
-  const sum = rows => { const out = {}; for (const r of rows || []) { const z = zoneFor(profile, r.purpose); if (z) out[z] = (out[z] || 0) + Number(r.episodes || 0) + Number(r.vehicle_episodes || 0); } return out; };
-  const cur = sum(period.summary.by_purpose), prev = sum(period.previous_period?.by_purpose);
-  return (profile.zones || []).filter(z => z.key in cur || z.key in prev).map(z => ({ key: z.key, label: z.label, current: cur[z.key] || 0, previous: prev[z.key] || 0, delta: (cur[z.key] || 0) - (prev[z.key] || 0), operational: !!z.operational }));
+  const sum = rows => {
+    const out = {};
+    for (const r of rows || []) {
+      const z=zoneFor(profile,r.purpose); if(!z)continue;
+      const bucket=out[z]||(out[z]={people:[],vehicles:[]});
+      bucket.people.push(typeof r.episodes==="number"&&Number.isFinite(r.episodes)&&r.episodes>=0?r.episodes:null);
+      bucket.vehicles.push(typeof r.vehicle_episodes==="number"&&Number.isFinite(r.vehicle_episodes)&&r.vehicle_episodes>=0?r.vehicle_episodes:null);
+    }
+    return out;
+  };
+  const total = (values) => values?.length&&values.every(v=>v!==null)?values.reduce((a,b)=>a+b,0):null;
+  const cur=sum(period.summary.by_purpose),prev=sum(period.previous_period?.by_purpose);
+  return (profile.zones||[]).filter(z=>z.key in cur||z.key in prev).map(z=>{
+    const current=total(cur[z.key]?.people),previous=total(prev[z.key]?.people);
+    return {key:z.key,label:z.label,current,previous,delta:current===null||previous===null?null:current-previous,
+      vehicleCurrent:total(cur[z.key]?.vehicles),vehiclePrevious:total(prev[z.key]?.vehicles),operational:!!z.operational};
+  });
 }
 
 // ---------------------------------------------------------------------------------------------

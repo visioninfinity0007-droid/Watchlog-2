@@ -107,23 +107,23 @@ def run() -> int:
             pr = as_auth(owner, "select wl_my_people_productivity(%s,%s::date,%s::date)", site, d, d)[0]
             p = {x["name"]: x for x in pr["people"]}
             ah = p["Ahmed"]
-            step(float(ah["hours_on_site"]) == 5.5 and float(ah["hours_in_working_hours"]) == 5.0,
-                 "Ahmed: 5.5 h on site, 5.0 h of it within working hours",
+            step(ah["minutes_on_site"] == 600 and ah["minutes_in_hours"] == 540 and float(ah["hours_on_site"]) == 10.0 and float(ah["hours_in_working_hours"]) == 9.0,
+                 "Ahmed: first-to-last sighting span 10 h; 9 h overlaps the configured schedule, not hours worked",
                  json.dumps({k: ah[k] for k in ("hours_on_site", "hours_in_working_hours")}))
-            step(ah["longest_away_minutes"] == 240,
-                 "Ahmed's longest time away from his work area in working hours: 14:00 to closing, 240 min",
-                 str(ah["longest_away_minutes"]))
-            step(float(ah["hours_in_work_area"]) == 1.25, "Ahmed: five work-area quarter-hours", str(ah["hours_in_work_area"]))
-            step(p["Bilal"]["longest_away_minutes"] is None and float(p["Bilal"]["hours_on_site"]) == 0.5,
-                 "Bilal has no work area: no time-away figure; half an hour on site", json.dumps(p["Bilal"]))
-            step(float(pr["working_hours"]) == 9.0 and float(pr["staffed_hours"]) == 5.0,
-                 "the site: 5.0 staffed hours of 9 working hours",
-                 json.dumps({k: pr[k] for k in ("working_hours", "staffed_hours")}))
+            step(ah["longest_away_minutes"] is None and ah["hours_in_work_area"] is None,
+                 "no inferred time away or work-area duration from intermittent sightings")
+            step(ah["work_area_sightings"] == 5 and ah["work_area_set"] is True, "five confirmed work-area sightings, not a duration", str(ah["work_area_sightings"]))
+            step(p["Bilal"]["longest_away_minutes"] is None and p["Bilal"]["hours_in_work_area"] is None and p["Bilal"]["work_area_sightings"] == 0 and float(p["Bilal"]["hours_on_site"]) == 0.5,
+                 "Bilal has no configured work area; half-hour first-to-last span only", json.dumps(p["Bilal"]))
+            step(float(pr["working_hours"]) == 9.0 and float(pr["staffed_hours"]) == 9.5 and pr["method"] == "first recognised to last recognised each day, site time"
+                 and pr["staffed_hours_basis"] == "sum_of_individual_first_to_last_sighting_spans_within_schedule_not_site_staffed_time",
+                 "legacy staff-span sum is not site staffed time; retain explicit method for old consumers",
+                 json.dumps({k: pr[k] for k in ("working_hours", "staffed_hours", "method")}))
             cur.execute("update site_business_context set open_time=null, close_time=null where site_id=%s", (site,))
             pr = as_auth(owner, "select wl_my_people_productivity(%s,%s::date,%s::date)", site, d, d)[0]
             step(pr["working_hours"] is None and pr["staffed_hours"] is None
                  and all(x["longest_away_minutes"] is None and x["hours_in_working_hours"] is None for x in pr["people"]),
-                 "without working hours there are no working-hours figures, never a made-up number")
+                 "without a schedule both individual working-hour spans and legacy aggregate remain unknown")
         finally:
             conn.rollback()
     ok = all(STEPS) and bool(STEPS)

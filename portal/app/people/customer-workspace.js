@@ -10,7 +10,7 @@ import {OwnerPage,SiteSelect,Lead,Section,Row,Status,Empty,Loading,Notice,Summar
 import {fileToJpegB64} from "../../lib/face-photo";
 import {siteDateTime,calendarDate,clock12} from "../time";
 
-const TABS=[["people","People"],["today","Attendance & headcount"],["productivity","Productivity"],["checks","Check names"]];
+const TABS=[["people","People"],["today","Staff observed"],["productivity","Presence history"],["checks","Check names"]];
 const LEVELS=[["looser","Looser"],["standard","Standard"],["stricter","Stricter"],["strictest","Strictest"]];
 
 export function localDate(timeZone,offsetDays=0){
@@ -24,19 +24,14 @@ export function minutesLabel(m){
 }
 export function attendanceNote(p){
   if(!p.present)return"Not seen";
-  return [p.late?"Late":null,p.left_early?"Left early":null].filter(Boolean).join(" · ")||"On time";
+  return "Recognised";
 }
 export function nextLevel(current,direction){
   const order=["looser","standard","stricter","strictest"],i=Math.max(0,order.indexOf(current||"standard"));
   return order[Math.max(0,Math.min(order.length-1,i+(direction==="stricter"?1:-1)))];
 }
 // Text for the sign at each entrance (the plan: signage text supplied to the tenant).
-export const SIGN_TEXT="This site uses CCTV with staff recognition. Our cameras recognise members of staff who have agreed to it, to record attendance. Visitors are not identified. Please ask at reception if you have any questions.";
-export function staffedLine(pr){
-  if(!pr||pr.working_hours==null||pr.staffed_hours==null)return null;
-  const w=Number(pr.working_hours),st=Number(pr.staffed_hours);if(!w)return null;
-  return{value:st.toFixed(1)+" of "+w.toFixed(0)+" h",label:"Staffed during working hours",note:Math.round(st/w*100)+"% of working hours had staff on site"};
-}
+export const SIGN_TEXT="This site uses CCTV with staff recognition. Our cameras recognise members of staff who have agreed to it, to record when they are recognised, not to establish attendance. Visitors who are not enrolled with consent are not identified. Please ask at reception if you have any questions.";
 export function monthLine(p,att){
   if(p?.days_present_month==null||att?.month_working_days==null)return"—";
   return p.days_present_month+" of "+att.month_working_days+(Number(att.month_working_days)===1?" day":" days");
@@ -345,7 +340,7 @@ export default function CustomerPeople(){
   const summary=enabled&&people?<Summary items={[
     {value:String(listed.length),label:"People on the list"},
     {value:String(ready),label:"Ready to be recognised"},
-    {value:headcount&&headcount.is_today!==false&&headcount.staff_on_site_now!=null?String(headcount.staff_on_site_now):"—",label:"Staff on site now",note:headcount&&headcount.is_today===false?"only shown for today":"recognised in the last hour"},
+    {value:headcount&&headcount.is_today!==false&&headcount.staff_on_site_now!=null?String(headcount.staff_on_site_now):"—",label:"Staff observed recently",note:headcount&&headcount.is_today===false?"only shown for today":"recognised in the last hour"},
   ]}/>:null;
 
   return <OwnerPage active="People" email={email} siteId={siteId}
@@ -356,13 +351,13 @@ export default function CustomerPeople(){
     {note&&<Notice>{note}</Notice>}
     {!canManage&&<Notice>Only an owner or admin can see and manage people.</Notice>}
     {!settings?<Loading label="Loading people"/>:!enabled?<>
-      <Lead tone="unknown" title="Recognise your staff, count visitors and see attendance"
-        body="WatchLog recognises the people you add, from your cameras. You get attendance, headcount and time in work areas. Everyone not on your list is counted as a visitor and never named."/>
+      <Lead tone="unknown" title="Review staff observations and manage approved recognition"
+        body="WatchLog recognises the people you add, from your cameras. You can review recorded staff observations and when people were recognised. People not recognised from the approved list remain unidentified."/>
       <Section first title="How it works">
         <ol style={{margin:0,paddingLeft:20,display:"grid",gap:6,maxWidth:640}}>
           <li>Put up the sign at each entrance and turn people recognition on below.</li>
           <li>Add each person: their name, 3 to 5 clear photos of their face, and their written consent.</li>
-          <li>WatchLog recognises them on your cameras and fills in attendance, headcount and productivity. Everyone else is counted as a visitor and never named.</li>
+          <li>WatchLog recognises them on your cameras and shows recorded staff observations. People not recognised from the approved list remain unidentified.</li>
         </ol>
       </Section>
       <Section title="Turn on people recognition for this site">
@@ -448,7 +443,7 @@ export default function CustomerPeople(){
               <button type="button" className="ow-btn quiet small" onClick={()=>setArea(null)}>Cancel</button></div></fieldset>}
         </Section>
         <Section title="People recognition" note={site?.name}>
-          <div className="ow-rows"><Row compact tone="ok" title="On for this site" body="Faces are matched only against your own list. Everyone else is counted as a visitor and never named."
+          <div className="ow-rows"><Row compact tone="ok" title="On for this site" body="Faces are matched only against your own list. People not recognised from the approved list remain unidentified."
             action={canManage?<button type="button" className="ow-btn quiet small" disabled={busy==="module"} onClick={()=>setModule(false)}>Turn off</button>:null}/></div>
           <div style={{marginTop:12,maxWidth:640}}><p style={{margin:"0 0 8px",fontWeight:600}}>Text for the sign at each entrance</p>{signBlock}</div>
         </Section>
@@ -456,13 +451,12 @@ export default function CustomerPeople(){
 
       {tab==="today"&&<>
         <DayBar day={day} setDay={setDay} tz={tz} id="people-day"/>
-        {!attendance?<Loading label="Loading attendance"/>:<>
+        {!attendance?<Loading label="Loading staff observations"/>:<>
           {day===localDate(tz)&&!(attendance.people||[]).some(p=>p.present)&&dayRec?.last_named_day&&dayRec.last_named_day<day&&
             <Notice>Nobody has been recognised yet today. <button type="button" className="ow-link" onClick={()=>setDay(dayRec.last_named_day)}>Show {calendarDate(dayRec.last_named_day)}</button>, the last day someone was recognised.</Notice>}
           <Summary items={[
             {value:String(headcount?.staff_today??0)+" of "+staff.length,label:"Staff recognised"},
-            {value:String(headcount?.visitors_today??0),label:"Visitors",note:"whose face was seen clearly"},
-            ...(headcount?.most_at_once?[{value:String(headcount.most_at_once.people),label:"Most people at once",note:headcount.most_at_once.room+", "+clock12(String(headcount.most_at_once.hour).padStart(2,"0")+":00")}]:[]),
+            {value:headcount?.visitors_today==null?"—":String(headcount.visitors_today),label:"Unidentified sightings",note:"Not a unique visitor count"},
             {value:attendance.open&&attendance.close?clock12(attendance.open)+"–"+clock12(attendance.close):"Not set",label:"Working hours"},
           ]}/>
           {possible.length>0&&<Section first title="Is this right?" count={possible.length} note="WatchLog was not sure who these were.">
@@ -472,18 +466,18 @@ export default function CustomerPeople(){
           </Section>}
           <Section first={!possible.length} title={"Attendance · "+calendarDate(day)} note={(attendance.working_day?"Working day":"Not a working day")+" · site time · from the moments WatchLog recognised each face"}>
             {!(attendance.people||[]).length?<Empty title="No staff on the list yet.">Add staff on the People tab.</Empty>
-            :<div className="ow-scroll-x" role="region" aria-label="Attendance" tabIndex={0}><table className="ow-table">
-              <thead><tr><th>Name</th><th>First recognised</th><th>Last recognised</th><th>Time on site</th><th>After closing</th><th>Times recognised</th><th>Days this month</th><th>Status</th></tr></thead>
+            :<div className="ow-scroll-x" role="region" aria-label="Staff observations" tabIndex={0}><table className="ow-table">
+              <thead><tr><th>Name</th><th>First recognised</th><th>Last recognised</th><th>First-to-last sighting span</th><th>After closing</th><th>Times recognised</th><th>Days recognised this month</th><th>Status</th></tr></thead>
               <tbody>{attendance.people.map(p=>{const rp=(dayRec?.people||[]).find(x=>x.person_id===p.person_id);return <tr key={p.person_id}><td><b>{p.name}</b></td>
                 <td>{p.arrived?clock12(p.arrived):"—"}</td><td>{p.left&&p.left!==p.arrived?clock12(p.left):p.arrived?"same moment":"—"}</td>
                 <td>{!p.present?"—":Number(p.minutes_on_site)>0?minutesLabel(p.minutes_on_site):"seen once"}</td>
                 <td>{p.present&&Number(p.minutes_after_close)>0?minutesLabel(p.minutes_after_close):"—"}</td>
                 <td>{p.times??rp?.times??(p.present?"—":0)}</td><td>{monthLine(p,attendance)}</td>
-                <td>{p.late_stay?<Status tone="warn">{attendance.working_day?"Stayed late":"Non-working day"}</Status>:<Status tone={p.present?"ok":"unknown"}>{p.present?"Recognised":"Not recognised"}</Status>}</td></tr>})}</tbody></table></div>}
+                <td>{p.late_stay?<Status tone="warn">{attendance.working_day?"Seen after closing":"Non-working day"}</Status>:<Status tone={p.present?"ok":"unknown"}>{p.present?"Recognised":"Not recognised"}</Status>}</td></tr>})}</tbody></table></div>}
             <p className="ow-muted" style={{fontSize:12.5,marginTop:10,maxWidth:"72ch"}}>“Not recognised” does not mean absent: no camera saw this person’s face clearly enough to name them.</p>
           </Section>
           <RecognitionPanel rec={dayRec} label={calendarDate(day)}/>
-          <Section title="Headcount by hour" note="Staff and visitors recognised in each hour · a visitor is counted once a day">
+          <Section title="Headcount by hour" note="People recognised in each hour; unidentified sightings are not unique visitors">
             {(headcount?.hours||[]).length?<Bars height={120} question="Staff recognised each hour" series={(headcount.hours||[]).map(h=>({label:hourLabel12(h.hour),value:Number(h.staff)||0,title:h.staff+" staff, "+h.visitors+" visitors"}))}/>
             :<Empty title="Nobody recognised on this day."/>}
           </Section>
@@ -492,7 +486,7 @@ export default function CustomerPeople(){
 
       {tab==="productivity"&&<>
         <RangeBar range={range} setRange={setRange} period={period} setPeriod={setPeriod} tz={tz}/>
-        {!productivity?<Loading label="Loading productivity"/>:<>
+        {!productivity?<Loading label="Loading presence history"/>:<>
         <Summary items={[
           {value:String((productivity.people||[]).filter(p=>Number(p.days_present)>0).length)+" of "+(productivity.people||[]).length,label:"Staff recognised"},
           {value:String(productivity.working_days),label:"Working days"},
@@ -500,8 +494,8 @@ export default function CustomerPeople(){
         ].filter(Boolean)}/>
         <Section first title={"Staff · "+calendarDate(productivity.from)+" – "+calendarDate(productivity.to)} note={productivity.working_days+" working days · site time · built only from the moments WatchLog recognised a face"}>
           {!(productivity.people||[]).length?<Empty title="No staff on the list yet."/>
-          :<div className="ow-scroll-x" role="region" aria-label="Productivity" tabIndex={0}><table className="ow-table">
-            <thead><tr><th>Name</th><th>Days recognised</th><th>Time on site</th><th>In working hours</th><th>Outside working hours</th><th>Late stays</th><th>Times recognised</th><th>Last recognised</th></tr></thead>
+          :<div className="ow-scroll-x" role="region" aria-label="Presence history" tabIndex={0}><table className="ow-table">
+            <thead><tr><th>Name</th><th>Days recognised</th><th>First-to-last sighting span</th><th>Span during working hours</th><th>Span outside working hours</th><th>Days seen outside hours</th><th>Times recognised</th><th>Last recognised</th></tr></thead>
             <tbody>{productivity.people.map(p=>{const rp=(rangeRec?.people||[]).find(x=>x.person_id===p.person_id);
               const times=p.sightings??rp?.times;const first=p.first_seen??rp?.first_seen,last=p.last_seen??rp?.last_seen;
               const mins=p.minutes_on_site??Math.round(Number(p.hours_on_site||0)*60);
@@ -511,7 +505,7 @@ export default function CustomerPeople(){
               <td>{Number(p.after_hours_minutes)>0?minutesLabel(p.after_hours_minutes):"—"}</td>
               <td>{Number(p.late_stays)>0?<Status tone="warn">{p.late_stays+(p.late_stays===1?" day":" days")+(p.latest_stay?" · latest "+siteDateTime(p.latest_stay,tz):"")}</Status>:"None"}</td>
               <td>{times??"—"}</td><td>{last?siteDateTime(last,tz):"—"}</td></tr>})}</tbody></table></div>}
-          <p className="ow-muted" style={{fontSize:12.5,marginTop:10,maxWidth:"72ch"}}>Time on site is from the first to the last time each person was recognised that day, the same figure as Attendance, Home and the daily report. A late stay is 30 minutes or more after closing, or any visit on a non-working day.</p>
+          <p className="ow-muted" style={{fontSize:12.5,marginTop:10,maxWidth:"72ch"}}>The first-to-last sighting span is not continuous presence or hours worked. Being seen outside working hours does not establish that someone stayed continuously.</p>
         </Section>
         <RecognitionPanel rec={rangeRec} label={calendarDate(productivity.from)+" – "+calendarDate(productivity.to)}/>
         </>}

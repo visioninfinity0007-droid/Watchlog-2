@@ -15,6 +15,27 @@ def _num(v, default=0):
         return default
 
 
+def customer_report_payload(payload: dict) -> dict:
+    """Counts-only customer rendering projection; never mutate a stored revision."""
+    if not isinstance(payload,dict) or "staff" not in payload:
+        return payload
+    out=dict(payload); staff=out.pop("staff")
+    if not isinstance(staff,dict):return out
+    projected={}
+    for key in ("on_list","present","visitors","to_confirm","stayed_late_count"):
+        if key not in staff:continue
+        value=staff[key]
+        projected[key]=value if type(value) in (int,float) and 0<=value<float("inf") and value==int(value) else None
+    if isinstance(staff.get("stayed_late"),list):projected["stayed_late_count"]=len(staff["stayed_late"])
+    if isinstance(staff.get("date"),str):
+        import re
+        if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}",staff["date"]):projected["date"]=staff["date"]
+    for key in ("late","left_early"):
+        if key in staff:projected[key]=None
+    out["staff"]=projected
+    return out
+
+
 def headline_metrics(payload: dict) -> dict:
     payload = payload or {}
     meta = payload.get("meta") or {}
@@ -80,4 +101,27 @@ def headline_metrics(payload: dict) -> dict:
     }
 
 
-__all__ = ["headline_metrics"]
+def frozen_measurements(payload: dict) -> list[dict]:
+    """Read only the qualified values frozen by 0250; never recalculate old reports."""
+    p=payload or {}
+    block=p.get("business_measurements")
+    if not isinstance(block,dict) or block.get("schema")!="business-measurements-v1" or block.get("date")!=(p.get("meta") or {}).get("date"):
+        return []
+    out=[]
+    for row in block.get("measurements") or []:
+        if not isinstance(row,dict):
+            continue
+        v,n=row.get("value"),row.get("denominator")
+        if isinstance(v,bool) or not isinstance(v,(int,float)) or not 0<=v<float("inf") or isinstance(n,bool) or not isinstance(n,(int,float)) or not 0<n<float("inf") or n!=int(n):
+            continue
+        if not all(isinstance(row.get(k),str) and row[k] for k in ("label","unit","denominator_unit")):
+            continue
+        out.append(row)
+    return out
+
+
+def measurement_lines(payload: dict) -> list[str]:
+    return [f"{r['label']}: {r['value']} {r['unit']} ({int(r['denominator'])} {r['denominator_unit']})" for r in frozen_measurements(payload)]
+
+
+__all__ = ["headline_metrics", "frozen_measurements", "measurement_lines"]

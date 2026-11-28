@@ -1,3 +1,4 @@
+import { restaurantDayFigures, restaurantPeriodFigures, restaurantCalendarDayFigures, restaurantCalendarPeriodFigures } from "./restaurant_figures.mjs";
 // WatchLog AI harness -> model context.
 //
 // Every model-routed answer carries the governing harness rules (core truth + site-type policy) and the
@@ -76,9 +77,21 @@ function relabelFigureCoverage(value: any): any {
 }
 export function modelToolView(tools: Json): Json {
   const out: Json = { ...tools };
+  const saved=out.frozen_report?.data;
+  const block=saved?.payload?.business_measurements;
+  if(block?.schema==="business-measurements-v1"&&block.date===saved.report_date){
+    out.frozen_report={...out.frozen_report,meaning:"For questions about this saved report, use the stored business_measurements only for its numerical business figures. Do not replace them with later recomputations or legacy mixed counts."};
+  }
   for (const key of BUSINESS_FIGURE_TOOLS) {
     if (!out[key]?.data) continue;
-    out[key] = { ...out[key], meaning: FIGURES_MEANING, data: relabelFigureCoverage(out[key].data) };
+    const original=out[key].data;
+    if(original.schema==="restaurant-business-day-v2"||original.schema==="restaurant-business-period-v2"){
+      const qualified=key==="restaurant_day"?restaurantCalendarDayFigures(original):restaurantCalendarPeriodFigures(original);
+      out[key]={...out[key],meaning:FIGURES_MEANING+" Only these qualified represented-period values may be used; null means unavailable. Cover and session day counts are separate.",data:qualified||{status:"not_ready"}};
+    }else if(original.schema==="restaurant-business-day-v1"||original.schema==="restaurant-business-period-v1"){
+      const qualified=key==="restaurant_day"?restaurantDayFigures(original):restaurantPeriodFigures(original);
+      out[key]={...out[key],meaning:FIGURES_MEANING+" Only these qualified values may be used; null means unavailable.",data:qualified||{status:"not_ready"}};
+    }else out[key] = { ...out[key], meaning: FIGURES_MEANING, data: relabelFigureCoverage(original) };
   }
   return out;
 }

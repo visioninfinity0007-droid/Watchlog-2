@@ -24,6 +24,11 @@ export function productivityPeriod(prompt: string, today: string): { from: strin
   const d = new Date(today + "T00:00:00Z");
   const iso = (x: Date) => x.toISOString().slice(0, 10);
   if (/\bthis month\b/.test(p)) return { from: today.slice(0, 8) + "01", to: today };
+  if (/\blast month\b/.test(p)) {
+    const start=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()-1,1));
+    const end=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),0));
+    return {from:iso(start),to:iso(end)};
+  }
   const days = /\b(30 days|month|last month)\b/.test(p) ? 30 : /\b(today)\b/.test(p) ? 1 : 7;
   return { from: iso(new Date(d.getTime() - (days - 1) * 86400000)), to: today };
 }

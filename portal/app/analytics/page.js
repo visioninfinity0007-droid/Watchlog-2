@@ -5,10 +5,13 @@ import {supabase,say} from "../../lib/supabase";
 import {requireTenant} from "../shell";
 import {rememberSite,selectedSiteId,withSite} from "../site-context";
 import {selectSiteProfile,deriveSiteDay,eligible,askQuestions,acceptPeriod,periodMeasure,periodAreas} from "../owner/site-profiles";
+import RoomOccupancy from "../owner/room-occupancy";
+import IndustryPeriod from "../owner/industry-period";
+import RestaurantSessions from "../owner/restaurant-sessions";
 import {SiteOperations,SiteRailFacts,operationalLead} from "../owner/site-modules";
 import {coverageTruth,OwnerPage,SiteSelect,Lead,Section,Row,Metrics,Ledger,RailSection,Stat,Figure,Summary,Bars,HBars,Compare,Delta,Empty,Loading,Notice,afterHoursSentence,wasLabel,wasPct} from "../owner/ui";
 
-function n(v){return Number(v||0).toLocaleString()}
+function n(v){const x=numeric(v);return x===null?"—":x.toLocaleString("en-PK")}
 function label(v){return String(v||"Activity").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase())}
 function pct(v){if(v===null||v===undefined||v==="")return null;const x=Number(v);return Number.isFinite(x)?Math.round(Math.max(0,Math.min(1,x))*100):null}
 function dateLabel(v){if(!v)return"Latest completed service day";try{return new Intl.DateTimeFormat("en-PK",{timeZone:"UTC",weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(new Date(v+"T00:00:00Z"))}catch{return v}}
@@ -137,60 +140,20 @@ function officePeriodView(period,profile){
 }
 
 function GenericInsights({siteId,data,period,days,profile,siteDay,dayDate,failed}){
-  const s=data?.summary||{},rules=data?.by_rule||[],after=Number(s.after_hours||0),visitors=Number(s.visitor_in||0),vehicles=Number(s.vehicles_in||0),areas=Number(s.zone_entries||0),total=visitors+vehicles+areas;
-  const configured=rules.length>0;
-  const measured=after>0||total>0;
+  const hasDay=Boolean(profile?.composer==="business"&&siteDay);
   const op=officePeriodView(period,profile);
-  const business=profile?.composer==="business";
-  const can=business&&siteDay?eligible(profile,siteDay,period):{};
-  const hasDay=Boolean(business&&siteDay);
-  // 0181: detection counts, activity-episode trends and empty rule panels told an owner nothing;
-  // business sites show people per room (SiteOperations) and exceptions only.
-  const legacyCharts=!business;
-  if(failed&&!op&&!hasDay)return <Lead tone="warn" title="These figures took too long to load" body="Refresh the page to try again. Nothing is wrong with your cameras."/>;
-  if(!configured&&!measured&&!op&&!hasDay)return <>
-    <Lead tone="unknown" title="Activity insights are not configured yet" body="Choose what WatchLog should measure at this site."/>
-    <Empty title="Choose what to measure" action={<a className="ow-btn" href={withSite("/analytics/studio/",siteId)}>Set up activity insights</a>}>Add Activity Rules for the patterns that matter. Until then, WatchLog will not turn missing measurements into zero activity.</Empty>
-  </>;
-  const range=days===1?"last 24 hours":"last "+days+" days";
-  const peak=op?op.daily.filter(d=>d.seen).sort((a,b)=>b.value-a.value)[0]:null;
-  let leadTitle=total?n(total)+" rule entries in the "+range:"No rule entries in the "+range;
-  if(after)leadTitle+=" · "+after+" after hours";
-  const opLead=hasDay?operationalLead(profile,siteDay,can):null;
-  if(opLead)leadTitle=opLead+(after?" · "+after+" after hours (rule entries, "+range+")":"");
-  let leadBody=op&&op.ready&&numeric(op.c.after_hours_delta)?afterHoursSentence(op.s?.after_hours_total,op.c.after_hours_delta,op.days,undefined,op.observed,op.prevObserved):"Entries are counted by your activity rules; they are not unique people.";
+  const coverage=op?.coverage??null;
+  const unconfigured=data?.configuration_status==="not_configured";
   return <>
-    <Lead tone={after?"warn":measured?"info":"unknown"} title={leadTitle} body={opLead&&!(op&&op.ready)?"From the last full "+profile.dayNoun+".":leadBody} action={after?<a className="ow-btn quiet" href={withSite("/notifications/",siteId)}>Review after-hours</a>:null}/>
+    <Lead tone={failed?"warn":"unknown"} title={failed?"Some business information could not be loaded":unconfigured?"Activity insights are not configured yet":hasDay?"Business intelligence for your location":"Your business intelligence is not ready yet"}
+      body={failed?"Try refreshing the page. Missing information is not zero.":hasDay?"Review the latest completed business day. Figures are shown only where the corresponding measurement is available.":"Choose the information that matters to your business and complete the site setup."}/>
 
-    {hasDay&&<><div className="ow-label" style={{marginBottom:10}}>{"Latest completed "+profile.dayNoun+(dayDate?" · "+dateLabel(dayDate):"")}</div><SiteOperations profile={profile} day={siteDay} siteId={siteId} date={dayDate||null} first/></>}
-
-    {legacyCharts&&op&&<Section first={!hasDay} title={business?profile.comparisonLabel+" by "+profile.dayNoun:"Activity trend"} note={(op.days===7?"By completed "+profile.dayNoun:"By day")+" · "+op.m.note}>
-      <Bars question="When was activity highest?" showValues={op.daily.length<=10}
-        series={op.daily.map(d=>({label:op.daily.length<=10?dayShort(d.date):dayMonth(d.date).replace(/ .*/,""),value:d.value||0,gap:!d.seen,prev:!d.working&&d.seen,peak:Boolean(peak&&d.date===peak.date),title:d.date+": "+(d.seen?n(d.value)+" · "+op.m.note:"not observed")}))}
-        legend={<><span>Observed</span>{op.daily.some(d=>!d.working)&&<span className="prev">Non-working day</span>}{op.daily.some(d=>!d.seen)&&<span className="gap">Not observed</span>}</>}/>
-      {peak&&<p className="ow-muted" style={{fontSize:12.5,marginTop:8}}>Highest: <b style={{color:"var(--ow-ink)"}}>{dateLabel(peak.date)}</b>, {n(peak.value)} ({op.m.note}).</p>}
-    </Section>}
-
-    {legacyCharts&&op&&<Section title="What changed" note={"Last "+op.days+" days vs the previous "+op.prevDays}>
-      {op.ready?<><Compare rows={op.rows}/><div className="ow-legend" style={{marginTop:10}}><span>This period</span><span className="prev">Previous period</span></div></>
-        :<Empty title="Reliable comparison not ready yet">Current period: {op.observed} of {op.days} observed days. Previous period: {op.prevObserved} of {op.prevDays}.</Empty>}
-      <p className="ow-muted" style={{fontSize:12,marginTop:10}}>Missing days are gaps; WatchLog never turns missing measurements into zero activity.</p>
-    </Section>}
-
-    {legacyCharts&&op&&op.ready&&op.areas.length>0&&<Section title={"Area activity vs the previous "+op.prevDays+" days"} note="How busy each area was · not output or sales">
-      <Compare rows={op.areas}/>
-    </Section>}
-
-    {(legacyCharts||rules.length>0)&&<Section first={!op&&!hasDay} title="Where activity came from" note={"Activity rule entries, "+range} action={<a href={withSite("/analytics/studio/",siteId)}>Activity Rules</a>}>
-      {rules.length?<HBars question="Which rules recorded the most activity?" items={rules.slice(0,8).map(r=>({key:r.rule_id,label:r.name||label(r.analytic_key||r.rule_type),note:(r.camera||"Camera")+" · "+label(r.rule_type||r.analytic_key),value:r.count}))}/>
-        :<Empty title="No activity insights yet.">Add an Activity Rule when you want WatchLog to measure a specific pattern.</Empty>}
-    </Section>}
-
-    {/* 6 Nov 2026 audit: this counts only the site's own activity rules; without rules it contradicted the after-hours figures. */}
-    {configured&&<Section title="Exceptions from your activity rules" count={after||null}>
-      {after?<div className="ow-rows"><Row tone="warn" title={"Your rules saw activity "+after+" "+(after===1?"time":"times")+" after working hours"} body="Outside the site's working hours." meta={[range]} action={<a href={withSite("/notifications/",siteId)}>Review</a>}/></div>
-        :<Empty title="Your activity rules saw nothing after working hours in this period.">Only time with monitoring coverage is counted.</Empty>}
-    </Section>}
+    {!hasDay&&<Empty title="No confirmed business figures for this selection" action={<a className="ow-btn" href={withSite("/setup/",siteId)}>Open setup</a>}>WatchLog will show the measurements supported by your location. WatchLog does not turn missing measurements into zero activity.</Empty>}
+    <Section title="Business measurements" action={<a href={withSite("/analytics/studio/",siteId)}>Manage measurements</a>}>
+      <p className="ow-muted">People, vehicle movements and area activity are different measurements. They are not combined into one business total.</p>
+      <Row tone="neutral" title="Review security concerns" body="See items that need attention, including activity outside expected hours." action={<a href={withSite("/notifications/",siteId)}>Open Safety &amp; Security</a>}/>
+      <Row tone="neutral" title="Review completed business days" body="Open the available management reports for this location." action={<a href={withSite("/reports/?view=yesterday",siteId)}>Open reports</a>}/>
+    </Section>
   </>;
 }
 
@@ -309,21 +272,6 @@ export default function Analytics(){
       <div style={{marginTop:10}}><Ledger ratio={coverage===null?null:coverage/100}/></div>
       {(period||op)&&<p className="ow-rail-note">{period?period.observed+" of "+period.expected+" service days observed.":op.observed+" of "+op.days+" days observed."}</p>}
     </RailSection>
-    {restaurantComposer&&period?<RailSection label="7-day figures">
-      <Stat label="Avg estimated covers" note="per observed day" value={period.avgCovers===null?null:compactNumber(period.avgCovers)}/>
-      <Stat label="Median time to food" note="camera-observed" value={period.medianFood===null?null:compactNumber(period.medianFood)+" min"}/>
-      <Stat label="Busiest observed day" value={period.busiestDay?.service_date?dayMonth(period.busiestDay.service_date):null}/>
-    </RailSection>:!restaurantComposer&&<RailSection label={"Totals · "+(days===1?"24 hours":days+" days")}>
-      {configured&&<Stat label="Counted entries" note="at your counting lines" value={n(Number(s.visitor_in||0)+Number(s.vehicles_in||0)+Number(s.zone_entries||0))}/>}
-      <Stat label="Seen after hours" note={officePeriod?"times people were seen outside working hours":undefined} value={n(officePeriod?.summary?.after_hours_total??s.after_hours)}/>
-      {op&&<Stat label={op.m.label} note={op.m.note} value={n(op.s[op.m.key])}/>}
-    </RailSection>}
-    {business&&siteDay&&<SiteRailFacts profile={profile} label={profile.label+" · latest "+profile.dayNoun} day={siteDay}/>}
-    {op&&op.ready&&<RailSection label="Compared with the period before">
-      <Stat label={op.m.label} note="this period, and the one before" value={<Delta value={op.c[op.m.delta]} label={wasLabel(op.s[op.m.key],op.c[op.m.delta])}/>}/>
-      <Stat label="Seen after hours" note="this period, and the one before" value={<Delta value={op.c.after_hours_delta} label={wasLabel(op.s.after_hours_total,op.c.after_hours_delta)}/>}/>
-      <Stat label="Hours watched" note="this period, and the one before" value={<Delta value={op.c.coverage_delta_points} label={wasPct(op.s.avg_coverage_ratio,op.p.avg_coverage_ratio)}/>}/>
-    </RailSection>}
     {restaurantComposer&&(windowData?.saved_reports||[]).length>0&&<RailSection label="Completed service days">
       {(windowData.saved_reports||[]).slice(0,4).map((r,i)=>{const d=String(r.service_date||"");return <a className="ow-rail-link" key={r.report_id||d||i} href={withSite("/reports/?view=yesterday&date="+encodeURIComponent(d),siteId)}><span>{dateLabel(d)}</span><i>Open</i></a>})}
     </RailSection>}
@@ -333,15 +281,13 @@ export default function Analytics(){
   </>;
 
   return <OwnerPage active="Analytics" email={email} siteId={siteId}
-    kicker={["Insights",restaurantComposer?"Completed service days":days===1?"Last 24 hours":"Last "+days+" days"]}
-    title={site?.name||"Insights"}
-    actions={<><SiteSelect sites={sites} value={siteId} onChange={choose}/>{!restaurantComposer&&<select aria-label="Choose insight period" value={days} onChange={e=>setDays(Number(e.target.value))}><option value={1}>24 hours</option><option value={7}>7 days</option><option value={30}>30 days</option></select>}<a className="ow-btn quiet" href={withSite("/analytics/studio/",siteId)}>What to measure</a></>}
-    rail={rail}
-    summary={busy?null:<Summary items={[
-      {value:coverage===null?"Not verified":coverage+"%",label:"Monitoring coverage",muted:coverage===null,ledger:coverage===null?null:coverage/100},
-      restaurantComposer?(period?{value:period.observed+"/"+period.expected,label:"Service days observed"}:null):{value:n(officePeriod?.summary?.after_hours_total??s.after_hours),label:"After-hours"},
-    ]}/>}>
+    kicker={["Insights",days===1?"Latest business day":"Last "+days+" completed business days"]}
+    title="Business Insights"
+    actions={<><SiteSelect sites={sites} value={siteId} onChange={choose}/>{<select aria-label="Choose insight period" value={days} onChange={e=>setDays(Number(e.target.value))}><option value={1}>Latest business day</option><option value={7}>7 completed days</option><option value={30}>30 completed days</option></select>}<a className="ow-btn quiet" href={withSite("/analytics/studio/",siteId)}>What to measure</a></>}
+    rail={<RailSection label="System health" action={<a href={withSite("/site-health/",siteId)}>Open</a>}><p className="ow-rail-note">Check connection and monitoring coverage separately.</p></RailSection>}>
     {error&&<Notice tone="bad">{error}</Notice>}
-    {busy?<Loading label="Preparing management insights"/>:restaurantComposer?<RestaurantInsights siteId={siteId} site={site} date={reportDate} day={restaurantDay} snapshot={snapshot} windowData={windowData}/>:<GenericInsights siteId={siteId} data={data} period={officePeriod} days={days} profile={profile} siteDay={siteDay} dayDate={siteDayDate} failed={loadFailed}/>}
+    {!busy&&siteId&&(days===1?((reportDate||siteDayDate)?<RoomOccupancy key={siteId+":"+String(reportDate||siteDayDate)} siteId={siteId} date={reportDate||siteDayDate||undefined} profile={profile.key} first/>:<Section title="Latest completed business day"><Empty title="No completed business date could be established">Check the operating calendar in Settings.</Empty></Section>):<IndustryPeriod siteId={siteId} profile={profile.key} days={days}/>)}
+    {!busy&&restaurantComposer&&siteId&&(days!==1||reportDate)&&<RestaurantSessions siteId={siteId} date={reportDate||undefined} days={days}/>}
+    {busy?<Loading label="Preparing management insights"/>:restaurantComposer?<Section title="Service-day reports" note="The historical restaurant summaries remain available. Combined customer totals require validated table calibration."><Row title="Open completed service day" body={reportDate||"No completed date available"} action={<a href={withSite("/reports/?view=yesterday"+(reportDate?"&date="+encodeURIComponent(reportDate):""),siteId)}>Open report</a>}/></Section>:<GenericInsights siteId={siteId} data={data} period={officePeriod} days={days} profile={profile} siteDay={siteDay} dayDate={siteDayDate} failed={loadFailed}/>}
   </OwnerPage>;
 }

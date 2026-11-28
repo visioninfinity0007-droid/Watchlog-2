@@ -378,7 +378,7 @@ def run() -> int:
 
             # Current owner/daily context uses the exact same source. Make the
             # current UTC day fully governed and open one Recorder B gap.
-            today_start = cur.execute("select date_trunc('day',now())").fetchone()[0]
+            today_start = cur.execute("select date_trunc('day',now(),'UTC')").fetchone()[0]
             cur.execute(
                 "update recorders set coverage_tracking_started_at=%s where site_id=%s",
                 (today_start, sa),

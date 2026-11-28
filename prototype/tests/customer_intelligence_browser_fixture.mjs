@@ -1,0 +1,271 @@
+// Isolated static-export browser test. All auth/RPC responses are test fixtures, never sent to production.
+import {createServer} from 'node:http';
+import {readFile,stat,mkdtemp,rm,writeFile,mkdir} from 'node:fs/promises';
+import {resolve,join,extname} from 'node:path';
+import {tmpdir} from 'node:os';
+import {spawn} from 'node:child_process';
+const root=resolve('portal/out'),port=4193,debug=9263,base='http://127.0.0.1:'+port;
+const mime={'.js':'application/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.svg':'image/svg+xml','.woff2':'font/woff2'};
+const server=createServer(async(req,res)=>{try{let p=resolve(root,'.'+decodeURIComponent(new URL(req.url,base).pathname));if(!p.startsWith(root))throw Error();if((await stat(p)).isDirectory())p=join(p,'index.html');const data=await readFile(p);res.setHeader('Content-Type',mime[extname(p)]||'application/octet-stream');res.end(data)}catch{res.statusCode=404;res.end('Not found')}});
+await new Promise(ok=>server.listen(port,'127.0.0.1',ok));
+const profile=await mkdtemp(join(tmpdir(),'wl-admin-fixture-'));
+const chrome=spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--remote-debugging-port='+debug,'--user-data-dir='+profile,'--window-size=1440,1000','about:blank'],{stdio:'ignore'});
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+let ws;
+try{
+ let tab;for(let i=0;i<40&&!tab;i++){try{tab=(await(await fetch('http://127.0.0.1:'+debug+'/json/list')).json()).find(x=>x.type==='page')}catch{}if(!tab)await wait(250)}
+ if(!tab)throw Error('Browser did not start');
+ ws=new WebSocket(tab.webSocketDebuggerUrl);await new Promise((ok,fail)=>{ws.addEventListener('open',ok,{once:true});ws.addEventListener('error',fail,{once:true})});
+ let id=0;const pending=new Map();
+ const send=(method,params={})=>new Promise((ok,fail)=>{const n=++id;pending.set(n,{ok,fail});ws.send(JSON.stringify({id:n,method,params}));setTimeout(()=>{if(pending.delete(n))fail(Error('Timeout '+method))},10000).unref()});
+ const tenant='11111111-1111-4111-8111-111111111111',site='22222222-2222-4222-8222-222222222222',report='33333333-3333-4333-8333-333333333333',actor='44444444-4444-4444-8444-444444444444';
+ const now=new Date().toISOString(),siteRow={tenant_id:tenant,tenant:'Isolated QA Company',site_id:site,site:'QA Main',account_group:'established',configured_cameras:3,registrations:1,connected:true,evidence_1h:5,evidence_24h:10,last_contact:now,latest_report:{id:report,date:'2026-11-25',coverage:0.8,status:'sent'}};
+ const tenantRow={id:tenant,name:siteRow.tenant,sites:1,cameras:3,agents_online:1,agents_total:1,subscription_status:'active',plan:'growth',last_seen_at:now};
+ const rates={items:[{tenant_id:tenant,name:siteRow.tenant,status:'active',account_status:'active',amount_minor:1234500,currency:'PKR',updated_at:now}],active_accounts:1,missing_active_rates:0,totals:[{currency:'PKR',amount_minor:1234500,accounts:1}]};
+ const history={site_id:site,total:1,items:[{id:report,report_date:'2026-11-25',revision:1,coverage_ratio:.8,delivery_status:'sent'}]};
+ const fixtures={
+ wl_platform_me:{role:'platform_owner',email:'fixture@example.invalid'},
+ wl_platform_management_overview:{as_of:now,sites:[siteRow],finance:{mrr:null,provider_month_minor:0,manual_month_minor:0,invoiced_month_minor:0}},
+ wl_platform_recurring_rates:rates,wl_platform_overview:{tenants:{total:1,active:1},sites:1,cameras:3},wl_platform_tenants:{items:[tenantRow],total:1},
+ wl_platform_tenant:{tenant:{...tenantRow,created_at:now,account_status:'active'},sites:[{id:site,name:'QA Main',cameras:3,agents_online:1,last_seen_at:now}],members:[],analytics:{},transactions:[],audit:[],report_recipients:[]},
+ wl_platform_commercial:{billing_profile:{currency:'PKR'},invoices:[],contracts:[],payments:[],support_notes:[]},wl_platform_customer_lifecycle:{account_status:'active'},wl_platform_pending_signups:[],
+ wl_platform_billing:{by_plan:[],by_status:[],transactions:[],trials_expiring:[]},wl_platform_operations:{sites:[{...siteRow,agent_online:true,cameras:3,analytics_rules:1,incidents_24h:4,analytics_24h:2,report_failures_7d:0}]},
+ wl_platform_installer_inventory:{total:1,items:[{id:actor,tenant_id:tenant,site_id:site,tenant:siteRow.tenant,site:siteRow.site,hostname:'qa-computer',agent_version:'QA',connected:true,last_seen_at:now,bound_recorders:1}]},
+ wl_platform_site_profile:{site_id:site,site_type:'office',open_time:'08:00:00',close_time:'19:00:00',overnight:false,working_days:[1,2,3,4,5]},
+ wl_platform_site_history:p=>p.p_kind==='report'?{site_id:site,id:report,date:'2026-11-25',revision:1,coverage:.8,status:'sent',summary:'Isolated QA report summary',deliveries:[]}:p.p_kind==='analytics'?{site_id:site,rules:[],metrics:[],cameras:[]}:p.p_kind==='delivery'?{site_id:site,recipients:[],items:[]}:p.p_kind==='chats'?{site_id:site,total:0,items:[]}:history,
+ wl_platform_audit:[],wl_platform_admins:[],wl_ai_admin_config:{providers:[],modes:{}},wl_ai_route_audit:[],wl_platform_recommendation_feedback:{items:[]}
+ };
+ const runtimeErrors=[];
+ const unexpectedRequests=[];
+ let auditRoute="initial";
+ ws.addEventListener('message',async e=>{const v=JSON.parse(e.data);if(v.id&&pending.has(v.id)){const p=pending.get(v.id);pending.delete(v.id);v.error?p.fail(v.error):p.ok(v.result);return}
+ if(v.method==='Runtime.exceptionThrown')runtimeErrors.push(v.params.exceptionDetails?.text||'exception');
+ if(v.method==='Fetch.requestPaused'){
+ const q=v.params.request,u=new URL(q.url),key=u.pathname.split('/').pop();let payload=null,status=200;
+ if(q.method==='OPTIONS')payload={};
+ else if(u.pathname.includes('/rest/v1/rpc/')){const f=fixtures[key];if(f===undefined){unexpectedRequests.push({route:auditRoute,key});status=400;payload={message:'Fixture not configured: '+key}}else payload=typeof f==='function'?f(JSON.parse(q.postData||'{}')):f}
+ else if(u.pathname.endsWith('/functions/v1/watchlog-ai')){
+ const request=JSON.parse(q.postData||"{}");if(request.task==="business_discovery"){check(!request.answers&&!request.profile,"discovery does not send raw answers");payload={question:"Which management patterns matter most for your business?",mode:"personalised"};}else payload={answer:"Isolated test response",mode:"guided_fallback"};
+ }
+ else if(u.pathname.includes('/rest/v1/')&&['cameras','monitoring_rules','archive_scans'].includes(key)){payload=key==='cameras'?cams.map(c=>({...c,site_id:site,channel:'1'})):[];}
+ else if(u.pathname.endsWith('/auth/v1/user'))payload={id:actor,email:'fixture@example.invalid',role:'authenticated'};
+ else {status=404;payload={message:'Unconfigured fixture'}}
+ await send('Fetch.fulfillRequest',{requestId:v.params.requestId,responseCode:status,responseHeaders:[{name:'Content-Type',value:'application/json'},{name:'Access-Control-Allow-Origin',value:base},{name:'Access-Control-Allow-Headers',value:'*'},{name:'Access-Control-Allow-Methods',value:'GET,POST,OPTIONS'}],body:Buffer.from(JSON.stringify(payload)).toString('base64')});
+ }
+ });
+ await send('Runtime.enable');await send('Page.enable');
+ await send('Fetch.enable',{patterns:[{urlPattern:'https://example.supabase.co/*'}]});
+ const user={id:actor,email:'fixture@example.invalid',aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{},created_at:now};
+ const b64=o=>Buffer.from(JSON.stringify(o)).toString('base64url');
+ const token=b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:actor,exp:Math.floor(Date.now()/1000)+3600,aud:'authenticated',role:'authenticated'})+'.fixture';
+ const session={access_token:token,refresh_token:'fixture-only',expires_at:Math.floor(Date.now()/1000)+3600,expires_in:3600,token_type:'bearer',user};
+ await send('Page.addScriptToEvaluateOnNewDocument',{source:'if(location.origin==='+JSON.stringify(base)+'){localStorage.setItem("sb-example-auth-token",'+JSON.stringify(JSON.stringify(session))+');}'});
+ const ev=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value};
+ const until=async s=>{for(let i=0;i<65;i++){try{if((await ev('document.body?.innerText||""')).includes(s))return true}catch{}await wait(200)}return false};
+ const check=(x,label)=>{if(!x)throw Error('FAIL '+label);console.log('PASS '+label)};
+ const nav=async(path,label)=>{auditRoute=path;await send('Page.navigate',{url:base+path});check(await until(label),path+' '+label)};
+ const click=async label=>{const expression='(()=>{const b=[...document.querySelectorAll("button,a")].find(b=>b.textContent.trim()==='+JSON.stringify(label)+');if(!b||b.disabled||!b.getClientRects().length)return false;b.click();return true})()';for(let i=0;i<65;i++){if(await ev(expression)){console.log('PASS click '+label);return}await wait(200)}throw Error('FAIL click '+label)};
+ const dir=resolve('../qa/customer-intelligence-v2-team-permissions-matrix');await mkdir(dir,{recursive:true});
+ const shots=[];
+ const capture=async(name,path,after)=>{if(path){await send('Page.navigate',{url:base+path});await wait(1500)}if(after){try{await click(after);await wait(850)}catch(e){console.log('CLICK FAIL',name,e.message)}}await wait(500);const details=await ev('(()=>({url:location.pathname+location.search,headings:[...document.querySelectorAll("main h1,main h2,main h3")].map(x=>x.innerText),buttons:[...document.querySelectorAll("main button")].filter(x=>x.offsetWidth>0).map(x=>({text:x.innerText,disabled:x.disabled})),width:document.documentElement.scrollWidth,viewport:innerWidth,height:document.documentElement.scrollHeight,body:document.querySelector("main")?.innerText?.slice(0,1600)||""}))()');const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await writeFile(join(dir,name+'.png'),Buffer.from(shot.data,'base64'));shots.push({name,...details});console.log('CAPTURE',name,details.url,details.headings.slice(0,3).join(' | '));};
+ delete fixtures.wl_platform_me;
+ let industry="office",online=true,captured=true;
+ const sc=()=>({site_type:industry,open_time:"08:00:00",close_time:"19:00:00",working_days:[1,2,3,4,5],captured,overnight:false,business_discovery:captured?{approved_at:now,answers:{priorities:"Understand business activity"}}:{}});
+ const cams=[{id:"55555555-5555-4555-8555-555555555555",name:"Reception",purpose:"reception",online:true,is_configured:true,is_canonical:true}];
+ const ctx=()=>({site_id:site,business_context:sc(),site:{id:site,name:"QA Main",online},cameras:cams,agents:[],recorders:[],monitoring:{online},connectivity:{agent_online:online,last_seen:now},recorder:{identified:true},faults:[],onboarding:{steps:[{key:"context_captured",done:captured}]},rules:[]});
+ Object.assign(fixtures,{wl_my_account:{tenant_id:tenant,account_status:"active"},wl_my_tenant:tenant,wl_my_role:"owner",wl_sites:()=>[{id:site,name:"QA Main",site_type:industry,online,setup_state:captured?"ready":"new",timezone:"Asia/Karachi"}],wl_ai_conversations:[],wl_ai_context:ctx,wl_my_daily_intelligence:{},wl_notifications:[],wl_analytics_overview:{},wl_restaurant_site_config:()=>({enabled:industry==="restaurant",camera_profiles:[],tables:[]}),wl_my_people_settings:{enabled:false},wl_my_people:[],wl_my_headcount:{},wl_my_attendance:[],wl_my_face_sightings:[],wl_my_people_recognition:{},wl_my_people_productivity:{},wl_my_people_period:{},wl_my_last_completed_business_date:"2026-11-25",wl_my_report_snapshot:null,wl_my_report_window:{saved_reports:[]},wl_office_period:{},wl_site_period:{},wl_my_room_occupancy:{},wl_my_business_discovery:()=>({site_id:site,site_name:"QA Main",company:"Isolated QA Company",timezone:"Asia/Karachi",can_edit:true,context:sc(),approved:{},draft:{},revision:0}),wl_members:[{is_you:true,role:"owner",email:"fixture@example.invalid"}],wl_invitations:[],wl_ai_site_egress:{external_egress_allowed:false,external_text_egress_allowed:false},wl_trial_status:{status:"active",plan:"growth"},wl_billing_plans:[],wl_entitlement:{},wl_my_site_diagnosis:{},wl_portal_overview:{},wl_my_alert_counts:{},wl_my_sites:[],wl_my_report_recipients:[],wl_my_report_deliveries:[],wl_restaurant_day:{},wl_restaurant_business_day:{},wl_restaurant_business_period:{}});
+
+ const purposes={office:"reception",school:"classroom",restaurant:"dining",retail:"sales_floor",factory:"production_zone",warehouse:"loading_dock"};
+ const labels={office:"Reception peak",school:"Classroom peak",restaurant:"Dining-view peak",retail:"Sales-floor peak",factory:"Production-area peak",warehouse:"Loading-dock peak"};
+ const hours=[{key:"2026-11-25T04:00:00Z",label:"9:00 AM",date:"2026-11-25"},{key:"2026-11-25T05:00:00Z",label:"10:00 AM",date:"2026-11-25"},{key:"2026-11-25T06:00:00Z",label:"11:00 AM",date:"2026-11-25"}];
+ let empty=false;
+ let revision=0,draft={},approved={};
+ const discovery=()=>({site_id:site,site_name:"QA Main",company:"Isolated QA Company",timezone:"Asia/Karachi",can_edit:true,context:sc(),approved,draft,revision});
+ fixtures.wl_my_business_discovery=discovery;
+ fixtures.wl_save_business_discovery=p=>{if(p.p_site_id!==site||p.p_expected_revision!==revision)throw Error("Invalid fixture save");revision++;if(p.p_approve){approved={answers:p.p_profile.answers,skipped:p.p_profile.skipped,approved_at:now};captured=true;draft={};}else draft=p.p_profile;return discovery();};
+ fixtures.wl_restaurant_business_day=p=>({schema:"restaurant-business-day-v1",enabled:true,service_date:p.p_date||"2026-11-25",cover_scope:"represented_period",reconciliation:{ready:true},metrics:{estimated_covers:15,cover_sample_sessions:5,estimated_table_sessions:5,session_sample_size:5,average_party_size:3,party_size_sample_sessions:5,median_time_to_first_service_minutes:4,first_service_sample_sessions:3}});
+ fixtures.wl_restaurant_business_period=p=>({schema:"restaurant-business-period-v1",enabled:true,days:p.p_days,summary:{reconciled_service_days:p.p_days===7?4:12,avg_estimated_covers_per_reconciled_day:15,party_size_sample_sessions:20,avg_table_sessions_per_reconciled_day:5,average_party_size:3,median_time_to_first_service_minutes:4,first_service_sample_sessions:8},daily:[]});
+ fixtures.wl_restaurant_business_day_v2=p=>({...fixtures.wl_restaurant_business_day(p),schema:"restaurant-business-day-v2",calendar_contract:"business-day-v2",site_id:site,calendar_complete:true});
+ fixtures.wl_restaurant_business_period_v2=p=>{
+  const dates=Array.from({length:p.p_days},(_,i)=>new Date(Date.UTC(2026,10,25-p.p_days+1+i)).toISOString().slice(0,10));
+  return {schema:"restaurant-business-period-v2",calendar_contract:"business-dates-v2",enabled:true,site_id:site,days:p.p_days,selected_service_days:dates.length,period:{start_service_date:dates[0],end_service_date:dates.at(-1)},daily:dates.map(service_date=>({service_date,calendar_complete:true,reconciliation_ready:true,table_sessions:5,session_sample_size:5,cover_sample_sessions:5,estimated_covers:15})),summary:{reconciled_service_days:dates.length,cover_service_days:dates.length,total_table_sessions:dates.length*5,total_estimated_covers:dates.length*15,party_size_sample_sessions:dates.length*5,avg_estimated_covers_per_qualified_day:15,avg_table_sessions_per_reconciled_day:5,average_party_size:3,median_time_to_first_service_minutes:4,first_service_sample_sessions:8}};
+ };
+ let share={revision:0,sharing:false,status:"disabled",contact_email:"fixture@example.invalid",previously_shared:false};
+ fixtures.wl_my_crm_share_status=()=>share;
+ fixtures.wl_set_my_crm_share=p=>{check(p.p_expected_revision===share.revision&&fixtures.wl_my_role==="owner","contact approval owner and revision");check(p.p_site_id===null&&p.p_approved_requirements===null,"no unapproved business context sent");share={...share,revision:share.revision+1,sharing:p.p_share,status:p.p_share?"pending":"disabled"};return share;};
+ fixtures.wl_my_room_occupancy_v2=p=>({schema:"room-occupancy-v2",site_id:site,date:p.p_date||"2026-11-25",timezone:"Asia/Karachi",window:{schedule_configured:true,complete:true},hour_slots:hours,rooms:empty?[]:[{camera_id:cams[0].id,room:"Configured area",purpose:purposes[industry]||"general",hours:{[hours[0].key]:{max:0,avg:0},[hours[2].key]:{max:4,avg:2}}}],metrics:industry==="school"&&!empty?[{key:"people_entered",label:"Gate entries",total:7,confirmed_hours:2,hours:{[hours[0].key]:0,[hours[2].key]:7}},{key:"people_left",label:"Gate exits",total:3,confirmed_hours:1,hours:{[hours[2].key]:3}}]:[]});
+ fixtures.wl_my_room_occupancy_period_v2=p=>({schema:"room-occupancy-period-v2",site_id:site,schedule_configured:true,days:Array.from({length:p.p_days},(_,i)=>({date:new Date(Date.UTC(2026,10,25-p.p_days+1+i)).toISOString().slice(0,10),views:empty||i%2===1?[]:[{camera_id:cams[0].id,room:"Configured area",purpose:purposes[industry]||"general",peak:i===0?0:4,confirmed_hours:2}]}))});
+ let calendarRevision=0,calendarWritable=true,calendarWeekly={"1":[{"start":480,"end":720,"label":"Morning"}]},calendarExceptions={};
+ const calendar=()=>({schema:"business-calendar-v1",site_id:site,timezone:"Asia/Karachi",local_date:"2026-11-27",can_edit:calendarWritable,revision:calendarRevision,effective_from:calendarRevision?"2026-11-28":null,weekly:calendarWeekly,exceptions:calendarExceptions});
+ fixtures.wl_my_business_calendar=calendar;
+ fixtures.wl_save_business_calendar=p=>{
+  check(calendarWritable&&p.p_site_id===site&&p.p_expected_revision===calendarRevision,"calendar write scope and revision");
+  check(p.p_effective_from==="2026-11-28","future calendar date");
+  calendarRevision++;calendarWeekly=p.p_weekly;calendarExceptions=p.p_exceptions;return calendar();
+ };
+ await nav("/settings/?site="+site,"Operating calendar");
+ check(await until("Approve operating calendar"),"owner can approve calendar");
+ await click("Add closed or exceptional day");check(await until("2026-11-28 · Closed"),"holiday added");
+ await click("Approve operating calendar");check(await until("Latest approved revision 1"),"calendar saved");
+ await ev('(()=>{const x=[...document.querySelectorAll("h2,h3")].find(x=>x.innerText==="Operating calendar");x?.scrollIntoView({block:"start"});return !!x})()');await capture("calendar-owner");
+ check(await until("Your account contact is not set to be shared"),"CRM sharing disabled by default");
+ check(await ev('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()==="Save sharing preference")?.disabled===true'),"explicit approval required");
+ check(await ev('(()=>{const l=[...document.querySelectorAll("label")].find(l=>l.innerText.includes("I approve sharing the details shown above"));const x=l?.querySelector("input");if(!x)return false;x.click();return true})()'),"approve contact sharing");
+ await click("Save sharing preference");check(await until("Your permission is saved; sharing is not yet confirmed"),"pending is not delivery");await ev('(()=>{const x=[...document.querySelectorAll("h2,h3")].find(x=>x.innerText==="Account service contact");x?.scrollIntoView({block:"start"});return !!x})()');await capture("crm-owner-pending");
+ await click("Stop future sharing");check(await until("Your account contact is not set to be shared"),"contact consent withdrawn");
+
+ calendarWritable=false;fixtures.wl_my_role="viewer";
+ await nav("/settings/?site="+site,"Only an owner or administrator can approve calendar changes");
+ check(await ev('![...document.querySelectorAll("button")].some(b=>b.textContent.includes("Approve operating calendar"))'),"viewer calendar read only");
+ check(!(await ev('document.body.innerText')).includes("Account service contact"),"viewer cannot change contact sharing");
+ await capture("calendar-viewer");
+ calendarWritable=true;fixtures.wl_my_role="owner";
+ await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
+ await nav("/settings/?site="+site,"Operating calendar");
+ await capture("calendar-mobile");
+ await send("Emulation.clearDeviceMetricsOverride");
+ fixtures.wl_recipients=()=>[{id:"fixture-wa",site_id:site,name:"Management",channel:"whatsapp",enabled:true},{id:"fixture-email",site_id:null,name:"Account team",channel:"email",enabled:true},{id:"other-site",site_id:"66666666-6666-4666-8666-666666666666",name:"Other site recipient",channel:"whatsapp",enabled:true}];
+ fixtures.wl_my_delivery_history_v2=p=>{
+  check(p.p_site_id===site&&p.p_days===90,"delivery history request is site scoped");
+  return {schema:"delivery-history-v2",site_id:site,timezone:"Asia/Karachi",items:[
+   {id:"outbox:a",date:"2026-11-25",channel:"whatsapp",status:"provider_accepted",recorded_at:now,attempts:1},
+   {id:"outbox:b",date:"2026-11-25",channel:"email",status:"failed",recorded_at:now,attempts:2},
+   {id:"outbox:c",date:"2026-11-24",channel:"email",status:"send_recorded",recorded_at:now,attempts:1},
+   {id:"outbox:d",date:"2026-11-24",channel:"whatsapp",status:"paused",recorded_at:now,attempts:0}
+  ]};
+ };
+ await nav("/reports/delivery/?site="+site,"Accepted by provider");
+ check(await until("Receipt has not been confirmed"),"provider acceptance not receipt");
+ check(await until("Send recorded"),"unconfirmed receipt state");
+ check(!(await ev('document.body.innerText')).includes("Other site recipient"),"other site recipients excluded");
+ await capture("delivery-owner");
+ fixtures.wl_my_role="viewer";
+ await nav("/reports/delivery/?site="+site,"Accepted by provider");
+ check(await ev('![...document.querySelectorAll("button")].some(b=>["Add recipient","Remove","Pause","Resume"].includes(b.textContent.trim()))'),"restricted viewer cannot manage recipients");
+ await capture("delivery-viewer");
+ fixtures.wl_my_role="owner";
+ await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
+ await nav("/reports/delivery/?site="+site,"Accepted by provider");
+ await capture("delivery-mobile");
+ await send("Emulation.clearDeviceMetricsOverride");
+ for(industry of Object.keys(purposes)){
+   cams[0].purpose=purposes[industry];
+   await nav("/home/?site="+site,labels[industry]);
+   if(industry==="restaurant")check(await until("Estimated dining covers"),"restaurant qualified covers");
+   if(industry==="school")check(await until("Gate movements during confirmed hours"),"school directional movements");
+   await capture(industry+"-home");
+   console.log("CELLS",JSON.stringify(await ev('(()=>[...document.querySelectorAll("table.ow-table-grid td")].map(x=>({text:x.textContent.trim(),title:x.title})))()')));
+   check(await ev('(()=>{const cells=[...document.querySelectorAll("table.ow-table-grid td")];return cells.some(x=>x.textContent.trim()==="0")&&cells.some(x=>x.title==="Count not confirmed"&&x.textContent.trim()!=="0")&&cells.some(x=>x.textContent.trim()==="4")})()'),industry+" preserves zero and unknown");
+   await nav("/analytics/?site="+site,labels[industry]);
+   await capture(industry+"-insights");
+   if(industry==="restaurant"){
+    check(await ev('(()=>{const x=[...document.querySelectorAll("select")].find(x=>x.getAttribute("aria-label")==="Choose insight period");if(!x)return false;Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,"value").set.call(x,"7");x.dispatchEvent(new Event("change",{bubbles:true}));return true})()'),"restaurant select completed week");
+    check(await until("7 days with qualifying cover counts"),"restaurant cover-specific denominator");check(await until("No confirmed count for this area during these business days"),"unavailable areas shown compactly");await capture("restaurant-week");
+   }
+
+ }
+ for(industry of ["clinic","other"]){
+  await nav("/home/?site="+site,"Entrance-area peak");await capture(industry+"-general");
+ }
+ industry="office";
+ fixtures.wl_my_report_snapshot=p=>({report_id:report,site_id:site,report_date:p.p_date,payload:{schema:"daily_intelligence.v4",meta:{date:p.p_date},business_measurements:{schema:"business-measurements-v1",site_id:site,date:p.p_date,measurements:[{key:"test_peak",label:"Peak people seen at once - Reception",value:0,unit:"people in one view",denominator:2,denominator_unit:"confirmed hours"},{key:"test_gate",label:"Confirmed entry movements",value:15,unit:"movements",denominator:5,denominator_unit:"confirmed hours"}],coverage:{known:true,coverage_basis:"wall_time",coverage_ratio:0.75}},coverage:{coverage_ratio:0.9},incidents:[],staff:{present:2,on_list:3,stayed_late_count:0},site_insights:[{title:"Saved operating observation",body:"Fixture observation"}],custom_metrics:[{key:"custom-1",label:"Saved custom count",value:4}]}});
+ await nav("/reports/?view=yesterday&date=2026-11-25&site="+site,"Business measurements");
+ check(await until("0 people in one view"),"saved report preserves confirmed zero");
+ check(await until("15 movements"),"saved report preserves frozen value");
+ check(await until("75% of scheduled operating time verified"),"calendar coverage shown separately from legacy report window");
+ check(await until("Staff observations"),"saved staff aggregate retained");
+ check(await until("Saved operating observation"),"saved observations retained");
+ check(await until("Saved custom count"),"non-duplicate custom metric retained");
+ check(await ev('Array.from(document.querySelectorAll("a")).some(a=>a.textContent.includes("Explain this report")&&new URL(a.href).searchParams.get("prompt").includes("2026-11-25")&&new URL(a.href).searchParams.get("site")==="'+site+'")'),"saved report link carries site and exact date");
+ await capture("saved-business-measurements");
+ fixtures.wl_my_report_snapshot=null;
+ industry="office";captured=false;draft={};approved={};revision=0;
+ await nav("/setup/?site="+site,"Confirm your business profile");await capture("setup-discovery-entry");
+ await click("Meet your WatchLog guide");check(await until("When is this location normally open?"),"existing industry resumes at schedule");
+ await ev('(()=>{const xs=[...document.querySelectorAll("input[type=time]")];const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;for(const [i,x] of xs.entries()){set.call(x,i?"19:00":"08:00");x.dispatchEvent(new Event("input",{bubbles:true}));x.dispatchEvent(new Event("change",{bubbles:true}));}return true})()');
+ for(const day of ["Mon","Tue","Wed","Thu","Fri"])await click(day);
+ await click("Confirm hours");check(await until("Skip for now"),"discovery begins");check(await ev('!![...document.querySelectorAll("textarea")].find(e=>e.getAttribute("aria-label")==="Your business")'),"first discovery topic");
+ await click("Skip for now");check(await until("Management priorities"),"management priorities");
+ await ev('(()=>{const x=document.querySelector("textarea");Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(x,"Understand business activity");x.dispatchEvent(new Event("input",{bubbles:true}));x.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
+ await click("Save and continue");check(await until("Important areas"),"priority saved");
+ await send("Page.reload");check(await until("Important areas"),"draft resumed");check(await until("What I know so far"),"previous answer summary visible");await capture("discovery-resumed");
+ for(const label of ["Important areas","Staff operations","Customers and visitors","Safety and security","Reports","Business systems","Success criteria"]){for(let i=0;i<65;i++){if(await ev('!![...document.querySelectorAll("textarea")].find(e=>e.getAttribute("aria-label")==='+JSON.stringify(label)+')'))break;await wait(200)}check(await ev('!![...document.querySelectorAll("textarea")].find(e=>e.getAttribute("aria-label")==='+JSON.stringify(label)+')'),"topic "+label);await click("Skip for now");}
+ check(await until("Review your business profile"),"discovery review");await capture("discovery-review");
+ await click("Approve business profile");check(await until("Your business profile is confirmed"),"approved discovery");await capture("discovery-approved");
+ await click("Continue camera setup");check(await until("Choose the cameras that matter"),"approved context skips duplicate form");await capture("setup-after-discovery");
+ await nav("/home/?site="+site,"Reception peak");check(await until("My System"),"grouped navigation");
+ await click("My System+");await capture("grouped-system");
+ industry="office";empty=true;await nav("/home/?site="+site,"Room counts are not available");await capture("empty-home");
+ empty=false;await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});await nav("/home/?site="+site,"Reception peak");check(await until("Camera status not confirmed"),"mobile unknown camera status");await capture("mobile-home");
+ await nav("/analytics/?site="+site,"Reception peak");await capture("mobile-insights");
+ await send("Emulation.clearDeviceMetricsOverride");
+ // Shell and negative-state coverage of the remaining customer workspaces.
+ // The mocked data plane deliberately records any unsupported requests: these
+ // captures are not proof of live or full workflow acceptance.
+ Object.assign(fixtures,{
+  wl_my_site_recorders:[],wl_my_site_context:sc,wl_onboarding_status:{steps:[]},
+  wl_operations_incidents_v2:[],wl_my_recent_people:[],wl_analytics_catalog:{analytics:[],primitives:[]},
+  wl_analytics_studio:()=>({can_manage:fixtures.wl_my_role!=="viewer",sites:[{id:site,name:"QA Main",site_type:industry,timezone:"Asia/Karachi",cameras:[],schedules:[],runtime_capabilities:[]}]}),
+  wl_billing_overview:{},wl_customer_documents:{},wl_site_health_details:{sites:[]},wl_control_room_layouts:[],
+  wl_my_site_diagnosis:()=>({role:fixtures.wl_my_role,site_control_enabled:false,connectivity:{agent_online:online,last_seen:now},cameras:[],recorders:[],tiers:{approve:false,recommend:false}})
+ });
+ const routes=[
+  ["ai","/ai/","Ask WatchLog about"], ["people","/people/","People at"],
+  ["security","/incidents/","Security review for"], ["attention","/notifications/","What needs your attention"],
+  ["camera-evidence","/control-room/","Cameras & evidence at"], ["saved-video","/archive/","Find earlier activity at"],
+  ["system-health","/site-health/","Can WatchLog observe this site?"], ["camera-settings","/site-control/","Camera settings"],
+  ["activity-rules","/analytics/studio/","Activity Rules"], ["schedules","/analytics/schedules/","Schedules"],
+  ["team","/team/","Who has access"], ["account-plan","/settings/account/","Account and plan"]
+ ];
+ for(const [name,path,label] of routes){await nav(path+"?site="+site,label);await capture("route-"+name);}
+ // Verify the capable archive case, including the server-enforced viewer role.
+ const oldStudio=fixtures.wl_analytics_studio;
+ fixtures.wl_analytics_studio=()=>({can_manage:fixtures.wl_my_role!=="viewer",sites:[{id:site,name:"QA Main",timezone:"Asia/Karachi",runtime_capabilities:["archive_processing"],cameras:[],schedules:[]}]});
+ await nav("/archive/?site="+site,"Saved-video search available");
+ check(await ev('!![...document.querySelectorAll("button")].find(b=>b.textContent.trim()==="Search saved video")'),"owner can create supported saved-video search");await capture("archive-capable-owner");
+ fixtures.wl_my_role="viewer";fixtures.wl_members=[{is_you:true,role:"viewer",email:"fixture@example.invalid"}];
+ await nav("/archive/?site="+site,"Search creation unavailable");
+ check(await ev('![...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="Search saved video")'),"viewer cannot start saved-video search");await capture("archive-capable-viewer");
+ fixtures.wl_my_role="owner";fixtures.wl_members=[{is_you:true,role:"owner",email:"fixture@example.invalid"}];
+ fixtures.wl_analytics_studio=()=>({sites:[]});
+ await nav("/archive/?site="+site,"Availability not confirmed");await capture("archive-unknown-capability");
+ fixtures.wl_analytics_studio=oldStudio;
+ await nav("/notifications/?site="+site,"No unread items in this attention list.");
+ check(await until("This is not confirmation of site safety or complete monitoring"),"empty attention is not an all-clear");
+ delete fixtures.wl_notifications;
+ await nav("/notifications/?site="+site,"Attention information is unavailable.");
+ check(!(await ev("document.body.innerText")).includes("No unread items in this attention list."),"failed attention never shows all-clear");await capture("attention-error");
+ // A verified historical report is not current attention or current monitoring.
+ const oldReport=fixtures.wl_my_report_snapshot,oldDaily=fixtures.wl_my_daily_intelligence;
+ fixtures.wl_my_report_snapshot=p=>({report_id:report,site_id:site,report_date:p.p_date,payload:{coverage:{coverage_ratio:1},incidents:[]}});
+ fixtures.wl_my_daily_intelligence={};
+ await nav("/home/?site="+site,"Attention information is unavailable");
+ check(await until("verified · latest completed day"),"historical coverage is labelled with report scope");
+ check(!(await ev("document.body.innerText")).includes("No items currently awaiting review"),"failed current attention is not replaced by historical all-clear");
+ check(await until("Today’s monitoring not verified yet"),"historical report does not confirm today's coverage");
+ await capture("overview-attention-error-with-historical-coverage");
+ fixtures.wl_my_report_snapshot=oldReport;fixtures.wl_my_daily_intelligence=oldDaily;
+ fixtures.wl_notifications=[];
+ delete fixtures.wl_operations_incidents_v2;
+ await nav("/incidents/?site="+site,"Security information is unavailable.");await capture("security-error");
+ fixtures.wl_operations_incidents_v2=[];
+ fixtures.wl_my_role="admin";fixtures.wl_members=[{is_you:true,role:"admin",email:"fixture@example.invalid"}];
+ await send("Emulation.setDeviceMetricsOverride",{width:820,height:1180,deviceScaleFactor:1,mobile:true});
+ fixtures.wl_members=[{user_id:"fixture-admin",is_you:true,role:"admin",email:"admin@example.invalid"},{user_id:"fixture-owner",is_you:false,role:"owner",email:"owner@example.invalid"},{user_id:"fixture-viewer",is_you:false,role:"viewer",email:"viewer@example.invalid"}];
+ fixtures.wl_invitations=[{id:"owner-invite",email:"owner-invite@example.invalid",role:"owner",expired:false},{id:"viewer-invite",email:"viewer-invite@example.invalid",role:"viewer",expired:false}];
+ await nav("/team/?site="+site,"owner@example.invalid");
+ check(await ev('(()=>{const rows=[...document.querySelectorAll("tr")];return !rows.find(r=>r.textContent.includes("owner@example.invalid")).querySelector("button")&&!!rows.find(r=>r.textContent.includes("viewer@example.invalid")).querySelector("button")&&!rows.find(r=>r.textContent.includes("owner-invite@example.invalid")).querySelector("button")&&!!rows.find(r=>r.textContent.includes("viewer-invite@example.invalid")).querySelector("button")})()'),"admin can manage viewer but not owner or owner invite");await capture("admin-tablet-team");
+ await nav("/settings/?site="+site,"Operating calendar");await capture("admin-tablet-settings");
+ await nav("/home/?site="+site,"Reception peak");await capture("admin-tablet-home");
+ await nav("/analytics/?site="+site,"Reception peak");await capture("admin-tablet-insights");
+ fixtures.wl_my_role="viewer";fixtures.wl_members=[{is_you:true,role:"viewer",email:"fixture@example.invalid"}];
+ calendarWritable=false;online=false;
+ await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
+ for(const [name,path,label] of routes.filter(x=>["attention","security","system-health","camera-settings","saved-video","team"].includes(x[0]))){await nav(path+"?site="+site,label);await capture("viewer-mobile-"+name);}
+ check(await until("Read-only team access"),"viewer has explicit read-only team view");
+ check(await ev('!Array.from(document.querySelectorAll("main button, main a")).some(x=>["Create invite","Remove","Revoke","Invite someone"].includes(x.textContent.trim()))'),"viewer has no team mutation controls");
+ await send("Emulation.clearDeviceMetricsOverride");
+ check(runtimeErrors.length===0,"no runtime exceptions");
+ check(shots.every(s=>s.width<=s.viewport+1),"no horizontal overflow in captured views");
+ await writeFile(join(dir,"audit.json"),JSON.stringify({shots,runtimeErrors,unexpectedRequests},null,2));console.log("AUDIT COMPLETE",shots.length,dir,"runtime errors",runtimeErrors.length);
+}finally{ws?.close();chrome.kill();server.close();await wait(500);await rm(profile,{recursive:true,force:true}).catch(()=>{});}

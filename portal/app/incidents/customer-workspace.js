@@ -1,6 +1,6 @@
 "use client";
 
-import {useCallback,useEffect,useMemo,useState} from "react";
+import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {supabase,say} from "../../lib/supabase";
 import {requireTenant} from "../shell";
 import {rememberSite,selectedSiteId,withSite} from "../site-context";
@@ -133,13 +133,16 @@ export default function CustomerIncidents(){
   const[review,setReview]=useState(null);
   const[views,setViews]=useState({});
   const[moment,setMoment]=useState(null);
+  const rowRevision=useRef(0);
 
   const loadRows=useCallback(async(id,windowDays,keepId=null)=>{
     if(!id)return null;
-    setRows(null);setError("");
+    const revision=++rowRevision.current;
+    setRows(null);setSelected(null);setDetail(null);setReview(null);setError("");
     const r=await supabase().rpc("wl_operations_incidents_v2",{p_site_id:id,p_days:windowDays,p_review_status:null});
-    if(r.error){setError(say(r.error));setRows([]);return null}
-    const list=Array.isArray(r.data)?r.data:[];
+    if(revision!==rowRevision.current)return null;
+    if(r.error||!Array.isArray(r.data)){setError(r.error?say(r.error):"Security information could not be confirmed.");setRows([]);return null}
+    const list=r.data;
     setRows(list);
     const kept=keepId&&list.find(x=>String(x.id)===String(keepId));
     const next=kept||list.find(needsReview)||list[0]||null;
@@ -171,11 +174,12 @@ export default function CustomerIncidents(){
     if(want||momentId)setTimeout(()=>{document.querySelector("[aria-pressed=true]")?.scrollIntoView({block:"nearest"});showDetail()},300);
   })()},[loadRows]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(()=>{if(!selected?.id){setDetail(null);return}(async()=>{
+  useEffect(()=>{setDetail(null);if(!selected?.id)return;let live=true;(async()=>{
     const r=await supabase().rpc("wl_operations_incident_detail",{p_incident_id:selected.id});
-    if(r.error){setError(say(r.error));setDetail(null);return}
+    if(!live)return;
+    if(r.error){setError(say(r.error));return}
     setDetail(r.data||null);
-  })()},[selected?.id]);
+  })();return()=>{live=false}},[selected?.id]);
 
   async function loadView(m){
     if(!m?.id||views[m.id])return;
@@ -196,7 +200,7 @@ export default function CustomerIncidents(){
 
   async function changeDays(value){setDays(value);await loadRows(siteId,value,selected?.id)}
   async function chooseSite(id){
-    setSiteId(id);setDetail(null);setImages({});
+    setSiteId(id);setDetail(null);setImages({});setMoment(null);setReview(null);setViews({});setNote("");
     const row=sites.find(x=>String(x.id)===String(id));
     rememberSite(id,row?.name||"");
     history.replaceState(null,"","/incidents/?site="+encodeURIComponent(id));
@@ -204,7 +208,7 @@ export default function CustomerIncidents(){
   }
 
   async function act(fn,reason){
-    if(!selected?.id)return;
+    if(!selected?.id||!["owner","admin"].includes(role))return;
     setBusy(fn);setError("");setNote("");
     const args=reason===undefined?{p_id:selected.id}:{p_id:selected.id,p_reason:reason};
     const r=await supabase().rpc(fn,args);
@@ -283,7 +287,7 @@ export default function CustomerIncidents(){
       const first=queue[0];
       lead={tone:urgentCount?"bad":"warn",title:reviewCount+" incident"+(reviewCount===1?" needs":"s need")+" review",body:"Start with "+incidentTitle(first.incident_type)+" at "+(first.camera||"this site")+" · "+when(first.started_at||first.opened_at,tz)};
     }else{
-      lead={tone:"ok",title:"No incident needs review",body:"WatchLog checked "+closed.length+" alert"+(closed.length===1?"":"s")+" in the "+periodLabel+(checkingCount?" and is checking "+checkingCount+" more":"")+". None needs your action."};
+      lead={tone:"unknown",title:"No listed incident needs review",body:"WatchLog checked "+closed.length+" alert"+(closed.length===1?"":"s")+" in the "+periodLabel+(checkingCount?" and is checking "+checkingCount+" more":"")+". None needs your action."};
     }
   }
 
@@ -296,7 +300,7 @@ export default function CustomerIncidents(){
     </>}>
     {error&&<Notice tone="bad">{error}</Notice>}
     {note&&<Notice>{note}</Notice>}
-    {rows===null?<Loading label="Checking recent incidents"/>:rows.length===0?<Empty title={"No incidents in the "+periodLabel+"."} action={<a className="ow-btn quiet small" href={withSite("/site-health/",siteId)}>Check monitoring coverage</a>}>Check monitoring coverage before treating this as a complete security picture.</Empty>:<>
+    {rows===null?<Loading label="Checking recent incidents"/>:rows.length===0&&error?<Empty title="Security information is unavailable.">Check monitoring coverage and try again.</Empty>:rows.length===0?<Empty title={"No incidents listed in the "+periodLabel+"."} action={<a className="ow-btn quiet small" href={withSite("/site-health/",siteId)}>Check monitoring coverage</a>}>Check monitoring coverage before treating this as a complete security picture.</Empty>:<>
       {lead&&<Lead tone={lead.tone} title={lead.title} body={lead.body}/>}
       <section className={styles.layout}>
         <div className={styles.queue}>

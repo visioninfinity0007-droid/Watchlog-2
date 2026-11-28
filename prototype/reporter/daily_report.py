@@ -491,6 +491,21 @@ class _EvolutionTransport:
         return self._wa.send(destination, text, idempotency_key=idempotency_key)
 
 
+class _EmailTransport:
+    """Existing email channel, using the same frozen report and durable outbox."""
+    name = "email"
+
+    def __init__(self):
+        self._email = Email()
+
+    @property
+    def configured(self):
+        return self._email.configured
+
+    def send(self, destination, text, idempotency_key, **kwargs):
+        return self._email.send(destination, text, **kwargs)
+
+
 def run_intelligence(send: bool, only_site: str | None, on: str | None) -> int:
     """DEFAULT M1 path: frozen snapshot (wl_generate_daily_report) -> render WhatsApp + PDF from
     the payload -> durable outbox -> transport. One dataset, one snapshot, all surfaces agree."""
@@ -502,9 +517,10 @@ def run_intelligence(send: bool, only_site: str | None, on: str | None) -> int:
     import intelligence_delivery as deliv
 
     transport = _EvolutionTransport()
+    email_transport = _EmailTransport()
     print(f"  whatsapp {'ready' if transport.configured else 'UNAVAILABLE (enqueue only)'}\n")
     total_sent = total_enq = 0
-    failed_sites = 0
+    failed_sites = failed_deliveries = 0
     with connect() as conn:
         with conn.cursor() as cur:
             # One site's report may never hold the whole run hostage (8 Nov 2026: a runaway
@@ -515,7 +531,14 @@ def run_intelligence(send: bool, only_site: str | None, on: str | None) -> int:
                                 + (" where id = %s" if only_site else "") + " order by name",
                                 (only_site,) if only_site else ()).fetchall()
             for site_id, tenant_id, name, tz in sites:
-                for day in _days_to_build(cur, site_id, tz, on):
+                try:
+                    days = _days_to_build(cur, site_id, tz, on)
+                except psycopg.Error as e:
+                    conn.rollback()
+                    failed_sites += 1
+                    print(f"  === {name} - calendar selection failed: {type(e).__name__} ===")
+                    continue
+                for day in days:
                     try:
                         enq = deliv.enqueue_site_day(cur, site_id, tenant_id, day)
                         conn.commit()
@@ -529,16 +552,18 @@ def run_intelligence(send: bool, only_site: str | None, on: str | None) -> int:
                     print(f"  === {name} — {day} — report {str(enq['report_id'])[:8]} — "
                           f"{enq['enqueued']} recipient(s){' — PDF saved' if enq['pdf_saved'] else ''}"
                           f"{' — REPORTING DISABLED' if enq['skipped'] else ''} ===")
-            if send and transport.configured:
-                drained = deliv.drain_outbox(cur, "whatsapp", transport)
-                conn.commit()
-                total_sent = drained["sent"]
-                print(f"\n  delivered {drained['sent']} / {drained['attempted']} attempted, {drained['failed']} failed")
-            else:
-                print("\n  (dry run / transport not configured — reports generated + enqueued, not sent)")
+            for channel, endpoint in (("whatsapp", transport), ("email", email_transport)):
+                if send and endpoint.configured:
+                    drained = deliv.drain_outbox(cur, channel, endpoint, site_id=only_site)
+                    conn.commit()
+                    total_sent += drained["sent"]
+                    failed_deliveries += drained["failed"]
+                    print(f"  {channel}: {drained['sent']} accepted / {drained['attempted']} attempted, {drained['failed']} failed")
+                else:
+                    print(f"  {channel}: dry run or transport not configured; no send")
     print(f"  {total_enq} enqueued, {total_sent} sent"
           + (f", {failed_sites} site-day(s) failed" if failed_sites else ""))
-    return 1 if failed_sites else 0
+    return 1 if failed_sites or failed_deliveries else 0
 
 
 SITE_STATEMENT_TIMEOUT_S = 300
@@ -556,16 +581,8 @@ def _days_to_build(cur, site_id, tz, on: str | None) -> list[str]:
     if on:
         return [on]
     rows = cur.execute(
-        """select d::date::text
-             from generate_series((now() at time zone %s)::date - %s,
-                                  (now() at time zone %s)::date - 1, interval '1 day') d
-            where d::date = (now() at time zone %s)::date - 1
-               or (not exists (select 1 from report_snapshots r
-                                where r.site_id = %s and r.report_date = d::date)
-                   and d::date >= (select (s.created_at at time zone %s)::date
-                                     from sites s where s.id = %s))
-            order by d""",
-        (tz, CATCH_UP_DAYS + 1, tz, tz, site_id, tz, site_id)).fetchall()
+        "select d::text from wl_report_days_to_build_v2(%s, %s) as d",
+        (site_id, CATCH_UP_DAYS + 1)).fetchall()
     return [r[0] for r in rows]
 
 

@@ -3,14 +3,14 @@ import {useState} from "react";
 import {withSite} from "../site-context";
 import {OwnerPage,SiteSelect,Lead,RailSection,Stat,Summary,Empty,Loading,Notice} from "../owner/ui";
 import useSetupBase from "./use-setup-base";
-import SiteDetails from "./site-details";
+
 import ConnectSite from "./connect-site";
 import CameraSetup from "./camera-setup";
 import ReviewSetup from "./review-setup";
 import s from "./customer.module.css";
 
-const COPY={1:["Tell me about this site","A few details help WatchLog understand normal hours and unusual activity."],2:["Connect the camera system","Install WatchLog at the site and I’ll find the camera system and cameras."],3:["Choose the cameras that matter","Name the cameras you use and tell WatchLog what each one watches."],4:["Review the monitoring plan","I’ll recommend a practical setup based on this site and its cameras."],5:["Finish setup","Review the current plan before WatchLog begins monitoring this site."],6:["WatchLog is connected","Monitoring is active. Use this page to review or change the site setup when needed."]};
-const STEPS=[[1,"Site details"],[2,"Connect cameras"],[3,"Choose cameras"],[4,"Recommendation"],[5,"Approve"]];
+const COPY={1:["Understand your business","Confirm the business profile once, then continue with camera connection."],2:["Connect the camera system","Install WatchLog at the site and I’ll find the camera system and cameras."],3:["Choose the cameras that matter","Name the cameras you use and tell WatchLog what each one watches."],4:["Review the monitoring plan","I’ll recommend a practical setup based on this site and its cameras."],5:["Finish setup","Review the current plan before WatchLog begins monitoring this site."],6:["WatchLog is connected","Monitoring is active. Use this page to review or change the site setup when needed."]};
+const STEPS=[[1,"Business profile"],[2,"Connect cameras"],[3,"Choose cameras"],[4,"Recommendation"],[5,"Approve"]];
 
 function StepLedger({stage}){
   return <ol className={s.steps} aria-label="Setup progress">
@@ -83,10 +83,10 @@ export default function CustomerSetup(){
       :<>
         <StepLedger stage={b.stage}/>
         <Lead tone={leadTone} title={COPY[b.stage]?.[0]||"Setup"} body={leadBody}/>
-        {b.stage===1&&<SiteDetails siteId={b.siteId} ctx={b.ctx} canManage={b.canManage} onSaved={done} onError={b.setError}/>}
-        {b.stage===2&&<ConnectSite site={b.site} siteId={b.siteId} ctx={b.ctx} cameras={b.cameras} canManage={b.canManage} onRefresh={b.refresh} onMessage={setNote} onError={b.setError}/>}
-        {b.stage===3&&<CameraSetup siteId={b.siteId} siteType={b.ctx?.business_context?.site_type||b.site?.site_type} cameras={b.cameras} patch={b.patch} canManage={b.canManage} onSaved={done} onError={b.setError}/>}
-        {b.stage>=4&&<ReviewSetup siteId={b.siteId} ctx={b.ctx} cameras={b.cameras} stage={b.stage} canManage={b.canManage} onRefresh={b.refresh} onMessage={setNote} onError={b.setError}/>}
+        {b.stage===1&&<Empty title="Confirm your business profile" action={b.canManage?<a className="ow-btn" href={withSite("/business-profile/",b.siteId)}>Meet your WatchLog guide</a>:null}>Your industry, operating hours and priorities are stored in one profile. You will not need to enter them again in camera setup.</Empty>}
+        {b.stage===2&&<ConnectSite key={b.siteId} site={b.site} siteId={b.siteId} ctx={b.ctx} cameras={b.cameras} canManage={b.canManage} onRefresh={b.refresh} onMessage={setNote} onError={b.setError}/>}
+        {b.stage===3&&<CameraSetup key={b.siteId} siteId={b.siteId} siteType={b.ctx?.business_context?.site_type||b.site?.site_type} cameras={b.cameras} patch={b.patch} canManage={b.canManage} onSaved={done} onError={b.setError}/>}
+        {b.stage>=4&&<ReviewSetup key={b.siteId} siteId={b.siteId} ctx={b.ctx} cameras={b.cameras} stage={b.stage} canManage={b.canManage} onRefresh={b.refresh} onMessage={setNote} onError={b.setError}/>}
         {!b.canManage&&b.stage<6&&<div style={{marginTop:16}}><Notice>Only an account owner or admin can change this site's setup.</Notice></div>}
       </>}
   </OwnerPage>;

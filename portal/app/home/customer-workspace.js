@@ -8,12 +8,12 @@ import {rememberSite,selectedSiteId,withSite} from "../site-context";
 import {selectSiteProfile,deriveSiteDay,eligible,askQuestions,acceptPeriod,periodMeasure} from "../owner/site-profiles";
 import {SiteOperations,SiteRailFacts,operationalLead} from "../owner/site-modules";
 import RoomOccupancy from "../owner/room-occupancy";
+import IndustryPeriod from "../owner/industry-period";
+import RestaurantSessions from "../owner/restaurant-sessions";
 import HourHighlights from "../owner/hour-highlights";
 import ClosingCheck from "../owner/closing-check";
-import RestaurantIntelligence from "./restaurant-intelligence-v4";
 import StaffToday,{staffToday} from "../owner/staff-today";
 import AttentionPanel,{itemWhen} from "../owner/attention-panel";
-import PeopleChange from "../owner/people-change";
 import {coverageTruth,OwnerPage,AskBar,SiteSelect,Lead,Section,Row,Status,Ledger,RailSection,Stat,Figure,Summary,Bars,HBars,Compare,Empty,Loading,Notice,AskLinks,ratioPct,num,fmt,afterHoursSentence,wasLabel,wasPct} from "../owner/ui";
 
 function sev(v){return String(v||"info").toLowerCase()}
@@ -153,6 +153,7 @@ export default function CustomerHome(){
   const[siteId,setSiteId]=useState("");
   const[ctx,setCtx]=useState(null);
   const[items,setItems]=useState([]);
+  const[attentionKnown,setAttentionKnown]=useState(false);
   const[daily,setDaily]=useState(null);
   const[analytics,setAnalytics]=useState(null);
   const[restaurantConfig,setRestaurantConfig]=useState(null);
@@ -160,7 +161,6 @@ export default function CustomerHome(){
   const[latestReportDate,setLatestReportDate]=useState("");
   const[reportWindow,setReportWindow]=useState(null);
   const[officePeriod,setOfficePeriod]=useState(null);
-  const[peoplePeriod,setPeoplePeriod]=useState(null);
   const[staff,setStaff]=useState(null);
   const[busy,setBusy]=useState(true);
   const[partial,setPartial]=useState(false);
@@ -170,9 +170,9 @@ export default function CustomerHome(){
   const loadSite=useCallback(async(id,studioType)=>{
     if(!id)return;
     const seq=++loadSequence.current;const current=()=>seq===loadSequence.current;
-    setBusy(true);setPartial(false);setError("");setDaily(null);setCtx(null);setItems([]);setAnalytics(null);
+    setBusy(true);setPartial(false);setError("");setDaily(null);setCtx(null);setItems([]);setAttentionKnown(false);setAnalytics(null);
     const sb=supabase();
-    setRestaurantConfig(null);setLatestReport(null);setLatestReportDate("");setReportWindow(null);setOfficePeriod(null);setPeoplePeriod(null);setStaff(null);
+    setRestaurantConfig(null);setLatestReport(null);setLatestReportDate("");setReportWindow(null);setOfficePeriod(null);setStaff(null);
     // 0223: the day summary can take a few seconds to work out; the page shows without waiting for it.
     const dailyLoad=sb.rpc("wl_my_daily_intelligence",{p_site_id:id,p_date:null});
     const results=await Promise.all([
@@ -184,11 +184,12 @@ export default function CustomerHome(){
     if(!current())return;
     const c=results[0],q=results[1],a=results[2],rc=results[3];
     setCtx(c.error?null:(c.data||null));
-    setItems(q.error?[]:(q.data||[]));
+    const verifiedList=!q.error&&Array.isArray(q.data);
+    setItems(verifiedList?q.data:[]);setAttentionKnown(verifiedList);
     setAnalytics(a.error?null:(a.data||null));
     const isRestaurant=!rc.error&&rc.data?.enabled===true;
     setRestaurantConfig(isRestaurant?(rc.data||null):null);
-    if(c.error||q.error||a.error||rc.error)setPartial(true);
+    if(c.error||!verifiedList||a.error||rc.error)setPartial(true);
     setBusy(false);
     dailyLoad.then(d=>{if(!current())return;setDaily(d.error?null:(d.data||null));if(d.error)setPartial(true);});
     // Staff today (People module): owners/admins of a site with the module on. Anyone else gets an
@@ -225,18 +226,9 @@ export default function CustomerHome(){
     }
     const loaded=selectSiteProfile({restaurantConfig:isRestaurant?rc.data:null,contextType:c.data?.business_context?.site_type,studioType});
     if(loaded.composer==="business"&&loaded.period){
-      const[op,pp]=await Promise.all([
-        sb.rpc(loaded.period.rpc,{p_site_id:id,p_days:7,p_working_only:true}),
-        // 0219: real people figures for "What changed" (staff present, most at once, after closing, men/women).
-        sb.rpc("wl_my_people_period",{p_site_id:id,p_days:7})
-      ]);
+      const op=await sb.rpc(loaded.period.rpc,{p_site_id:id,p_days:7,p_working_only:true});
       if(!current())return;
       if(!op.error)setOfficePeriod(op.data||null);
-      if(current()&&!pp.error&&pp.data&&pp.data.schema==="people-period-v1")setPeoplePeriod(pp.data);
-    }else if(loaded.composer==="restaurant"){
-      // Restaurants get the same people figures (most people at once, after closing, men/women).
-      const pp=await sb.rpc("wl_my_people_period",{p_site_id:id,p_days:7});
-      if(!pp.error&&pp.data&&pp.data.schema==="people-period-v1")setPeoplePeriod(pp.data);
     }
   },[]);
 
@@ -270,12 +262,13 @@ export default function CustomerHome(){
   const tz=site?.timezone;
   // 0180: one camera summary (unused inputs are not cameras); every page shows the same count.
   const camSummary=cameraSummary(ctx);
-  const camRatio=workingRatio(camSummary);
+  const camUnconfirmed=Number(camSummary.not_confirmed||0)>0;
+  const camRatio=camUnconfirmed?null:workingRatio(camSummary);
   const cams=((ctx&&ctx.cameras)||[]).filter(isCountedCamera);
   const healthy=camSummary.working;
   const connected=Boolean(ctx&&ctx.connectivity&&ctx.connectivity.agent_online);
   const seen=Boolean(ctx&&ctx.connectivity&&ctx.connectivity.last_seen);
-  const faults=(ctx&&ctx.faults)||[];
+  const faults=Array.isArray(ctx?.faults)?ctx.faults:[];
   const unread=items.filter(function(x){return !x.read});
   const attention=byUrgency(unread.filter(needsAttention));
   const urgent=attention.filter(function(x){return sev(x.severity)==="critical"});
@@ -304,9 +297,12 @@ export default function CustomerHome(){
   // One decisive owner statement, driven only by governed facts.
   let title="Attention status is not yet verified.";
   let body="";
-  let leadTone=coverage===null?"unknown":"ok";
+  let leadTone="unknown";
   let cta=null;
-  if(!seen&&!connected){
+  if(!ctx){
+    body="WatchLog could not confirm the current monitoring status.";
+    cta=<a className="ow-btn" href={withSite("/site-health/",siteId)}>Check monitoring</a>;
+  }else if(!seen&&!connected){
     title="WatchLog is getting this site ready.";
     body="Monitoring information appears here after this site connects.";
     leadTone="unknown";
@@ -331,24 +327,26 @@ export default function CustomerHome(){
     body=faults.length+" monitoring "+(faults.length===1?"item needs":"items need")+" checking.";
     leadTone="warn";
     cta=<a className="ow-btn" href={withSite("/site-health/",siteId)}>Check monitoring</a>;
-  }else if(coverage!==null&&coverage<100){
-    title="Nothing needs review";
-    body="Unverified time is not treated as quiet time.";
+  }else if(!attentionKnown){
+    title="Attention status is not yet verified.";
+    body="The current attention list could not be confirmed. Check Safety & Security; this is not an all-clear.";
+  }else if(currentCoverage===null||currentCoverage<100){
+    title="No reviewed items currently listed";
+    body="Current monitoring coverage is "+(currentCoverage===null?"not verified":"partial")+". Unverified time is not treated as quiet time.";
     leadTone="warn";
-  }else if(coverage!==null){
-    title="Nothing needs your attention right now.";
-    body="Monitoring coverage is "+coverage+"% for the "+coverageScope+".";
   }else{
-    body="Monitoring coverage for the current period is not verified yet.";
+    // Do not claim "Nothing needs your attention right now." from an empty list.
+    title="No items currently awaiting review";
+    body="The latest list contains no items awaiting review. This is not confirmation of site safety.";
   }
 
   // Lead with the site's operating story when no urgent or connection issue takes precedence.
-  if(opLead&&connected&&!urgent.length){
+  if(opLead&&connected&&attentionKnown&&currentCoverage!==null&&!attention.length&&!faults.length){
     title=opLead+(attention.length?" · "+attention.length+" "+(attention.length===1?"item needs":"items need")+" review":"");
   }
 
   // Coverage sits beside the conclusion as its own status, instead of inside the sentence.
-  const coverageStatus=connected||seen?<Status tone={coverage===null?"unknown":coverage<100?"warn":"ok"}>{coverage===null?"Monitoring not verified yet":"Monitoring "+coverage+"% verified"}</Status>:null;
+  const coverageStatus=connected||seen?<Status tone={currentCoverage===null?"unknown":currentCoverage<100?"warn":"ok"}>{currentCoverage===null?"Today’s monitoring not verified yet":"Today’s monitoring "+currentCoverage+"% verified"}</Status>:null;
   const now=new Date();
   const bh=(ctx&&ctx.business_context)||{};
   const describe=item=>{const s=String(item.body||"");return item.kind==="health"&&!/\.\s*$/.test(s)?faultLabel({reason:s.trim().toLowerCase().replace(/\s+/g,"_")}):s};
@@ -362,18 +360,17 @@ export default function CustomerHome(){
       <div style={{marginTop:10}}><Ledger ratio={coverage===null?null:coverage/100} classes={currentCoverage!==null?daily?.coverage?.classes:null}/></div>
       <div style={{marginTop:8}}>
         <Stat label="Site connection" value={<Status tone={connected?"ok":seen?"bad":"unknown"}>{connected?"Connected":seen?"Disconnected":"Not connected yet"}</Status>}/>
-        <Stat label="Cameras working" value={camRatio?camRatio.replace("/"," of "):null} note={cams.length&&!connected?"not verified while disconnected":camSummary.unused_inputs?camSummary.unused_inputs+" recorder input"+(camSummary.unused_inputs===1?"":"s")+" with no camera":null}/>
+        <Stat label="Cameras working" value={camRatio?camRatio.replace("/"," of "):null} note={cams.length&&!connected?"not verified while disconnected":camUnconfirmed?"Some cameras are not confirmed yet":camSummary.unused_inputs?camSummary.unused_inputs+" recorder input"+(camSummary.unused_inputs===1?"":"s")+" with no camera":null}/>
       </div>
     </RailSection>
-    {businessProfile&&<SiteRailFacts profile={profile} day={day}/>}
     {staffFacts&&staffFacts.total>0&&<RailSection label="Staff today" action={<a href={withSite("/people/",siteId)}>People</a>}>
       <Stat label="Seen today" value={staffFacts.seen.length+" of "+staffFacts.total}/>
-      <Stat label="On site now" value={String(staffFacts.onSiteNow)}/>
+      <Stat label="Recognised in the last hour" value={String(staffFacts.onSiteNow)}/>
     </RailSection>}
     <RailSection label="Attention" action={<a href={withSite("/notifications/",siteId)}>Open</a>}>
-      <Stat label="Needs review" value={String(attention.length)}/>
-      <Stat label="Urgent" value={String(urgent.length)}/>
-      <Stat label="Monitoring issues" value={String(faults.length)}/>
+      <Stat label="Needs review" value={!attentionKnown?null:String(attention.length)}/>
+      <Stat label="Urgent" value={!attentionKnown?null:String(urgent.length)}/>
+      <Stat label="Monitoring issues" value={ctx?String(faults.length):null}/>
     </RailSection>
     <RailSection label="Latest report">
       {latestReportDate?<a className="ow-rail-link" href={reportHref}><span>{restaurantComposer?"Completed service day":"Completed day"}<br/><small>{reportDayLabel(latestReportDate)}</small></span><i>Open</i></a>:<p className="ow-rail-note">No completed report is available yet.</p>}
@@ -384,24 +381,15 @@ export default function CustomerHome(){
   </>;
 
   const mobileSummary=busy?null:<Summary items={[
-    {value:String(attention.length),label:"Need review"},
-    {value:coverage===null?"Not verified":coverage+"%",label:"Monitoring coverage",muted:coverage===null,ledger:coverage===null?null:coverage/100,classes:currentCoverage!==null?daily?.coverage?.classes:null},
-    {value:camRatio||"—",label:"Cameras working",muted:!camRatio},
+    {value:!attentionKnown?"Not verified":String(attention.length),label:"Items listed for review",muted:!attentionKnown},
+    {value:coverage===null?"Not verified":coverage+"%",label:currentCoverage!==null?"Today’s monitoring coverage":completedCoverage!==null?"Latest report coverage":"Monitoring coverage",muted:currentCoverage===null,ledger:coverage===null?null:coverage/100,classes:currentCoverage!==null?daily?.coverage?.classes:null},
+    {value:camRatio||"—",label:camUnconfirmed?"Camera status not confirmed":"Cameras working",muted:!camRatio},
     staffFacts&&staffFacts.total>0?{value:staffFacts.seen.length+" of "+staffFacts.total,label:"Staff seen today"}:
-    restaurantComposer&&completedMetrics.length?{value:String(completedMetrics[0].value??"—"),label:completedMetrics[0].label||"Latest business figure"}:day&&!day.opening&&day.openTime?{value:"Not yet",label:"Activity began · opens "+day.openTime}:day&&(day.opening||day.firstActivity)?{value:(day.opening&&day.opening.at)||day.firstActivity,label:day.opening&&day.opening.verified?"Activity began today":"First observed activity"}:null,
+    null,
   ]}/>;
 
-  // The detailed restaurant view (Chai Wala pilot) is one click away (?view=restaurant); Home itself
-  // is the shared owner Home so a restaurant also leads with attention, connection and real counts.
-  // Tenant access and evidence reads remain authorized in database RPCs.
-  const restaurantView=restaurantComposer&&String(siteId)==="1a1fab32-10b3-4082-b61c-180ec04c758c";
-  if (restaurantView && typeof location!=="undefined" && new URLSearchParams(location.search).get("view")==="restaurant") {
-    return <RestaurantIntelligence site={site} siteId={siteId} email={email}
-      sites={sites} onSelect={choose} ctx={ctx} daily={daily}
-      latestReport={latestReport} latestReportDate={latestReportDate}
-      reportWindow={reportWindow} currentCoverage={currentCoverage}
-      connected={connected} healthy={healthy} cams={cams} partial={partial}/>;
-  }
+  const restaurantView=restaurantComposer;
+
 
   return <OwnerPage active="Home" email={email} siteId={siteId}
     kicker={["Home",site?.timezone?"Site time "+site.timezone.replace(/^.*\//,"").replace(/_/g," "):null]}
@@ -412,6 +400,8 @@ export default function CustomerHome(){
     {partial&&<Notice>Some parts of this overview could not be refreshed. Available information is shown.</Notice>}
     {busy?<Loading label="Loading WatchLog overview"/>:<>
       {!bh.business_discovery?.approved_at&&<Notice>Tell WatchLog about your business so setup reflects your priorities. <a href={withSite("/business-profile/",siteId)}>Complete business profile</a>.</Notice>}
+      {restaurantComposer&&siteId&&<RestaurantSessions siteId={siteId}/>}
+      <RoomOccupancy key={siteId} siteId={siteId} profile={profile.key} trim first/>
       <Lead tone={leadTone} title={title} body={body} action={cta} meta={coverageStatus}/>
 
       <Section first title="Needs attention" count={attention.length||null} action={<a href={withSite("/notifications/",siteId)}>View all</a>}>
@@ -420,45 +410,16 @@ export default function CustomerHome(){
           actionFor={item=>item.kind==="health"?"Check monitoring":item.kind==="report"?"Open report":"Review"}
           hrefFor={item=>item.href||withSite("/notifications/",siteId)} viewAllHref={withSite("/notifications/",siteId)}/>
         :faults.length?<div className="ow-rows">{faults.slice(0,3).map(function(f,i){return <Row key={f.id||i} tone="warn" title={f.camera||"Site monitoring"} body={faultLabel(f)} action={<a href={withSite("/site-health/",siteId)}>Check monitoring</a>}/>})}</div>
-        :<Empty title={coverage===null||partial?"Attention status not fully verified":"No items awaiting review"}>Anything WatchLog cannot verify stays marked as not verified.</Empty>}
+        :<Empty title={!attentionKnown?"Attention information is unavailable":currentCoverage===null||currentCoverage<100?"No reviewed items currently listed":"No items awaiting review"}>An empty list is not confirmation of site safety or complete monitoring. Anything WatchLog cannot verify stays marked as not verified.</Empty>}
       </Section>
 
       {staff&&<StaffToday attendance={staff.attendance} headcount={staff.headcount} coverage={currentCoverage} siteId={siteId}/>}
 
-      {peoplePeriod&&(businessProfile||restaurantComposer)?<Section title="What changed" note={"Last 7 days vs the 7 before · site time"}
-        action={restaurantView?<a href={withSite("/home/?view=restaurant",siteId)}>Restaurant view</a>:<a href={withSite("/analytics/",siteId)}>Insights</a>}>
-        <PeopleChange period={peoplePeriod}/>
-      </Section>:change&&<Section title="What changed" note={(change.kind==="restaurant"?"Last 7 service days vs the previous 7":"Last 7 "+profile.dayNoun+"s vs the previous 7")} action={<a href={withSite("/analytics/",siteId)}>Insights</a>}>
-        {change.ready?<>
-          <p style={{fontSize:15,fontWeight:600,color:"var(--ow-ink)",marginBottom:14}}>{change.headline}</p>
-          <div className="ow-grid2">
-            {change.days.length>0&&<Bars height={96} question={change.kind==="restaurant"?"Estimated covers by service day":change.chart} series={change.days} showValues={false}
-              legend={<><span>Observed</span>{change.days.some(d=>d.gap)&&<span className="gap">Not observed</span>}</>}/>}
-            <div><Compare rows={change.rows}/><div className="ow-legend" style={{marginTop:10}}><span>This period</span><span className="prev">Previous period</span></div></div>
-          </div>
-        </>:<Empty title="A reliable comparison is not ready yet.">WatchLog compares periods once enough days are observed in both.</Empty>}
-        <p className="ow-muted" style={{fontSize:12,marginTop:10}}>{change.qualifier}</p>
-      </Section>}
-
-      {businessProfile&&day&&(can.timeline||can.zones)&&<SiteOperations profile={profile} day={day} siteId={siteId} compact/>}
-      {restaurantComposer&&<>
-        <RoomOccupancy siteId={siteId} trim/>
-        <HourHighlights siteId={siteId} shown={1}/>
-        <ClosingCheck siteId={siteId} compact/>
-      </>}
-
-      {/* a restaurant Home skips the empty activity box: its real counts are in What changed */}
-      {!(businessProfile&&day&&(can.timeline||can.zones)&&!rules.length)&&!(restaurantComposer&&!completedMetrics.length&&!analyticsReady)&&<Section title={restaurantComposer&&completedMetrics.length?"Latest completed service day":businessProfile&&day&&(can.timeline||can.zones)?"Activity rules · last 24 hours":"Activity · last 24 hours"} action={<a href={withSite("/analytics/",siteId)}>Open insights</a>}>
-        {restaurantComposer&&completedMetrics.length?<>
-          {completedHighlights.length>0&&<p style={{fontSize:14,color:"var(--ow-ink)",marginBottom:12}}>{typeof completedHighlights[0]==="string"?completedHighlights[0]:(completedHighlights[0].title||"")}</p>}
-          <div className="ow-metrics">{completedMetrics.map(function(m,i){return <div className={"ow-metric"+(i===0?" primary":"")} key={(m.label||i)+"-"+i}><b className={m.value==null?"unknown":""}>{m.value==null?"Not available":String(m.value)}</b><span>{m.label||"Business metric"}</span></div>})}</div>
-        </>:analyticsReady?<>
-          <p style={{fontSize:14,color:"var(--ow-ink)",marginBottom:12}}>Configured counting rules report separate observations. These figures are not unique visitors or a combined activity total.</p>
-          {rules.length>0?<HBars question="Where activity came from" items={rules.slice(0,4).map(r=>({key:r.rule_id,label:r.name||"Activity rule",note:r.camera,value:num(r.count)}))}/>
-            :<div className="ow-metrics">{[["Visitor entries",summary.visitor_in],["Vehicle entries",summary.vehicles_in],["Area entries",summary.zone_entries],["After-hours activity",summary.after_hours]].map(([l,v])=><div className="ow-metric" key={l}><b>{fmt(v)}</b><span>{l}</span></div>)}</div>}
-          <p className="ow-muted" style={{fontSize:12,marginTop:10}}>Entries are counted at your counting lines; one person can be counted more than once.</p>
-        </>:<Empty title="Business activity insights are not ready yet." action={<a className="ow-btn quiet small" href={restaurantComposer?reportHref:withSite("/analytics/studio/",siteId)}>{restaurantComposer?"Open latest report":"Choose what to measure"}</a>}>Measured patterns appear here once this site has supported activity insights.</Empty>}
-      </Section>}
+      <IndustryPeriod siteId={siteId} profile={profile.key}/>
+      <Section title="What changed" note="A reliable comparison is not ready yet for every business metric. View measured patterns and historical reports." action={<a href={withSite("/analytics/",siteId)}>Open insights</a>}>
+        <Row title="Business reports" body={latestReportDate?reportDayLabel(latestReportDate):"Business activity insights are not ready yet."} action={<a href={reportHref}>View reports</a>}/>
+        {restaurantView&&<Row title="Restaurant intelligence" body="Explore reconciled dining sessions and service-day reports." action={<a href={withSite("/reports/?view=yesterday",siteId)}>Open restaurant reports</a>}/>}
+      </Section>
 
       {nameless.length>0&&<Section title="Finish setting up">
         <div className="ow-rows">

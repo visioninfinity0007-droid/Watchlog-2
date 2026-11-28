@@ -74,7 +74,9 @@ class OneDatasetThreeSurfaces(unittest.TestCase):
     def test_empty_sections_do_not_crash(self):
         out = ir.render_report(alkhalid_payload(incidents=False, coverage_ratio=1.0))
         self.assertTrue(out["pdf_bytes"].startswith(b"%PDF"))
-        self.assertIn("quiet day", out["pdf_html"].lower())
+        self.assertIn("no concern recorded", out["pdf_html"].lower())
+        self.assertIn("unobserved time remains unknown", out["pdf_html"].lower())
+        self.assertNotIn("quiet day", out["pdf_html"].lower())
 
     def test_coverage_warning_rendered(self):
         self.assertIn("not continuous", ipdf.render_pdf_html(alkhalid_payload(coverage_ratio=0.82)))
@@ -100,7 +102,21 @@ class OneDatasetThreeSurfaces(unittest.TestCase):
     def test_visitor_staff_uncertainty_retained(self):
         out = ir.render_report(alkhalid_payload())
         self.assertIn("estimated behavioral classifications", out["pdf_html"])
-        self.assertIn("not a unique headcount", out["whatsapp"])
+        self.assertIn("not a count of unique people", out["whatsapp"])
+
+    def test_saved_business_measurements_use_same_values_and_denominators(self):
+        p=alkhalid_payload()
+        p["business_measurements"]={"schema":"business-measurements-v1","date":p["meta"]["date"],"measurements":[
+            {"label":"Peak people seen at once - Reception","value":0,"unit":"people in one view","denominator":2,"denominator_unit":"confirmed hours"},
+            {"label":"Estimated dining covers","value":15,"unit":"covers","denominator":5,"denominator_unit":"qualifying sessions"},
+            {"label":"Unsupported value","value":None,"unit":"covers","denominator":0,"denominator_unit":"qualifying sessions"}]}
+        out=ir.render_report(p)
+        for k in ("whatsapp","html","pdf_html"):
+            self.assertIn("0 people in one view (2 confirmed hours)",out[k])
+            self.assertIn("15 covers (5 qualifying sessions)",out[k])
+            self.assertNotIn("Unsupported value",out[k])
+        p["business_measurements"]["date"]="2026-06-02"
+        self.assertEqual(rm.measurement_lines(p),[])
 
     def test_minimal_payload_is_safe(self):
         out = ir.render_report({})     # totally empty

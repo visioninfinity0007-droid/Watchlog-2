@@ -3,6 +3,8 @@
 import {useMemo,useState} from "react";
 import {withSite} from "../site-context";
 import CompactRestaurantOverview from "./compact-restaurant-overview";
+import RoomOccupancy from "../owner/room-occupancy";
+import {restaurantCalendarDayFigures,restaurantCalendarPeriodFigures} from "../owner/restaurant-figures.mjs";
 import {Lead,Section,Row,Metrics,Status,Ledger,RailSection,Stat,Summary,Bars,HBars,Findings,Empty} from "../owner/ui";
 
 function oneSentence(v,max=96){const t=String(v||"").replace(/\s+/g," ").trim();if(t.length<=max)return t;return t.slice(0,max-1).replace(/\s+\S*$/,"").trim()+"…";}
@@ -15,7 +17,7 @@ function weekdayLabel(v){if(!v)return"—";try{return new Intl.DateTimeFormat("e
 function clampLevel(v,max){const n=num(v),m=num(max);if(n==null||!m)return 0;return Math.max(0,Math.min(4,Math.round((n/m)*4)))}
 function periodName(view){return view==="daily"?"Today":view==="yesterday"?"Yesterday":view==="week"?"Last 7 days":"Last 30 days"}
 function metricValue(v,suffix=""){return num(v)==null?null:String(v)+suffix}
-function businessReady(data){return Boolean(data&&data.enabled!==false&&data.reconciliation&&data.reconciliation.ready===true)}
+function businessReady(data){return restaurantCalendarDayFigures(data)!==null}
 function sampleNote(n,label="qualifying sessions"){return num(n)==null?"":String(n)+" "+label}
 
 // Restaurant reports share one decision-first shell for Today / Yesterday / 7 days / 30 days:
@@ -90,12 +92,12 @@ function DetailRows({items=[]}){
 function BusinessDetail({view,day,period,businessDay,businessPeriod,model}){
   const isPeriod=model.kind==="period";
   const data=isPeriod?(period||{}):(day||{});
-  const floors=isPeriod?(data.floor_profile||[]):(data.floors||[]).filter(function(f){return Number(f.samples||0)>0});
+  const floors=isPeriod?[]:(data.floors||[]).filter(function(f){return Number(f.samples||0)>0});
   const tables=isPeriod?(data.table_profile||[]):(data.tables||[]).filter(function(t){return Number(t.samples||0)>0});
-  const ranked=tables.filter(function(t){return num(t.occupancy_pct)!=null}).slice().sort(function(a,b){return Number(b.occupancy_pct)-Number(a.occupancy_pct)});
-  const hours=isPeriod?(data.hour_profile||[]).filter(function(h){return num(h.avg_peak_visible_diners)!=null}):[];
+  const ranked=(isPeriod?[]:tables).filter(function(t){return num(t.occupancy_pct)!=null}).slice().sort(function(a,b){return Number(b.occupancy_pct)-Number(a.occupancy_pct)});
+  const hours=[]; // legacy composite has no verified simultaneous, nonoverlapping scope
   const weekdays=view==="monthly"?(data.weekday_profile||[]):[];
-  const dist=isPeriod?(data.service_time_distribution||{}):{};
+  const dist={}; // legacy distribution is not reconciled by physical table
   const distRows=[["Under 15 min",dist.under_15_minutes],["15–30 min",dist["15_to_30_minutes"]],["30–45 min",dist["30_to_45_minutes"]],["45+ min",dist["45_plus_minutes"]]].filter(function(r){return num(r[1])!=null});
   const business=isPeriod?(businessPeriod||{}):(businessDay||{});
   const ready=businessReady(business);
@@ -132,7 +134,7 @@ function BusinessDetail({view,day,period,businessDay,businessPeriod,model}){
         {value:metricValue(bm.median_minimum_observed_dwell_minutes," min"),label:"Median minimum dwell",note:sampleNote(bm.dwell_sample_sessions)},
         {value:num(bm.served_session_rate_pct)==null?null:bm.served_session_rate_pct+"%",label:"Served-session rate",note:sampleNote(bm.served_rate_sample_sessions)}
       ]}/>
-      {bm.service_slowdown_vs_demand&&<p className="ow-muted" style={{fontSize:12,marginTop:8}}>{bm.service_slowdown_vs_demand}</p>}
+      {bm.service_slowdown_vs_demand?.status==="supported"&&<p className="ow-muted" style={{fontSize:12,marginTop:8}}>The compared periods contain {bm.service_slowdown_vs_demand.peak_period_sample_sessions} higher-demand and {bm.service_slowdown_vs_demand.other_period_sample_sessions} other qualifying service sessions.</p>}
     </Section>}
     {!isPeriod&&ready&&turnover.length>0&&<Section title="Table turnover" note="Defensible table sessions by calibrated physical table/zone">
       <HBars items={turnover.slice(0,12).map(function(x,i){return {key:x.physical_table_key||x.table_key||String(i),label:x.label||x.physical_table_key||x.table_key||"Table",note:x.utilization_pct==null?"":x.utilization_pct+"% occupied in valid observations",value:Number(x.sessions)}})}/>
@@ -213,35 +215,33 @@ function normalizeDaily({view,day,businessDay,securityDay,snapshot,requestedRepo
 
   const data=day||{},q=data.data_quality||{},sessions=data.sessions||{},business=businessDay||{},businessMetrics=business.metrics||{},sessionReady=businessReady(business);
   const hourly=(data.hourly||[]).filter(function(x){return Number(x.samples||0)>0});
-  const peakVisible=hourly.reduce(function(m,x){return Math.max(m,Number(x.peak_visible_customers||0))},0);
-  const peakTables=hourly.reduce(function(m,x){return Math.max(m,Number(x.peak_occupied_tables||0))},0);
-  const busiest=hourly.reduce(function(best,x){return Number(x.peak_visible_customers||0)>Number(best&&best.peak_visible_customers||-1)?x:best},null);
-  const maxPeak=Math.max.apply(null,[1].concat(hourly.map(function(x){return Number(x.peak_visible_customers||0)})));
-  const hasBusiness=Number(q.camera_observations||0)>0||Number(q.table_observations||0)>0;
-  // 0229: without camera analysis the figures come from the hourly review: people on the dining floors, staff included
+  const peakVisible=null; // no verified site-wide simultaneous composite
+  const peakTables=null; // no verified site-wide simultaneous composite
+  const busiest=null;
+  const hasBusiness=Number(q.camera_observations||0)>0||Number(q.table_observations||0)>0||sessionReady;
   const fromReview=q.source==="hourly_review";
-  const peopleLabel=fromReview?"Most people on dining floors":"Peak visible diners";
-  const timeline=hourly.map(function(x){return {time:x.local_hour||"",level:clampLevel(x.peak_visible_customers,maxPeak),label:x.peak_visible_customers==null?"Activity":peopleLabel+" "+x.peak_visible_customers,detail:x.peak_occupied_tables==null?"":"Peak occupied tables "+x.peak_occupied_tables}});
-  const bars=(data.hourly||[]).map(function(x){const seen=Number(x.samples||0)>0;return {label:String(x.local_hour||"").replace(/:00$/,""),value:seen?Number(x.peak_visible_customers||0):0,gap:!seen,title:(x.local_hour||"")+": "+(seen?peopleLabel.toLowerCase()+" "+val(x.peak_visible_customers):"not observed")}});
+  const peopleLabel="Site-wide simultaneous occupancy";
+  const timeline=[];
+  const bars=[];
   const metrics=hasBusiness?[
     sessionReady?{value:val(businessMetrics.estimated_covers),label:business.cover_scope==="full_service_day"?"Estimated dining covers":"Estimated covers in represented period",note:sampleNote(businessMetrics.cover_sample_sessions)}:{value:null,label:"Estimated covers",note:"Unavailable until dining sessions are physically reconciled"},
     sessionReady?{value:val(businessMetrics.estimated_table_sessions),label:"Estimated table sessions",note:sampleNote(businessMetrics.session_sample_size)}:{value:null,label:"Table sessions",note:"Unavailable until dining sessions are physically reconciled"},
-    sessionReady?{value:val(businessMetrics.average_party_size),label:"Average party size",note:sampleNote(businessMetrics.party_size_sample_sessions)}:{value:val(peakTables),label:"Peak occupied tables",note:"Highest simultaneous table use"},
-    {value:val(peakVisible),label:peopleLabel,note:fromReview?"From the hourly review, staff on the floor included":"Concurrent visible diners, not unique footfall"}
+    sessionReady?{value:val(businessMetrics.average_party_size),label:"Average party size",note:sampleNote(businessMetrics.party_size_sample_sessions)}:{value:val(peakTables),label:"Peak occupied tables",note:"Unavailable without reconciled simultaneous table counts"},
+    {value:val(peakVisible),label:peopleLabel,note:"Unavailable until nonoverlapping views can be synchronized"}
   ]:[];
   const highlights=[];
   if(busiest&&busiest.local_hour)highlights.push("The strongest visible demand was around "+busiest.local_hour+".");
   if(sessionReady&&num(businessMetrics.estimated_covers)!=null)highlights.push("The available evidence supports an estimated "+businessMetrics.estimated_covers+" dining covers "+(business.cover_scope==="full_service_day"?"for the supported service day.":"in the represented service period.") );
   if(sessionReady&&num(businessMetrics.median_time_to_first_service_minutes)!=null)highlights.push("Median time to the first visible table-service interaction was about "+businessMetrics.median_time_to_first_service_minutes+" minutes across "+businessMetrics.first_service_sample_sessions+" qualifying sessions.");
   const operations=[];
-  if(hasBusiness)operations.push({title:"Dining",status:busiest&&busiest.local_hour||"Observed",body:busiest&&busiest.local_hour?"Dining demand was strongest around "+busiest.local_hour+".":"Dining activity was visible during the covered period."});
+  if(hasBusiness)operations.push({title:"Dining",status:"Available observations",body:"Site-wide simultaneous counts remain unavailable; review qualified table-session estimates and separate camera views."});
   const peakKitchen=Math.max.apply(null,[0].concat(hourly.map(function(x){return Number(x.avg_kitchen_load||0)})));
   const peakHandoff=Math.max.apply(null,[0].concat(hourly.map(function(x){return Number(x.avg_handoff_load||0)})));
   if(peakHandoff>0)operations.push({title:"Service handoff",status:"Observed",body:"Handoff pressure reached its strongest visible level at about "+Math.round(peakHandoff*100)+"% of the period scale."});
   if(peakKitchen>0)operations.push({title:"Kitchen",status:"Observed",body:"Kitchen pressure reached its strongest visible level at about "+Math.round(peakKitchen*100)+"% of the period scale."});
   const coverageRatio=num(q.business_analytics_coverage_ratio);
   const summary=hasBusiness
-    ?(view==="daily"?"Today so far":"This service day")+" shows "+(busiest&&busiest.local_hour?"the strongest visible demand around "+busiest.local_hour:"measurable dining activity")+(peakVisible?", reaching about "+peakVisible+" visible diners at the busiest point":"")+". Figures remain limited to the periods with usable coverage."
+    ?(view==="daily"?"Today so far":"This service day")+" shows "+(busiest&&busiest.local_hour?"the strongest visible demand around "+busiest.local_hour:"restaurant observations and qualified session figures where available")+(peakVisible?", reaching about "+peakVisible+" visible diners at the busiest point":"")+". Figures remain limited to the periods with usable coverage."
     :view==="daily"
       ?"Today’s service is still in progress, but there is not enough reliable coverage yet for a management-level demand or table-use conclusion."
       :"A completed management report is not available for this service day yet, so WatchLog is not presenting unsupported business figures.";
@@ -263,22 +263,23 @@ function normalizePeriod({view,period,businessPeriod,windowData}){
   const days=view==="week"?7:30,data=period||windowData&&windowData.structured_restaurant_metrics||{},business=businessPeriod||{},businessSummary=business.summary||{},businessDaily=business.daily||[],s=data.summary||{},daily=data.daily||[],weeks=data.weekly_trend||[],saved=windowData&&windowData.saved_reports||[];
   const observed=Number(s.observed_service_days||0),previousObserved=Number(data.previous_period&&data.previous_period.observed_service_days||0),minimum=days===7?4:10;
   const businessObserved=Number(businessSummary.reconciled_service_days||0);
-  const businessTrendReady=business.enabled===true&&businessObserved>=minimum;
+  const qualified=restaurantCalendarPeriodFigures(business,null,days);
+  const businessTrendReady=qualified!==null;
   // Site-wide cover/session trends come only from the reconciled physical-table contract.
   // The older restaurant-period estimated_covers can double-count overlapping dining views,
   // so it remains available only for legacy drill-down data and is never charted as a site total here.
   const trendReady=businessTrendReady,comparisonReady=false,weekdayReady=false;
   const busiestDay=s.busiest_day||null,busiestHour=s.busiest_hour||null;
-  const safeDays=businessDaily.filter(function(x){return x&&x.reconciliation_ready===true&&num(x.estimated_covers)!=null});
+  const safeDays=businessDaily.filter(function(x){return x&&x.reconciliation_ready===true&&x.calendar_complete===true&&Number.isSafeInteger(x.cover_sample_sessions)&&x.cover_sample_sessions>0&&x.cover_sample_sessions<=x.session_sample_size&&Number.isSafeInteger(x.estimated_covers)&&x.estimated_covers>=x.cover_sample_sessions});
   const maxTrend=Math.max.apply(null,[1].concat(safeDays.map(function(x){return Number(x.estimated_covers||0)})));
   const timeline=trendReady?safeDays.map(function(x){return {time:shortDate(x.service_date),level:clampLevel(x.estimated_covers,maxTrend),label:"Estimated covers "+x.estimated_covers,detail:val(x.table_sessions)+" qualifying table sessions"}}):[];
-  const bars=business.enabled===true?businessDaily.map(function(x){const seen=x&&x.reconciliation_ready===true&&num(x.estimated_covers)!=null;return {label:weekdayLabel(x.service_date),value:seen?Number(x.estimated_covers):0,gap:!seen,title:shortDate(x.service_date)+": "+(seen?val(x.estimated_covers)+" estimated covers":"session totals unavailable")}}):[];
+  const bars=businessTrendReady?businessDaily.map(function(x){const seen=x&&x.reconciliation_ready===true&&x.calendar_complete===true&&Number.isSafeInteger(x.cover_sample_sessions)&&x.cover_sample_sessions>0&&x.cover_sample_sessions<=x.session_sample_size&&Number.isSafeInteger(x.estimated_covers)&&x.estimated_covers>=x.cover_sample_sessions;return {label:weekdayLabel(x.service_date),value:seen?Number(x.estimated_covers):0,gap:!seen,title:shortDate(x.service_date)+": "+(seen?val(x.estimated_covers)+" estimated covers":"session totals unavailable")}}):[];
   const coverDelta=null;
   const metrics=businessTrendReady?[
-    {value:val(businessSummary.avg_estimated_covers_per_reconciled_day),label:"Avg estimated covers",note:"Per reconciled represented service day"},
-    {value:val(businessSummary.avg_table_sessions_per_reconciled_day),label:"Avg table sessions",note:businessObserved+" reconciled service days"},
-    {value:metricValue(businessSummary.average_party_size),label:"Average party size",note:sampleNote(businessSummary.party_size_sample_sessions)},
-    {value:metricValue(businessSummary.median_time_to_first_service_minutes," min"),label:"Median time to first visible service",note:sampleNote(businessSummary.first_service_sample_sessions)}
+    {value:val(qualified?.averageCovers),label:"Avg estimated covers",note:(qualified?.coverDays||0)+" days with qualifying cover counts"},
+    {value:val(qualified?.averageSessions),label:"Avg table sessions",note:businessObserved+" reconciled service days"},
+    {value:metricValue(qualified?.averageParty),label:"Average party size",note:sampleNote(businessSummary.party_size_sample_sessions)},
+    {value:metricValue(qualified?.firstService," min"),label:"Median time to first visible service",note:sampleNote(businessSummary.first_service_sample_sessions)}
   ]:trendReady?[
     {value:busiestHour&&busiestHour.local_hour||"—",label:"Busiest time",note:"Strongest recurring visible demand"},
     {value:val(observed),label:"Represented service days",note:"Session totals withheld until physical-table reconciliation is available"}
@@ -299,7 +300,7 @@ function normalizePeriod({view,period,businessPeriod,windowData}){
       ?"Only "+businessObserved+" of "+days+" service days currently have reconciled table-session figures. Completed daily reports remain available; missing or unreconciled days are unknown, not zero demand."
       :"Restaurant session reconciliation is not available yet for this reporting period, so WatchLog is withholding site-wide cover/session trends rather than using potentially duplicated camera totals.";
   const highlights=trendReady?[
-    businessSummary.avg_estimated_covers_per_reconciled_day!=null?"Average estimated covers were "+businessSummary.avg_estimated_covers_per_reconciled_day+" per reconciled service day.":null,
+    qualified?.averageCovers!=null?"Average estimated covers were "+qualified.averageCovers+" per day with qualifying cover counts.":null,
     businessSummary.average_party_size!=null?"Average visible party size was "+businessSummary.average_party_size+" across "+businessSummary.party_size_sample_sessions+" qualifying sessions.":null,
     businessSummary.median_time_to_first_service_minutes!=null?"Median time to first visible table-service interaction was "+businessSummary.median_time_to_first_service_minutes+" minutes across "+businessSummary.first_service_sample_sessions+" qualifying sessions.":null
   ].filter(Boolean):[
@@ -367,6 +368,7 @@ export default function UnifiedRestaurantReport({view,day,businessDay,securityDa
         {model.metrics&&model.metrics.length>0&&<Metrics items={model.metrics.map(function(m,i){return {value:m.value==="—"?null:m.value,label:m.label,note:m.note,primary:i===0,unknown:"Not available"}})}/>}
         <div style={{marginTop:20}}>{showBuild?<PeriodBuildState model={model} windowData={windowData} siteId={siteId}/>:<Section first title={view==="week"?"Service-day trend":view==="monthly"?"Weekly demand pattern":"Demand pattern"}><DemandBars model={model} title={chartTitle}/></Section>}</div>
         <Section title="Business signals"><DetailRows items={model.operations||[]}/></Section>
+        {model.kind==="live"&&<RoomOccupancy siteId={siteId} date={model.date||undefined} profile="restaurant" title="Measured people by dining and service area"/>}
         <BusinessDetail view={view} day={day} period={period||(windowData&&windowData.structured_restaurant_metrics)} businessDay={businessDay} businessPeriod={businessPeriod} model={model}/>
         {actionBlock}
         {model.kind==="period"&&<SavedReports windowData={windowData} siteId={siteId} limit={view==="week"?7:6}/>}
