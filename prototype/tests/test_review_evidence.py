@@ -81,3 +81,21 @@ def test_reviewer_brief_excludes_named_seating_history():
     brief = ns["_brief"]("Tenant", "Site")
     assert "Synthetic Identity" not in brief
     assert "Security profile: normal operations" in brief and "Security rule: no inference" in brief
+
+def test_queue_responses_distinguish_empty_success_and_invalid_data():
+    import pytest
+    for name, key, args in (("list_request_queue", "sites", ()), ("list_requests", "requests", ("site",)), ("list_event_queue", "sites", ())):
+        tree = ast.parse(SRC)
+        helper = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_queue_result")
+        node = next(n for n in tree.body if isinstance(n, ast.AsyncFunctionDef) and n.name == name)
+        node.decorator_list = []
+        for payload in ([], [{"id": "one"}], None, {}, ["malformed"]):
+            async def call(sql, *params):
+                return payload
+            ns = {"_call": call}
+            exec(compile(ast.Module(body=[helper, node], type_ignores=[]), "queue_test", "exec"), ns)
+            if isinstance(payload, list) and all(isinstance(row, dict) for row in payload):
+                assert asyncio.run(ns[name](*args)) == {"ok": True, key: payload, "count": len(payload)}
+            else:
+                with pytest.raises(ValueError, match="queue status unknown"):
+                    asyncio.run(ns[name](*args))

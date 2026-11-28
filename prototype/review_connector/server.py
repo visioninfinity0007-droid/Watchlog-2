@@ -246,6 +246,13 @@ async def _call(sql: str, *args: Any) -> Any:
         return row[0] if row else None
 
 
+def _queue_result(rows, key: str) -> dict:
+    """Explicit empty success; invalid/null DB results must never look like zero work."""
+    if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+        raise ValueError("Unexpected queue response; queue status unknown")
+    return {"ok": True, key: rows, "count": len(rows)}
+
+
 READ = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
 WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 
@@ -553,21 +560,21 @@ async def publish_day_report_v2(site_id: str, business_date: str, report_id: str
 
 
 @mcp.tool(annotations=READ)
-async def list_requests(site_id: str) -> list:
-    """Questions customers asked in the portal chat that need someone to look at the cameras, oldest first:
+async def list_requests(site_id: str) -> dict:
+    """Returns {ok, count, requests}. Questions customers asked in the portal chat that need someone to look at the cameras, oldest first:
     [{request_id, question, asked_at, clips}]. clips are recorded video you asked for with request_clip:
     {clip_id, camera, start_at, end_at, status (pending | processing | preparing | ready | ready_no_frames |
     failed | unsupported | expired), frames, problem}. Answer each with answer_request; when a clip is
     pending, processing or preparing, leave the request for a later run (it is usually ready within 2-3
     minutes) unless the stills already answer it."""
-    return await _call("select public.wl_review_requests(%s::uuid)", site_id)
+    return _queue_result(await _call("select public.wl_review_requests(%s::uuid)", site_id), "requests")
 
 
 @mcp.tool(annotations=READ)
-async def list_request_queue() -> list:
-    """Sites with open customer requests: [{site_id, tenant, site, timezone, open_requests, oldest}]. Every
+async def list_request_queue() -> dict:
+    """Returns {ok, count, sites}. Sites with open customer requests: [{site_id, tenant, site, timezone, open_requests, oldest}]. Every
     review run serves these, so a request is answered within minutes, not only by the hourly review."""
-    return await _call("select public.wl_review_request_sites()")
+    return _queue_result(await _call("select public.wl_review_request_sites()"), "sites")
 
 
 @mcp.tool(annotations=WRITE)
@@ -613,11 +620,11 @@ async def answer_request(request_id: int, answer: str, stills_reviewed: list[int
 
 
 @mcp.tool(annotations=READ)
-async def list_event_queue() -> list:
-    """Sites with real detections (people, vehicles, motion, line crossings...) not reviewed yet, from the
+async def list_event_queue() -> dict:
+    """Returns {ok, count, sites}. Sites with real detections (people, vehicles, motion, line crossings...) not reviewed yet, from the
     last 60 minutes: [{site_id, tenant, site, timezone, pending_detections, oldest_pending}]. The event run
-    visits only these sites; an empty list means nothing to do."""
-    return await _call("select public.wl_review_event_sites()")
+    visits only these sites; ok=true with count=0 and sites=[] means nothing to do."""
+    return _queue_result(await _call("select public.wl_review_event_sites()"), "sites")
 
 
 @mcp.tool(annotations=READ)

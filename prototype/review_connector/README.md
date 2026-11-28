@@ -60,3 +60,5 @@ Health: `GET /health`. ChatGPT connects to `https://<host>/mcp`.
 Routine prompts: `docs/runbooks/CHATGPT_REVIEW_ROUTINES_V2.md` (v2 rollout; legacy fallback until live tool discovery confirms the new tools).
 
 The governed v2 tools are `claim_event_moment`, `finish_event_moment`, `defer_event_moment`, `claim_interval`, `save_interval`, `get_intervals`, `claim_hour`, `save_hour_review_v2` and `publish_day_report_v2`. Apply the release migrations before deploying the connector; preserve its existing OAuth volume. Legacy tools remain available during rollout.
+
+Queue reads return explicit success envelopes: list_request_queue and list_event_queue return {ok, count, sites}; list_requests returns {ok, count, requests}. Empty arrays are successful only with ok=true and count=0. Unexpected database payloads fail closed; legacy empty transport objects must not be interpreted as no work.
