@@ -48,3 +48,10 @@ def test_site_moments_shrinks_with_more_sites():
     assert rb.site_moments(3, 4, 12, 120) == 10
     assert rb.site_moments(6, 4, 12, 120) == 5
     assert rb.site_moments(20, 4, 12, 120) == rb.MIN_SITE_MOMENTS
+
+
+def test_evidence_available_beats_unreviewable_moment():
+    empty = {"started_at": "2026-11-19T07:20:00Z", "detections": {"person": 1}, "frames": []}
+    usable = {"started_at": "2026-11-19T07:10:00Z", "detections": {"motion": 1}, "frames": [123]}
+    assert rb.pick_moments([empty, usable], 1) == [usable]
+    assert rb.pick_moments([empty], 1) == [empty]

@@ -329,6 +329,7 @@ function FrozenBusinessReport({snapshot,siteId,measurements,windowData}){
  const p=snapshot.payload,incidents=p.incidents||[],actions=p.action_items||[],priority=p.priority_actions||[];
  const c=measurements.coverage,ratio=c?.known===true&&typeof c.coverage_ratio==="number"?c.coverage_ratio:null;
  return <>
+  {p.review_completeness?.schema==="review-completeness-v1"&&p.review_completeness.status==="provisional"&&<div className="notice warn" role="status">Provisional business intelligence: available observations are incomplete; missing periods remain unknown.</div>}
   <Section title="Business measurements" note={"Saved report for "+dateLabel(measurements.date)+". Figures describe represented observations, not unique people, attendance or complete site totals."}>
    {measurements.rows.length?<div className="ow-rows">{measurements.rows.map(r=><Row key={r.key} title={r.label} body={r.value+" "+r.unit} meta={[r.denominator+" "+r.denominator_unit]}/>)}</div>:<Empty title="No qualified measurements were available when this report was saved."/>}
   </Section>
