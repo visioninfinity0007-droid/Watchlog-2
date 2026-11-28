@@ -18,7 +18,9 @@ export default function ReviewOperations(){
   useEffect(()=>{(async()=>{const g=await requirePlatformAdmin();if(!g)return;
     if(!canOperate(g.admin.role)){location.replace("/admin/");return;}setAdmin(g.admin);load();})()},[load]);
   const sites=data?.sites||[];
-  const total=key=>sites.some(s=>s[key]==null)?null:sites.reduce((n,s)=>n+Number(s[key]),0);
+  // Sum the sites that report a value; inactive sites with no telemetry must not turn every total into
+  // "Unknown". Unknown only when no site reports the measure at all.
+  const total=key=>{const known=sites.filter(s=>s[key]!=null);return known.length?known.reduce((n,s)=>n+Number(s[key]),0):null;};
   const available=total("frames_available"),unavailable=total("frames_unavailable");
   const rate=available!=null&&unavailable!=null&&available+unavailable>0?Math.round(available/(available+unavailable)*1000)/10:null;
   return <div className="ow ow-admin"><AdminNav active="Review Operations" admin={admin}/><main id="main" className="ow-main">

@@ -72,6 +72,8 @@ try{
  await nav("/admin/review-operations/","Fixture Office");
  check(await until("Fixture Restaurant"),"multiple tenant rows render");
  check(await until("Unknown"),"unknown evidence telemetry stays unknown");
+ // A site without telemetry stays Unknown in its row but must not blank the headline (8 of 10 attempts available).
+ check(await until("80%"),"headline evidence rate sums the sites that report telemetry");
  await capture("review-operations-desktop");
  await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
  await nav("/admin/review-operations/","Fixture Office");await capture("review-operations-mobile");
