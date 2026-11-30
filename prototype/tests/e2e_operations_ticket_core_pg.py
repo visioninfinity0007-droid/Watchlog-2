@@ -125,6 +125,48 @@ def main():
             assert one("select count(*) from operations_ticket_history where ticket_id=%s",key)==ticket["revision"]
             c.execute("delete from auth.users where id=%s",(staff,))
             assert one("select count(*) from operations_ticket_history where ticket_id=%s",key)==ticket["revision"]
+            # Non-incident sources, configurable SLA, event references, and explicitly published resolution.
+            policy="select wl_ticket_sla_set(%s,%s,%s,%s,%s)"
+            call(supervisor,policy,site,"critical",7,35,"configure SLA",denied=True)
+            call(a,policy,site,"critical",7,35,"configure SLA")
+            assert next(x for x in call(supervisor,"select wl_ticket_sla_get(%s)",site) if x["severity"]=="critical")["ack_minutes"]==7
+            call(other,"select wl_ticket_sla_get(%s)",site,denied=True)
+            manual="select wl_ticket_create_manual(%s,%s,%s,%s,%s,%s)"
+            args=(site,"service_fault","fault-123","Recorder unavailable","critical","Verified field fault")
+            call(customer,manual,*args,denied=True)
+            call(supervisor,manual,other_site,*args[1:],denied=True)
+            m=call(supervisor,manual,*args)
+            assert m["source_kind"]=="service_fault" and m["source_incident_id"] is None
+            assert call(supervisor,manual,*args)["id"]==m["id"]
+            call(supervisor,manual,site,"service_fault","fault-123","Different fault","critical","test reason",denied=True)
+            mid=m["id"]
+            assert one("select extract(epoch from (ack_due_at-created_at))/60 from operations_tickets where id=%s",mid)==7
+            event=one("insert into events(tenant_id,site_id,event_type,device_ts,agent_ts,dedupe_key) values(%s,%s,'motion',now(),now(),'ticket-evidence') returning id",tenant,site)
+            foreign=one("insert into events(tenant_id,site_id,event_type,device_ts,agent_ts,dedupe_key) values(%s,%s,'motion',now(),now(),'foreign-ticket-evidence') returning id",second["tenant_id"],other_site)
+            add="select wl_ticket_evidence_add(%s,%s,%s)"
+            call(supervisor,add,mid,foreign,"outside site",denied=True)
+            call(other,add,mid,event,"outside ticket",denied=True)
+            assert call(supervisor,add,mid,event,"Recorder fault sample")
+            assert not call(supervisor,add,mid,event,"duplicate sample")
+            assert len(call(supervisor,"select wl_ticket_evidence_list(%s)",mid))==1
+            call(other,"select wl_ticket_evidence_list(%s)",mid,denied=True)
+            assert "evidence" not in next(x for x in call(customer,"select wl_my_ticket_status(%s)",site) if x["id"]==mid)
+            c.execute("delete from events where id=%s",(event,))
+            assert call(supervisor,"select wl_ticket_evidence_list(%s)",mid)[0]["available"] is False
+            pub="select wl_ticket_publish_resolution(%s,%s,%s,%s)"
+            call(supervisor,pub,mid,m["revision"],"Service restored","reviewed summary",denied=True)
+            m=call(supervisor,trans,mid,m["revision"],"assign","assign fault",b)
+            for action in ("acknowledge","start","submit"):
+                m=call(b,trans,mid,m["revision"],action,"test action",None)
+            m=call(supervisor,trans,mid,m["revision"],"verify","verify fault",None)
+            m=call(supervisor,trans,mid,m["revision"],"close","close fault",None)
+            call(b,pub,mid,m["revision"],"Service restored","reviewed summary",denied=True)
+            call(supervisor,pub,mid,1,"Service restored","reviewed summary",denied=True)
+            m=call(supervisor,pub,mid,m["revision"],"Service restored","reviewed summary")
+            assert next(x for x in call(customer,"select wl_my_ticket_status(%s)",site) if x["id"]==mid)["resolution"]=="Service restored"
+            m=call(supervisor,trans,mid,m["revision"],"reopen","fault returned",None)
+            assert next(x for x in call(customer,"select wl_my_ticket_status(%s)",site) if x["id"]==mid)["resolution"] is None
+            print("PASS: manual ticket idempotency, site SLA, evidence lineage and retention, independent resolution publication and reopening")
             print("PASS: scoped operator/supervisor, revocation, cross-tenant denial, customer projection and retention")
             print("PASS: WL-24 creation, dedupe, candidate denial, role denial, version guard, assignment, acknowledgment, resolution rejection, independent verification, closure, reopening, scope and audit")
         conn.rollback()

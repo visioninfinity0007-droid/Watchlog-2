@@ -22,10 +22,10 @@ try{
  const actor="44444444-4444-4444-8444-444444444444",site="22222222-2222-4222-8222-222222222222",other="33333333-3333-4333-8333-333333333333";
  const now=new Date().toISOString(),due=new Date(Date.now()+3600000).toISOString();
  let role="platform_owner",state="created",revision=1,assignee=null,alertRead=null;
- const writes=[],errors=[],unexpected=[];
+ const writes=[],errors=[],unexpected=[],manualWrites=[],evidenceWrites=[],policyWrites=[];let extra=null;let extraEvidence=null;let policyAck=15;
  const sites=[{site_id:site,site:"Main QA",tenant:"Fixture Company",role:"platform"},{site_id:other,site:"Second QA",tenant:"Fixture Company",role:"platform"}];
  const ticket=()=>({id:123,source_incident_id:456,severity:"critical",state,revision,assignee,ack_due_at:due,resolution_due_at:due});
- const workspace=p=>p.p_site?{role:role?"platform":"operator",tickets:p.p_site===site?[ticket()]:[],candidates:[],assignees:role?[{user_id:actor,email:"operator@fixture.invalid"}]:[],staff:[]}: {sites:role?sites:[{...sites[0],role:"operator"}]};
+ const workspace=p=>p.p_site?{role:role?"platform":"operator",tickets:p.p_site===site?[ticket(),...(extra?[extra]:[])]:[],candidates:[],assignees:role?[{user_id:actor,email:"operator@fixture.invalid"}]:[],staff:[]}: {sites:role?sites:[{...sites[0],role:"operator"}]};
  ws.addEventListener("message",async e=>{
   const v=JSON.parse(e.data);
   if(v.id&&pending.has(v.id)){const p=pending.get(v.id);pending.delete(v.id);v.error?p.fail(v.error):p.ok(v.result);return;}
@@ -37,6 +37,11 @@ try{
   else if(key==="wl_ticket_workspace")payload=workspace(JSON.parse(q.postData||"{}"));
   else if(key==="wl_my_ticket_alerts")payload=state==="assigned"?[{id:77,ticket_id:123,site_id:site,severity:"critical",kind:"assigned",created_at:now,read_at:alertRead}]:[];
   else if(key==="wl_my_ticket_alert_read"){const p=JSON.parse(q.postData||"{}");payload=String(p.p_alert)==="77";if(payload)alertRead=now;}
+  else if(key==="wl_ticket_sla_get")payload=[{severity:"attention",ack_minutes:policyAck,resolution_minutes:120,configured:false},{severity:"critical",ack_minutes:5,resolution_minutes:30,configured:false}];
+  else if(key==="wl_ticket_evidence_list")payload=[{source_event_id:321,note:"Fixture evidence",available:true},...(extraEvidence?[extraEvidence]:[])];
+  else if(key==="wl_ticket_create_manual"){const p=JSON.parse(q.postData||"{}");manualWrites.push(p);extra={id:124,source_kind:p.p_kind,title:p.p_title,severity:p.p_severity,state:"created",revision:1,ack_due_at:due,resolution_due_at:due};payload=extra;}
+  else if(key==="wl_ticket_evidence_add"){const p=JSON.parse(q.postData||"{}");evidenceWrites.push(p);extraEvidence={source_event_id:p.p_event,note:p.p_note,available:true};payload=true;}
+  else if(key==="wl_ticket_sla_set"){const p=JSON.parse(q.postData||"{}");policyWrites.push(p);policyAck=p.p_ack;payload=null;}
   else if(key==="wl_ticket_history")payload=[{id:1,action:"create",reason:"Synthetic fixture",state:"created",created_at:now}];
   else if(key==="wl_platform_ticket_transition"){
    const p=JSON.parse(q.postData||"{}");writes.push(p);
@@ -59,6 +64,9 @@ try{
  await send("Page.navigate",{url:base+"/admin/tickets/"});
  check(await until("Incident #456"),"authorized ticket loads");
  await click("Open");check(await until("Synthetic fixture"),"action history loads");
+ check(await until("Fixture evidence"),"scoped evidence references render");
+ check(await until("Create service ticket"),"manual ticket form renders");
+ check(await until("Site SLA policy"),"SLA configuration renders");
  await change("Action","assign");check(await until("Assignee"),"assignment form");
  await change("Assignee",actor);await change("Reason or resolution details","Fixture assignment");
  await click("Save action");check(await until("Change saved."),"assignment receipt displayed");
@@ -70,6 +78,18 @@ try{
  await change("Site",other);check(await until("No matching tickets"),"site switch clears previous queue");
  check(!(await ev("document.body.innerText")).includes("Incident #456"),"previous site not displayed");
  await change("Site",site);check(await until("Incident #456"),"return to site");
+ await change("Policy acknowledgment minutes","20");await change("Policy change reason","Fixture SLA change");await click("Save SLA policy");
+ check(await until("SLA: 20 min acknowledgment"),"saved policy updates displayed deadline defaults");
+ check(policyWrites.length===1&&policyWrites[0].p_site===site&&policyWrites[0].p_ack===20,"exact scoped policy RPC");
+ await change("Source reference","fixture-fault-001");await change("Ticket title","Fixture recorder fault");await change("Service ticket reason","Verified synthetic fault");
+ await click("Create service ticket");check(await until("Fixture recorder fault"),"manual ticket receipt renders");
+ check(manualWrites.length===1&&manualWrites[0].p_site===site&&manualWrites[0].p_key==="fixture-fault-001","exact manual ticket RPC");
+ await click("Open");check(await until("Fixture evidence"),"reopen detail for attachment");
+ await change("Existing event ID","654");await change("Evidence note","Second fixture reference");await click("Attach evidence reference");
+ for(let i=0;i<60&&!evidenceWrites.length;i++)await wait(200);
+ check(evidenceWrites.length===1&&String(evidenceWrites[0].p_ticket)==="123"&&evidenceWrites[0].p_event==="654","exact evidence RPC");
+ check(await until("Change saved."),"attachment receipt displayed");
+
  const dir=resolve("../qa/wl24-ticket-workspace");await mkdir(dir,{recursive:true});
  const desktop=await send("Page.captureScreenshot",{format:"png"});await writeFile(join(dir,"desktop.png"),Buffer.from(desktop.data,"base64"));
  await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});

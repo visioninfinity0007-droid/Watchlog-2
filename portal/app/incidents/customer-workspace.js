@@ -126,7 +126,7 @@ function CustomerTicketStatus({siteId}){
   if(!siteId)return null;
   const same=state.site===siteId,rows=same?state.rows:null;
   return <section aria-label="Service ticket status" className={styles.block}><h2>Service ticket status</h2>
-    {same&&state.error?<p className="ow-muted">Ticket status is unavailable.</p>:rows===null?<p role="status">Loading ticket status...</p>:rows.length===0?<p className="ow-muted">No service tickets are listed for this site.</p>:<div className="ow-rows">{rows.map(t=><div className="ow-row compact" key={t.id}><div className="ow-row-main"><h3>Service ticket #{t.id}</h3><p>{t.state==="under_review"?"Resolution under review":t.state==="closed"?"Closed":t.state==="cancelled"?"Cancelled":"Open"}</p><div className="ow-row-meta"><span>Updated {when(t.updated_at,"Asia/Karachi")}</span></div></div></div>)}</div>}
+    {same&&state.error?<p className="ow-muted">Ticket status is unavailable.</p>:rows===null?<p role="status">Loading ticket status...</p>:rows.length===0?<p className="ow-muted">No service tickets are listed for this site.</p>:<div className="ow-rows">{rows.map(t=><div className="ow-row compact" key={t.id}><div className="ow-row-main"><h3>Service ticket #{t.id}</h3><p>{t.state==="under_review"?"Resolution under review":t.state==="closed"?"Closed":t.state==="cancelled"?"Cancelled":"Open"}</p>{t.resolution&&<p>{t.resolution}</p>}<div className="ow-row-meta"><span>Updated {when(t.updated_at,"Asia/Karachi")}</span></div></div></div>)}</div>}
   </section>;
 }
 
