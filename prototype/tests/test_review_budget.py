@@ -55,3 +55,9 @@ def test_evidence_available_beats_unreviewable_moment():
     usable = {"started_at": "2026-11-19T07:10:00Z", "detections": {"motion": 1}, "frames": [123]}
     assert rb.pick_moments([empty, usable], 1) == [usable]
     assert rb.pick_moments([empty], 1) == [empty]
+
+
+def test_site_moments_respects_requested_maximum_even_below_floor():
+    for sites in (1, 3, 20):
+        for asked in (0, 1, 2, 3):
+            assert rb.site_moments(sites, 4, asked, 120) == asked

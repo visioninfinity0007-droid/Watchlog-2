@@ -63,7 +63,8 @@ def pick_moments(moments: list[dict], limit: int) -> list[dict]:
 def site_moments(sites_waiting: int, frames_per_moment: int, asked: int, budget: int = RUN_EVENT_VIEWS) -> int:
     """Moments one site may take in a run when `sites_waiting` sites share the run's views."""
     share = budget // max(1, int(sites_waiting)) // max(1, int(frames_per_moment))
-    return max(MIN_SITE_MOMENTS, min(int(asked), share))
+    # The fairness floor must never override the caller's requested maximum.
+    return min(max(0, int(asked)), max(MIN_SITE_MOMENTS, share))
 
 
 def _neg_time(value) -> float:
