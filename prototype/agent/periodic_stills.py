@@ -126,7 +126,31 @@ def load_settings(cfg) -> dict:
     cadence = min(MAX_CADENCE_SECONDS, max(floor, cadence))
     enabled = (_flag(get("periodic_stills"), True)
                and bool(getattr(cfg, "snapshots", True)))
-    return {"enabled": enabled, "cadence_seconds": cadence, "floor_seconds": min(floor, cadence)}
+    # Opt-in local role policy. Never slow a configured camera below its baseline
+    # to make a priority camera faster. Invalid policies leave baseline intact.
+    role_cadences, policy_error = {}, None
+    requested = get("periodic_still_role_cadences_json")
+    budget = None
+    if requested:
+        try:
+            doc = json.loads(requested)
+            if not isinstance(doc, dict) or len(doc) > 64:
+                raise ValueError()
+            for role, seconds in doc.items():
+                if not isinstance(role, str) or not role.strip() or len(role) > 64:
+                    raise ValueError()
+                if type(seconds) is not int or not min(floor, cadence) <= seconds <= cadence:
+                    raise ValueError()
+                role_cadences[role.strip().lower()] = seconds
+            raw_budget = get("periodic_still_recorder_requests_per_minute")
+            budget = int(raw_budget) if raw_budget is not None else None
+            if budget is None or not 1 <= budget <= int(60 / MIN_SPACING_SECONDS):
+                raise ValueError()
+        except (TypeError, ValueError):
+            role_cadences, budget = {}, None
+            policy_error = "invalid role cadence or recorder request budget; retaining baseline"
+    return {"enabled": enabled, "cadence_seconds": cadence, "floor_seconds": min(floor, cadence),
+            "role_cadences": role_cadences, "request_budget": budget, "policy_error": policy_error}
 
 
 def vendor_family(driver) -> str:
@@ -188,6 +212,76 @@ def configured_channels(listed, startup, profiles) -> list[str]:
     return out
 
 
+def role_intervals(settings, channels, profiles):
+    """Return admitted per-channel intervals and effective spacing.
+
+    A recorder-local request budget is required for accelerated sampling.
+    Reject acceleration atomically if the conservative demand (including
+    jitter) exceeds the budget; never silently trade away baseline coverage.
+    The budget covers periodic still requests only, not alarm/health traffic.
+    """
+    baseline = settings["cadence_seconds"]
+    roles = settings.get("role_cadences") or {}
+    budget = settings.get("request_budget")
+    if not roles or budget is None:
+        return {}, MIN_SPACING_SECONDS, settings.get("policy_error")
+    channels = set(channels)
+    # Conflicting local purposes are ambiguous: keep that channel at baseline.
+    purposes = {}
+    for prof in profiles or []:
+        if not isinstance(prof, dict):
+            continue
+        ch = str(prof.get("channel") or "").strip()
+        role = str(prof.get("purpose") or "").strip().lower()
+        if ch in channels:
+            purposes.setdefault(ch, set()).add(role)
+    intervals = {}
+    for ch, candidates in purposes.items():
+        if len(candidates) == 1:
+            seconds = roles.get(next(iter(candidates)), baseline)
+            if seconds < baseline:
+                intervals[ch] = seconds
+    if not intervals:
+        return {}, MIN_SPACING_SECONDS, None
+    demand = sum(60 / max(settings["floor_seconds"],
+                          intervals.get(ch, baseline) * (1 - JITTER_FRACTION))
+                 for ch in channels)
+    if demand > budget:
+        return {}, MIN_SPACING_SECONDS, "role policy exceeds recorder request budget; retaining baseline"
+    return intervals, max(MIN_SPACING_SECONDS, 60 / budget), None
+
+
+class SamplingDiagnostics:
+    """Bounded local aggregate counters; no image data or people inference."""
+    def __init__(self, log):
+        self.log = log
+        self.since = None
+        self.counts = {}
+        self.policy = None
+
+    def configure(self, settings, schedule, channels, profiles):
+        intervals, spacing, error = role_intervals(settings, channels, profiles)
+        schedule.channel_cadences = intervals
+        schedule.min_spacing = spacing
+        signature = (tuple(sorted(intervals.items())), spacing, error)
+        if signature != self.policy:
+            self.policy = signature
+            if error:
+                self.log(error)
+            elif settings.get("role_cadences"):
+                self.log(f"role policy admitted: {len(intervals)} accelerated of {len(channels)} cameras; "
+                         f"periodic recorder request budget {settings['request_budget']}/min")
+
+    def count(self, kind, now):
+        if self.since is None:
+            self.since = now
+        self.counts[kind] = self.counts.get(kind, 0) + 1
+        if now - self.since >= 300:
+            self.log("sampling outcomes (local only; pause/unavailable are coverage gaps; delivery unverified): "
+                     + ", ".join(f"{k}={v}" for k, v in sorted(self.counts.items())))
+            self.since, self.counts = now, {}
+
+
 class Schedule:
     """Per-camera due times: one still per camera per cadence, staggered evenly, jittered,
     never faster than the floor, and never two requests closer than min_spacing."""
@@ -201,10 +295,12 @@ class Schedule:
         self.min_spacing = float(min_spacing)
         self.rng = rng or random.Random()
         self.next_due: dict[str, float] = {}
+        self.channel_cadences: dict[str, float] = {}
         self.last_request = None
 
-    def interval(self) -> float:
-        return max(self.floor, self.cadence * (1.0 + self.rng.uniform(-self.jitter, self.jitter)))
+    def interval(self, channel: str | None = None) -> float:
+        cadence = self.channel_cadences.get(channel, self.cadence)
+        return max(self.floor, cadence * (1.0 + self.rng.uniform(-self.jitter, self.jitter)))
 
     def set_channels(self, channels, now: float, *, start: float | None = None,
                      restagger: bool = False) -> None:
@@ -245,17 +341,28 @@ class Schedule:
         if self.last_request is not None and now - self.last_request < self.min_spacing:
             return None
         channel, when = min(self.next_due.items(), key=lambda kv: (kv[1], kv[0]))
-        return channel if now >= when else None
+        if now < when:
+            return None
+        if channel in self.channel_cadences:
+            # An accelerated request is optional. Reserve the next baseline
+            # camera's request slot instead of delaying it for acceleration.
+            normal = [(c, t) for c, t in self.next_due.items()
+                      if c not in self.channel_cadences]
+            if normal:
+                c, t = min(normal, key=lambda kv: (kv[1], kv[0]))
+                if t <= now + self.min_spacing:
+                    return c if t <= now else None
+        return channel
 
     def done(self, channel: str, now: float) -> None:
         self.last_request = now
         if channel in self.next_due:
-            self.next_due[channel] = now + self.interval()
+            self.next_due[channel] = now + self.interval(channel)
 
     def skip(self, channel: str, now: float) -> None:
         """Next turn for a camera this round did not ask the recorder about (no spacing)."""
         if channel in self.next_due:
-            self.next_due[channel] = now + self.interval()
+            self.next_due[channel] = now + self.interval(channel)
 
     def seconds_until_due(self, now: float) -> float:
         if not self.next_due:
@@ -402,6 +509,8 @@ class StreamStillSampler:
         self.clock, self.wall = clock, wall or core.now_utc
         settings = load_settings(cfg)
         self.enabled = bool(settings["enabled"])
+        self.settings = settings
+        self.diagnostics = SamplingDiagnostics(self._log)
         self.schedule = Schedule(settings["cadence_seconds"], floor=settings["floor_seconds"],
                                  rng=rng or random.Random())
         self.vendor = vendor_family(driver)
@@ -433,6 +542,7 @@ class StreamStillSampler:
             found = configured_channels(self.last_inventory, self.startup, self.profiles)
             # No start-up delay: the sampler first runs after a whole live slice, so the stream
             # is already proven (field Build 69 took its first still after the first slice).
+            self.diagnostics.configure(self.settings, self.schedule, found, self.profiles)
             first = not self.schedule.next_due
             self.schedule.set_channels(found, now, start=now, restagger=first)
         channel = self.schedule.due(now)
@@ -442,9 +552,11 @@ class StreamStillSampler:
                                           now):
             # The server is scheduling this camera's stills; ours would duplicate them.
             self.schedule.skip(channel, now)
+            self.diagnostics.count("delegated_to_server", now)
             return []
         waiting = self.spool.count()
         if waiting >= _high_water(self.spool):
+            self.diagnostics.count("spool_paused", now)
             self.schedule.skip(channel, now)
             if not self.paused_logged:
                 self.paused_logged = True
@@ -463,7 +575,9 @@ class StreamStillSampler:
         captured = self.wall()
         self.schedule.done(channel, self.clock())
         if not usable_still(raw):
+            self.diagnostics.count("unavailable", now)
             return []
+        self.diagnostics.count("returned_to_collector", now)
         event = build_event(self.vendor, channel, bytes(raw), captured)
         return [event.with_recorder_id(getattr(self.cfg, "recorder_cloud_id", None))]
 
@@ -517,6 +631,7 @@ def periodic_still_worker(cfg, spool, stop: threading.Event, channels=None, *,
     startup = list(channels or [])
     last_inventory = None
     schedule = Schedule(cadence, floor=settings["floor_seconds"], rng=rng)
+    diagnostics = SamplingDiagnostics(log)
     backoff = Backoff(rng=rng)
     driver = None
     vendor = "unknown"
@@ -579,6 +694,7 @@ def periodic_still_worker(cfg, spool, stop: threading.Event, channels=None, *,
                     if listed is not None:
                         last_inventory = listed
                     found = configured_channels(last_inventory, startup, profiles)
+                    diagnostics.configure(settings, schedule, found, profiles)
                     if restagger:
                         start = now + (STARTUP_DELAY_SECONDS if first_open else 0.0)
                         schedule.set_channels(found, now, start=start, restagger=True)
@@ -603,10 +719,12 @@ def periodic_still_worker(cfg, spool, stop: threading.Event, channels=None, *,
                                                   channel, now):
                     # The server is scheduling this camera's stills; ours would duplicate.
                     schedule.skip(channel, now)
+                    diagnostics.count("delegated_to_server", now)
                     continue
 
                 waiting = spool.count()
                 if waiting >= _high_water(spool):
+                    diagnostics.count("spool_paused", now)
                     schedule.skip(channel, now)
                     if not paused_logged:
                         paused_logged = True
@@ -627,7 +745,8 @@ def periodic_still_worker(cfg, spool, stop: threading.Event, channels=None, *,
                     if upper is not None:
                         # Not this camera's fault and no still: it keeps its due time, so it is
                         # first in the rotation when the recorder is back.
-                        schedule.last_request = now
+                        diagnostics.count("recorder_unavailable", now)
+                        schedule.last_request = clock()
                         delay = backoff.fail(now, auth=isinstance(upper, NvrAuthFailed)
                                              or core._is_auth_failure(upper))
                         log(f"recorder stopped answering (ch{channel}); "
@@ -647,6 +766,7 @@ def periodic_still_worker(cfg, spool, stop: threading.Event, channels=None, *,
                 schedule.done(channel, clock())
 
                 if not usable_still(raw):
+                    diagnostics.count("unavailable", now)
                     if raw:
                         log(f"ch{channel} still discarded "
                                  f"({len(raw) // 1024} KB, not a JPEG within the size limit)")
@@ -668,6 +788,7 @@ def periodic_still_worker(cfg, spool, stop: threading.Event, channels=None, *,
                 # the no-registry path keeps the 5.0.28 row exactly.
                 event = event.with_recorder_id(getattr(cfg, "recorder_cloud_id", None))
                 spool.add(event.to_json(wall()))
+                diagnostics.count("spooled", now)
                 worker_supervisor.success()
                 dropped = spool.trim()
                 if dropped:
