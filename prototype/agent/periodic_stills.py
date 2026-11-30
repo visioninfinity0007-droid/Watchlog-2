@@ -173,7 +173,8 @@ def configured_channels(listed, startup, profiles) -> list[str]:
         ch = str(prof.get("channel") or "").strip()
         if ch and not bool(prof.get("monitored", prof.get("analytics_enabled", True))):
             excluded.add(ch)
-    source = listed if listed else startup
+    # A successful empty inventory is authoritative, not an unavailable list.
+    source = startup if listed is None else listed
     out = []
     for row in source or []:
         ch = _channel_of(row)
@@ -287,7 +288,10 @@ class Backoff:
             step = AUTH_BACKOFF_SECONDS[min(self.auth_failures - 1, len(AUTH_BACKOFF_SECONDS) - 1)]
             delay = max(self.cap, float(step))
         else:
-            delay = min(self.cap, self.base * (2 ** (self.failures - 1)))
+            # Bound the exponent before converting to float; prolonged outages
+            # must not eventually crash the retry loop on integer overflow.
+            steps = max(0, math.ceil(math.log2(self.cap / self.base))) if self.base > 0 and self.cap > self.base else 0
+            delay = min(self.cap, self.base * (2 ** min(self.failures - 1, steps)))
         delay *= 1.0 + self.rng.uniform(0.0, 0.1)
         self.until = now + delay
         return delay
@@ -359,11 +363,14 @@ def _recorder_down(driver):
 
 def _list_channels(driver, log):
     try:
-        return list(driver.list_channels() or [])
+        rows = driver.list_channels()
+        if rows is None:
+            raise ValueError("recorder returned no channel inventory")
+        return list(rows)
     except Exception as error:                              # noqa: BLE001
         log(f"channel list unavailable ({type(error).__name__}); "
-            "using the channels found at start")
-        return []
+            "using the last known or startup channel inventory")
+        return None
 
 
 def _high_water(spool) -> int:
@@ -371,7 +378,7 @@ def _high_water(spool) -> int:
         cap = int(getattr(spool, "max_rows", 0) or 0)
     except (TypeError, ValueError):
         cap = 0
-    return min(SPOOL_HIGH_WATER_ROWS, cap // 4) if cap > 0 else SPOOL_HIGH_WATER_ROWS
+    return min(SPOOL_HIGH_WATER_ROWS, max(1, cap // 4)) if cap > 1 else (0 if cap == 1 else SPOOL_HIGH_WATER_ROWS)
 
 
 class StreamStillSampler:
@@ -390,6 +397,7 @@ class StreamStillSampler:
         self.cfg, self.driver, self.spool = cfg, driver, spool
         self.profiles = getattr(cfg, "camera_profiles", None) if profiles is None else profiles
         self.startup = list(startup or [])
+        self.last_inventory = None
         self.name = f"periodic stills ({label})" if label else "periodic stills"
         self.clock, self.wall = clock, wall or core.now_utc
         settings = load_settings(cfg)
@@ -419,8 +427,10 @@ class StreamStillSampler:
             self.started = now
         if now >= self.next_enumerate:
             self.next_enumerate = now + REENUMERATE_SECONDS
-            found = configured_channels(_list_channels(self.driver, self._log), self.startup,
-                                        self.profiles)
+            listed = _list_channels(self.driver, self._log)
+            if listed is not None:
+                self.last_inventory = listed
+            found = configured_channels(self.last_inventory, self.startup, self.profiles)
             # No start-up delay: the sampler first runs after a whole live slice, so the stream
             # is already proven (field Build 69 took its first still after the first slice).
             first = not self.schedule.next_due
@@ -435,7 +445,7 @@ class StreamStillSampler:
             return []
         waiting = self.spool.count()
         if waiting >= _high_water(self.spool):
-            self.schedule.done(channel, now)
+            self.schedule.skip(channel, now)
             if not self.paused_logged:
                 self.paused_logged = True
                 self._log(f"paused while {waiting} events wait to upload; "
@@ -451,7 +461,7 @@ class StreamStillSampler:
             self._log(f"ch{channel} gave no still "
                       f"({type(error).__name__}: {nvr_health.redact(str(error))})")
         captured = self.wall()
-        self.schedule.done(channel, now)
+        self.schedule.done(channel, self.clock())
         if not usable_still(raw):
             return []
         event = build_event(self.vendor, channel, bytes(raw), captured)
@@ -505,6 +515,7 @@ def periodic_still_worker(cfg, spool, stop: threading.Event, channels=None, *,
     rng = rng or random.Random()
     cadence = settings["cadence_seconds"]
     startup = list(channels or [])
+    last_inventory = None
     schedule = Schedule(cadence, floor=settings["floor_seconds"], rng=rng)
     backoff = Backoff(rng=rng)
     driver = None
@@ -564,8 +575,10 @@ def periodic_still_worker(cfg, spool, stop: threading.Event, channels=None, *,
 
                 if now >= next_enumerate:
                     next_enumerate = now + REENUMERATE_SECONDS
-                    found = configured_channels(_list_channels(driver, log), startup,
-                                                profiles)
+                    listed = _list_channels(driver, log)
+                    if listed is not None:
+                        last_inventory = listed
+                    found = configured_channels(last_inventory, startup, profiles)
                     if restagger:
                         start = now + (STARTUP_DELAY_SECONDS if first_open else 0.0)
                         schedule.set_channels(found, now, start=start, restagger=True)
@@ -594,7 +607,7 @@ def periodic_still_worker(cfg, spool, stop: threading.Event, channels=None, *,
 
                 waiting = spool.count()
                 if waiting >= _high_water(spool):
-                    schedule.done(channel, now)
+                    schedule.skip(channel, now)
                     if not paused_logged:
                         paused_logged = True
                         log(f"paused while {waiting} events wait to "
@@ -631,7 +644,7 @@ def periodic_still_worker(cfg, spool, stop: threading.Event, channels=None, *,
                     log(f"ch{channel} gave no still "
                              f"({type(error).__name__}: {nvr_health.redact(str(error))})")
                 captured = wall()
-                schedule.done(channel, now)
+                schedule.done(channel, clock())
 
                 if not usable_still(raw):
                     if raw:

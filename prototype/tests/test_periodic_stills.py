@@ -296,6 +296,9 @@ def test_ignored_and_disabled_cameras_are_never_sampled():
 def test_startup_channels_are_the_fallback_when_the_list_cannot_be_read():
     clock = SimClock()
     driver = FakeDriver(clock, channels=[])
+    def unavailable():
+        raise NvrUnreachable("test enumeration unavailable")
+    driver.list_channels = unavailable
     run = _run(400, driver=driver, clock=clock,
                channels=[{"channel": "3", "name": "Gate"}, {"channel": "5", "name": None}],
                cfg=_cfg(camera_profiles=[{"channel": "5", "monitored": False}]))
@@ -642,3 +645,39 @@ def test_shipped_run_loop_starts_the_periodic_still_worker(monkeypatch, tmp_path
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q", "-p", "no:cacheprovider"]))
+
+
+def test_successful_empty_inventory_does_not_revive_startup_channels():
+    clock = SimClock()
+    run = _run(1200, driver=FakeDriver(clock, channels=[]), clock=clock,
+               channels=[Channel("3"), Channel("5")])
+    assert not run.driver.calls and not run.spool.rows
+
+
+def test_stream_sampler_keeps_authoritative_empty_inventory_after_failure():
+    clock = SimClock()
+    driver = FakeDriver(clock, channels=[])
+    sampler = ps.StreamStillSampler(_cfg(), driver, ListSpool(), startup=[Channel("3")],
+                                   clock=clock, wall=clock.wall)
+    assert sampler() == []
+    def unavailable():
+        raise NvrUnreachable("test enumeration unavailable")
+    driver.list_channels = unavailable
+    clock.t += ps.REENUMERATE_SECONDS + 1
+    assert sampler() == []
+    assert driver.calls == []
+
+
+def test_backoff_remains_bounded_after_extended_outage():
+    b = ps.Backoff()
+    b.failures = 100000
+    assert ps.BACKOFF_MAX_SECONDS <= b.fail(1) <= ps.BACKOFF_MAX_SECONDS * 1.1
+
+
+def test_small_spool_watermark_preserves_room_for_recorder_events():
+    assert ps._high_water(ListSpool(max_rows=1)) == 0
+    assert ps._high_water(ListSpool(max_rows=2)) == 1
+    assert ps._high_water(ListSpool(max_rows=3)) == 1
+    assert ps._high_water(ListSpool(max_rows=4)) == 1
+    run = _run(400, spool=ListSpool(max_rows=2))
+    assert len(run.spool.rows) == 1
