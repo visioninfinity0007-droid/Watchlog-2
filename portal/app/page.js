@@ -27,6 +27,11 @@ export default function Home() {
       if (cancelled) return;
       if (!platformError && platform?.role) { location.replace("/admin/"); return; }
 
+      // Explicit monitoring assignments are not tenant onboarding or platform administration.
+      const {data:ticketScope,error:ticketError}=await sb.rpc("wl_ticket_workspace");
+      if(cancelled)return;
+      if(!ticketError&&ticketScope?.sites?.length){location.replace("/admin/tickets/");return;}
+
       try {
         const account = await accountState(sb);
         if (cancelled) return;
