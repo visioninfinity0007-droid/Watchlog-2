@@ -1,5 +1,7 @@
 # WatchLog review routines v2.1
 
+> 30 Nov recovery correction: the hourly prompt below is a release candidate. Live task readback and receipt verification are required before claiming it is active.
+
 Account B (the WatchLog operator ChatGPT account) only. Schedules unchanged (Asia/Karachi): Hourly Review
 every hour at :10; Event Review at :25, :40 and :55; Daily Report Compile at 06:30. The same event text is
 used for all three event tasks. Paste the text exactly; keep this file and the live tasks in step.
@@ -36,8 +38,10 @@ Steps (all times UTC):
  b. claim_hour(site_id, H). If not granted (already reviewed or claimed), write down the reason and go to the next site.
  c. get_hour(site_id, H, max_stills_per_camera 3). Open views with get_stills in batches of at most 6 event_ids, covering each camera that has views (up to 18 views). Also open the cameras named in custom_metrics. Look at every returned image yourself; only lines with status: available followed by an image count as evidence.
  d. Immediately call save_hour_review_v2 with the claim_token: summary (2-4 factual sentences about what the views show), stills_reviewed (event_ids you actually looked at), occupancy (one row per camera with a clear view: camera_id, event_ids, sample_count, people_max, people_avg), metrics (every custom metric: key, value or null, note with the reason when null, event_ids), attention (only for something actually seen, per the incident guide), quality_notes (glare, dark, blank or unavailable views, monitoring gaps), closing_check when H is the closing hour. If no view was available, still save the hour with empty occupancy, null metrics and a quality note that views were unavailable.
-3. Only after every site is saved or skipped: for each site call get_recoverable_intervals(site_id, 1); for at most two intervals in this whole run, claim_interval, open its offered views with get_stills, and save_interval (one observation per clear camera: camera_id, event_ids, sample_count, people_max, people_avg; an empty list when no view was available).
-4. Finish with a short operator table: site, hour saved (receipt) or skipped (reason), views available/unavailable, intervals recovered. No customer content in the table.
+3. After current hours, call list_request_queue independently; answer at most two authorized requests, oldest first, using list_requests, get_hour, get_stills and answer_request. If the queue call fails, report unknown rather than empty.
+4. Recover at most two missing completed hours total from list_sites.missing_hours, oldest eligible first across sites. Use the same get_rules, claim_hour, get_hour, inspect, save_hour_review_v2 steps with the historical hour instead of H. Recheck before saving; skip an existing review or refused claim, and never claim evidence that was not inspected. Do not overwrite legacy reviews.
+5. For remaining capacity, call get_recoverable_intervals(site_id, 1); recover at most two quarter-hour intervals total using claim_interval, get_stills and save_interval.
+6. Finish with a short operator table: site, current hour receipt or skip reason, views available/unavailable, hours and intervals recovered, requests answered and blockers. No customer content in the table.
 ```
 
 ## Event and quarter-hour review (WatchLog Event Review :25, :40, :55)

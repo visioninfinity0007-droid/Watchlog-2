@@ -114,3 +114,39 @@ def test_queue_responses_distinguish_empty_success_and_invalid_data():
             else:
                 with pytest.raises(ValueError, match="queue status unknown"):
                     asyncio.run(ns[name](*args))
+
+
+def test_pending_events_rejects_unknown_queue_and_malformed_moments():
+    import pytest
+    class Budget:
+        @staticmethod
+        def site_moments(*args):
+            return 1
+
+        @staticmethod
+        def pick_moments(offered, limit):
+            return offered[:limit]
+
+    tree = ast.parse(SRC)
+    helper = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_queue_result")
+    node = next(n for n in tree.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "get_pending_events")
+    node.decorator_list = []
+    for waiting, pending in ((None, {}), ({}, {}), (["bad"], {}), ([], None),
+                             ([], {}), ([], {"moments": None}), ([], {"moments": ["bad"]})):
+        async def call(sql, *args):
+            return waiting if "event_sites" in sql else pending
+        ns = {"_call": call, "review_budget": Budget}
+        exec(compile(ast.Module(body=[helper, node], type_ignores=[]), "queue_test", "exec"), ns)
+        with pytest.raises(ValueError, match="queue status unknown"):
+            asyncio.run(ns["get_pending_events"]("site"))
+
+    async def empty_call(sql, *args):
+        if "event_sites" in sql:
+            return []
+        if "pending_events" in sql:
+            return {"moments": [], "pending_moments": 0}
+        return {}
+    ns = {"_call": empty_call, "review_budget": Budget}
+    exec(compile(ast.Module(body=[helper, node], type_ignores=[]), "queue_test", "exec"), ns)
+    result = asyncio.run(ns["get_pending_events"]("site"))
+    assert result["moments"] == [] and result["left_for_later"] == 0

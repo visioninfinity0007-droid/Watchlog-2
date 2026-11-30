@@ -646,10 +646,13 @@ async def get_pending_events(site_id: str, minutes: int = 60, max_moments: int =
     # Fair share and priority (review_budget): the site's moment count shrinks when more sites wait in
     # this run; people, vehicles, crossings and tampering come before motion, catch-up views last.
     waiting = await _call("select public.wl_review_event_sites()")
-    limit = review_budget.site_moments(len(waiting or []) or 1, frames_per_moment, max_moments)
+    waiting = _queue_result(waiting, "sites")["sites"]
+    limit = review_budget.site_moments(len(waiting) or 1, frames_per_moment, max_moments)
     pending = await _call("select public.wl_review_pending_events(%s::uuid, %s, %s, %s)", site_id,
                           int(minutes), max(limit * 5, 60), int(frames_per_moment))
-    offered = pending.get("moments") or []
+    if not isinstance(pending, dict) or not isinstance(pending.get("moments"), list) or any(not isinstance(m, dict) for m in pending["moments"]):
+        raise ValueError("Unexpected pending event response; queue status unknown")
+    offered = pending["moments"]
     pending["moments"] = review_budget.pick_moments(offered, limit)
     pending["offered_without_evidence"] = sum(not m.get("frames") for m in offered)
     pending["selected_without_evidence"] = sum(not m.get("frames") for m in pending["moments"])
