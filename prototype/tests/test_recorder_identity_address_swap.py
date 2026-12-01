@@ -11,8 +11,8 @@ check at all.
 
 The saved serial is now enforced wherever the runtime opens a registry recorder: a different
 serial is refused (no camera sync, no collector, no health inventory), and a probe never writes
-a known serial over with a different one or gives a row another row's serial. Unknown stays
-unknown: with no saved or no reported serial nothing is refused. Real address-swap behaviour on
+a known serial over with a different one or gives a row another row's serial. A pinned
+recorder must provide its saved serial; unpinned devices remain compatible. Real address-swap behaviour on
 recorder hardware stays IMPLEMENTED_UNVERIFIED.
 """
 from __future__ import annotations
@@ -29,6 +29,7 @@ sys.path.insert(0, str(TESTS))
 
 import multi_recorder_orchestrator as mro  # noqa: E402
 import recorder_registry as rr  # noqa: E402
+import connector_rediscovery as rediscovery
 import agent_core  # noqa: E402  (the recorder open path lives here)
 import watchlog_agent as core  # noqa: E402
 from drivers.base import DriverError, RecorderIdentityMismatch  # noqa: E402
@@ -127,6 +128,35 @@ def test_workers_opening_the_recorder_are_refused_too(monkeypatch):
     assert not core._is_auth_failure(RecorderIdentityMismatch("x"))
 
 
+def test_pinned_recorder_with_missing_serial_fails_closed(monkeypatch):
+    class Candidate:
+        closed = False
+        def close(self):
+            self.closed = True
+    d = Candidate()
+    monkeypatch.setattr(agent_core, "_open_driver_unverified", lambda cfg: (d, info("Hikvision", "A", None)))
+    cfg = SimpleNamespace(recorder_identity_fingerprint="serial:A-SERIAL")
+    with pytest.raises(RecorderIdentityMismatch, match="did not report"):
+        core.open_driver(cfg)
+    assert d.closed
+    assert not core._is_auth_failure(RecorderIdentityMismatch("serial unverified"))
+
+
+def test_failed_direct_probe_closes_session(monkeypatch):
+    class Candidate:
+        closed = False
+        def probe(self):
+            raise DriverError("probe failed")
+        def close(self):
+            self.closed = True
+    d = Candidate()
+    monkeypatch.setattr(agent_core, "build", lambda *a, **kw: d)
+    cfg = SimpleNamespace(nvr_driver="hikvision-isapi", nvr_username="fixture", nvr_password="fixture")
+    with pytest.raises(DriverError, match="probe failed"):
+        agent_core._connect_recorder(cfg, A_URL)
+    assert d.closed
+
+
 class _HealthCloud:
     def __init__(self):
         self.calls = []
@@ -190,6 +220,90 @@ def test_identity_mismatch_is_not_reported_as_unreachable_or_auth():
     report = nvr_health.assess_from_error(RecorderIdentityMismatch("other recorder"))
     assert report["nvr"]["state"] == "unknown"
     assert isinstance(RecorderIdentityMismatch("x"), DriverError)
+
+
+def _recovery_cfg(**changes):
+    cfg = dict(nvr_url="https://192.168.10.10", nvr_driver="hikvision-isapi",
+               nvr_username="fixture", nvr_password="fixture", recorder_local_id="local-a",
+               recorder_identity_fingerprint="serial:A-SERIAL")
+    cfg.update(changes)
+    return SimpleNamespace(**cfg)
+
+
+@pytest.mark.parametrize("bad", ["https://8.8.8.8", "https://recorder.local",
+                                 "https://user@192.168.10.20", "https://192.168.10.20/path",
+                                 "http://192.168.10.20", "https://192.168.10.20:0"])
+def test_recovery_rejects_unapproved_endpoint_shape_before_any_contact(monkeypatch, bad):
+    monkeypatch.setattr(rediscovery, "build", lambda *a: pytest.fail("must not contact any endpoint"))
+    cfg = _recovery_cfg()
+    assert rediscovery.probe_approved_recorder(cfg, {"serial":"A-SERIAL"}, ["https://192.168.10.20", bad]) is None
+
+
+def test_recovery_requires_serial_and_registry_pin(monkeypatch):
+    monkeypatch.setattr(rediscovery, "build", lambda *a: pytest.fail("must not contact any endpoint"))
+    assert rediscovery.probe_approved_recorder(_recovery_cfg(), {"model":"same"}, ["https://192.168.10.20"]) is None
+    assert rediscovery.probe_approved_recorder(_recovery_cfg(), {"serial":"B-SERIAL"}, ["https://192.168.10.20"]) is None
+    assert rediscovery.rediscover_same_recorder(_recovery_cfg(), approved_urls=["https://192.168.10.20"]) is None
+
+
+def test_recovery_proves_only_approved_recorder_without_mutating_registry(monkeypatch):
+    cfg = _recovery_cfg()
+    opened = []
+    class Candidate:
+        def __init__(self, url):
+            self.url, self.closed = url, False
+        def probe(self):
+            return info("Hikvision", "same", "A-SERIAL" if self.url.endswith(".21") else "B-SERIAL")
+        def close(self):
+            self.closed = True
+    def build(driver, url, user, password, timeout):
+        d = Candidate(url); opened.append(d); return d
+    monkeypatch.setattr(rediscovery, "build", build)
+    result = rediscovery.probe_approved_recorder(cfg, {"serial":"A-SERIAL","vendor":"Hikvision"},
+                                               ["https://192.168.10.20","https://192.168.10.21"])
+    assert result[0] == "https://192.168.10.21"
+    assert opened[0].closed and not opened[1].closed
+    assert cfg.nvr_url == "https://192.168.10.10"
+    result[1].close()
+
+
+def test_recovery_stops_after_auth_refusal_and_closes_prior_match(monkeypatch):
+    from drivers.base import NvrAuthFailed
+    opened = []
+    class Candidate:
+        def __init__(self, url):
+            self.url, self.closed = url, False
+        def probe(self):
+            if self.url.endswith(".21"):
+                raise NvrAuthFailed("fixture authentication refused")
+            return info("Hikvision", "same", "A-SERIAL")
+        def close(self):
+            self.closed = True
+    def build(driver, url, user, password, timeout):
+        d=Candidate(url);opened.append(d);return d
+    monkeypatch.setattr(rediscovery,"build",build)
+    assert rediscovery.probe_approved_recorder(_recovery_cfg(), {"serial":"A-SERIAL"},
+             ["https://192.168.10.20","https://192.168.10.21","https://192.168.10.22"]) is None
+    assert len(opened)==2 and all(d.closed for d in opened)
+
+
+def test_recorder_diagnostics_redact_literal_and_encoded_credentials():
+    import nvr_health
+    cfg = _recovery_cfg(nvr_username="fixture-user",nvr_password="fixture secret/+")
+    text = nvr_health.redact_recorder_error(
+        "fixture-user rejected fixture secret/+ and fixture%20secret%2F%2B on https://fixture-user:abc@192.168.10.20",cfg)
+    assert "fixture-user" not in text and "fixture secret" not in text and "fixture%20secret" not in text
+    assert "192.168.10.20" not in text and "[redacted]" in text
+
+
+def test_probe_error_does_not_publish_raw_login(monkeypatch):
+    cfg = _recovery_cfg(nvr_username="fixture-user",nvr_password="fixture-secret")
+    ctx = SimpleNamespace(config=cfg,local_id="a",cloud_recorder_id="cloud-a",credential_error=None)
+    def fail(cfg):
+        raise DriverError("login fixture-user fixture-secret https://192.168.10.20")
+    result=mro.probe_and_sync_recorder(None,STATE,ctx,fail)
+    assert result.error and "fixture-user" not in result.error and "fixture-secret" not in result.error
+    assert "192.168.10.20" not in result.error
 
 
 if __name__ == "__main__":
