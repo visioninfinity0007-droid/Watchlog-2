@@ -549,6 +549,73 @@ def _wl36_enabled(site_id: str):
         raise ValueError("WL36 shadow review disabled for this site")
 
 @mcp.tool(annotations=READ)
+async def wl36_scheduled_jobs(stage: str) -> dict:
+    """Shadow pilot only. Return server-derived due jobs and at most two older recovery
+    candidates total, oldest first. Use this in regular ChatGPT scheduled tasks.
+    It returns authorized scope only, not images or customer narratives."""
+    from datetime import datetime, timedelta, timezone
+    if stage not in ("interval", "hour", "day"):
+        raise ValueError("Invalid WL36 stage")
+    if os.environ.get("WL36_SHADOW_ENABLED") != "1":
+        raise ValueError("WL36 shadow review disabled")
+    allowed = {v.strip() for v in os.environ.get("WL36_PILOT_SITE_IDS", "").split(",") if v.strip()}
+    if not allowed:
+        raise ValueError("No WL36 pilot site configured")
+    now = datetime.now(timezone.utc)
+    end = now - timedelta(minutes=5 if stage == "interval" else 10)
+    if stage == "interval":
+        end = end.replace(minute=(end.minute // 15) * 15, second=0, microsecond=0)
+        start = end - timedelta(minutes=15)
+    elif stage == "hour":
+        end = end.replace(minute=0, second=0, microsecond=0)
+        start = end - timedelta(hours=1)
+    else:
+        start = end = None
+    sites = await _call("select public.wl_review_sites()")
+    if not isinstance(sites, list):
+        raise ValueError("WL36 site inventory unavailable")
+    fresh, recovery, skipped = [], [], []
+    for row in sites:
+        site = str(row["site_id"])
+        if site not in allowed:
+            continue
+        manifest = await _call("select public.wl_review_manifest(%s::uuid)", site)
+        if not manifest or not manifest.get("business_type") or manifest.get("analytics_config_version") is None:
+            skipped.append({"site_id": site, "reason": "context_missing"})
+            continue
+        scope = {"site_id": site, "tenant_id": str(manifest["tenant_id"]),
+                 "category": str(manifest["business_type"]), "config_version": str(manifest["analytics_config_version"])}
+        if stage == "day":
+            cal = await _call("select public.wl_review_calendar(%s::uuid)", site)
+            completed = (cal or {}).get("last_completed")
+            if not completed or completed.get("complete") is not True:
+                skipped.append({"site_id": site, "reason": "calendar_not_completed"})
+                continue
+            job = {**scope, "business_date": completed["date"], "start_utc": _wl36_utc(completed["from"]),
+                   "end_utc": _wl36_utc(completed["to"])}
+            identity_key = "business_date"
+        else:
+            job = {**scope, "start_utc": _wl36_utc(start), "end_utc": _wl36_utc(end)}
+            identity_key = "start_utc"
+        fresh.append(job)
+        queries = {"interval": ("select public.wl36_recovery_intervals(%s::uuid,2)", "interval_start"),
+                   "hour": ("select public.wl36_recovery_hours(%s::uuid,2)", "hour_start"),
+                   "day": ("select public.wl36_recovery_days(%s::uuid,2)", "business_date")}
+        query, key = queries[stage]
+        older = await _call(query, site)
+        if not isinstance(older, list):
+            raise ValueError("WL36 recovery inventory unavailable")
+        for item in older:
+            value = item[key] if stage == "day" else _wl36_utc(item[key])
+            if value == job[identity_key]:
+                continue
+            recovery.append({**scope, identity_key: value, "reason": item["reason"]})
+    recovery.sort(key=lambda j: (j.get("start_utc") or j.get("business_date"), j["site_id"]))
+    return {"ok": True, "shadow": True, "stage": stage, "fresh": fresh,
+            "recovery": recovery[:2], "remaining_recovery_candidates": max(0, len(recovery)-2), "skipped": skipped}
+
+
+@mcp.tool(annotations=READ)
 async def wl36_recovery_queue(site_id: str, stage: str, limit: int = 2) -> list:
     """Shadow pilot only. Discover up to four oldest missed or revised jobs for one stage.
     Does not retrieve images. Interval recovery claims offer only unfinished/new evidence;
