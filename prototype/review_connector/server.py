@@ -443,7 +443,8 @@ def _wl36_dispatch_sites(request: Request) -> set[str]:
     candidate = header.removeprefix("Bearer ")
     if len(candidate) < 32 or not secrets.compare_digest(hashlib.sha256(candidate.encode()).hexdigest(), digest):
         return set()
-    return {value.strip() for value in os.environ.get("WL36_DISPATCH_SITE_IDS", "").split(",") if value.strip()}
+    return ({value.strip() for value in os.environ.get("WL36_DISPATCH_SITE_IDS", "").split(",") if value.strip()}
+            & {value.strip() for value in os.environ.get("WL36_PILOT_SITE_IDS", "").split(",") if value.strip()})
 
 
 def _wl36_reply(payload: dict, status: int = 200) -> Response:
@@ -542,22 +543,23 @@ def _room(o: dict) -> dict:
 
 # WL-36 shadow path: never enable against production before migration/field acceptance.
 # It does not replace legacy reviews, reports, or tickets.
-def _wl36_enabled():
-    if os.environ.get("WL36_SHADOW_ENABLED") != "1":
-        raise ValueError("WL36 shadow review disabled")
+def _wl36_enabled(site_id: str):
+    allowed = {v.strip() for v in os.environ.get("WL36_PILOT_SITE_IDS", "").split(",") if v.strip()}
+    if os.environ.get("WL36_SHADOW_ENABLED") != "1" or site_id not in allowed:
+        raise ValueError("WL36 shadow review disabled for this site")
 
 @mcp.tool(annotations=WRITE)
 async def wl36_claim(site_id: str, interval_start_utc: str) -> dict:
     """Shadow only. Claim a settled interval and its immutable all-eligible-image manifest.
     Load get_rules before review. Do not treat a manifest as continuous camera coverage."""
-    _wl36_enabled()
+    _wl36_enabled(site_id)
     return await _call("select public.wl36_claim_interval(%s::uuid,%s::timestamptz)", site_id, interval_start_utc)
 
 @mcp.tool(annotations=WRITE)
 async def wl36_next_images(site_id: str, job_id: str, claim_token: str) -> list:
     """Shadow only. Retrieve the next at most six pending authorized views.
     Inspect returned images. Save clear visible counts or null for unclear evidence before continuing."""
-    _wl36_enabled()
+    _wl36_enabled(site_id)
     refs = await _call("select public.wl36_next_frames(%s::uuid,%s::uuid,%s::uuid)", site_id, job_id, claim_token)
     if not isinstance(refs, list):
         raise ValueError("Invalid manifest page")
@@ -581,7 +583,7 @@ async def wl36_save_image_observations(site_id: str, job_id: str, claim_token: s
     """Shadow only. For each actually inspected, available image provide event_id, aggregate
     visible people count or null when unclear, and optional factual owner-language note.
     No identities, demographics, attendance or inferred intent. Never count unavailable views."""
-    _wl36_enabled()
+    _wl36_enabled(site_id)
     return await _call("select public.wl36_save_frames(%s::uuid,%s::uuid,%s::uuid,%s::jsonb)",
                        site_id, job_id, claim_token, json.dumps(observations))
 
@@ -592,7 +594,7 @@ async def wl36_finalize_interval(site_id: str, job_id: str, claim_token: str, su
     Observations: event_id, factual note. Attention: event_id, note, severity low/medium/high.
     Custom metric notes: every configured key, value null until validated, reason note.
     No identity, demographics, guessed business figures, or automatic incident promotion."""
-    _wl36_enabled()
+    _wl36_enabled(site_id)
     return await _call("select public.wl36_finalize_intelligence(%s::uuid,%s::uuid,%s::uuid,%s,%s::jsonb,%s::jsonb,%s::jsonb)",
                        site_id, job_id, claim_token, summary, json.dumps(observations), json.dumps(attention), json.dumps(metric_notes))
 
@@ -600,26 +602,26 @@ async def wl36_finalize_interval(site_id: str, job_id: str, claim_token: str, su
 async def wl36_hour_inputs(site_id: str, hour_start_utc: str) -> dict:
     """Shadow only. Read the four frozen interval receipt records and deterministic occupancy.
     No image reads; keep status provisional. Use get_rules for customer context."""
-    _wl36_enabled()
+    _wl36_enabled(site_id)
     return await _call("select public.wl36_prepare_hour(%s::uuid,%s::timestamptz)", site_id, hour_start_utc)
 
 @mcp.tool(annotations=WRITE)
 async def wl36_save_hour_summary(site_id: str, hour_start_utc: str, source_hash: str, summary: str) -> dict:
     """Shadow only. Save an hourly narrative against the exact source hash; no numerical overrides."""
-    _wl36_enabled()
+    _wl36_enabled(site_id)
     return await _call("select public.wl36_save_hour(%s::uuid,%s::timestamptz,%s,%s)", site_id, hour_start_utc, source_hash, summary)
 
 @mcp.tool(annotations=READ)
 async def wl36_day_inputs(site_id: str, business_date: str) -> dict:
     """Shadow only. Read the completed business day's exact calendar slots from frozen hourly receipts.
     No raw image reads. A missing or unqualified business period is unknown."""
-    _wl36_enabled()
+    _wl36_enabled(site_id)
     return await _call("select public.wl36_prepare_day(%s::uuid,%s::date)", site_id, business_date)
 
 @mcp.tool(annotations=WRITE)
 async def wl36_save_day_summary(site_id: str, business_date: str, source_hash: str, summary: str) -> dict:
     """Shadow only. Store a provisional daily narrative against immutable inputs; not portal publication."""
-    _wl36_enabled()
+    _wl36_enabled(site_id)
     return await _call("select public.wl36_save_day(%s::uuid,%s::date,%s,%s)", site_id, business_date, source_hash, summary)
 
 
