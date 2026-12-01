@@ -132,6 +132,27 @@ def main():
             d=one("select wl36_prepare_day(%s,%s)",site,day)
             check(d["status"]=="provisional" and len(d["quarters"])==44,"day uses exact 11-hour calendar")
             check(d["occupancy"][0]["observed_peak"]==6 and d["occupancy"][0]["observed_sample_average"]==4,"day uses newest hour receipt and weighted observations")
+            # A late arrival after a finalized receipt must not rescan prior views or double count.
+            old_receipt=h["quarters"][0]["receipt_id"]
+            late=frame(tid,site,cam,start,15)
+            revise=one("select wl36_claim_interval(%s,%s)",site,start)
+            check(revise["ok"] and revise["revision"]==2 and revise["remaining"]==1,"late arrival opens immutable revision with one new frame")
+            check(revise["previous_intelligence"]["receipt_id"]==old_receipt,"prior narrative supplied for delta review")
+            job,token=revise["job_id"],revise["claim_token"]
+            check([v["event_id"] for v in one("select wl36_next_frames(%s,%s,%s)",site,job,token)]==[late],"prior reviewed evidence is not reoffered")
+            one("select wl36_note_delivery(%s,%s,%s,%s::jsonb)",site,job,token,json.dumps([{"event_id":late,"available":True}]))
+            one("select wl36_save_frames(%s,%s,%s,%s::jsonb)",site,job,token,json.dumps([{"event_id":late,"people":4}]))
+            result=one("select wl36_finalize_intelligence(%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s::jsonb)",site,job,token,"Reception activity observed.",json.dumps([{"event_id":first,"note":"Reception occupancy observed."},{"event_id":late,"note":"Further occupancy observed."}]),"[]",json.dumps([{"key":"people_entered","value":None,"note":"Direction not confirmed."}]))
+            check(result["ok"] and result["receipt_id"]!=old_receipt and result["qualified_frames"]==2,"new receipt preserves prior count and adds late evidence")
+            check(one("select count(*) from wl36_interval_jobs where site_id=%s and interval_start=%s and finalized_at is not null",site,start)==2,"historical receipt retained")
+            new_h=one("select wl36_prepare_hour(%s,%s)",site,start)
+            check(new_h["quarters"][0]["receipt_id"]==result["receipt_id"] and new_h["occupancy"][0]["sample_count"]==3,"latest-only rollup avoids double counting")
+            check(one("select wl36_save_hour(%s,%s,%s,%s)",site,start,updated["source_hash"],"Reception activity observed.")["reason"]=="inputs_changed","late evidence invalidates earlier hour input")
+            h2=one("select wl36_save_hour(%s,%s,%s,%s)",site,start,new_h["source_hash"],"Reception activity observed.")
+            check(h2["revision"]==3,"late revision produces new hour receipt")
+            old_d=d
+            d=one("select wl36_prepare_day(%s,%s)",site,day)
+            check(d["source_hash"]!=old_d["source_hash"] and d["occupancy"][0]["sample_count"]==3,"day depends on newest hour with no repeat evidence")
             # Day calculation must not read the raw frame table: remove a fixture row and prove identical frozen source.
             execute("delete from wl36_interval_frames where event_id=%s",first)
             after=one("select wl36_prepare_day(%s,%s)",site,day)
