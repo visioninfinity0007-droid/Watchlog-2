@@ -1,13 +1,6 @@
 name: WL36 shadow acceptance
 on:
   pull_request:
-    paths:
-      - 'prototype/review_connector/**'
-      - 'prototype/supabase/**'
-      - 'prototype/tests/**wl36*'
-      - 'prototype/wl36/**'
-      - 'portal/app/reports/frozen-business-measurements.mjs'
-      - '.github/workflows/wl36-shadow-ci.yml'
   workflow_dispatch:
 permissions:
   contents: read
