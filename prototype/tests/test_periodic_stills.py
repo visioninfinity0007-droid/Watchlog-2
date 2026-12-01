@@ -153,6 +153,8 @@ def _run(seconds, *, driver=None, opener=None, cfg=None, spool=None, channels=No
 def _no_env(monkeypatch):
     monkeypatch.delenv("WATCHLOG_PERIODIC_STILLS", raising=False)
     monkeypatch.delenv("WATCHLOG_PERIODIC_STILL_SECONDS", raising=False)
+    monkeypatch.delenv("WATCHLOG_PERIODIC_STILL_ROLE_CADENCES_JSON", raising=False)
+    monkeypatch.delenv("WATCHLOG_PERIODIC_STILL_RECORDER_REQUESTS_PER_MINUTE", raising=False)
     monkeypatch.setattr(core, "log", lambda _m: None)
     # Never read the real credential store under ProgramData from a unit test.
     monkeypatch.setattr(core, "_credential_generation", lambda _cfg: "gen-0")
@@ -296,6 +298,9 @@ def test_ignored_and_disabled_cameras_are_never_sampled():
 def test_startup_channels_are_the_fallback_when_the_list_cannot_be_read():
     clock = SimClock()
     driver = FakeDriver(clock, channels=[])
+    def unavailable():
+        raise NvrUnreachable("test enumeration unavailable")
+    driver.list_channels = unavailable
     run = _run(400, driver=driver, clock=clock,
                channels=[{"channel": "3", "name": "Gate"}, {"channel": "5", "name": None}],
                cfg=_cfg(camera_profiles=[{"channel": "5", "monitored": False}]))
@@ -642,3 +647,101 @@ def test_shipped_run_loop_starts_the_periodic_still_worker(monkeypatch, tmp_path
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q", "-p", "no:cacheprovider"]))
+
+
+def test_successful_empty_inventory_does_not_revive_startup_channels():
+    clock = SimClock()
+    run = _run(1200, driver=FakeDriver(clock, channels=[]), clock=clock,
+               channels=[Channel("3"), Channel("5")])
+    assert not run.driver.calls and not run.spool.rows
+
+
+def test_stream_sampler_keeps_authoritative_empty_inventory_after_failure():
+    clock = SimClock()
+    driver = FakeDriver(clock, channels=[])
+    sampler = ps.StreamStillSampler(_cfg(), driver, ListSpool(), startup=[Channel("3")],
+                                   clock=clock, wall=clock.wall)
+    assert sampler() == []
+    def unavailable():
+        raise NvrUnreachable("test enumeration unavailable")
+    driver.list_channels = unavailable
+    clock.t += ps.REENUMERATE_SECONDS + 1
+    assert sampler() == []
+    assert driver.calls == []
+
+
+def test_backoff_remains_bounded_after_extended_outage():
+    b = ps.Backoff()
+    b.failures = 100000
+    assert ps.BACKOFF_MAX_SECONDS <= b.fail(1) <= ps.BACKOFF_MAX_SECONDS * 1.1
+
+
+def test_small_spool_watermark_preserves_room_for_recorder_events():
+    assert ps._high_water(ListSpool(max_rows=1)) == 0
+    assert ps._high_water(ListSpool(max_rows=2)) == 1
+    assert ps._high_water(ListSpool(max_rows=3)) == 1
+    assert ps._high_water(ListSpool(max_rows=4)) == 1
+    run = _run(400, spool=ListSpool(max_rows=2))
+    assert len(run.spool.rows) == 1
+
+def test_opt_in_role_cadence_preserves_other_camera_baseline(monkeypatch):
+    monkeypatch.setenv("WATCHLOG_PERIODIC_STILL_ROLE_CADENCES_JSON", '{"entrance":120}')
+    monkeypatch.setenv("WATCHLOG_PERIODIC_STILL_RECORDER_REQUESTS_PER_MINUTE", "3")
+    cfg = _cfg(camera_profiles=[{"channel":"1","purpose":"entrance"},{"channel":"2","purpose":"custom"}])
+    clock=SimClock()
+    run=_run(1800,driver=FakeDriver(clock,channels=[Channel("1"),Channel("2")]),cfg=cfg,clock=clock)
+    first=[t for t,ch in run.driver.calls if ch=="1"]
+    other=[t for t,ch in run.driver.calls if ch=="2"]
+    assert len(first)>2*len(other)
+    assert all(113 <= b-a <= 170 for a,b in zip(first,first[1:])), first
+    assert all(284 <= b-a <= 317 for a,b in zip(other,other[1:])), other
+    assert all(b[0]-a[0]>=20 for a,b in zip(run.driver.calls,run.driver.calls[1:]))
+    assert len(run.spool.rows)==len(run.driver.calls)
+
+
+def test_role_policy_rejects_infeasible_budget_or_ambiguous_profile(monkeypatch):
+    monkeypatch.setenv("WATCHLOG_PERIODIC_STILL_ROLE_CADENCES_JSON", '{"entrance":60}')
+    monkeypatch.setenv("WATCHLOG_PERIODIC_STILL_RECORDER_REQUESTS_PER_MINUTE", "1")
+    settings=ps.load_settings(_cfg())
+    roles,spacing,error=ps.role_intervals(settings,["1","2"],[{"channel":"1","purpose":"entrance"}])
+    assert roles=={} and spacing==ps.MIN_SPACING_SECONDS and "exceeds" in error
+    roles,spacing,error=ps.role_intervals(settings,["1"],[{"channel":"1","purpose":"entrance"},{"channel":"1","purpose":"custom"}])
+    assert roles=={} and error is None
+
+
+@pytest.mark.parametrize("raw", ['{"entrance":999}', '{"entrance":true}', '[]', 'invalid'])
+def test_invalid_role_policy_preserves_baseline(monkeypatch,raw):
+    monkeypatch.setenv("WATCHLOG_PERIODIC_STILL_ROLE_CADENCES_JSON", raw)
+    monkeypatch.setenv("WATCHLOG_PERIODIC_STILL_RECORDER_REQUESTS_PER_MINUTE", "3")
+    settings=ps.load_settings(_cfg())
+    assert settings["role_cadences"]=={} and settings["policy_error"]
+
+
+def test_stream_sampler_applies_role_policy_and_recorder_scope(monkeypatch):
+    monkeypatch.setenv("WATCHLOG_PERIODIC_STILL_ROLE_CADENCES_JSON", '{"entrance":120}')
+    monkeypatch.setenv("WATCHLOG_PERIODIC_STILL_RECORDER_REQUESTS_PER_MINUTE", "3")
+    clock=SimClock()
+    driver=FakeDriver(clock,channels=[Channel("1")])
+    a=ps.StreamStillSampler(_cfg(),driver,ListSpool(),profiles=[{"channel":"1","purpose":"entrance"}],clock=clock,wall=clock.wall)
+    b=ps.StreamStillSampler(_cfg(),driver,ListSpool(),profiles=[{"channel":"1","purpose":"custom"}],clock=clock,wall=clock.wall)
+    assert a() and b()
+    assert a.schedule.channel_cadences=={"1":120}
+    assert b.schedule.channel_cadences=={}
+
+
+def test_sampling_diagnostics_does_not_label_missing_views_as_success():
+    lines=[]
+    d=ps.SamplingDiagnostics(lines.append)
+    d.count("spool_paused",0);d.count("unavailable",301)
+    assert "coverage gaps" in lines[0] and "spool_paused=1" in lines[0] and "unavailable=1" in lines[0]
+    assert d.counts=={}
+
+def test_acceleration_yields_to_upcoming_baseline_camera():
+    schedule=ps.Schedule(300, min_spacing=20)
+    schedule.channel_cadences={"1":120}
+    schedule.next_due={"1":100,"2":115}
+    assert schedule.due(100) is None
+    assert schedule.due(115)=="2"
+    schedule.done("2",115)
+    assert schedule.due(134) is None
+    assert schedule.due(135)=="1"
