@@ -28,7 +28,7 @@ const OFFICE_PROMPTS={
 // wl_site_period for warehouse/factory/retail); each site type changes the questions asked of it.
 const TYPE_FOCUS={
   dark_store:"Focus on observed packing, dispatch and handover area activity and monitoring coverage. Order completion and inventory require authorized business records. Suggest what to check; do not assert a cause.",
-  security_company:"Focus on sampled guard-post zone occupancy, camera availability and evidence-backed exceptions. Do not identify guards, infer attendance or make disciplinary findings. Equipment compliance requires approved criteria and human verification.",
+  security_company:"Focus on guard-post occupancy visible in available camera views, camera availability and evidence-backed exceptions. Do not identify guards, infer attendance or make disciplinary findings. Equipment compliance requires approved criteria and human verification.",
   site_association:"Focus on approved common-area and waste collection area observations, coverage gaps and verified incidents. Do not identify or track people.",
   warehouse:"Focus on receiving, loading-dock and dispatch activity, notable quiet periods at operational areas (observations, not proof of delay), vehicle visits at gate and dock cameras, restricted storage access and monitoring coverage. Dock activity is not shipments or orders. Suggest what to check; do not assert a cause.",
   factory:"Focus on when production-area activity was first and last observed, notable quiet periods in production areas (observations, not downtime), material movement, restricted and maintenance access and monitoring coverage. Activity is not production output or machine uptime. Suggest what to check; do not assert a cause.",
