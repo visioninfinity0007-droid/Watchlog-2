@@ -138,10 +138,12 @@ END $$;
 -- Only frozen hourly receipts are read; raw frames are not queried here.
 CREATE FUNCTION public.wl36_prepare_day(p_site uuid,p_date date)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
-DECLARE t uuid:=wl_review_site_guard(p_site); cal jsonb; partitions jsonb; occ jsonb; payload jsonb; boundary boolean;
+DECLARE t uuid:=wl_review_site_guard(p_site); cal jsonb; partitions jsonb; occ jsonb; payload jsonb; boundary boolean; day_from timestamptz; day_to timestamptz;
 BEGIN
  IF p_date IS NULL THEN RAISE EXCEPTION 'WL36 business date required';END IF;
  cal:=wl_calendar_day_checked(t,p_site,p_date);
+ SELECT min((w->>'from')::timestamptz),max((w->>'to')::timestamptz) INTO day_from,day_to FROM jsonb_array_elements(cal->'windows') w;
+ cal:=cal||jsonb_build_object('schema','business-day-v2','site_id',p_site,'from',day_from,'to',day_to,'complete',coalesce(cal->>'state'='scheduled' AND day_to<=now(),false));
  IF cal->>'state' IS DISTINCT FROM 'scheduled' OR cal->>'complete' IS DISTINCT FROM 'true' THEN
   RETURN jsonb_build_object('status','not_eligible','site_id',p_site,'business_date',p_date,'calendar',cal);
  END IF;
