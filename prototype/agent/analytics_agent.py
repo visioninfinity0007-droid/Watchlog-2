@@ -1495,10 +1495,10 @@ def enhanced_cmd_run(cfg: Config, state: dict, cloud: core.Cloud, once: bool,
         probe=runtime_status.collector_probe(holder), **scope)
     analytic = worker_supervisor.supervised(
         "analytics", analytics_worker, args=(cfg, state, detector, stop, authority),
-        cfg=cfg, stop=stop, name="analytics")
+        cfg=cfg, stop=stop, name="analytics", enabled=bool(getattr(cfg, "analytics_enabled", False)))
     archive = worker_supervisor.supervised(
         "archive", archive_worker, args=(cfg, state, stop, authority, detector),
-        cfg=cfg, stop=stop, name="archive")
+        cfg=cfg, stop=stop, name="archive", enabled=bool(getattr(cfg, "analytics_enabled", False)))
     recovery = worker_supervisor.supervised(
         "recovery", core.recovery_worker,
         args=(cfg, state, cloud, stop, spool, recovery_channels, holder),
@@ -1541,8 +1541,8 @@ def enhanced_cmd_run(cfg: Config, state: dict, cloud: core.Cloud, once: bool,
     stills.start()    # periodic stills; run mode only
     sitectl = worker_supervisor.supervised(
         "site_control", core.command_worker, args=(cfg, state, cloud, stop),
-        cfg=cfg, stop=stop, name="sitecontrol")
-    sitectl.start()   # Site Control read plane (H6); exits at once (disabled) unless enabled
+        cfg=cfg, stop=stop, name="sitecontrol", enabled=bool(getattr(cfg, "site_control_enabled", False)))
+    sitectl.start()   # Disabled Site Control is registered without starting a thread.
     recorder_check = worker_supervisor.supervised(
         "recorder_check", _retry_recorder_preflight,
         args=(cfg, state, cloud, stop, restart, recheck), cfg=cfg, stop=stop,

@@ -269,6 +269,13 @@ const rpcData = {
     { id: "inv-1", email: "manager@example.com", role: "viewer", created_at: "2026-09-29T09:00:00Z", expires_at: "2026-10-06T09:00:00Z", expired: false },
   ],
   wl_office_period: officePeriod,
+  wl_my_room_occupancy_period_v2: {
+    schema:"room-occupancy-period-v2", site_id:SITE_ID, schedule_configured:true,
+    days:[
+      {date:"2026-09-29", views:[{room:"Reception",purpose:"reception",peak:3},{room:"Workspace",purpose:"workspace",peak:0}]},
+      {date:"2026-09-30", views:[{room:"Reception",purpose:"reception",peak:null}]}
+    ]
+  },
   wl_my_account: { account_status: "active" },
   wl_my_tenant: TENANT_ID,
   wl_platform_me: {},
@@ -347,7 +354,41 @@ const restaurantDaily = [
 const restaurantHourly = ["16:00","17:00","18:00","19:00","20:00","21:00","22:00","23:00","00:00","01:00"].map((h, i) => ({
   local_hour: h, samples: i === 9 ? 0 : 12, peak_visible_customers: [6, 9, 14, 22, 27, 24, 18, 11, 7, 0][i], peak_occupied_tables: [3, 4, 6, 9, 11, 10, 8, 5, 3, 0][i],
 }));
+// Calendar-v2 fixtures use physical-table reconciliation, not camera counts.
+const restaurantCalendarRows = restaurantDaily.map(([service_date, covers]) => {
+  const sessions = covers === null ? 0 : Math.round(covers / 3);
+  return { service_date, calendar_complete: true, reconciliation_ready: covers !== null,
+    table_sessions: sessions || null, session_sample_size: sessions,
+    cover_sample_sessions: sessions, estimated_covers: covers };
+});
+const restaurantEligible = restaurantCalendarRows.filter(r => r.reconciliation_ready);
+const restaurantTotalCovers = restaurantEligible.reduce((a,r) => a+r.estimated_covers,0);
+const restaurantTotalSessions = restaurantEligible.reduce((a,r) => a+r.table_sessions,0);
+const roundOne = v => Math.round(v*10)/10;
 const restaurantOverrides = {
+  wl_restaurant_business_day_v2: {
+    schema: "restaurant-business-day-v2", calendar_contract: "business-day-v2",
+    enabled: true, site_id: SITE_ID, service_date: "2026-09-30",
+    reconciliation: {ready:true}, cover_scope:"represented_period",
+    metrics: {estimated_covers:71, cover_sample_sessions:24, estimated_table_sessions:24,
+      session_sample_size:24, average_party_size:roundOne(71/24), party_size_sample_sessions:24,
+      median_time_to_first_service_minutes:6, first_service_sample_sessions:20,
+      median_time_to_first_served_items_minutes:14, served_items_time_sample_sessions:20}
+  },
+  wl_restaurant_business_period_v2: {
+    schema:"restaurant-business-period-v2", calendar_contract:"business-dates-v2",
+    enabled:true, site_id:SITE_ID, days:7, selected_service_days:7,
+    period:{start_service_date:"2026-09-24",end_service_date:"2026-09-30"},
+    daily:restaurantCalendarRows,
+    summary:{reconciled_service_days:restaurantEligible.length,cover_service_days:restaurantEligible.length,
+      total_table_sessions:restaurantTotalSessions,total_estimated_covers:restaurantTotalCovers,
+      party_size_sample_sessions:restaurantTotalSessions,
+      avg_estimated_covers_per_qualified_day:roundOne(restaurantTotalCovers/restaurantEligible.length),
+      avg_table_sessions_per_reconciled_day:roundOne(restaurantTotalSessions/restaurantEligible.length),
+      average_party_size:roundOne(restaurantTotalCovers/restaurantTotalSessions),
+      median_time_to_first_service_minutes:6,first_service_sample_sessions:118,
+      median_time_to_first_served_items_minutes:14,served_items_time_sample_sessions:118}
+  },
   // Reconciled physical-table figures (wl_restaurant_business_period, canonical 0158): since
   // a52a01ff the 7/30-day reports chart covers only from these; 6 of 7 days reconciled, one gap.
   wl_restaurant_business_period: {
@@ -425,6 +466,24 @@ const verifiedCoverage = { coverage_ratio: 1, classes: { live_seconds: 86400, re
 function siteCamera(id, channel, name, purpose) {
   return { id, channel, name, purpose, monitor: true, health_state: "operational", recording_state: "recording" };
 }
+// The governed occupancy contract measures visible people in each view. These
+// synthetic counts are intentionally independent of the older activity-episode fixture.
+function occupancyFixture(cameras) {
+  const date="2026-09-30", first="fixture-hour-1", second="fixture-hour-2";
+  return {
+    schema:"room-occupancy-v2", site_id:SITE_ID, date, timezone:"Asia/Karachi",
+    window:{state:"scheduled",schedule_configured:true},
+    hour_slots:[{key:first,label:"9 am",date},{key:second,label:"10 am",date}],
+    rooms:cameras.map((c,i)=>({camera_id:c.id,room:c.name,purpose:c.purpose,
+      hours:{[first]:{max:i%4,avg:i%4},[second]:{max:i===0?0:null}}})),
+    metrics:[]
+  };
+}
+function occupancyPeriodFixture(cameras) {
+  return {schema:"room-occupancy-period-v2",site_id:SITE_ID,schedule_configured:true,
+    days:[{date:"2026-09-29",views:cameras.map((c,i)=>({camera_id:c.id,room:c.name,purpose:c.purpose,peak:i%4}))},
+      {date:"2026-09-30",views:cameras.map(c=>({camera_id:c.id,room:c.name,purpose:c.purpose,peak:null}))}]};
+}
 function siteTypeOverrides({ type, name, cameras, open, close, episodes, opening, closing }) {
   const byArea = cameras.map(c => ({ camera: c.name, events: episodes.filter(e => e.camera === c.name).reduce((n, e) => n + e.detections, 0) })).filter(a => a.events > 0).sort((a, b) => b.events - a.events);
   const perHour = {};
@@ -433,6 +492,8 @@ function siteTypeOverrides({ type, name, cameras, open, close, episodes, opening
   const site = { ...sites[0], name, site_type: type };
   return {
     wl_sites: [site, ...sites.slice(1)],
+    wl_my_room_occupancy_v2: occupancyFixture(cameras),
+    wl_my_room_occupancy_period_v2: occupancyPeriodFixture(cameras),
     wl_ai_context: { ...context, cameras, faults: [], business_context: { site_type: type, open_time: open + ":00", close_time: close + ":00", working_days: [1, 2, 3, 4, 5, 6] }, coverage: { coverage_ratio: 1, classes: verifiedCoverage.classes } },
     wl_my_site_context: { site_type: type },
     wl_office_period: { enabled: false, site_type: type },
@@ -608,7 +669,7 @@ async function installFixture(page, overrides = {}) {
 const routes = [
   { slug: "home", path: `/home/?site=${SITE_ID}`, ready: "Needs attention" },
   { slug: "attention", path: `/notifications/?site=${SITE_ID}`, ready: "What needs your attention" },
-  { slug: "insights", path: `/analytics/?site=${SITE_ID}`, ready: "Where activity came from" },
+  { slug: "insights", path: `/analytics/?site=${SITE_ID}`, ready: "Business measurements", expect: ["7 completed business days","Reception peak","Peak people seen at once in one view","Not verified","Meeting room peak","No confirmed count for this area during these business days."] },
   { slug: "reports", path: `/reports/?view=yesterday&site=${SITE_ID}`, ready: "Recommended action" },
   { slug: "ask", path: `/ai/?site=${SITE_ID}`, ready: "Ask WatchLog about Harbour Branch" },
   { slug: "cameras", path: `/control-room/?site=${SITE_ID}`, ready: "Cameras & evidence at Harbour Branch" },
@@ -629,10 +690,10 @@ const routes = [
 
 // The restaurant scenario re-checks the surfaces whose semantics differ by site type.
 const restaurantRoutes = [
-  { slug: "home-restaurant", path: `/home/?site=${SITE_ID}`, ready: "Latest completed service day" },
-  { slug: "insights-restaurant", path: `/analytics/?site=${SITE_ID}`, ready: "Service-day trend" },
-  { slug: "reports-restaurant", path: `/reports/?view=yesterday&site=${SITE_ID}`, ready: "Demand pattern" },
-  { slug: "reports-restaurant-week", path: `/reports/?view=week&site=${SITE_ID}`, ready: "Service-day trend" },
+  { slug: "home-restaurant", path: `/home/?site=${SITE_ID}`, ready: "Dining sessions and service", expect: ["Estimated dining covers"] },
+  { slug: "insights-restaurant", path: `/analytics/?site=${SITE_ID}`, ready: "Reconciled service-day comparison", expect: ["Average estimated covers per qualifying day", "6 of 7 requested completed service days with qualifying sessions"] },
+  { slug: "reports-restaurant", path: `/reports/?view=yesterday&site=${SITE_ID}`, ready: "When was it busiest?" },
+  { slug: "reports-restaurant-week", path: `/reports/?view=week&site=${SITE_ID}`, ready: "Demand across the period" },
 ];
 // System Health with coverage that really is complete: the only case where "No unverified period today"
 // may appear.
@@ -782,16 +843,16 @@ const storageRecorderRoutes = [
 ];
 // Phase 28: each business site type renders its own operating story from the same governed day.
 const siteTypeRoutes = (type, home, dayNoun, week = "A period comparison is not available for this site yet.") => [
-  { slug: `home-${type}`, path: `/home/?site=${SITE_ID}`, ready: home },
-  { slug: `insights-${type}`, path: `/analytics/?site=${SITE_ID}`, ready: `Latest completed ${dayNoun}` },
+  { slug: `home-${type}`, path: `/home/?site=${SITE_ID}`, ready: home, expect: ["People seen by area","Highest observed count","A dash means the count is not confirmed."] },
+  { slug: `insights-${type}`, path: `/analytics/?site=${SITE_ID}`, ready: "Business measurements", expect: ["7 completed business days","People, vehicle movements and area activity are different measurements."] },
   { slug: `reports-${type}`, path: `/reports/?view=yesterday&site=${SITE_ID}`, ready: `${dayNoun[0].toUpperCase()}${dayNoun.slice(1)} activity` },
   { slug: `reports-${type}-week`, path: `/reports/?view=week&site=${SITE_ID}`, ready: week },
   { slug: `ask-${type}`, path: `/ai/?site=${SITE_ID}`, ready: "Ask WatchLog about" },
   { slug: `setup-${type}`, path: `/setup/?site=${SITE_ID}`, ready: "Set up" },
 ];
-const warehouseRoutes = siteTypeRoutes("warehouse", "Dock and area comparison", "working day", "Area activity vs the previous period");
-const factoryRoutes = siteTypeRoutes("factory", "Production areas", "shift day");
-const retailRoutes = siteTypeRoutes("retail", "Checkout activity", "trading day");
+const warehouseRoutes = siteTypeRoutes("warehouse", "Loading-dock peak", "working day", "Area activity vs the previous period");
+const factoryRoutes = siteTypeRoutes("factory", "Production-area peak", "shift day");
+const retailRoutes = siteTypeRoutes("retail", "Checkout-area peak", "trading day");
 const scenarios = [
   { name: "office", overrides: {}, routes },
   { name: "warehouse", overrides: warehouseOverrides, routes: warehouseRoutes },
@@ -831,7 +892,14 @@ try {
     for (const route of scenario.routes) {
       const target = BASE + route.path;
       await page.goto(target, { waitUntil: "domcontentloaded" });
-      await page.getByText(route.ready, { exact: false }).first().waitFor({ state: "visible", timeout: 15000 });
+      try {
+        await page.getByText(route.ready, { exact: false }).first().waitFor({ state: "visible", timeout: 15000 });
+      } catch (error) {
+        // Preserve the failure AND capture diagnostics for the remaining routes.
+        pageErrors.push("Required content not visible: " + route.ready);
+        const diagnostic = await page.locator("body").innerText().catch(()=>"Body unavailable");
+        await fs.writeFile(path.join(OUT, `${route.slug}-${viewport.name}-failure.txt`), diagnostic);
+      }
       await page.waitForTimeout(500);
       // Truth guard: a page must never claim no unverified period while also reporting unverified time.
       const bodyText = await page.locator("body").innerText();

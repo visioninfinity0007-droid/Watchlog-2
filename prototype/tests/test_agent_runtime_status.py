@@ -112,7 +112,14 @@ def test_capabilities_are_reported_with_analytics_disabled(monkeypatch, tmp_path
     monkeypatch.setattr(analytics_agent.recorder_registry, "data_dir", lambda: tmp_path)
     monkeypatch.setattr(core.vision, "build", lambda _cfg, _log: None)
     monkeypatch.setattr(core, "collector", collector)
-    # The REAL command_worker: Site Control is off here, so it exits at once as disabled.
+    # Disabled features are registered synchronously and must never enter their
+    # worker targets. Simulate a worker that would report the wrong state if run.
+    disabled_calls = []
+    def must_not_run(*args, **kwargs):
+        disabled_calls.append(True)
+    monkeypatch.setattr(core, "command_worker", must_not_run)
+    monkeypatch.setattr(analytics_agent, "analytics_worker", must_not_run)
+    monkeypatch.setattr(analytics_agent, "archive_worker", must_not_run)
     for name in ("recovery_worker", "health_worker", "health_cycle"):
         monkeypatch.setattr(core, name, idle)
     monkeypatch.setattr(core, "upload_once", lambda *a, **k: 0)
@@ -127,7 +134,7 @@ def test_capabilities_are_reported_with_analytics_disabled(monkeypatch, tmp_path
         health_batch=4, health_concurrency=2, upload_seconds=15, heartbeat_seconds=0,
         health_seconds=300, recovery_enabled=False, site_control_enabled=False,
         last_live_path=tmp_path / "last_live.json", recovery_threshold_seconds=180)
-    # The REAL analytics and archive workers: disabled, they return at once.
+    # Disabled features must be marked disabled before the first report.
     analytics_agent.enhanced_cmd_run(cfg, {"agent_id": "a", "agent_key": "k"}, cloud,
                                      once=False, device=None, channels=[])
 
@@ -142,6 +149,7 @@ def test_capabilities_are_reported_with_analytics_disabled(monkeypatch, tmp_path
     assert rows["analytics"]["state"] == "disabled" and rows["analytics"]["enabled"] is False
     assert rows["archive"]["state"] == "disabled"
     assert rows["site_control"]["state"] == "disabled"
+    assert not disabled_calls
     assert rows["collector"]["critical"] is True
     recorders = reports[0]["p_status"]["recorders"]
     assert len(recorders) == 1 and recorders[0]["spool_depth"] == 7
