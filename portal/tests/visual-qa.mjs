@@ -828,7 +828,7 @@ const storageRecorderOverrides = {
     facts_version: "watchlog-ai-context-v9",
     recorders: storageRecorderRows,
     cameras: [
-      { id: "c1", recorder_id: "rec-a", channel: "1", name: "Gate", monitor: true, health_state: "offline", recording_state: "not_recording", purpose: "entrance" },
+      { id: "c1", recorder_id: "rec-a", channel: "1", name: "Gate", monitor: true, signal_status: "disconnected", health_state: "offline", recording_state: "not_recording", purpose: "entrance" },
       { id: "c2", recorder_id: "rec-a", channel: "2", name: "Yard", monitor: true, health_state: "operational", recording_state: "recording", purpose: "storage" },
     ],
     faults: [{ camera: "Gate", reason: "video_loss" }],
@@ -838,7 +838,7 @@ const storageRecorderOverrides = {
 const storageRecorderRoutes = [
   // A non-blocking storage issue does not take the lead from an independent camera fault (77fa11b3).
   { slug: "health-recorder-storage", path: `/site-health/?site=${SITE_ID}`, ready: "Monitoring needs attention",
-    expect: ["Check the recorder's storage drive", "Gate · Camera offline", "Check the camera's power and cable"],
+    expect: ["Check the recorder's storage drive", "Gate · Camera disconnected", "The recorder has lost this camera. Check its power and cable."],
     forbid: ["1 recorder needs attention"] },
 ];
 // Phase 28: each business site type renders its own operating story from the same governed day.
