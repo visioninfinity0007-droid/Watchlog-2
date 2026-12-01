@@ -40,7 +40,7 @@ def main():
                 tid=boot["tenant_id"]
                 site=one("select id from sites where tenant_id=%s limit 1",tid)
                 execute("insert into ai_site_egress_policy(site_id,external_egress_allowed) values(%s,true) on conflict(site_id) do update set external_egress_allowed=true",site)
-                execute("insert into agents(tenant_id,site_id,agent_key_hash,hostname,platform,agent_version,device_driver,last_seen_at) values(%s,%s,'x','fixture','windows','5.1.11','dahua',now())",tid,site)
+                execute("insert into agents(tenant_id,site_id,agent_key_hash,hostname,platform,agent_version,device_driver,last_seen_at) values(%s,%s,%s,'fixture','windows','5.1.11','dahua',now())",tid,site,'fixture-'+label)
                 execute("""insert into site_business_context(site_id,tenant_id,site_type,open_time,close_time,working_days)
                     values(%s,%s,'office','08:00','19:00',ARRAY[1,2,3,4,5,6,7])
                     on conflict(site_id) do update set site_type='office',open_time='08:00',close_time='19:00',working_days=ARRAY[1,2,3,4,5,6,7]""",site,tid)
