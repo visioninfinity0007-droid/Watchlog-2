@@ -191,6 +191,25 @@ def main():
             check(rows["view_peak:"+str(cam)]["value"]==6 and rows["view_sample_avg:"+str(cam)]["value"]==4 and rows["view_peak:"+str(cam)]["denominator"]==3,"canonical measurements use frozen weighted observations")
             check(not bm["coverage"]["known"] and bm["coverage"]["coverage_ratio"] is None,"review sample count never converted into monitoring coverage")
             check(p["custom_metrics"][0]["value"] is None,"unsupported customer analytics remain unknown")
+            # The existing customer portal parser must accept the actual SQL projection, not a hand-built mock.
+            import subprocess
+            from pathlib import Path
+            root=Path(__file__).resolve().parents[2]
+            consumer=(root/"portal/app/reports/frozen-business-measurements.mjs").as_uri()
+            script="""import {frozenBusinessMeasurements} from %s;
+import fs from 'node:fs';import assert from 'node:assert/strict';
+const b=JSON.parse(fs.readFileSync(0,'utf8'));
+const snapshot={report_date:b.date,payload:{meta:{date:b.date},business_measurements:b}};
+const parsed=frozenBusinessMeasurements(snapshot,b.site_id);
+assert.equal(parsed.date,b.date);assert.equal(parsed.rows.length,b.measurements.length);
+assert.equal(parsed.rows[0].denominator,b.measurements[0].denominator);
+assert.equal(parsed.coverage,null);
+assert.equal(frozenBusinessMeasurements(snapshot,'other-site'),null);
+assert.equal(frozenBusinessMeasurements({...snapshot,report_date:'2020-01-01'},b.site_id),null);
+""" % json.dumps(consumer)
+            parsed=subprocess.run(["node","--input-type=module","-e",script],input=json.dumps(bm),text=True,capture_output=True)
+            check(parsed.returncode==0,"existing customer report consumer accepts actual database projection: "+parsed.stderr[:300])
+
             check(not one("select wl36_preview_business_measurements(%s,%s)",site_b,day)["ok"],"preview cannot retrieve foreign site receipt")
             execute("update cameras set image_review_excluded=true where id=%s",cam)
             check(one("select wl36_preview_business_measurements(%s,%s)",site,day)["reason"]=="configuration_changed_or_mixed","camera permission change invalidates preview")
