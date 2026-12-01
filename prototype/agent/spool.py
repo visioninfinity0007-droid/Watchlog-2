@@ -55,9 +55,15 @@ class Spool:
         self._lock = threading.Lock()
         self.db = sqlite3.connect(path, check_same_thread=False,
                                   isolation_level=None)
-        self.db.execute("pragma journal_mode=WAL")
-        self.db.execute("pragma synchronous=NORMAL")
-        self.db.executescript(SCHEMA)
+        try:
+            self.db.execute("pragma journal_mode=WAL")
+            self.db.execute("pragma synchronous=NORMAL")
+            # One atomic schema transaction instead of three independent
+            # disk commits. Do not change the queue's durability settings.
+            self.db.executescript("begin immediate;\n" + SCHEMA + "\ncommit;")
+        except BaseException:
+            self.db.close()
+            raise
 
     def add(self, payload: dict) -> None:
         with self._lock:

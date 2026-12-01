@@ -221,8 +221,23 @@ def _stamp_legacy_spool(cfg, recorder_id: str) -> int:
     """Attribute queued singleton events to the immutable continuity recorder."""
     if not recorder_id:
         raise RuntimeError("continuity recorder cloud identity is not bound")
+    from pathlib import Path
     from spool import Spool
-    spool = Spool(cfg.spool_path, cfg.spool_max_rows)
+    path = Path(cfg.spool_path)
+    # A fresh install has no historical events to attribute. Do not create
+    # and close a new SQLite database just to stamp an empty queue.
+    # An orphaned SQLite sidecar is not proof of an empty queue.
+    try:
+        path.stat()
+    except FileNotFoundError:
+        for suffix in ("-wal", "-shm", "-journal"):
+            try:
+                Path(str(path) + suffix).stat()
+            except FileNotFoundError:
+                continue
+            raise RuntimeError("legacy event queue missing but SQLite recovery file exists")
+        return 0
+    spool = Spool(path, cfg.spool_max_rows)
     try:
         return spool.stamp_missing_recorder_id(str(recorder_id))
     finally:
