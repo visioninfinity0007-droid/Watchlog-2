@@ -548,6 +548,22 @@ def _wl36_enabled(site_id: str):
     if os.environ.get("WL36_SHADOW_ENABLED") != "1" or site_id not in allowed:
         raise ValueError("WL36 shadow review disabled for this site")
 
+@mcp.tool(annotations=READ)
+async def wl36_recovery_queue(site_id: str, stage: str, limit: int = 2) -> list:
+    """Shadow pilot only. Discover up to four oldest missed or revised jobs for one stage.
+    Does not retrieve images. Interval recovery claims offer only unfinished/new evidence;
+    hourly/daily recovery uses saved receipts. Respect a global two-recovery budget per run."""
+    _wl36_enabled(site_id)
+    queries = {
+        "interval": "select public.wl36_recovery_intervals(%s::uuid,%s)",
+        "hour": "select public.wl36_recovery_hours(%s::uuid,%s)",
+        "day": "select public.wl36_recovery_days(%s::uuid,%s)",
+    }
+    if stage not in queries or not 1 <= limit <= 4:
+        raise ValueError("Invalid WL36 recovery scope")
+    return await _call(queries[stage], site_id, limit)
+
+
 @mcp.tool(annotations=WRITE)
 async def wl36_claim(site_id: str, interval_start_utc: str) -> dict:
     """Shadow only. Claim a settled interval and its immutable all-eligible-image manifest.
