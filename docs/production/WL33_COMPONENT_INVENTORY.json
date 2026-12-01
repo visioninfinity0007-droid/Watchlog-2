@@ -1,0 +1,3783 @@
+{
+  "schema": "watchlog.source_component_inventory.v1",
+  "qualification": "Source declarations only; does not prove installed or distributed composition or commercial rights.",
+  "manifests": [
+    {
+      "path": "deploy/wordpress/Dockerfile",
+      "sha256": "6115040eb4a491ccd29c0d8ad9bf33f18d1ff9097ad0fd71a890eeb206b9d1a7"
+    },
+    {
+      "path": "design-tokens/package-lock.json",
+      "sha256": "f9a39726f30b556ff1860cc22e313f65502928dc771bb1118f942399ca067e94"
+    },
+    {
+      "path": "portal/Dockerfile",
+      "sha256": "c4efc7aae1d06045d4bd91e29d6032151c1d461706998f633741b175e1661ec2"
+    },
+    {
+      "path": "portal/package-lock.json",
+      "sha256": "dbe7a6066888c7fa1c52d33fcd0c131c1aa0198936dc4c88f13ad3a33cfab256"
+    },
+    {
+      "path": "prototype/agent/requirements.txt",
+      "sha256": "0723e50f7a661ecc9f23f685fe61975c7487d16b7d3384eef9db9cc87038213d"
+    },
+    {
+      "path": "prototype/billing/Dockerfile",
+      "sha256": "27dcb69805c91cc79392ae319d359b9f35842c6e643445176ba3ac0b45d327f2"
+    },
+    {
+      "path": "prototype/bridge/Dockerfile",
+      "sha256": "8d3842667833a57454c5bd3f38b607a4e2981b085dd42240646a4644f7b8938b"
+    },
+    {
+      "path": "prototype/clip_finisher/Dockerfile",
+      "sha256": "0888d8a2b0e19bc01762c5991f0ccaafa4ce1d88990f26c650433df72ae5b408"
+    },
+    {
+      "path": "prototype/clip_finisher/requirements.txt",
+      "sha256": "713add5fd0ebe1e884b7d68fd694b214900641d83f4e6962beaa5f6717a814bd"
+    },
+    {
+      "path": "prototype/packaging/requirements-agent.in",
+      "sha256": "a99c715c8495a6a2341659a61f8059425b8edc55e1cc96db8ca9fd66d93071bd"
+    },
+    {
+      "path": "prototype/packaging/requirements-agent.lock",
+      "sha256": "9a8280b9dfcb082ffc0ceff7a43839e33c85a01b769342ac04f29b8c4be021e7"
+    },
+    {
+      "path": "prototype/packaging/requirements-setup-ui.in",
+      "sha256": "faa5bd69ec840195e5114259a13c612fa87a89a9884c944532ac3ea77adf3ccc"
+    },
+    {
+      "path": "prototype/packaging/requirements-setup-ui.lock",
+      "sha256": "6e13b9f1eb49d4ccc4dde58fa76496b1cf3eb6b617670dee7dcd9d9cbb6bc29d"
+    },
+    {
+      "path": "prototype/people_worker/Dockerfile",
+      "sha256": "7eb3f87ef85754112922c18dd3d4f8f71514e9e36da1b1a6342f0e8d76b6a7df"
+    },
+    {
+      "path": "prototype/people_worker/requirements.txt",
+      "sha256": "f276b79649ff90b5144adc567b814d189ee9fa58d76972069f9a0da8fe4aa1f5"
+    },
+    {
+      "path": "prototype/reporter/Dockerfile",
+      "sha256": "ea2f14df0797177fcf010c95513f5a9291c4c836fc62c2d51a0a8d7e5e191d09"
+    },
+    {
+      "path": "prototype/reporter/requirements.txt",
+      "sha256": "1363c61c1c1a847a0c3b39c9bf5f183c1cc1e062ab8b68a0d45c820c16a56b82"
+    },
+    {
+      "path": "prototype/review_connector/Dockerfile",
+      "sha256": "0a3c730322f043aecf3195707327ee6d303c6dc11cc033f322c15dabc66f30e3"
+    },
+    {
+      "path": "prototype/review_connector/requirements.txt",
+      "sha256": "ca7accb470135fab4bc83ad27920147fd00c57e81a1a0cbf6f12ff010c1859bc"
+    },
+    {
+      "path": "prototype/viewer/Dockerfile",
+      "sha256": "701f8e2b27c4a08e630f68051ab91d4cc9553c54eb3620bbe67a097110da5a83"
+    },
+    {
+      "path": "prototype/vision_worker/Dockerfile",
+      "sha256": "80df0b511dbed6025988da08a3fbf8e04fb8e921ae2db089ed80be7871c2c161"
+    },
+    {
+      "path": "testlab/Dockerfile",
+      "sha256": "4f6ac39ad893fdfba1a244b0a40cf0e2776aea58fd3b4839d94d59b053e77c09"
+    }
+  ],
+  "components": [
+    {
+      "kind": "container-base",
+      "name": "wordpress:6-php8.3-apache",
+      "version": null,
+      "source": "deploy/wordpress/Dockerfile",
+      "declared_license": null,
+      "verification": "image_digest_and_installed_packages_required"
+    },
+    {
+      "kind": "npm",
+      "name": "@bundled-es-modules/deepmerge",
+      "version": "4.3.2",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@bundled-es-modules/deepmerge",
+      "declared_license": "MIT",
+      "integrity": "sha512-q8doe7ndrY2IolUOFIn0A0++JBX38pMhN7kFhTF4cnjIcILf6X6H2yWczInyv8ZFdR0lrE8088X8XS5efxXz8A==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@bundled-es-modules/glob",
+      "version": "10.4.2",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@bundled-es-modules/glob",
+      "declared_license": "ISC",
+      "integrity": "sha512-740y5ofkzydsFao5EXJrGilcIL6EFEw/cmPf2uhTw9J6G1YOhiIFjNFCHdpgEiiH5VlU3G0SARSjlFlimRRSMA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@bundled-es-modules/memfs",
+      "version": "4.17.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@bundled-es-modules/memfs",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-ykdrkEmQr9BV804yd37ikXfNnvxrwYfY9Z2/EtMHFEFadEjsQXJ1zL9bVZrKNLDtm91UdUOEHso6Aweg93K6xQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@isaacs/cliui",
+      "version": "8.0.2",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@isaacs/cliui",
+      "declared_license": "ISC",
+      "integrity": "sha512-O8jcjabXaleOG9DQ0+ARXWZBTfnP4WNAqzuiJK7ll44AmxGKv/J2M4TPjxjY3znBCfvBXFzucm1twdyFybFqEA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@jsonjoy.com/base64",
+      "version": "1.1.2",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@jsonjoy.com/base64",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-q6XAnWQDIMA3+FTiOYajoYqySkO+JSat0ytXGSuRdq9uXE7o92gzuQwQM14xaCRlBLGq3v5miDGC4vkVTn54xA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@jsonjoy.com/buffers",
+      "version": "17.67.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@jsonjoy.com/buffers",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-tfExRpYxBvi32vPs9ZHaTjSP4fHAfzSmcahOfNxtvGHcyJel+aibkPlGeBB+7AoC6hL7lXIE++8okecBxx7lcw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@jsonjoy.com/codegen",
+      "version": "1.0.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@jsonjoy.com/codegen",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-E8Oy+08cmCf0EK/NMxpaJZmOxPqM+6iSe2S4nlSBrPZOORoDJILxtbSUEDKQyTamm/BVAhIGllOBNU79/dwf0g==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@jsonjoy.com/fs-core",
+      "version": "4.68.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@jsonjoy.com/fs-core",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-V5oZ4Gt9WJKyQef0n9cAd0N9qjSkIBm3E4MYsgNIWBk5aINCDPKxMPo1i29rBxqiT4Ixf1epklqV9VJMKIxwlw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@jsonjoy.com/fs-fsa",
+      "version": "4.68.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@jsonjoy.com/fs-fsa",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-HCG72UioncuO7Gw09XNVG+S85e3cq2hrUC/mexBrsWsa3mI7eePkkqWie3uVYbtsb64OR9YGQs5SqaufDRYBcg==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@jsonjoy.com/fs-node",
+      "version": "4.68.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@jsonjoy.com/fs-node",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-R5D9mWtqdURzcOWj1vdXr3APCwX0xchtFT+kmW7fXLNDifWdDrnh26jSID8pdnUfFBxTyfHtFtTL/NWKzIH7kQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@jsonjoy.com/fs-node-builtins",
+      "version": "4.68.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@jsonjoy.com/fs-node-builtins",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-HK1BTksysokNZxNspqDH0yPaqN9YgR/AYIlYiIaU2Ys4BOk5CdybI7r6BgiZuiiPiV8n4sK/kZdice7Znpy2Kw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@jsonjoy.com/fs-node-to-fsa",
+      "version": "4.68.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@jsonjoy.com/fs-node-to-fsa",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-lpKmU4X9e/oh8GIuAI7EXaS5QiLNM3KD15CkdhfS6PYmrGvoJqKQcyEfnLgnnaGslh/PFUMYSIZBCf2ejJGw8g==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@jsonjoy.com/fs-node-utils",
+      "version": "4.68.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@jsonjoy.com/fs-node-utils",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-/GxfW1DWm9SCdkfbvqevLO/P5duobQfmKkHXxdMIDbcZMQeAgooAstIfZhkXpATzq9QbCQsnoWFM/dGHdZfndw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@jsonjoy.com/fs-print",
+      "version": "4.68.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@jsonjoy.com/fs-print",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-oGeZOGPYKK9v1CgeVeEDsLomH1lCnslSpqUN5GmPzrmAVGQlsmsdcXNA2O4lV8Y4xkuSuynx2ITBkUHJVaTbow==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@jsonjoy.com/fs-snapshot",
+      "version": "4.68.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@jsonjoy.com/fs-snapshot",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-XZfP0FDZN32bbc4t2bZN2qRrYHg5AktJnzk22HRoKGK4BprrbNRH2k5ceSNS/kupKYcofCs+O841+xaAbjnxwQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@jsonjoy.com/base64",
+      "version": "17.67.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@jsonjoy.com/fs-snapshot/node_modules/@jsonjoy.com/base64",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-5SEsJGsm15aP8TQGkDfJvz9axgPwAEm98S5DxOuYe8e1EbfajcDmgeXXzccEjh+mLnjqEKrkBdjHWS5vFNwDdw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@jsonjoy.com/codegen",
+      "version": "17.67.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@jsonjoy.com/fs-snapshot/node_modules/@jsonjoy.com/codegen",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-idnkUplROpdBOV0HMcwhsCUS5TRUi9poagdGs70A6S4ux9+/aPuKbh8+UYRTLYQHtXvAdNfQWXDqZEx5k4Dj2Q==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@jsonjoy.com/json-pack",
+      "version": "17.67.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@jsonjoy.com/fs-snapshot/node_modules/@jsonjoy.com/json-pack",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-t0ejURcGaZsn1ClbJ/3kFqSOjlryd92eQY465IYrezsXmPcfHPE/av4twRSxf6WE+TkZgLY+71vCZbiIiFKA/w==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@jsonjoy.com/json-pointer",
+      "version": "17.67.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@jsonjoy.com/fs-snapshot/node_modules/@jsonjoy.com/json-pointer",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-+iqOFInH+QZGmSuaybBUNdh7yvNrXvqR+h3wjXm0N/3JK1EyyFAeGJvqnmQL61d1ARLlk/wJdFKSL+LHJ1eaUA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@jsonjoy.com/util",
+      "version": "17.67.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@jsonjoy.com/fs-snapshot/node_modules/@jsonjoy.com/util",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-6+8xBaz1rLSohlGh68D1pdw3AwDi9xydm8QNlAFkvnavCJYSze+pxoW2VKP8p308jtlMRLs5NTHfPlZLd4w7ew==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@jsonjoy.com/json-pack",
+      "version": "1.21.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@jsonjoy.com/json-pack",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-+AKG+R2cfZMShzrF2uQw34v3zbeDYUqnQ+jg7ORic3BGtfw9p/+N6RJbq/kkV8JmYZaINknaEQ2m0/f693ZPpg==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@jsonjoy.com/buffers",
+      "version": "1.2.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@jsonjoy.com/json-pack/node_modules/@jsonjoy.com/buffers",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-12cdlDwX4RUM3QxmUbVJWqZ/mrK6dFQH4Zxq6+r1YXKXYBNgZXndx2qbCJwh3+WWkCSn67IjnlG3XYTvmvYtgA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@jsonjoy.com/json-pointer",
+      "version": "1.0.2",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@jsonjoy.com/json-pointer",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-Fsn6wM2zlDzY1U+v4Nc8bo3bVqgfNTGcn6dMgs6FjrEnt4ZCe60o6ByKRjOGlI2gow0aE/Q41QOigdTqkyK5fg==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@jsonjoy.com/util",
+      "version": "1.9.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@jsonjoy.com/util",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-pLuQo+VPRnN8hfPqUTLTHk126wuYdXVxE6aDmjSeV4NCAgyxWbiOIeNJVtID3h1Vzpoi9m4jXezf73I6LgabgQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@jsonjoy.com/buffers",
+      "version": "1.2.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@jsonjoy.com/util/node_modules/@jsonjoy.com/buffers",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-12cdlDwX4RUM3QxmUbVJWqZ/mrK6dFQH4Zxq6+r1YXKXYBNgZXndx2qbCJwh3+WWkCSn67IjnlG3XYTvmvYtgA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@pkgjs/parseargs",
+      "version": "0.11.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@pkgjs/parseargs",
+      "declared_license": "MIT",
+      "integrity": "sha512-+1VkjdD0QBLPodGrJUeqarH8VAIvQODIbwh9XpP5Syisf7YoQgsJKPNFoqqLQlu+VQ/tVSshMR6loPMn8U+dPg==",
+      "dev": true,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@yarnpkg/lockfile",
+      "version": "1.1.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@yarnpkg/lockfile",
+      "declared_license": "BSD-2-Clause",
+      "integrity": "sha512-GpSwvyXOcOOlV70vbnzjj4fW5xW/FdUF6nQEt1ENy7m4ZCczi1+/buVUPAqmGfqznsORNFzUMjctTIp8a9tuCQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@zip.js/zip.js",
+      "version": "2.8.60",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/@zip.js/zip.js",
+      "declared_license": "BSD-3-Clause",
+      "integrity": "sha512-pULv0waMlnKAUUxrsuAOa0ADONGRuhdHORtuXVgClNlScDB5YjImCV8DZrE1SicaROyE6MwGkH8CLJ+o4Nx07g==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "ansi-regex",
+      "version": "6.3.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/ansi-regex",
+      "declared_license": "MIT",
+      "integrity": "sha512-WpDfL7NO6j7tH88IDBNVdUJxDh9nmCteAVW9dsep846XdwF4naCBK+/tGLX3KJgcpgMRXCFlTM2hKGoK9FsdrQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "ansi-styles",
+      "version": "6.2.3",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/ansi-styles",
+      "declared_license": "MIT",
+      "integrity": "sha512-4Dj6M28JB+oAH8kFkTLUo+a2jwOFkuqb3yucU0CANcRRUbxS0cP0nZYCGjcc3BNXwRIsUVmDGgzawme7zvJHvg==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "assert",
+      "version": "2.1.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/assert",
+      "declared_license": "MIT",
+      "integrity": "sha512-eLHpSK/Y4nhMJ07gDaAzoX/XAKS8PSaojml3M0DM4JpV1LAi5JOJ/p6H/XWrl8L+DzVEvVCW1z3vWAaB9oTsQw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "available-typed-arrays",
+      "version": "1.0.7",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/available-typed-arrays",
+      "declared_license": "MIT",
+      "integrity": "sha512-wvUjBtSGN7+7SjNpq/9M2Tg350UZD3q62IFZLbRAR1bSMlCo1ZaeW+BJ+D090e4hIIZLBcTDWe4Mh4jvUDajzQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "balanced-match",
+      "version": "1.0.2",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/balanced-match",
+      "declared_license": "MIT",
+      "integrity": "sha512-3oSeUO0TMV67hN1AmbXsK4yaqU7tjiHlbxRDZOpH0KW9+CeX4bRAaX0Anxt0tx2MrpRpWwQaPwIlISEJhYU5Pw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "base64-js",
+      "version": "1.5.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/base64-js",
+      "declared_license": "MIT",
+      "integrity": "sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "brace-expansion",
+      "version": "2.1.4",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/brace-expansion",
+      "declared_license": "MIT",
+      "integrity": "sha512-hGfVzPxthbf3+2yjg/RBs60cB0FhqBS/zvdV/4wn4/BmN0bNMMHPc4V/BbFieqf1TKAGGAHnY4eSjajCl0f2Xg==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "braces",
+      "version": "3.0.3",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/braces",
+      "declared_license": "MIT",
+      "integrity": "sha512-yQbXgO/OSZVD2IsiLlro+7Hf6Q18EJrKSEsdoMzKePKXct3gvD8oLcOQdIzGupr5Fj+EDe8gO/lxc1BzfMpxvA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "buffer",
+      "version": "6.0.3",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/buffer",
+      "declared_license": "MIT",
+      "integrity": "sha512-FTiCpNxtwiZZHEZbcbTIcZjERVICn9yq/pDFkTl95/AxzD1naBctN7YO68riM/gLSDY7sdrMby8hofADYuuqOA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "call-bind",
+      "version": "1.0.9",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/call-bind",
+      "declared_license": "MIT",
+      "integrity": "sha512-a/hy+pNsFUTR+Iz8TCJvXudKVLAnz/DyeSUo10I5yvFDQJBFU2s9uqQpoSrJlroHUKoKqzg+epxyP9lqFdzfBQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "call-bind-apply-helpers",
+      "version": "1.0.2",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/call-bind-apply-helpers",
+      "declared_license": "MIT",
+      "integrity": "sha512-Sp1ablJ0ivDkSzjcaJdxEunN5/XvksFJ2sMBFfq6x0ryhQV/2b/KwFe21cMpmHtPOSij8K99/wSfoEuTObmuMQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "call-bound",
+      "version": "1.0.4",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/call-bound",
+      "declared_license": "MIT",
+      "integrity": "sha512-+ys997U96po4Kx/ABpBCqhA9EuxJaQWDQg7295H4hBphv3IZg0boBKuwYpt4YXp6MZ5AmZQnU/tyMTlRpaSejg==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "chalk",
+      "version": "5.6.2",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/chalk",
+      "declared_license": "MIT",
+      "integrity": "sha512-7NzBL0rN6fMUW+f7A6Io4h40qQlG+xGmtMxfbnH/K7TAtt8JQWVQK+6g0UXKMeVJoyV5EkkNsErQ8pVD3bLHbA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "change-case",
+      "version": "5.4.4",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/change-case",
+      "declared_license": "MIT",
+      "integrity": "sha512-HRQyTk2/YPEkt9TnUPbOpr64Uw3KOicFWPVBb+xiHvd6eBx/qPr9xqfBFDT8P2vWsvvz4jbEkfDe71W3VyNu2w==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "ci-info",
+      "version": "3.9.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/ci-info",
+      "declared_license": "MIT",
+      "integrity": "sha512-NIxF55hv4nSqQswkAeiOi1r83xy8JldOFDTWiug55KBu9Jnblncd2U6ViHmYgHf01TPZS77NJBhBMKdWj9HQMQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "color-convert",
+      "version": "2.0.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/color-convert",
+      "declared_license": "MIT",
+      "integrity": "sha512-RRECPsj7iu/xb5oKYcsFHSppFNnsj/52OVTRKb4zP5onXwVF3zVmmToNcOfGC+CRDpfK/U584fMg38ZHCaElKQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "color-name",
+      "version": "1.1.4",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/color-name",
+      "declared_license": "MIT",
+      "integrity": "sha512-dOy+3AuW3a2wNbZHIuMZpTcgjGuLU/uBL/ubcZF9OXbDo8ff4O8yVp5Bf0efS8uEoYo5q4Fx7dY9OgQGXgAsQA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "commander",
+      "version": "12.1.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/commander",
+      "declared_license": "MIT",
+      "integrity": "sha512-Vw8qHK3bZM9y/P10u3Vib8o/DdkvA2OtPtZvD871QKjy74Wj1WSKFILMPRPSdUSx5RFK1arlJzEtA4PkFgnbuA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "component-emitter",
+      "version": "2.0.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/component-emitter",
+      "declared_license": "MIT",
+      "integrity": "sha512-4m5s3Me2xxlVKG9PkZpQqHQR7bgpnN7joDMJ4yvVkVXngjoITG76IaZmzmywSeRTeTpc6N6r3H3+KyUurV8OYw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "cross-spawn",
+      "version": "7.0.6",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/cross-spawn",
+      "declared_license": "MIT",
+      "integrity": "sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "deepmerge",
+      "version": "4.3.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/deepmerge",
+      "declared_license": "MIT",
+      "integrity": "sha512-3sUqbMEc77XqpdNO7FRyRog+eW3ph+GYCbj+rK+uYyRMuwsVy0rMiVtPn+QJlKFvWP/1PYpapqYn0Me2knFn+A==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "define-data-property",
+      "version": "1.1.4",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/define-data-property",
+      "declared_license": "MIT",
+      "integrity": "sha512-rBMvIzlpA8v6E+SJZoo++HAYqsLrkg7MSfIinMPFhmkorw7X+dOXVJQs+QT69zGkzMyfDnIMN2Wid1+NbL3T+A==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "define-properties",
+      "version": "1.2.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/define-properties",
+      "declared_license": "MIT",
+      "integrity": "sha512-8QmQKqEASLd5nx0U1B1okLElbUuuttJ/AnYmRXbbbGDWh6uS208EjD4Xqq/I9wK7u0v6O08XhTWnt5XtEbR6Dg==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "dunder-proto",
+      "version": "1.0.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/dunder-proto",
+      "declared_license": "MIT",
+      "integrity": "sha512-KIN/nDJBQRcXw0MLVhZE9iQHmG68qAVIBg9CqmUYjmQIhgij9U5MFvrqkUL5FbtyyzZuOeOt0zdeRe4UY7ct+A==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "eastasianwidth",
+      "version": "0.2.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/eastasianwidth",
+      "declared_license": "MIT",
+      "integrity": "sha512-I88TYZWc9XiYHRQ4/3c5rjjfgkjhLyW2luGIheGERbNQ6OY7yTybanSpDXZa8y7VUP9YmDcYa+eyq4ca7iLqWA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "emoji-regex",
+      "version": "9.2.2",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/emoji-regex",
+      "declared_license": "MIT",
+      "integrity": "sha512-L18DaJsXSUk2+42pv8mLs5jJT2hqFkFE4j21wOmgbUqsZ2hL72NsUU785g9RXgo3s0ZNgVl42TiHp3ZtOv/Vyg==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "es-define-property",
+      "version": "1.0.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/es-define-property",
+      "declared_license": "MIT",
+      "integrity": "sha512-e3nRfgfUZ4rNGL232gUgX06QNyyez04KdjFrF+LTRoOXmrOgFKDg4BCdsjW8EnT69eqdYGmRpJwiPVYNrCaW3g==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "es-errors",
+      "version": "1.3.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/es-errors",
+      "declared_license": "MIT",
+      "integrity": "sha512-Zf5H2Kxt2xjTvbJvP2ZWLEICxA6j+hAmMzIlypy4xcBg1vKVnx89Wy0GbS+kf5cwCVFFzdCFh2XSCFNULS6csw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "es-object-atoms",
+      "version": "1.1.2",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/es-object-atoms",
+      "declared_license": "MIT",
+      "integrity": "sha512-HWcBoN6NileqtSydK2FqHbS/LoDd2pqrnQHLyJzBj4kOp/ky2MWMN694xOfkK8/SnUsW2DH7EfyVlydKCsm1Zw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "events",
+      "version": "3.3.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/events",
+      "declared_license": "MIT",
+      "integrity": "sha512-mQw+2fkQbALzQ7V0MY0IqdnXNOeTtP4r0lN9z7AAawCXgqea7bDii20AYrIBrFd/Hx0M2Ocz6S111CaFkUcb0Q==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "fill-range",
+      "version": "7.1.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/fill-range",
+      "declared_license": "MIT",
+      "integrity": "sha512-YsGpe3WHLK8ZYi4tWDg2Jy3ebRz2rXowDxnld4bkQB00cc/1Zw9AWnC0i9ztDJitivtQvaI9KaLyKrc+hBW0yg==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "find-yarn-workspace-root",
+      "version": "2.0.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/find-yarn-workspace-root",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-1IMnbjt4KzsQfnhnzNd8wUEgXZ44IzZaZmnLYx7D5FZlaHt2gW20Cri8Q+E/t5tIj4+epTBub+2Zxu/vNILzqQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "for-each",
+      "version": "0.3.5",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/for-each",
+      "declared_license": "MIT",
+      "integrity": "sha512-dKx12eRCVIzqCxFGplyFKJMPvLEWgmNtUrpTiJIR5u97zEhRG8ySrtboPHZXx7daLxQVrl643cTzbab2tkQjxg==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "foreground-child",
+      "version": "3.3.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/foreground-child",
+      "declared_license": "ISC",
+      "integrity": "sha512-gIXjKqtFuWEgzFRJA9WCQeSJLZDjgJUOMCMzxtvFq/37KojM1BFGufqsCy0r4qSQmYLsZYMeyRqzIWOMup03sw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "fs-extra",
+      "version": "10.1.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/fs-extra",
+      "declared_license": "MIT",
+      "integrity": "sha512-oRXApq54ETRj4eMiFzGnHWGy+zo5raudjuxN0b8H7s/RU2oW0Wvsx9O0ACRN/kRq9E8Vu/ReskGB5o3ji+FzHQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "function-bind",
+      "version": "1.1.2",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/function-bind",
+      "declared_license": "MIT",
+      "integrity": "sha512-7XHNxH7qX9xG5mIwxkhumTox/MIRNcOgDrxWsMt2pAr23WHp6MrRlN7FBSFpCpr+oVO0F744iUgR82nJMfG2SA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "generator-function",
+      "version": "2.0.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/generator-function",
+      "declared_license": "MIT",
+      "integrity": "sha512-SFdFmIJi+ybC0vjlHN0ZGVGHc3lgE0DxPAT0djjVg+kjOnSqclqmj0KQ7ykTOLP6YxoqOvuAODGdcHJn+43q3g==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "get-intrinsic",
+      "version": "1.3.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/get-intrinsic",
+      "declared_license": "MIT",
+      "integrity": "sha512-9fSjSaos/fRIVIp+xSJlE6lfwhES7LNtKaCBIamHsjr2na1BiABJPo0mOjjz8GJDURarmCPGqaiVg5mfjb98CQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "get-proto",
+      "version": "1.0.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/get-proto",
+      "declared_license": "MIT",
+      "integrity": "sha512-sTSfBjoXBp89JvIKIefqw7U2CCebsc74kiY6awiGogKtoSGbgjYE/G/+l9sF3MWFPNc9IcoOC4ODfKHfxFmp0g==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "glob",
+      "version": "10.5.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/glob",
+      "declared_license": "ISC",
+      "integrity": "sha512-DfXN8DfhJ7NH3Oe7cFmu3NCu1wKbkReJ8TorzSAFbSKrlNaQSKfIzqYqVY8zlbs2NLBbWpRiU52GX2PbaBVNkg==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "glob-to-regex.js",
+      "version": "1.2.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/glob-to-regex.js",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-QMwlOQKU/IzqMUOAZWubUOT8Qft+Y0KQWnX9nK3ch0CJg0tTp4TvGZsTfudYKv2NzoQSyPcnA6TYeIQ3jGichQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "gopd",
+      "version": "1.2.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/gopd",
+      "declared_license": "MIT",
+      "integrity": "sha512-ZUKRh6/kUFoAiTAtTYPZJ3hw9wNxx+BIBOijnlG9PnrJsCcSjs1wyyD6vJpaYtgnzDrKYRSqf3OO6Rfa93xsRg==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "graceful-fs",
+      "version": "4.2.11",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/graceful-fs",
+      "declared_license": "ISC",
+      "integrity": "sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "has-flag",
+      "version": "4.0.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/has-flag",
+      "declared_license": "MIT",
+      "integrity": "sha512-EykJT/Q1KjTWctppgIAgfSO0tKVuZUjhgMr17kqTumMl6Afv3EISleU7qZUzoXDFTAHTDC4NOoG/ZxU3EvlMPQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "has-property-descriptors",
+      "version": "1.0.2",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/has-property-descriptors",
+      "declared_license": "MIT",
+      "integrity": "sha512-55JNKuIW+vq4Ke1BjOTjM2YctQIvCT7GFzHwmfZPGo5wnrgkid0YQtnAleFSqumZm4az3n2BS+erby5ipJdgrg==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "has-symbols",
+      "version": "1.1.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/has-symbols",
+      "declared_license": "MIT",
+      "integrity": "sha512-1cDNdwJ2Jaohmb3sg4OmKaMBwuC48sYni5HUw2DvsC8LjGTLK9h+eb1X6RyuOHe4hT0ULCW68iomhjUoKUqlPQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "has-tostringtag",
+      "version": "1.0.2",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/has-tostringtag",
+      "declared_license": "MIT",
+      "integrity": "sha512-NqADB8VjPFLM2V0VvHUewwwsw0ZWBaIdgo+ieHtK3hasLz4qeCRjYcqfB6AQrBggRKppKF8L52/VqdVsO47Dlw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "hasown",
+      "version": "2.0.4",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/hasown",
+      "declared_license": "MIT",
+      "integrity": "sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "hyperdyperid",
+      "version": "1.2.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/hyperdyperid",
+      "declared_license": "MIT",
+      "integrity": "sha512-Y93lCzHYgGWdrJ66yIktxiaGULYc6oGiABxhcO5AufBeOyoIdZF7bIfLaOrbM0iGIOXQQgxxRrFEnb+Y6w1n4A==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "ieee754",
+      "version": "1.2.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/ieee754",
+      "declared_license": "BSD-3-Clause",
+      "integrity": "sha512-dcyqhDvX1C46lXZcVqCpK+FtMRQVdIMN6/Df5js2zouUsqG7I6sFxitIC+7KYK29KdXOLHdu9zL4sFnoVQnqaA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "inherits",
+      "version": "2.0.4",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/inherits",
+      "declared_license": "ISC",
+      "integrity": "sha512-k/vGaX4/Yla3WzyMCvTQOXYeIHvqOKtnqBduzTHpzpQZzAskKMhZ2K+EnBiSM9zGSoIFeMpXKxa4dYeZIQqewQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "is-arguments",
+      "version": "1.2.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/is-arguments",
+      "declared_license": "MIT",
+      "integrity": "sha512-7bVbi0huj/wrIAOzb8U1aszg9kdi3KN/CyU19CTI7tAoZYEZoL9yCDXpbXN+uPsuWnP02cyug1gleqq+TU+YCA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "is-callable",
+      "version": "1.2.7",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/is-callable",
+      "declared_license": "MIT",
+      "integrity": "sha512-1BC0BVFhS/p0qtw6enp8e+8OD0UrK0oFLztSjNzhcKA3WDuJxxAPXzPuPtKkjEY9UUoEWlX/8fgKeu2S8i9JTA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "is-docker",
+      "version": "2.2.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/is-docker",
+      "declared_license": "MIT",
+      "integrity": "sha512-F+i2BKsFrH66iaUFc0woD8sLy8getkwTwtOBjvs56Cx4CgJDeKQeqfz8wAYiSb8JOprWhHH5p77PbmYCvvUuXQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "is-fullwidth-code-point",
+      "version": "3.0.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/is-fullwidth-code-point",
+      "declared_license": "MIT",
+      "integrity": "sha512-zymm5+u+sCsSWyD9qNaejV3DFvhCKclKdizYaJUuHA83RLjb7nSuGnddCHGv0hk+KY7BMAlsWeK4Ueg6EV6XQg==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "is-generator-function",
+      "version": "1.1.2",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/is-generator-function",
+      "declared_license": "MIT",
+      "integrity": "sha512-upqt1SkGkODW9tsGNG5mtXTXtECizwtS2kA161M+gJPc1xdb/Ax629af6YrTwcOeQHbewrPNlE5Dx7kzvXTizA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "is-nan",
+      "version": "1.3.2",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/is-nan",
+      "declared_license": "MIT",
+      "integrity": "sha512-E+zBKpQ2t6MEo1VsonYmluk9NxGrbzpeeLC2xIViuO2EjU2xsXsBPwTr3Ykv9l08UYEVEdWeRZNouaZqF6RN0w==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "is-number",
+      "version": "7.0.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/is-number",
+      "declared_license": "MIT",
+      "integrity": "sha512-41Cifkg6e8TylSpdtTpeLVMqvSBEVzTttHvERD741+pnZ8ANv0004MRL43QKPDlK9cGvNp6NZWZUBlbGXYxxng==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "is-plain-obj",
+      "version": "4.1.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/is-plain-obj",
+      "declared_license": "MIT",
+      "integrity": "sha512-+Pgi+vMuUNkJyExiMBt5IlFoMyKnr5zhJ4Uspz58WOhBF5QoIZkFyNHIbBAtHwzVAgk5RtndVNsDRN61/mmDqg==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "is-regex",
+      "version": "1.2.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/is-regex",
+      "declared_license": "MIT",
+      "integrity": "sha512-MjYsKHO5O7mCsmRGxWcLWheFqN9DJ/2TmngvjKXihe6efViPqc274+Fx/4fYj/r03+ESvBdTXK0V6tA3rgez1g==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "is-typed-array",
+      "version": "1.1.15",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/is-typed-array",
+      "declared_license": "MIT",
+      "integrity": "sha512-p3EcsicXjit7SaskXHs1hA91QxgTw46Fv6EFKKGS5DRFLD8yKnohjF3hxoju94b/OcMZoQukzpPpBE9uLVKzgQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "is-wsl",
+      "version": "2.2.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/is-wsl",
+      "declared_license": "MIT",
+      "integrity": "sha512-fKzAra0rGJUUBwGBgNkHZuToZcn+TtXHpeCgmkMJMMYx1sQDYaCSyjJBSCa2nH1DGm7s3n1oBnohoVTBaN7Lww==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "isarray",
+      "version": "2.0.5",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/isarray",
+      "declared_license": "MIT",
+      "integrity": "sha512-xHjhDr3cNBK0BzdUJSPXZntQUx/mwMS5Rw4A7lPJ90XGAO6ISP/ePDNuo0vhqOZU+UD5JoodwCAAoZQd3FeAKw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "isexe",
+      "version": "2.0.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/isexe",
+      "declared_license": "ISC",
+      "integrity": "sha512-RHxMLp9lnKHGHRng9QFhRCMbYAcVpn69smSGcq3f36xjgVVWThj4qqLbTLlq7Ssj8B+fIQ1EuCEGI2lKsyQeIw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "jackspeak",
+      "version": "3.4.3",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/jackspeak",
+      "declared_license": "BlueOak-1.0.0",
+      "integrity": "sha512-OGlZQpz2yfahA/Rd1Y8Cd9SIEsqvXkLVoSw/cgwhnhFMDbsQFeZYoJJ7bIZBS9BcamUW96asq/npPWugM+RQBw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "json-stable-stringify",
+      "version": "1.3.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/json-stable-stringify",
+      "declared_license": "MIT",
+      "integrity": "sha512-qtYiSSFlwot9XHtF9bD9c7rwKjr+RecWT//ZnPvSmEjpV5mmPOCN4j8UjY5hbjNkOwZ/jQv3J6R1/pL7RwgMsg==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "json5",
+      "version": "2.2.3",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/json5",
+      "declared_license": "MIT",
+      "integrity": "sha512-XmOWe7eyHYH14cLdVPoyg+GOH3rYX++KpzrylJwSW98t3Nk+U8XOl8FWKOgwtzdb8lXGf6zYwDUzeHMWfxasyg==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "jsonfile",
+      "version": "6.2.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/jsonfile",
+      "declared_license": "MIT",
+      "integrity": "sha512-zwOTdL3rFQ/lRdBnntKVOX6k5cKJwEc1HdilT71BWEu7J41gXIB2MRp+vxduPSwZJPWBxEzv4yH1wYLJGUHX4Q==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "jsonify",
+      "version": "0.0.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/jsonify",
+      "declared_license": "Public Domain",
+      "integrity": "sha512-2/Ki0GcmuqSrgFyelQq9M05y7PS0mEwuIzrf3f1fPqkVDVRvZrPZtVSMHxdgo8Aq0sxAOb/cr2aqqA3LeWHVPg==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "klaw-sync",
+      "version": "6.0.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/klaw-sync",
+      "declared_license": "MIT",
+      "integrity": "sha512-nIeuVSzdCCs6TDPTqI8w1Yre34sSq7AkZ4B3sfOBbI2CgVSB4Du4aLQijFU2+lhAFCwt9+42Hel6lQNIv6AntQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "lru-cache",
+      "version": "10.4.3",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/lru-cache",
+      "declared_license": "ISC",
+      "integrity": "sha512-JNAzZcXrCt42VGLuYz0zfAzDfAvJWW6AfYlDBQyDV5DClI2m5sAmK+OIO7s59XfsRsWHp02jAJrRadPRGTt6SQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "math-intrinsics",
+      "version": "1.1.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/math-intrinsics",
+      "declared_license": "MIT",
+      "integrity": "sha512-/IXtbwEk5HTPyEwyKX6hGkYXxM9nbj64B+ilVJnC/R6B0pH5G4V3b0pVbL7DBj4tkhBAppbQUlf6F6Xl9LHu1g==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "memfs",
+      "version": "4.68.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/memfs",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-OD+IDRUvIxu3QHL+nFm9gdyugInD27FDJ+sl4B5QgomPHXMlbw+GP918P8VNKu2FkNlVeqBkpzkwROpamVifRw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "micromatch",
+      "version": "4.0.8",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/micromatch",
+      "declared_license": "MIT",
+      "integrity": "sha512-PXwfBhYu0hBCPw8Dn0E+WDYb7af3dSLVWKi3HGv84IdF4TyFoC0ysxFd0Goxw7nSv4T/PzEJQxsYsEiFCKo2BA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "minimatch",
+      "version": "9.0.9",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/minimatch",
+      "declared_license": "ISC",
+      "integrity": "sha512-OBwBN9AL4dqmETlpS2zasx+vTeWclWzkblfZk7KTA5j3jeOONz/tRCnZomUyvNg83wL5Zv9Ss6HMJXAgL8R2Yg==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "minimist",
+      "version": "1.2.8",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/minimist",
+      "declared_license": "MIT",
+      "integrity": "sha512-2yyAR8qBkN3YuheJanUpWC5U3bb5osDywNB8RzDVlDwDHbocAJveqqj1u8+SVD7jkWT4yvsHCpWqqWqAxb0zCA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "minipass",
+      "version": "7.1.3",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/minipass",
+      "declared_license": "BlueOak-1.0.0",
+      "integrity": "sha512-tEBHqDnIoM/1rXME1zgka9g6Q2lcoCkxHLuc7ODJ5BxbP5d4c2Z5cGgtXAku59200Cx7diuHTOYfSBD8n6mm8A==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "object-inspect",
+      "version": "1.13.4",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/object-inspect",
+      "declared_license": "MIT",
+      "integrity": "sha512-W67iLl4J2EXEGTbfeHCffrjDfitvLANg0UlX3wFUUSTx92KXRFegMHUVgSqE+wvhAbi4WqjGg9czysTV2Epbew==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "object-is",
+      "version": "1.1.6",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/object-is",
+      "declared_license": "MIT",
+      "integrity": "sha512-F8cZ+KfGlSGi09lJT7/Nd6KJZ9ygtvYC0/UYYLI9nmQKLMnydpB9yvbv9K1uSkEu7FU9vYPmVwLg328tX+ot3Q==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "object-keys",
+      "version": "1.1.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/object-keys",
+      "declared_license": "MIT",
+      "integrity": "sha512-NuAESUOUMrlIXOfHKzD6bpPu3tYt3xvjNdRIQ+FeT0lNb4K8WR70CaDxhuNguS2XG+GjkyMwOzsN5ZktImfhLA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "object.assign",
+      "version": "4.1.7",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/object.assign",
+      "declared_license": "MIT",
+      "integrity": "sha512-nK28WOo+QIjBkDduTINE4JkF/UJJKyf2EJxvJKfblDpyg0Q+pkOHNTL0Qwy6NP6FhE/EnzV73BxxqcJaXY9anw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "open",
+      "version": "7.4.2",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/open",
+      "declared_license": "MIT",
+      "integrity": "sha512-MVHddDVweXZF3awtlAS+6pgKLlm/JgxZ90+/NBurBoQctVOOB/zDdVjcyPzQ+0laDGbsWgrRkflI65sQeOgT9Q==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "package-json-from-dist",
+      "version": "1.0.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/package-json-from-dist",
+      "declared_license": "BlueOak-1.0.0",
+      "integrity": "sha512-UEZIS3/by4OC8vL3P2dTXRETpebLI2NiI5vIrjaD/5UtrkFX/tNbwjTSRAGC/+7CAo2pIcBaRgWmcBBHcsaCIw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "patch-package",
+      "version": "8.0.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/patch-package",
+      "declared_license": "MIT",
+      "integrity": "sha512-VsKRIA8f5uqHQ7NGhwIna6Bx6D9s/1iXlA1hthBVBEbkq+t4kXD0HHt+rJhf/Z+Ci0F/HCB2hvn0qLdLG+Qxlw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "ansi-styles",
+      "version": "4.3.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/patch-package/node_modules/ansi-styles",
+      "declared_license": "MIT",
+      "integrity": "sha512-zbB9rCJAT1rbjiVDb2hqKFHNYLxgtk8NURxZ3IZwD3F6NtxbXZQCnnSi1Lkx+IDohdPlFp222wVALIheZJQSEg==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "chalk",
+      "version": "4.1.2",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/patch-package/node_modules/chalk",
+      "declared_license": "MIT",
+      "integrity": "sha512-oKnbhFyRIXpUuez8iBMmyEa4nbj4IOQyuhc/wy9kY7/WVPcwIO9VA668Pu8RkO7+0G76SLROeyw9CpQ061i4mA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "path",
+      "version": "0.12.7",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/path",
+      "declared_license": "MIT",
+      "integrity": "sha512-aXXC6s+1w7otVF9UletFkFcDsJeO7lSZBPUQhtb5O0xJe8LtYhj/GxldoL09bBj9+ZmE2hNoHqQSFMN5fikh4Q==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "path-key",
+      "version": "3.1.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/path-key",
+      "declared_license": "MIT",
+      "integrity": "sha512-ojmeN0qd+y0jszEtoY48r0Peq5dwMEkIlCOu6Q5f41lfkswXuKtYrhgoTpLnyIcHm24Uhqx+5Tqm2InSwLhE6Q==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "path-scurry",
+      "version": "1.11.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/path-scurry",
+      "declared_license": "BlueOak-1.0.0",
+      "integrity": "sha512-Xa4Nw17FS9ApQFJ9umLiJS4orGjm7ZzwUrwamcGQuHSzDyth9boKDaycYdDcZDuqYATXw4HFXgaqWTctW/v1HA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "path-unified",
+      "version": "0.2.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/path-unified",
+      "declared_license": "MIT",
+      "integrity": "sha512-MNKqvrKbbbb5p7XHXV6ZAsf/1f/yJQa13S/fcX0uua8ew58Tgc6jXV+16JyAbnR/clgCH+euKDxrF2STxMHdrg==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "inherits",
+      "version": "2.0.3",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/path/node_modules/inherits",
+      "declared_license": "ISC",
+      "integrity": "sha512-x00IRNXNy63jwGkJmzPigoySHbaqpNuzKbBOmzK+g2OdZpQ9w+sxCN+VSB3ja7IAge2OP2qpfxTjeNcyjmW1uw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "util",
+      "version": "0.10.4",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/path/node_modules/util",
+      "declared_license": "MIT",
+      "integrity": "sha512-0Pm9hTQ3se5ll1XihRic3FDIku70C+iHUdT/W926rSgHV5QgXsYbKZN8MSC3tJtSkhuROzvsQjAaFENRXr+19A==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "picomatch",
+      "version": "2.3.2",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/picomatch",
+      "declared_license": "MIT",
+      "integrity": "sha512-V7+vQEJ06Z+c5tSye8S+nHUfI51xoXIXjHQ99cQtKUkQqqO1kO/KCJUfZXuB47h/YBlDhah2H3hdUGXn8ie0oA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "possible-typed-array-names",
+      "version": "1.1.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/possible-typed-array-names",
+      "declared_license": "MIT",
+      "integrity": "sha512-/+5VFTchJDoVj3bhoqi6UeymcD00DAwb1nJwamzPvHEszJ4FpF6SNNbUbOS8yI56qHzdV8eK0qEfOSiodkTdxg==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "prettier",
+      "version": "3.9.6",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/prettier",
+      "declared_license": "MIT",
+      "integrity": "sha512-OpN0zzVdiaiAhxpuuj5efpIS4sY9j7bY6uR5mnj5yPzGkdkjNKSJeUThPb60Jw29QuAZgA4o+/iB49kFiaBX6g==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "process",
+      "version": "0.11.10",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/process",
+      "declared_license": "MIT",
+      "integrity": "sha512-cdGef/drWFoydD1JsMzuFf8100nZl+GT+yacc2bEced5f9Rjk4z+WtFUTBu9PhOi9j/jfmBPu0mMEY4wIdAF8A==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "punycode",
+      "version": "1.4.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/punycode",
+      "declared_license": "MIT",
+      "integrity": "sha512-jmYNElW7yvO7TV33CjSmvSiE2yco3bV2czu/OzDKdMNVZQWfxCblURLhf+47syQRBntjfLdd/H0egrzIG+oaFQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "qs",
+      "version": "6.15.3",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/qs",
+      "declared_license": "BSD-3-Clause",
+      "integrity": "sha512-O9gl3zCl5h5blw1KGUzQKhA5oUXSl8rwUIM5o0S3nCXMliSvy5Dzx7/DJcI+SwgICv+IneSZwhBh1oSyEHA71A==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "safe-buffer",
+      "version": "5.2.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/safe-buffer",
+      "declared_license": "MIT",
+      "integrity": "sha512-rp3So07KcdmmKbGvgaNxQSJr7bGVSVk5S9Eq1F+ppbRo70+YeaDxkw5Dd8NPN+GD6bjnYm2VuPuCXmpuYvmCXQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "safe-regex-test",
+      "version": "1.1.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/safe-regex-test",
+      "declared_license": "MIT",
+      "integrity": "sha512-x/+Cz4YrimQxQccJf5mKEbIa1NzeCRNI5Ecl/ekmlYaampdNLPalVyIcCZNNH3MvmqBugV5TMYZXv0ljslUlaw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "semver",
+      "version": "7.8.5",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/semver",
+      "declared_license": "ISC",
+      "integrity": "sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "set-function-length",
+      "version": "1.2.2",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/set-function-length",
+      "declared_license": "MIT",
+      "integrity": "sha512-pgRc4hJ4/sNjWCSS9AmnS40x3bNMDTknHgL5UaMBTMyJnU90EgWh1Rz+MC9eFu4BuN/UwZjKQuY/1v3rM7HMfg==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "shebang-command",
+      "version": "2.0.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/shebang-command",
+      "declared_license": "MIT",
+      "integrity": "sha512-kHxr2zZpYtdmrN1qDjrrX/Z1rR1kG8Dx+gkpK1G4eXmvXswmcE1hTWBWYUzlraYw1/yZp6YuDY77YtvbN0dmDA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "shebang-regex",
+      "version": "3.0.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/shebang-regex",
+      "declared_license": "MIT",
+      "integrity": "sha512-7++dFhtcx3353uBaq8DDR4NuxBetBzC7ZQOhmTQInHEd6bSrXdiEyzCvG07Z44UYdLShWUyXt5M/yhz8ekcb1A==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "side-channel",
+      "version": "1.1.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/side-channel",
+      "declared_license": "MIT",
+      "integrity": "sha512-6x6dK6zJdpTzF4sQeNYxwtvBzf6Eg4GtlesS94HOvTudUeyK2WXAaIfmDgsyslYrRBeFIlsi54AYsFGUuhmvrQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "side-channel-list",
+      "version": "1.0.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/side-channel-list",
+      "declared_license": "MIT",
+      "integrity": "sha512-mjn/0bi/oUURjc5Xl7IaWi/OJJJumuoJFQJfDDyO46+hBWsfaVM65TBHq2eoZBhzl9EchxOijpkbRC8SVBQU0w==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "side-channel-map",
+      "version": "1.0.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/side-channel-map",
+      "declared_license": "MIT",
+      "integrity": "sha512-VCjCNfgMsby3tTdo02nbjtM/ewra6jPHmpThenkTYh8pG9ucZ/1P8So4u4FGBek/BjpOVsDCMoLA/iuBKIFXRA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "side-channel-weakmap",
+      "version": "1.0.2",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/side-channel-weakmap",
+      "declared_license": "MIT",
+      "integrity": "sha512-WPS/HvHQTYnHisLo9McqBHOJk2FkHO/tlpvldyrnem4aeQp4hai3gythswg6p01oSoTl58rcpiFAjF2br2Ak2A==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "signal-exit",
+      "version": "4.1.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/signal-exit",
+      "declared_license": "ISC",
+      "integrity": "sha512-bzyZ1e88w9O1iNJbKnOlvYTrWPDl46O1bG0D3XInv+9tkPrxrN8jUUTiFlDkkmKWgn1M6CfIA13SuGqOa9Korw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "slash",
+      "version": "2.0.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/slash",
+      "declared_license": "MIT",
+      "integrity": "sha512-ZYKh3Wh2z1PpEXWr0MpSBZ0V6mZHAQfYevttO11c51CaWjGTaadiKZ+wVt1PbMlDV5qhMFslpZCemhwOK7C89A==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "stream",
+      "version": "0.0.3",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/stream",
+      "declared_license": "MIT",
+      "integrity": "sha512-aMsbn7VKrl4A2T7QAQQbzgN7NVc70vgF5INQrBXqn4dCXN1zy3L9HGgLO5s7PExmdrzTJ8uR/27aviW8or8/+A==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "string-width",
+      "version": "5.1.2",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/string-width",
+      "declared_license": "MIT",
+      "integrity": "sha512-HnLOCR3vjcY8beoNLtcjZ5/nxn2afmME6lhrDrebokqMap+XbeW8n9TXpPDOqdGK5qcI3oT0GKTW6wC7EMiVqA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "string-width",
+      "version": "4.2.3",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/string-width-cjs",
+      "declared_license": "MIT",
+      "integrity": "sha512-wKyQRQpjJ0sIp62ErSZdGsjMJWsap5oRNihHhu6G7JVO/9jIB6UyevL+tXuOqrng8j/cxKTWyWUwvSTriiZz/g==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "ansi-regex",
+      "version": "5.0.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/string-width-cjs/node_modules/ansi-regex",
+      "declared_license": "MIT",
+      "integrity": "sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "emoji-regex",
+      "version": "8.0.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/string-width-cjs/node_modules/emoji-regex",
+      "declared_license": "MIT",
+      "integrity": "sha512-MSjYzcWNOA0ewAHpz0MxpYFvwg6yjy1NG3xteoqz644VCo/RPgnr1/GGt+ic3iJTzQ8Eu3TdM14SawnVUmGE6A==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "strip-ansi",
+      "version": "6.0.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/string-width-cjs/node_modules/strip-ansi",
+      "declared_license": "MIT",
+      "integrity": "sha512-Y38VPSHcqkFrCpFnQ9vuSXmquuv5oXOKpGeT6aGrr3o3Gc9AlVa6JBfUSOCnbxGGZF+/0ooI7KrPuUSztUdU5A==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "string_decoder",
+      "version": "1.3.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/string_decoder",
+      "declared_license": "MIT",
+      "integrity": "sha512-hkRX8U1WjJFd8LsDJ2yQ/wWWxaopEsABU1XfkM8A+j0+85JAGppt16cr1Whg6KIbb4okU6Mql6BOj+uup/wKeA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "strip-ansi",
+      "version": "7.2.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/strip-ansi",
+      "declared_license": "MIT",
+      "integrity": "sha512-yDPMNjp4WyfYBkHnjIRLfca1i6KMyGCtsVgoKe/z1+6vukgaENdgGBZt+ZmKPc4gavvEZ5OgHfHdrazhgNyG7w==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "strip-ansi",
+      "version": "6.0.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/strip-ansi-cjs",
+      "declared_license": "MIT",
+      "integrity": "sha512-Y38VPSHcqkFrCpFnQ9vuSXmquuv5oXOKpGeT6aGrr3o3Gc9AlVa6JBfUSOCnbxGGZF+/0ooI7KrPuUSztUdU5A==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "ansi-regex",
+      "version": "5.0.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/strip-ansi-cjs/node_modules/ansi-regex",
+      "declared_license": "MIT",
+      "integrity": "sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "style-dictionary",
+      "version": "4.4.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/style-dictionary",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-+xU0IA1StzqAqFs/QtXkK+XJa7wpS4X5H+JQccRKsRCElgeLGocFU1U/UMvMUylKFw6vwGV+Y/a2wb2pm5rFFQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "supports-color",
+      "version": "7.2.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/supports-color",
+      "declared_license": "MIT",
+      "integrity": "sha512-qpCAvRl9stuOHveKsn7HncJRvv501qIacKzQlO/+Lwxc9+0q2wLyv4Dfvt80/DPn2pqOBsJdDiogXGR9+OvwRw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "thingies",
+      "version": "2.6.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/thingies",
+      "declared_license": "MIT",
+      "integrity": "sha512-cV/CMGTK3M4MlnJ/0At6ismOw/A0EEniDNScajjz/Br3c1sqE72YD01rGpPTKwd27wAxI5Pr+6+0w8yofzFRYw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "tinycolor2",
+      "version": "1.6.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/tinycolor2",
+      "declared_license": "MIT",
+      "integrity": "sha512-XPaBkWQJdsf3pLKJV9p4qN/S+fm2Oj8AIPo1BTUhg5oxkvm9+SVEGFdhyOz7tTdUTfvxMiAs4sp6/eZO2Ew+pw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "tmp",
+      "version": "0.2.7",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/tmp",
+      "declared_license": "MIT",
+      "integrity": "sha512-e0votIpp4Uo2AJYSzVHV6xCcawuiez3DzqDAbrTc3YxBkplN6e+dM13ZeIcZnDg/QpSuU2zfZ3rzwY8ukEnaXw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "to-regex-range",
+      "version": "5.0.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/to-regex-range",
+      "declared_license": "MIT",
+      "integrity": "sha512-65P7iz6X5yEr1cwcgvQxbbIw7Uk3gOy5dIdtZ4rDveLqhrdJP+Li/Hx6tyK0NEb+2GCyneCMJiGqrADCSNk8sQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "tree-dump",
+      "version": "1.1.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/tree-dump",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-rMuvhU4MCDbcbnleZTFezWsaZXRFemSqAM+7jPnzUl1fo9w3YEKOxAeui0fz3OI4EU4hf23iyA7uQRVko+UaBA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "tslib",
+      "version": "2.8.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/tslib",
+      "declared_license": "0BSD",
+      "integrity": "sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "universalify",
+      "version": "2.0.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/universalify",
+      "declared_license": "MIT",
+      "integrity": "sha512-gptHNQghINnc/vTGIk0SOFGFNXw7JVrlRUtConJRlvaw6DuX0wO5Jeko9sWrMBhh+PsYAZ7oXAiOnf/UKogyiw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "url",
+      "version": "0.11.4",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/url",
+      "declared_license": "MIT",
+      "integrity": "sha512-oCwdVC7mTuWiPyjLUz/COz5TLk6wgp0RCsN+wHZ2Ekneac9w8uuV0njcbbie2ME+Vs+d6duwmYuR3HgQXs1fOg==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "util",
+      "version": "0.12.5",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/util",
+      "declared_license": "MIT",
+      "integrity": "sha512-kZf/K6hEIrWHI6XqOFUiiMa+79wE/D8Q+NCNAWclkyg3b4d2k7s0QGepNjiABc+aR3N1PAyHL7p6UcLY6LmrnA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "which",
+      "version": "2.0.2",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/which",
+      "declared_license": "ISC",
+      "integrity": "sha512-BLI3Tl1TW3Pvl70l3yq3Y64i+awpwXqsGBYWkkqMtnbXgrMD+yj7rhW0kuEDxzJaYXGjEW5ogapKNMEKNMjibA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "which-typed-array",
+      "version": "1.1.22",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/which-typed-array",
+      "declared_license": "MIT",
+      "integrity": "sha512-fvO4ExWMFsqyhG3AiPAObMuY1lxaqgYcxbc49CNdWDDECOJNgQyvsOWVwbZc+qf3rzRtxojBK+CMEv0Ld5CYpw==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "wrap-ansi",
+      "version": "8.1.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/wrap-ansi",
+      "declared_license": "MIT",
+      "integrity": "sha512-si7QWI6zUMq56bESFvagtmzMdGOtoxfR+Sez11Mobfc7tm+VkUckk9bW2UeffTGVUbOksxmSw0AA2gs8g71NCQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "wrap-ansi",
+      "version": "7.0.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/wrap-ansi-cjs",
+      "declared_license": "MIT",
+      "integrity": "sha512-YVGIj2kamLSTxw6NsZjoBxfSwsn0ycdesmc4p+Q21c5zPuZ1pl+NfxVdxPtdHvmNVOQ6XSYG4AUtyt/Fi7D16Q==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "ansi-regex",
+      "version": "5.0.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/wrap-ansi-cjs/node_modules/ansi-regex",
+      "declared_license": "MIT",
+      "integrity": "sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "ansi-styles",
+      "version": "4.3.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/wrap-ansi-cjs/node_modules/ansi-styles",
+      "declared_license": "MIT",
+      "integrity": "sha512-zbB9rCJAT1rbjiVDb2hqKFHNYLxgtk8NURxZ3IZwD3F6NtxbXZQCnnSi1Lkx+IDohdPlFp222wVALIheZJQSEg==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "emoji-regex",
+      "version": "8.0.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/wrap-ansi-cjs/node_modules/emoji-regex",
+      "declared_license": "MIT",
+      "integrity": "sha512-MSjYzcWNOA0ewAHpz0MxpYFvwg6yjy1NG3xteoqz644VCo/RPgnr1/GGt+ic3iJTzQ8Eu3TdM14SawnVUmGE6A==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "string-width",
+      "version": "4.2.3",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/wrap-ansi-cjs/node_modules/string-width",
+      "declared_license": "MIT",
+      "integrity": "sha512-wKyQRQpjJ0sIp62ErSZdGsjMJWsap5oRNihHhu6G7JVO/9jIB6UyevL+tXuOqrng8j/cxKTWyWUwvSTriiZz/g==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "strip-ansi",
+      "version": "6.0.1",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/wrap-ansi-cjs/node_modules/strip-ansi",
+      "declared_license": "MIT",
+      "integrity": "sha512-Y38VPSHcqkFrCpFnQ9vuSXmquuv5oXOKpGeT6aGrr3o3Gc9AlVa6JBfUSOCnbxGGZF+/0ooI7KrPuUSztUdU5A==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "yaml",
+      "version": "2.9.0",
+      "source": "design-tokens/package-lock.json",
+      "location": "node_modules/yaml",
+      "declared_license": "ISC",
+      "integrity": "sha512-2AvhNX3mb8zd6Zy7INTtSpl1F15HW6Wnqj0srWlkKLcpYl/gMIMJiyuGq2KeI2YFxUPjdlB+3Lc10seMLtL4cA==",
+      "dev": true,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "container-base",
+      "name": "node:22-alpine",
+      "version": null,
+      "source": "portal/Dockerfile",
+      "declared_license": null,
+      "verification": "image_digest_and_installed_packages_required"
+    },
+    {
+      "kind": "container-base",
+      "name": "nginx:1.27-alpine",
+      "version": null,
+      "source": "portal/Dockerfile",
+      "declared_license": null,
+      "verification": "image_digest_and_installed_packages_required"
+    },
+    {
+      "kind": "npm",
+      "name": "@emnapi/runtime",
+      "version": "1.11.3",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@emnapi/runtime",
+      "declared_license": "MIT",
+      "integrity": "sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/colour",
+      "version": "1.1.0",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/colour",
+      "declared_license": "MIT",
+      "integrity": "sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/sharp-darwin-arm64",
+      "version": "0.35.4",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/sharp-darwin-arm64",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-Uhfl4V4lhP2nbUVF9+hyH1+luj86f1gUFeo8ALYxFoULoU+G87D43BfeMP8XHsk9boxAnCY/bf2EHwhA7MuGsA==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/sharp-darwin-x64",
+      "version": "0.35.4",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/sharp-darwin-x64",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-hWniXY3bG5qKpkKrAwPe4y+VTPmf086YQAnkxWh7uA1YrlRouWGa0M0Mxj3ZjnXFkv7/TD1bTy9lGUK26vRvWw==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/sharp-freebsd-wasm32",
+      "version": "0.35.4",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/sharp-freebsd-wasm32",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-lIsKw/BU+kjB4eZjxrYrZmwOJYi3Ajrv66iAlBmUPyKc3HpnloevB1g3wxGD9P/5BbQ1brBGl65VRRrCvQDEqA==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/sharp-libvips-darwin-arm64",
+      "version": "1.3.3",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/sharp-libvips-darwin-arm64",
+      "declared_license": "LGPL-3.0-or-later",
+      "integrity": "sha512-suTBPTDGrI9WodccaDdwZItTSaBYASlBk1NSfElSHrUfzu3szG6lvIF58+WiFvnfzuK8ZBFS5zE00PxqxnRiPg==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/sharp-libvips-darwin-x64",
+      "version": "1.3.3",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/sharp-libvips-darwin-x64",
+      "declared_license": "LGPL-3.0-or-later",
+      "integrity": "sha512-FVJZ5mITMobmXIz/hPDTw0EintTW5H3WfrxwLqEqjiIihlu+hVRyGrFQ60xl0Lxn7Bt3zdpevPaQi0HEzqz9fw==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/sharp-libvips-linux-arm",
+      "version": "1.3.3",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/sharp-libvips-linux-arm",
+      "declared_license": "LGPL-3.0-or-later",
+      "integrity": "sha512-3rbU4vqXXc3hY/OiXdl52xZvT0F1yEngWfvqudtPJg/KkyiaQw2DRsFrNzpmLvfavbwOq3qXn36GP8obHRULQA==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/sharp-libvips-linux-arm64",
+      "version": "1.3.3",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/sharp-libvips-linux-arm64",
+      "declared_license": "LGPL-3.0-or-later",
+      "integrity": "sha512-0DaL0A6Xu6sQSQFwe4iVCrKWU2cCTItnRsYsCdxAMm9NF6twAA9BKnoqy4hqz4+azQ0JHuA26qiUKsf1XJ/v5A==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/sharp-libvips-linux-ppc64",
+      "version": "1.3.3",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/sharp-libvips-linux-ppc64",
+      "declared_license": "LGPL-3.0-or-later",
+      "integrity": "sha512-cdn1OvUBwsXhbC0zSzJnNzf5MZ/mTrobawDvNXBTxe8VtqKAm0sRuEY2Evzovb/w9JMk4TvRxqt1mekSuJz64w==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/sharp-libvips-linux-riscv64",
+      "version": "1.3.3",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/sharp-libvips-linux-riscv64",
+      "declared_license": "LGPL-3.0-or-later",
+      "integrity": "sha512-HjPVx7yKz+0lqdhDlTw1tt90wamBoxhiXpvl1XZpJLiHH4RCJ5yDTqH+VlYPv2fwFs89JFw4c1IexYOcQUi4IQ==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/sharp-libvips-linux-s390x",
+      "version": "1.3.3",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/sharp-libvips-linux-s390x",
+      "declared_license": "LGPL-3.0-or-later",
+      "integrity": "sha512-neWLh+3yCNThxnfy3c4BbVBeGgt9aftno+XbT56iK28RgeDs3UOFWviLWlUu0bArYVYJaFDK+RRohbicUNCm8Q==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/sharp-libvips-linux-x64",
+      "version": "1.3.3",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/sharp-libvips-linux-x64",
+      "declared_license": "LGPL-3.0-or-later",
+      "integrity": "sha512-4vKmvAst9nrowcqquKFAyZJUDolUaIp8uRiN0mWFguJ1IplC9/pitXtlnnlU4aa/eJw3J7i67V+pwUL+wZGdsA==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/sharp-libvips-linuxmusl-arm64",
+      "version": "1.3.3",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/sharp-libvips-linuxmusl-arm64",
+      "declared_license": "LGPL-3.0-or-later",
+      "integrity": "sha512-Y9kQaLMuNoB0bPYOOdcZMaseNrFpPodIWWMrx+CZyydf2xn68j9WYc6sWWRrDwNkzCQjKYfc68L7jKjGlHMibw==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/sharp-libvips-linuxmusl-x64",
+      "version": "1.3.3",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/sharp-libvips-linuxmusl-x64",
+      "declared_license": "LGPL-3.0-or-later",
+      "integrity": "sha512-fj8Mv0HHfD1Rr+4I68+3agJynxDWtBFgicTbSOb9Bke6pIwzGcJ+RX/yHjmiEGFMCavY/dxvem7MyNaJF+wDiw==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/sharp-linux-arm",
+      "version": "0.35.4",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/sharp-linux-arm",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-7OAS8gI0EReKGVN2HssHlM6umJgxF5VI3xN0p9FA91p/YO+ou5hiNghLdZ5BEHztwaaK5+bLKRf8x/o2L2nk9A==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/sharp-linux-arm64",
+      "version": "0.35.4",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/sharp-linux-arm64",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-De4jpEnAU8Hd5oT0j1G3uL4ZvTuipVMn7YC6vPaJhy6/7EwEae0SVAoBrUMYQbkLGDm85taVWwuPc1a44LTzCQ==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/sharp-linux-ppc64",
+      "version": "0.35.4",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/sharp-linux-ppc64",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-2oYZJeIl4kCcMGk4ouZVjnkCtFrpQFlNEtJ6GbxzhHQchwH0NH/qEb9ykmOl29dqwMq+JhFdZn+1ak2FKhI9fQ==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/sharp-linux-riscv64",
+      "version": "0.35.4",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/sharp-linux-riscv64",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-cPbNChoRURAWdebDIHSenxRpgEdy7JkPydSnUxRm9VvKD7m0/xVaR/8Fzlu81pk5nHEvHH87UZUA7cTtwnbJSA==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/sharp-linux-s390x",
+      "version": "0.35.4",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/sharp-linux-s390x",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-RY0JFY8Fd6RonCBtHz+DvadaPkXDSI1AUn6yWL9TipqkZ1vY8w8evqdgyDFnkm4/K1ve1TvZiaePP5oSd4+WVQ==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/sharp-linux-x64",
+      "version": "0.35.4",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/sharp-linux-x64",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-9qvvEAuk8k89TfWUoX2htWjbAMX8p+NxCppjpcg5k6xMsjhBQPTsoIh36h9Qde4WRuGpJeYnOjdosDn/cnv+OA==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/sharp-linuxmusl-arm64",
+      "version": "0.35.4",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/sharp-linuxmusl-arm64",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-KB5jxpfWQTr0nc3xdHtWChdbifHrBGsd2SM62Eyxrl8afikm+f5qGBU75SJIZBT/S1MC8XyacdlXBMSWq6OURA==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/sharp-linuxmusl-x64",
+      "version": "0.35.4",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/sharp-linuxmusl-x64",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-f+eZJZIQNEEd26RPSW+76chwOf1XtA2Y/O+5ocVyLliHkeih3e+jhLVBdNTd2rS3IbNXK8+ug93Vf5ZXtF5Lxg==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/sharp-wasm32",
+      "version": "0.35.4",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/sharp-wasm32",
+      "declared_license": "Apache-2.0 AND LGPL-3.0-or-later AND MIT",
+      "integrity": "sha512-zQnl4Kwp7Q6NHsENtU2T/00Zi+w3AQNwz3+UaTyVBy2FpXrzXzGjndpK61onhZjRtRpQXxCTeqw19bVyXOh7jA==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/sharp-webcontainers-wasm32",
+      "version": "0.35.4",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/sharp-webcontainers-wasm32",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-ESfNkywmCfPNyaZjxooddJQiQ+l/nTpGEOGthxiLnIHXC/CmcBixnfwUleX9mCz9ovrUUvKMap/pm8RYbzfwaA==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/sharp-win32-arm64",
+      "version": "0.35.4",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/sharp-win32-arm64",
+      "declared_license": "Apache-2.0 AND LGPL-3.0-or-later",
+      "integrity": "sha512-iNdlBX9gLVvqe2I3uIJSIKTq6wckP/DYxZtcqxm09x5Gi24DnFBmPAWZmr60ZyYMG0xlzo6goG3670ar+RXvRw==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/sharp-win32-ia32",
+      "version": "0.35.4",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/sharp-win32-ia32",
+      "declared_license": "Apache-2.0 AND LGPL-3.0-or-later",
+      "integrity": "sha512-kqRsbaa5CS6KHlpxnN7WhE6vAAugXyZButpRdvDWetlv6Qv4N9WTcrWzF7tXfB9T7MsoadqdI8hmwLq6UlLvtw==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@img/sharp-win32-x64",
+      "version": "0.35.4",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@img/sharp-win32-x64",
+      "declared_license": "Apache-2.0 AND LGPL-3.0-or-later",
+      "integrity": "sha512-XtmnYhBcrORsJ4XJngyzr/EWP0hRZLAZRFaApdKuviyqF78+ylxh2y06ZmtULAMOnObJ3ucpN0AcwSWnMowTRg==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@next/env",
+      "version": "15.5.24",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@next/env",
+      "declared_license": "MIT",
+      "integrity": "sha512-mBDF7T0XKZjs9SpUAl0buizVO+O02ULjOvWX8o/AZo/5AGw/UAS1Zzcylmd4pqbftzmKQi+L/nB4jgBYKEAl5Q==",
+      "dev": false,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@next/swc-darwin-arm64",
+      "version": "15.5.24",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@next/swc-darwin-arm64",
+      "declared_license": "MIT",
+      "integrity": "sha512-AGdNLvxZNY6eR2iSnV+6wUa8CiHTMr4F7g3uHH7fT4ICIJBE00R9u4tzN/Vuwsw0cOi8MTD2HJcTCb6siMH88Q==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@next/swc-darwin-x64",
+      "version": "15.5.24",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@next/swc-darwin-x64",
+      "declared_license": "MIT",
+      "integrity": "sha512-9HrQajBMmGcrrrvDfRimiCrbAPh3E6uHJmwBovYr6Yrmi9p9PZqI876BrXX280wICh3o2XwUlp4blkB0NNBqFg==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@next/swc-linux-arm64-gnu",
+      "version": "15.5.24",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@next/swc-linux-arm64-gnu",
+      "declared_license": "MIT",
+      "integrity": "sha512-rl9LSfE75si0WT3cDgdUC1XYCKS+TgxC+/IjitmeycrAG18X/plIP1/vy8dd/HPycYcIvE688PD7FuvEAiEAew==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@next/swc-linux-arm64-musl",
+      "version": "15.5.24",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@next/swc-linux-arm64-musl",
+      "declared_license": "MIT",
+      "integrity": "sha512-TlNAnpsjxSF3aAUtqnfmtXXf8m9sIDBlmF3c7bTAlnshUYu2U0OxN2uf5d0gcFwqHVEdivJNBcCaqNOwPGNimw==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@next/swc-linux-x64-gnu",
+      "version": "15.5.24",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@next/swc-linux-x64-gnu",
+      "declared_license": "MIT",
+      "integrity": "sha512-7dwtlhr0SLndqTG1z9ncRkbJswDZiKWlxzFyXDvJ2RDZRDRHp8zyMJ4D9UH/FgnQeXxxB6gZy2pMcIUoNKQ4pA==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@next/swc-linux-x64-musl",
+      "version": "15.5.24",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@next/swc-linux-x64-musl",
+      "declared_license": "MIT",
+      "integrity": "sha512-kGZxM+WhkYs0276lFrMkj7PRtXT3Btp6cwvfSO/cCVLxJJttB5Ccnl2niaCgUja8HgSbEVnMHpg3FJWoOJ9e/g==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@next/swc-win32-arm64-msvc",
+      "version": "15.5.24",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@next/swc-win32-arm64-msvc",
+      "declared_license": "MIT",
+      "integrity": "sha512-jBDDkZ/qKAqkWivWDMkJSXUzbzV0QKRBKJjEHUAvSB97Hzw7NLzJ6yV56Lts/wjir7s4P31GYgpbS6ZL+hasAA==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@next/swc-win32-x64-msvc",
+      "version": "15.5.24",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@next/swc-win32-x64-msvc",
+      "declared_license": "MIT",
+      "integrity": "sha512-JqtwjvvorjacQ0spgjmUJoxySoYgPwdT1sFdQ0/zmW4iMlP2hjYlCoJIyS7o6Epb4Fug8eco3HXFoBDUCDeH7Q==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@supabase/auth-js",
+      "version": "2.112.4",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@supabase/auth-js",
+      "declared_license": "MIT",
+      "integrity": "sha512-z8DesgwLzKM5PiT0yNmJU8VJyh1zAhYi+20Z7drdJQLXg/wWW4yGt/un+He5ERYUo94Vz66t5aeyr1DIDemI5A==",
+      "dev": false,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@supabase/functions-js",
+      "version": "2.112.4",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@supabase/functions-js",
+      "declared_license": "MIT",
+      "integrity": "sha512-DQ0aVH8wSQAccVqNoEkec62qCu2QRNyoGN53RqsVZ1k6F1zq4/v8scrlR6LNT2RJmT97apiTmORijPVhErCS2g==",
+      "dev": false,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@supabase/phoenix",
+      "version": "0.4.5",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@supabase/phoenix",
+      "declared_license": "MIT",
+      "integrity": "sha512-aAn9H9ovVyeApKy11OWOrrOGq8DV68yWeH4ud2lN9fzn4aO8Zb5GLL9m1pUg9nLqIcT+ZDfAcsZe0E/nqdv2lw==",
+      "dev": false,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@supabase/postgrest-js",
+      "version": "2.112.4",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@supabase/postgrest-js",
+      "declared_license": "MIT",
+      "integrity": "sha512-uaubtPSeg2TR4wrtfQoQWgkTAe+a0qWX2KhmwvTfNl5mGN9+U7owiJt6abk3o/V6O899PSRD1yzxs5RlF4xTug==",
+      "dev": false,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@supabase/realtime-js",
+      "version": "2.112.4",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@supabase/realtime-js",
+      "declared_license": "MIT",
+      "integrity": "sha512-vZ+j079SKrM0Xiq7MJCvQKLDpaH2kfKfLY68xuQE1sqsCsMmx1CyrDBJHsxZ3cX01VOs5SI9igmoZAF3BmdZxw==",
+      "dev": false,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@supabase/storage-js",
+      "version": "2.112.4",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@supabase/storage-js",
+      "declared_license": "MIT",
+      "integrity": "sha512-lQ0JemuTlMIXVKgSci1qez8yPnM5hyDngeAfEBjZS2Om4D+Cus0EE5BE6glFobrxdyii1OF4UzWfF0zcQgDq5A==",
+      "dev": false,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@supabase/supabase-js",
+      "version": "2.112.4",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@supabase/supabase-js",
+      "declared_license": "MIT",
+      "integrity": "sha512-UiCX1udlFY1fQQrO7Z3GU7obQsju0w5Vk9mOOwalfo/+Gy+tahWVenSSuu5E/GTy/q//HxvGv2IrCdW66/61kw==",
+      "dev": false,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "@swc/helpers",
+      "version": "0.5.15",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/@swc/helpers",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-JQ5TuMi45Owi4/BIMAJBoSQoOJu12oOk/gADqlcUL9JEdHB8vyjUSsxqeNXnmXHjYKMi2WcYtezGEEhqUI/E2g==",
+      "dev": false,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "caniuse-lite",
+      "version": "1.0.30001810",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/caniuse-lite",
+      "declared_license": "CC-BY-4.0",
+      "integrity": "sha512-TITQPUkaz+aVk5GL6NhOdwk1aEaNTSDPsGFWrTuhKGtjTF70jL/Oht2W4c6rXUe5fu7Ie19VIahAXHIIiWWNeg==",
+      "dev": false,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "client-only",
+      "version": "0.0.1",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/client-only",
+      "declared_license": "MIT",
+      "integrity": "sha512-IV3Ou0jSMzZrd3pZ48nLkT9DA7Ag1pnPzaiQhpW7c3RbcqqzvzzVu+L8gfqMp/8IM2MQtSiqaCxrrcfu8I8rMA==",
+      "dev": false,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "detect-libc",
+      "version": "2.1.2",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/detect-libc",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "iceberg-js",
+      "version": "0.8.1",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/iceberg-js",
+      "declared_license": "MIT",
+      "integrity": "sha512-1dhVQZXhcHje7798IVM+xoo/1ZdVfzOMIc8/rgVSijRK38EDqOJoGula9N/8ZI5RD8QTxNQtK/Gozpr+qUqRRA==",
+      "dev": false,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "nanoid",
+      "version": "3.3.18",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/nanoid",
+      "declared_license": "MIT",
+      "integrity": "sha512-DTg4MJbGMWkfi6VZFdNt2/caMbQy4Ou+Op/hJQvGEWcnVfoA1QA+xzRKAzw9jD6+GVOOeYr/mIcuDSdug6F6+w==",
+      "dev": false,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "next",
+      "version": "15.5.24",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/next",
+      "declared_license": "MIT",
+      "integrity": "sha512-Y+xn8EQCoC3ZbsFPyzE+tE8XOdrWeUdUF7NeXbmg9DsgAxl5UYxlsrvgVESHTyTGigoTa1bCUrxn70F5bqt0Gw==",
+      "dev": false,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "picocolors",
+      "version": "1.1.1",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/picocolors",
+      "declared_license": "ISC",
+      "integrity": "sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==",
+      "dev": false,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "postcss",
+      "version": "8.4.31",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/postcss",
+      "declared_license": "MIT",
+      "integrity": "sha512-PS08Iboia9mts/2ygV3eLpY5ghnUcfLV/EXTOW1E2qYxJKGGBUtNjN76FYHnMs36RmARn41bC0AZmn+rR0OVpQ==",
+      "dev": false,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "react",
+      "version": "19.2.8",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/react",
+      "declared_license": "MIT",
+      "integrity": "sha512-PWaYA1L/q9u2u7xYQi+Y3L3Yfnie7XyLeaJICV1MGD6LprsBxcAqGjYyr0eY3p+QdsA+x/Irkt4Qif8D63+Sbw==",
+      "dev": false,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "react-dom",
+      "version": "19.2.8",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/react-dom",
+      "declared_license": "MIT",
+      "integrity": "sha512-rVprimfGBG3DR+Tq0IQG2DT5PxKth1WIGDmj5yPmlzr4YBe7uyE+Du4oVqTDXZSHGGGXRtTJEGSSePyQCMBglQ==",
+      "dev": false,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "scheduler",
+      "version": "0.27.0",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/scheduler",
+      "declared_license": "MIT",
+      "integrity": "sha512-eNv+WrVbKu1f3vbYJT/xtiF5syA5HPIMtf9IgY/nKg0sWqzAUEvqY/xm7OcZc/qafLx/iO9FgOmeSAp4v5ti/Q==",
+      "dev": false,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "semver",
+      "version": "7.8.5",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/semver",
+      "declared_license": "ISC",
+      "integrity": "sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "sharp",
+      "version": "0.35.4",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/sharp",
+      "declared_license": "Apache-2.0",
+      "integrity": "sha512-n++8XWcj+jCOr2IOl7h8LbKnGBDY4aPbmprMONBNFdn0ImXqpGVv5zliDs0V9HbmbCQLpbuo2ej9rAoOQTvMDA==",
+      "dev": false,
+      "optional": true,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "source-map-js",
+      "version": "1.2.1",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/source-map-js",
+      "declared_license": "BSD-3-Clause",
+      "integrity": "sha512-UXWMKhLOwVKb728IUtQPXxfYU+usdybtUrK/8uGE8CQMvrhOpwvzDBwj0QhSL7MQc7vIsISBG8VQ8+IDQxpfQA==",
+      "dev": false,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "styled-jsx",
+      "version": "5.1.6",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/styled-jsx",
+      "declared_license": "MIT",
+      "integrity": "sha512-qSVyDTeMotdvQYoHWLNGwRFJHC+i+ZvdBRYosOFgC+Wg1vx4frN2/RG/NA7SYqqvKNLf39P2LSRA2pu6n0XYZA==",
+      "dev": false,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "npm",
+      "name": "tslib",
+      "version": "2.8.1",
+      "source": "portal/package-lock.json",
+      "location": "node_modules/tslib",
+      "declared_license": "0BSD",
+      "integrity": "sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w==",
+      "dev": false,
+      "optional": false,
+      "verification": "lock_metadata_only"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "requests",
+      "version": ">=2.31",
+      "source": "prototype/agent/requirements.txt",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "Pillow",
+      "version": ">=10.0",
+      "source": "prototype/agent/requirements.txt",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "ultralytics",
+      "version": ">=8.2",
+      "source": "prototype/agent/requirements.txt",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "psutil",
+      "version": ">=5.9",
+      "source": "prototype/agent/requirements.txt",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "imageio-ffmpeg",
+      "version": ">=0.5",
+      "source": "prototype/agent/requirements.txt",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "container-base",
+      "name": "python:3.12-slim",
+      "version": null,
+      "source": "prototype/billing/Dockerfile",
+      "declared_license": null,
+      "verification": "image_digest_and_installed_packages_required"
+    },
+    {
+      "kind": "container-install-declaration",
+      "name": "RUN pip install --no-cache-dir \"psycopg[binary]>=3.1\"",
+      "version": null,
+      "source": "prototype/billing/Dockerfile",
+      "declared_license": null,
+      "verification": "image_inventory_required"
+    },
+    {
+      "kind": "container-base",
+      "name": "python:3.12-slim",
+      "version": null,
+      "source": "prototype/bridge/Dockerfile",
+      "declared_license": null,
+      "verification": "image_digest_and_installed_packages_required"
+    },
+    {
+      "kind": "container-base",
+      "name": "python:3.12-slim",
+      "version": null,
+      "source": "prototype/clip_finisher/Dockerfile",
+      "declared_license": null,
+      "verification": "image_digest_and_installed_packages_required"
+    },
+    {
+      "kind": "container-install-declaration",
+      "name": "RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*",
+      "version": null,
+      "source": "prototype/clip_finisher/Dockerfile",
+      "declared_license": null,
+      "verification": "image_inventory_required"
+    },
+    {
+      "kind": "container-install-declaration",
+      "name": "RUN pip install --no-cache-dir -r requirements.txt",
+      "version": null,
+      "source": "prototype/clip_finisher/Dockerfile",
+      "declared_license": null,
+      "verification": "image_inventory_required"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "psycopg",
+      "version": "==3.2.3",
+      "source": "prototype/clip_finisher/requirements.txt",
+      "extras": "[binary]",
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "tracked-binary",
+      "name": "yolov8n.onnx",
+      "version": null,
+      "source": "prototype/models/yolov8n.onnx",
+      "sha256": "1aa978d56841be4a0d8c10c26bed1efcf0bc88ffc3469c521063c116ef875d43",
+      "declared_license": null,
+      "verification": "artifact_license_and_provenance_required"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "pyinstaller",
+      "version": "==6.22.3",
+      "source": "prototype/packaging/requirements-agent.in",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "pyinstaller-hooks-contrib",
+      "version": "==2026.8",
+      "source": "prototype/packaging/requirements-agent.in",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "requests",
+      "version": "==2.34.2",
+      "source": "prototype/packaging/requirements-agent.in",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "psutil",
+      "version": "==7.2.2",
+      "source": "prototype/packaging/requirements-agent.in",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "onnxruntime",
+      "version": "==1.30.0",
+      "source": "prototype/packaging/requirements-agent.in",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "numpy",
+      "version": "==2.5.3",
+      "source": "prototype/packaging/requirements-agent.in",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "pillow",
+      "version": null,
+      "source": "prototype/packaging/requirements-agent.in",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "tzdata",
+      "version": "==2026.5",
+      "source": "prototype/packaging/requirements-agent.in",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "cryptography",
+      "version": "==50.0.2",
+      "source": "prototype/packaging/requirements-agent.in",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "imageio-ffmpeg",
+      "version": "==0.6.0",
+      "source": "prototype/packaging/requirements-agent.in",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "altgraph",
+      "version": "0.17.5",
+      "source": "prototype/packaging/requirements-agent.lock",
+      "sha256": [
+        "f3a22400bce1b0c701683820ac4f3b159cd301acab067c51c653e06961600597"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "certifi",
+      "version": "2026.7.22",
+      "source": "prototype/packaging/requirements-agent.lock",
+      "sha256": [
+        "62f22742b58a1a33014a2b6b706588a8d7e2a88ae7bd1a6ebe8c992928483775"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "cffi",
+      "version": "2.1.1",
+      "source": "prototype/packaging/requirements-agent.lock",
+      "sha256": [
+        "f53e442b08449d42821fa4a4fba000095af9f62742a500f978a9f557ec44339a"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "charset-normalizer",
+      "version": "3.5.2",
+      "source": "prototype/packaging/requirements-agent.lock",
+      "sha256": [
+        "780fbe7cab297b81dad9fb8dc5eb003c0468ffb0d9e5f65068c53a34661a96bc"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "cryptography",
+      "version": "50.0.2",
+      "source": "prototype/packaging/requirements-agent.lock",
+      "sha256": [
+        "7afa5a6602a9f29af1f3a2965f831bae7c9d5d597b7cbb716d41ab3b7d89879c"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "flatbuffers",
+      "version": "25.12.19",
+      "source": "prototype/packaging/requirements-agent.lock",
+      "sha256": [
+        "7634f50c427838bb021c2d66a3d1168e9d199b0607e6329399f04846d42e20b4"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "idna",
+      "version": "3.20",
+      "source": "prototype/packaging/requirements-agent.lock",
+      "sha256": [
+        "ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "imageio-ffmpeg",
+      "version": "0.6.0",
+      "source": "prototype/packaging/requirements-agent.lock",
+      "sha256": [
+        "02fa47c83703c37df6bfe4896aab339013f62bf02c5ebf2dce6da56af04ffc0a"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "numpy",
+      "version": "2.5.3",
+      "source": "prototype/packaging/requirements-agent.lock",
+      "sha256": [
+        "0a59a421a32580a009e8a1751345bf829631b990dc1794b80514ab722b435def"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "onnxruntime",
+      "version": "1.30.0",
+      "source": "prototype/packaging/requirements-agent.lock",
+      "sha256": [
+        "f3501472571f1b1eee50e017851e7929f5ea37312d2d8c2494a19e8fc58b4a38"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "packaging",
+      "version": "26.3",
+      "source": "prototype/packaging/requirements-agent.lock",
+      "sha256": [
+        "d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "pefile",
+      "version": "2024.8.26",
+      "source": "prototype/packaging/requirements-agent.lock",
+      "sha256": [
+        "76f8b485dcd3b1bb8166f1128d395fa3d87af26360c2358fb75b80019b957c6f"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "pillow",
+      "version": "12.3.0",
+      "source": "prototype/packaging/requirements-agent.lock",
+      "sha256": [
+        "a2b55dd6b2a4c4b7d87ffa56bdb33fdc5fdb9a462173861a7bc097f17d91cb09"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "protobuf",
+      "version": "7.36.2",
+      "source": "prototype/packaging/requirements-agent.lock",
+      "sha256": [
+        "a300819d441e078a5608c0d3c709796bb548136058fda017ae51d425b44fd353"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "psutil",
+      "version": "7.2.2",
+      "source": "prototype/packaging/requirements-agent.lock",
+      "sha256": [
+        "eb7e81434c8d223ec4a219b5fc1c47d0417b12be7ea866e24fb5ad6e84b3d988"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "pycparser",
+      "version": "3.0",
+      "source": "prototype/packaging/requirements-agent.lock",
+      "sha256": [
+        "b727414169a36b7d524c1c3e31839a521725078d7b2ff038656844266160a992"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "pyinstaller",
+      "version": "6.22.3",
+      "source": "prototype/packaging/requirements-agent.lock",
+      "sha256": [
+        "500bd58c7bf7e584a8435adccbd763a0b918d5c12b08d74ff50fd79b2915458b"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "pyinstaller-hooks-contrib",
+      "version": "2026.8",
+      "source": "prototype/packaging/requirements-agent.lock",
+      "sha256": [
+        "6d21d65323ea4467753afc21f52d7d0e69416ae8101dd88269bf273ad48db084"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "pywin32-ctypes",
+      "version": "0.2.3",
+      "source": "prototype/packaging/requirements-agent.lock",
+      "sha256": [
+        "8a1513379d709975552d202d942d9837758905c8d01eb82b8bcc30918929e7b8"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "requests",
+      "version": "2.34.2",
+      "source": "prototype/packaging/requirements-agent.lock",
+      "sha256": [
+        "2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "setuptools",
+      "version": "84.0.0",
+      "source": "prototype/packaging/requirements-agent.lock",
+      "sha256": [
+        "51a52592b3b99e102b609654876bd65f19f999935166d1352678931132b0c670"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "tzdata",
+      "version": "2026.5",
+      "source": "prototype/packaging/requirements-agent.lock",
+      "sha256": [
+        "b683bd1b6659ddcd810ff02ad09ba821d4bf1065072805063eb35c49617905ac"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "urllib3",
+      "version": "2.8.0",
+      "source": "prototype/packaging/requirements-agent.lock",
+      "sha256": [
+        "0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "pyinstaller",
+      "version": "==6.22.2",
+      "source": "prototype/packaging/requirements-setup-ui.in",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "pyinstaller-hooks-contrib",
+      "version": "==2026.8",
+      "source": "prototype/packaging/requirements-setup-ui.in",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "requests",
+      "version": "==2.34.2",
+      "source": "prototype/packaging/requirements-setup-ui.in",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "PySide6",
+      "version": "==6.11.2",
+      "source": "prototype/packaging/requirements-setup-ui.in",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "psutil",
+      "version": "==7.2.2",
+      "source": "prototype/packaging/requirements-setup-ui.in",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "altgraph",
+      "version": "0.17.5",
+      "source": "prototype/packaging/requirements-setup-ui.lock",
+      "sha256": [
+        "f3a22400bce1b0c701683820ac4f3b159cd301acab067c51c653e06961600597"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "certifi",
+      "version": "2026.7.22",
+      "source": "prototype/packaging/requirements-setup-ui.lock",
+      "sha256": [
+        "62f22742b58a1a33014a2b6b706588a8d7e2a88ae7bd1a6ebe8c992928483775"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "charset-normalizer",
+      "version": "3.5.2",
+      "source": "prototype/packaging/requirements-setup-ui.lock",
+      "sha256": [
+        "780fbe7cab297b81dad9fb8dc5eb003c0468ffb0d9e5f65068c53a34661a96bc"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "idna",
+      "version": "3.20",
+      "source": "prototype/packaging/requirements-setup-ui.lock",
+      "sha256": [
+        "ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "packaging",
+      "version": "26.3",
+      "source": "prototype/packaging/requirements-setup-ui.lock",
+      "sha256": [
+        "d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "pefile",
+      "version": "2024.8.26",
+      "source": "prototype/packaging/requirements-setup-ui.lock",
+      "sha256": [
+        "76f8b485dcd3b1bb8166f1128d395fa3d87af26360c2358fb75b80019b957c6f"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "psutil",
+      "version": "7.2.2",
+      "source": "prototype/packaging/requirements-setup-ui.lock",
+      "sha256": [
+        "eb7e81434c8d223ec4a219b5fc1c47d0417b12be7ea866e24fb5ad6e84b3d988"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "pyinstaller",
+      "version": "6.22.2",
+      "source": "prototype/packaging/requirements-setup-ui.lock",
+      "sha256": [
+        "9b990fa6bbe143572f06644a984ad0d7aa2e2ccc6929d4916031343a5888e9a7"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "pyinstaller-hooks-contrib",
+      "version": "2026.8",
+      "source": "prototype/packaging/requirements-setup-ui.lock",
+      "sha256": [
+        "6d21d65323ea4467753afc21f52d7d0e69416ae8101dd88269bf273ad48db084"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "PySide6",
+      "version": "6.11.2",
+      "source": "prototype/packaging/requirements-setup-ui.lock",
+      "sha256": [
+        "3201d67e3c10be2eaedd3910ff0f02351eca7e88c95a291cde5e7f2f55ef207f"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "PySide6_Addons",
+      "version": "6.11.2",
+      "source": "prototype/packaging/requirements-setup-ui.lock",
+      "sha256": [
+        "f449ea4431da20e7b86752cca8d166f93434516fe417f981c27e5f8e1b554407"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "PySide6_Essentials",
+      "version": "6.11.2",
+      "source": "prototype/packaging/requirements-setup-ui.lock",
+      "sha256": [
+        "c8a29def77032773a30879f7f24415b5395ad08592d147c170824ef4c735dfc1"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "pywin32-ctypes",
+      "version": "0.2.3",
+      "source": "prototype/packaging/requirements-setup-ui.lock",
+      "sha256": [
+        "8a1513379d709975552d202d942d9837758905c8d01eb82b8bcc30918929e7b8"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "requests",
+      "version": "2.34.2",
+      "source": "prototype/packaging/requirements-setup-ui.lock",
+      "sha256": [
+        "2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "setuptools",
+      "version": "84.0.0",
+      "source": "prototype/packaging/requirements-setup-ui.lock",
+      "sha256": [
+        "51a52592b3b99e102b609654876bd65f19f999935166d1352678931132b0c670"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "shiboken6",
+      "version": "6.11.2",
+      "source": "prototype/packaging/requirements-setup-ui.lock",
+      "sha256": [
+        "6ab0eba1c904455df621f9a6df3ca2bb896bab8670572d2bc4e37804ae91f19a"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "python-wheel",
+      "name": "urllib3",
+      "version": "2.8.0",
+      "source": "prototype/packaging/requirements-setup-ui.lock",
+      "sha256": [
+        "0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3"
+      ],
+      "declared_license": null,
+      "verification": "wheel_hash_locked_license_unverified"
+    },
+    {
+      "kind": "container-base",
+      "name": "python:3.12-slim",
+      "version": null,
+      "source": "prototype/people_worker/Dockerfile",
+      "declared_license": null,
+      "verification": "image_digest_and_installed_packages_required"
+    },
+    {
+      "kind": "container-install-declaration",
+      "name": "RUN pip install --no-cache-dir -r requirements.txt",
+      "version": null,
+      "source": "prototype/people_worker/Dockerfile",
+      "declared_license": null,
+      "verification": "image_inventory_required"
+    },
+    {
+      "kind": "model-weight",
+      "name": "face_detection_yunet_2023mar.onnx",
+      "version": null,
+      "source": "prototype/people_worker/Dockerfile",
+      "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+      "upstream": "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+      "declared_license": null,
+      "verification": "upstream_weight_license_and_provenance_required"
+    },
+    {
+      "kind": "model-weight",
+      "name": "face_recognition_sface_2021dec.onnx",
+      "version": null,
+      "source": "prototype/people_worker/Dockerfile",
+      "sha256": "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79",
+      "upstream": "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx",
+      "declared_license": null,
+      "verification": "upstream_weight_license_and_provenance_required"
+    },
+    {
+      "kind": "model-weight",
+      "name": "object_detection_yolox_2022nov.onnx",
+      "version": null,
+      "source": "prototype/people_worker/Dockerfile",
+      "sha256": "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063",
+      "upstream": "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/object_detection_yolox/object_detection_yolox_2022nov.onnx",
+      "declared_license": null,
+      "verification": "upstream_weight_license_and_provenance_required"
+    },
+    {
+      "kind": "model-weight",
+      "name": "person_reid_youtu_2021nov.onnx",
+      "version": null,
+      "source": "prototype/people_worker/Dockerfile",
+      "sha256": "0579683334d4b9440221606dcb461656dd0dc64143b18f48faedaced9b4f580d",
+      "upstream": "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/person_reid_youtureid/person_reid_youtu_2021nov.onnx",
+      "declared_license": null,
+      "verification": "upstream_weight_license_and_provenance_required"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "opencv-python-headless",
+      "version": "==4.10.0.84",
+      "source": "prototype/people_worker/requirements.txt",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "numpy",
+      "version": "==2.1.3",
+      "source": "prototype/people_worker/requirements.txt",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "psycopg",
+      "version": "==3.2.3",
+      "source": "prototype/people_worker/requirements.txt",
+      "extras": "[binary]",
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "container-base",
+      "name": "python:3.12-slim",
+      "version": null,
+      "source": "prototype/reporter/Dockerfile",
+      "declared_license": null,
+      "verification": "image_digest_and_installed_packages_required"
+    },
+    {
+      "kind": "container-install-declaration",
+      "name": "RUN pip install --no-cache-dir \"psycopg[binary]>=3.1\" \"requests>=2.31\" -r requirements.txt",
+      "version": null,
+      "source": "prototype/reporter/Dockerfile",
+      "declared_license": null,
+      "verification": "image_inventory_required"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "xhtml2pdf",
+      "version": ">=0.2.11",
+      "source": "prototype/reporter/requirements.txt",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "reportlab",
+      "version": null,
+      "source": "prototype/reporter/requirements.txt",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "container-base",
+      "name": "python:3.12-slim",
+      "version": null,
+      "source": "prototype/review_connector/Dockerfile",
+      "declared_license": null,
+      "verification": "image_digest_and_installed_packages_required"
+    },
+    {
+      "kind": "container-install-declaration",
+      "name": "RUN pip install --no-cache-dir -r requirements.txt",
+      "version": null,
+      "source": "prototype/review_connector/Dockerfile",
+      "declared_license": null,
+      "verification": "image_inventory_required"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "mcp",
+      "version": "==1.30.0",
+      "source": "prototype/review_connector/requirements.txt",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "uvicorn",
+      "version": "==0.54.0",
+      "source": "prototype/review_connector/requirements.txt",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "httpx",
+      "version": ">=0.27,<1",
+      "source": "prototype/review_connector/requirements.txt",
+      "extras": null,
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "python-requirement",
+      "name": "psycopg",
+      "version": ">=3.1,<4",
+      "source": "prototype/review_connector/requirements.txt",
+      "extras": "[binary]",
+      "declared_license": null,
+      "verification": "requirement_not_resolved"
+    },
+    {
+      "kind": "container-base",
+      "name": "nginx:1.27-alpine",
+      "version": null,
+      "source": "prototype/viewer/Dockerfile",
+      "declared_license": null,
+      "verification": "image_digest_and_installed_packages_required"
+    },
+    {
+      "kind": "container-base",
+      "name": "python:3.12-slim",
+      "version": null,
+      "source": "prototype/vision_worker/Dockerfile",
+      "declared_license": null,
+      "verification": "image_digest_and_installed_packages_required"
+    },
+    {
+      "kind": "container-install-declaration",
+      "name": "RUN pip install --no-cache-dir \"requests>=2.32\" \"boto3>=1.35\"",
+      "version": null,
+      "source": "prototype/vision_worker/Dockerfile",
+      "declared_license": null,
+      "verification": "image_inventory_required"
+    },
+    {
+      "kind": "container-base",
+      "name": "bluenviron/mediamtx:1-ffmpeg",
+      "version": null,
+      "source": "testlab/Dockerfile",
+      "declared_license": null,
+      "verification": "image_digest_and_installed_packages_required"
+    },
+    {
+      "kind": "container-base",
+      "name": "python:3.12-slim",
+      "version": null,
+      "source": "testlab/Dockerfile",
+      "declared_license": null,
+      "verification": "image_digest_and_installed_packages_required"
+    },
+    {
+      "kind": "container-install-declaration",
+      "name": "RUN apt-get update      && apt-get install -y --no-install-recommends ffmpeg ca-certificates      && rm -rf /var/lib/apt/lists/*      && python -m pip install --no-cache-dir pillow==11.3.0",
+      "version": null,
+      "source": "testlab/Dockerfile",
+      "declared_license": null,
+      "verification": "image_inventory_required"
+    }
+  ]
+}
