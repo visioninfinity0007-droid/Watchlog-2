@@ -14,3 +14,6 @@
 
 ## Open acceptance
 The implementation is vendor-neutral and not connected to any live warehouse API or Z30 device. The partner must provide the exact device model/function, documented protocol and API schema, approved access, sandbox or hardware sample, event mapping, business clock, permissions, source completeness guarantees, retention and licensing terms. No vendor behavior is guessed. Production adapter transport, credential vault, scheduler, portal integration, actual site mapping and signed partner acceptance remain open. No production write or hardware contact has occurred.
+
+## Combined release rehearsal — 1 December 2026
+Rebased onto the exact ticket branch head 9b33db6a, preserving both CI registrations. Migration lint passed (264 files, 0001..0268). Disposable PostgreSQL 18 combined rehearsal passed all four suites: warehouse persistence/authorization, operations ticket core, review interval 48/48 and event review 15/15. Clean database shutdown verified. No production write performed. Stacked PR must remain dependent on PR #238 until that release is independently accepted.
