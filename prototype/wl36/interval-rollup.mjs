@@ -48,14 +48,14 @@ export function aggregateHour({tenantId,siteId,hourStart,configVersion,category,
  const complete=quarters.every(q=>q.status==="complete");
  const metrics=metricSpecs.map(s=>{
   const entries=[...slots.values()].map(r=>r.metrics.find(m=>m.key===s.key)).filter(m=>m?.status==="qualified");
-  let observed=null,sampleCount=null;
+  let observed=null,sampleCount=null,eventKeys=null;
   if(entries.length){
    if(s.aggregation==="peak")observed=Math.max(...entries.map(m=>m.value));
    if(s.aggregation==="sample_mean"){sampleCount=entries.reduce((n,m)=>n+m.sampleCount,0);observed=entries.reduce((n,m)=>n+m.value*m.sampleCount,0)/sampleCount;}
-   if(s.aggregation==="distinct_events")observed=new Set(entries.flatMap(m=>m.eventKeys)).size;
+   if(s.aggregation==="distinct_events"){eventKeys=[...new Set(entries.flatMap(m=>m.eventKeys))].sort();observed=eventKeys.length;}
   }
   const qualified=complete&&entries.length===4;
-  return {key:s.key,unit:s.unit,value:qualified?observed:null,observedPartial:qualified?null:observed,status:qualified?"qualified":"unknown",qualifiedIntervals:entries.length,sampleCount};
+  return {key:s.key,unit:s.unit,value:qualified?observed:null,observedPartial:qualified?null:observed,status:qualified?"qualified":"unknown",qualifiedIntervals:entries.length,sampleCount,eventKeys,aggregation:s.aggregation};
  });
  return {tenantId,siteId,category,configVersion,hourStart:new Date(h).toISOString(),status:complete&&metrics.every(m=>m.status==="qualified")?"complete":"provisional",quarters,metrics,incidents:[...incidentMap.values()],evidenceIds:[...allEvidence]};
 }
