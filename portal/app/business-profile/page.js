@@ -6,7 +6,7 @@ import {selectedSiteId,rememberSite,withSite} from "../site-context";
 import {OwnerPage,Notice,Loading} from "../owner/ui";
 import s from "./discovery.module.css";
 
-const TYPES=[["office","Office"],["school","School / education"],["restaurant","Restaurant"],["retail","Retail"],["factory","Factory"],["warehouse","Warehouse / logistics"],["clinic","Clinic"],["other","Other"]];
+const TYPES=[["office","Office"],["school","School / education"],["restaurant","Restaurant"],["retail","Retail"],["factory","Factory"],["warehouse","Warehouse / logistics"],["clinic","Clinic"],["dark_store","Dark store"],["security_company","Security company"],["site_association","Site association"],["other","Other"]];
 const DAYS=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
 const FIELDS=[
  ["services","Your business","What does this location do, and who does it serve?"],
@@ -19,8 +19,11 @@ const FIELDS=[
  ["integrations","Business systems","Which existing business systems, such as attendance or POS, would you like to connect?"],
  ["success","Success criteria","How will you know that WatchLog is helping your business?"]
 ];
-const PRIORITIES={office:"Which office routines, attendance patterns or access concerns matter most?",school:"Which school operations, arrival patterns or staff attendance concerns matter most?",restaurant:"Which customer, table and service patterns would help you manage this restaurant?",retail:"Which customer traffic, shop-floor and service patterns matter most?",factory:"Which production-area routines, staffing patterns or safety concerns matter most?",warehouse:"Which loading, storage, dispatch or access patterns matter most?",clinic:"Which reception, waiting-area and operating patterns matter most?"};
+const PRIORITIES={dark_store:"Which packing and dispatch observations and authorized reconciliation matter?",security_company:"Which guard-post coverage and observable equipment requirements matter?",site_association:"Which common-area conditions and service exceptions matter?",office:"Which office routines, attendance patterns or access concerns matter most?",school:"Which school operations, arrival patterns or staff attendance concerns matter most?",restaurant:"Which customer, table and service patterns would help you manage this restaurant?",retail:"Which customer traffic, shop-floor and service patterns matter most?",factory:"Which production-area routines, staffing patterns or safety concerns matter most?",warehouse:"Which loading, storage, dispatch or access patterns matter most?",clinic:"Which reception, waiting-area and operating patterns matter most?"};
 const TOPICS={
+ dark_store:{layout:"Which packing, dispatch, receiving and handover zones are authorized?",integrations:"Which authorized inventory or order systems should be connected? Do not enter credentials."},
+ security_company:{layout:"Which guard posts and equipment areas have approved camera coverage?",people:"Which post coverage schedules and observable equipment requirements should be reviewed? Do not provide individual identities.",safety:"Which visible exceptions require human review?"},
+ site_association:{layout:"Which common areas and collection points have written monitoring permission?",safety:"Which common-area incidents and coverage gaps should be escalated?"},
  office:{layout:"Which reception, workplace, meeting or shared areas should your reports help you understand?",people:"Which staff-presence or working-day patterns are useful, without providing names?",integrations:"Do you have an attendance or HR system you would like to connect?"},
  school:{layout:"Which gates, classrooms and shared facilities should your reports cover?",people:"What teacher-presence or staff attendance information matters? Please do not provide student identities.",reporting:"Which arrival, dismissal, facility or safety summaries should appear in your school report?",integrations:"Is there an authorized staff attendance register you want to connect?"},
  restaurant:{layout:"Describe your dining areas, tables, kitchen and service counter.",people:"Which service-team routines or handoff patterns would be helpful to understand?",visitors:"Which dining demand, seating and service patterns would help you manage the restaurant?",integrations:"Do you use a POS system? Describe the information you want to connect, without credentials."},

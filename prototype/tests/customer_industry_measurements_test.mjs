@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {industryMetrics} from "../../portal/app/owner/industry-measurements.mjs";
-const roles={office:"reception",school:"school_gate",restaurant:"dining",retail:"sales_floor",factory:"production_zone",warehouse:"receiving",general:"entrance"};
+const roles={office:"reception",school:"school_gate",restaurant:"dining",retail:"sales_floor",factory:"production_zone",warehouse:"receiving",dark_store:"packing",security_company:"guard_post",site_association:"common_area",general:"entrance"};
 for(const [industry,purpose] of Object.entries(roles)){
  const data={hour_slots:[{key:"a"},{key:"b"}],rooms:[{room:"One",purpose,hours:{a:{max:0},b:{max:3},outside:{max:999}}},{room:"Two",purpose,hours:{a:{max:4},b:{max:2}}},{room:"Invalid",purpose,hours:{a:{max:-1},b:{max:2.5}}},{room:"Wrong purpose",purpose:"not_configured",hours:{a:{max:999}}}]};
  const metrics=industryMetrics(industry,data);

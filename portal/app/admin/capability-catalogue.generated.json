@@ -630,5 +630,96 @@
       "evidence": "requires HR/access-control records",
       "status": "external_data_required"
     }
+  ],
+  "dark_store": [
+    {
+      "key": "view_peak",
+      "status": "derivable",
+      "evidence": "Governed per-view occupancy measurements"
+    },
+    {
+      "key": "monitoring_coverage",
+      "status": "implemented",
+      "evidence": "Governed business-day coverage"
+    },
+    {
+      "key": "attention_items",
+      "status": "implemented",
+      "evidence": "Existing incident and attention records"
+    },
+    {
+      "key": "order_handover",
+      "status": "field_gated",
+      "evidence": "Approved order-event mapping and evidence verification"
+    },
+    {
+      "key": "stock_discrepancy",
+      "status": "field_gated",
+      "evidence": "Authorized warehouse or ERP records"
+    },
+    {
+      "key": "bottleneck",
+      "status": "field_gated",
+      "evidence": "Calibrated zone and approved threshold"
+    }
+  ],
+  "security_company": [
+    {
+      "key": "view_peak",
+      "status": "derivable",
+      "evidence": "Governed per-view occupancy measurements"
+    },
+    {
+      "key": "monitoring_coverage",
+      "status": "implemented",
+      "evidence": "Governed business-day coverage"
+    },
+    {
+      "key": "attention_items",
+      "status": "implemented",
+      "evidence": "Existing incident and attention records"
+    },
+    {
+      "key": "post_occupancy_rate",
+      "status": "field_gated",
+      "evidence": "Validated sampled guard-post zone coverage and clear views"
+    },
+    {
+      "key": "uniform_compliance",
+      "status": "field_gated",
+      "evidence": "Approved visible equipment criteria and human verification"
+    },
+    {
+      "key": "equipment_exception",
+      "status": "field_gated",
+      "evidence": "Human verified exception with evidence"
+    }
+  ],
+  "site_association": [
+    {
+      "key": "view_peak",
+      "status": "derivable",
+      "evidence": "Governed per-view occupancy measurements"
+    },
+    {
+      "key": "monitoring_coverage",
+      "status": "implemented",
+      "evidence": "Governed business-day coverage"
+    },
+    {
+      "key": "attention_items",
+      "status": "implemented",
+      "evidence": "Existing incident and attention records"
+    },
+    {
+      "key": "waste_collection_exception",
+      "status": "field_gated",
+      "evidence": "Written common-area permission and verified evidence"
+    },
+    {
+      "key": "common_area_incident",
+      "status": "field_gated",
+      "evidence": "Approved purpose and human-reviewed incident"
+    }
   ]
 }

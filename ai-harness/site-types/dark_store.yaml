@@ -1,0 +1,142 @@
+version: 1
+id: dark_store
+status: PARTIAL
+kind: site_type
+purpose: Packing and dispatch in explicitly authorized zones; aggregate observations
+  only.
+working_day:
+  yesterday_rule: Use the latest completed configured operating day.
+  incomplete_day_rule: Do not present an unfinished day as complete.
+camera_roles:
+  packing:
+    purpose: Packing area
+    allowed_outputs:
+    - person_activity
+    - view_peak
+    - coverage
+    forbidden_outputs:
+    - identity
+    - attendance
+    - productivity
+    - misconduct
+    - exact_stock
+  dispatch:
+    purpose: Dispatch area
+    allowed_outputs:
+    - person_activity
+    - view_peak
+    - coverage
+    forbidden_outputs:
+    - identity
+    - attendance
+    - productivity
+    - misconduct
+    - exact_stock
+  order_handover:
+    purpose: Order handover
+    allowed_outputs:
+    - person_activity
+    - view_peak
+    - coverage
+    forbidden_outputs:
+    - identity
+    - attendance
+    - productivity
+    - misconduct
+    - exact_stock
+  receiving:
+    purpose: Receiving
+    allowed_outputs:
+    - person_activity
+    - view_peak
+    - coverage
+    forbidden_outputs:
+    - identity
+    - attendance
+    - productivity
+    - misconduct
+    - exact_stock
+  loading_dock:
+    purpose: Loading dock
+    allowed_outputs:
+    - person_activity
+    - view_peak
+    - coverage
+    forbidden_outputs:
+    - identity
+    - attendance
+    - productivity
+    - misconduct
+    - exact_stock
+  stock_room:
+    purpose: Stock room
+    allowed_outputs:
+    - person_activity
+    - view_peak
+    - coverage
+    forbidden_outputs:
+    - identity
+    - attendance
+    - productivity
+    - misconduct
+    - exact_stock
+metric_definitions:
+  view_peak:
+    definition: Maximum people seen at once in one configured view in a completed
+      window
+    never_call:
+    - unique_people
+    - attendance
+    - site_total
+  monitoring_coverage:
+    definition: Verified monitoring coverage; unknown gaps remain unknown
+  attention_items:
+    definition: Evidence-backed authorized incidents and exceptions
+  order_handover:
+    definition: Approved order-event mapping and evidence verification
+    never_call:
+    - identity
+    - attendance
+    - misconduct
+  stock_discrepancy:
+    definition: Authorized warehouse or ERP records
+    never_call:
+    - identity
+    - attendance
+    - misconduct
+  bottleneck:
+    definition: Calibrated zone and approved threshold
+    never_call:
+    - identity
+    - attendance
+    - misconduct
+metric_status:
+  view_peak:
+    status: derivable
+    evidence: Governed per-view occupancy measurements
+  monitoring_coverage:
+    status: implemented
+    evidence: Governed business-day coverage
+  attention_items:
+    status: implemented
+    evidence: Existing incident and attention records
+  order_handover:
+    status: field_gated
+    evidence: Approved order-event mapping and evidence verification
+  stock_discrepancy:
+    status: field_gated
+    evidence: Authorized warehouse or ERP records
+  bottleneck:
+    status: field_gated
+    evidence: Calibrated zone and approved threshold
+owner_questions:
+- Which configured areas had observed activity?
+- Which coverage gaps need attention?
+prohibited_interpretations:
+- No identification or individual attendance
+- No automatic disciplinary decisions or misconduct inference
+- No sales or exact inventory from camera images
+truth_boundaries:
+- Only configured camera roles and qualified observations may be reported.
+- Missing or unclear evidence is unknown, never zero.
+- Peak counts are single-view observations, not unique people or continuous coverage.
