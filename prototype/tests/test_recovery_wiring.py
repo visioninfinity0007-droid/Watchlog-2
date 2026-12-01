@@ -91,7 +91,8 @@ def _run_shipped_loop(tmp: Path, channels, *, prepared=None):
     cfg = SimpleNamespace(
         state_path=tmp / "agent_state.json", spool_path=tmp / "spool.sqlite", spool_max_rows=0,
         health_batch=4, health_concurrency=2, upload_seconds=15, heartbeat_seconds=3600,
-        health_seconds=300, recovery_enabled=True, last_live_path=tmp / "last_live.json",
+        health_seconds=300, recovery_enabled=True, site_control_enabled=True,
+        last_live_path=tmp / "last_live.json",
         recovery_threshold_seconds=180)
     patches = [
         mock.patch.object(analytics_agent.recorder_registry, "data_dir", lambda: tmp),

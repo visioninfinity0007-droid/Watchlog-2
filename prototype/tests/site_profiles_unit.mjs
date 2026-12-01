@@ -40,6 +40,18 @@ t("setup offers type-specific purposes only", () => {
     for (const shared of ["entrance", "restricted", "parking", "perimeter", "general"]) assert.ok(keys(type).includes(shared), type + " " + shared);
 });
 
+t("new profiles have explicit independent roles and guarded counts", () => {
+  for (const [type, role] of [["dark_store","packing"],["security_company","guard_post"],["site_association","waste_collection"]]) {
+    assert.equal(resolveSiteType(type),type);
+    const p=siteProfile(type);
+    assert.equal(p.composer,"business");
+    assert.equal(zoneFor(p,role),role);
+    assert.ok(purposeOptions(type).some(([key])=>key===role));
+    assert.equal(zoneFor(p,"checkout"),null);
+    assert.ok(p.prohibited.includes("attendance"));
+    assert.deepEqual(p.gapZones,[]);
+  }
+});
 // --- Negative tests: no cross-vertical modules -----------------------------------------------
 t("office has no table, dock, checkout or production zones", () => {
   const z = siteProfile("office").zones.map(x => x.key).join(" ");

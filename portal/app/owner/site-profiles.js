@@ -8,7 +8,7 @@
 //   "no activity" claims) -> module eligibility. Anything missing is not rendered (or shown as Unknown
 //   where the absence itself matters). Camera purpose is explicit configuration; names are never read.
 
-export const BUSINESS_TYPES = ["office", "warehouse", "factory", "retail", "restaurant", "school"];
+export const BUSINESS_TYPES = ["office", "warehouse", "factory", "retail", "restaurant", "school", "dark_store", "security_company", "site_association"];
 
 // Analytics-studio site vocabulary (sites.site_type) -> business profile. The business context
 // (site_business_context.site_type) is authoritative; this is only the fallback when it is unset.
@@ -26,6 +26,9 @@ export function resolveSiteType(contextType, studioType) {
 // Earlier values (management, loading, queue) stay valid so existing configuration keeps its meaning.
 const SHARED_PURPOSES = [["entrance", "Entrance / exit"], ["restricted", "Restricted area"], ["parking", "Parking / vehicle access"], ["perimeter", "Perimeter"], ["general", "General area"]];
 const TYPE_PURPOSES = {
+  dark_store: [["packing", "Packing area"], ["dispatch", "Dispatch area"], ["order_handover", "Order handover"], ["receiving", "Receiving"], ["loading_dock", "Loading dock"], ["stock_room", "Stock room"]],
+  security_company: [["guard_post", "Guard post"], ["security_gate", "Security gate"], ["equipment_area", "Equipment area"]],
+  site_association: [["common_area", "Common area"], ["waste_collection", "Waste collection area"], ["access_road", "Access road"]],
   office: [["reception", "Reception / lobby"], ["workspace", "Workspace / office floor"], ["meeting_area", "Meeting room"], ["common_area", "Pantry / common area"], ["corridor", "Corridor"], ["management", "Office / management"]],
   warehouse: [["gate", "Gate"], ["yard", "Yard"], ["receiving", "Receiving"], ["loading_dock", "Loading dock"], ["dispatch", "Dispatch"], ["storage", "Storage"], ["restricted_storage", "Restricted storage"]],
   factory: [["gate", "Gate"], ["production_zone", "Production zone"], ["assembly", "Assembly"], ["packing", "Packing"], ["raw_materials", "Raw materials"], ["finished_goods", "Finished goods"], ["dispatch", "Dispatch"], ["maintenance", "Maintenance"]],
@@ -41,6 +44,9 @@ export function purposeOptions(siteType) {
 
 // Zone = a business area the owner reasons about, built from explicit camera purposes.
 const ZONES = {
+  dark_store: [{"key": "packing", "label": "Packing area", "purposes": ["packing"]}, {"key": "dispatch", "label": "Dispatch area", "purposes": ["dispatch"]}, {"key": "order_handover", "label": "Order handover", "purposes": ["order_handover"]}, {"key": "receiving", "label": "Receiving", "purposes": ["receiving"]}, {"key": "loading_dock", "label": "Loading dock", "purposes": ["loading_dock"]}, {"key": "stock_room", "label": "Stock room", "purposes": ["stock_room"]}],
+  security_company: [{"key": "guard_post", "label": "Guard post", "purposes": ["guard_post"]}, {"key": "security_gate", "label": "Security gate", "purposes": ["security_gate"]}, {"key": "equipment_area", "label": "Equipment area", "purposes": ["equipment_area"]}],
+  site_association: [{"key": "common_area", "label": "Common area", "purposes": ["common_area"]}, {"key": "waste_collection", "label": "Waste collection area", "purposes": ["waste_collection"]}, {"key": "access_road", "label": "Access road", "purposes": ["access_road"]}],
   office: [
     { key: "entrance", label: "Entrance", purposes: ["entrance"] },
     { key: "reception", label: "Reception", purposes: ["reception"] },
@@ -93,6 +99,9 @@ const ZONES = {
 };
 
 const PROFILES = {
+  site_association: {"label": "Site association", "dayNoun": "operating day", "composer": "business", "period": {"rpc": "wl_site_period", "schema": "site-period-v1", "measure": "activity_episodes", "measureNote": "repeated observed activity is not unique people"}, "operationsTitle": "Common-area monitoring", "activityNoun": "observed area activity", "gapZones": [], "vehicleZones": [], "comparisonLabel": "Observed area activity", "home": ["attention", "timeline", "zones", "change"], "ask": [{"q": "Which configured areas had observed activity?", "needs": "zones"}, {"q": "What coverage gaps need attention?"}], "prohibited": ["attendance", "identity", "productivity", "sales", "inventory quantity", "individual misconduct"]},
+  security_company: {"label": "Security company", "dayNoun": "operating day", "composer": "business", "period": {"rpc": "wl_site_period", "schema": "site-period-v1", "measure": "activity_episodes", "measureNote": "repeated observed activity is not unique people"}, "operationsTitle": "Guard-post observations", "activityNoun": "observed area activity", "gapZones": [], "vehicleZones": [], "comparisonLabel": "Observed area activity", "home": ["attention", "timeline", "zones", "change"], "ask": [{"q": "Which configured areas had observed activity?", "needs": "zones"}, {"q": "What coverage gaps need attention?"}], "prohibited": ["attendance", "identity", "productivity", "sales", "inventory quantity", "individual misconduct"]},
+  dark_store: {"label": "Dark store", "dayNoun": "operating day", "composer": "business", "period": {"rpc": "wl_site_period", "schema": "site-period-v1", "measure": "activity_episodes", "measureNote": "repeated observed activity is not unique people"}, "operationsTitle": "Packing and dispatch", "activityNoun": "observed area activity", "gapZones": [], "vehicleZones": [], "comparisonLabel": "Observed area activity", "home": ["attention", "timeline", "zones", "change"], "ask": [{"q": "Which configured areas had observed activity?", "needs": "zones"}, {"q": "What coverage gaps need attention?"}], "prohibited": ["attendance", "identity", "productivity", "sales", "inventory quantity", "individual misconduct"]},
   office: {
     label: "Office", dayNoun: "working day", composer: "business",
     period: { rpc: "wl_office_period", schema: "office-period-v1", measure: "activity_detections", measureNote: "the same person can be seen many times" },

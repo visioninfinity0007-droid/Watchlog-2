@@ -1,5 +1,8 @@
 // Only verified non-negative, integral simultaneous view counts qualify.
 const groups={
+ dark_store:[["Packing area peak", ["packing"]], ["Dispatch area peak", ["dispatch"]], ["Order handover peak", ["order_handover"]]],
+ security_company:[["Guard post peak", ["guard_post"]], ["Security gate peak", ["security_gate"]], ["Equipment area peak", ["equipment_area"]]],
+ site_association:[["Common area peak", ["common_area"]], ["Waste collection area peak", ["waste_collection"]], ["Access road peak", ["access_road"]]],
  office:[["Reception peak",["reception"]],["Workspace peak",["workspace","office_floor"]],["Meeting room peak",["meeting_area"]]],
  school:[["Gate-area peak",["school_gate","main_gate","entrance"]],["Classroom peak",["classroom"]],["Common-area peak",["common_area","cafeteria","library","sports_area"]]],
  restaurant:[["Dining-view peak",["dining","dining_floor","outdoor_seating"]],["Kitchen-view peak",["kitchen"]],["Service-area peak",["service_area","cashier"]]],

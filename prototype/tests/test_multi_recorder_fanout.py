@@ -526,6 +526,7 @@ def test_corrupt_spool_row_on_b_degrades_only_b_and_a_keeps_uploading(tmp_path, 
     b = _prepared(tmp_path, "B", b_rid)
     b.context.local_id = "local-b"
     ingested, runtime_health = [], []
+    queued = {a_rid: threading.Event(), b_rid: threading.Event()}
 
     def idle(*_a, **_k):
         return None
@@ -535,6 +536,7 @@ def test_corrupt_spool_row_on_b_degrades_only_b_and_a_keeps_uploading(tmp_path, 
         if cfg.recorder_cloud_id == b_rid:
             _corrupt_row(cfg.spool_path)        # a row no JSON parser can read
         spool.add(_event(cfg.recorder_cloud_id))
+        queued[cfg.recorder_cloud_id].set()
         stop.wait()
 
     class Cloud:
@@ -553,6 +555,10 @@ def test_corrupt_spool_row_on_b_degrades_only_b_and_a_keeps_uploading(tmp_path, 
 
     def sleep(_seconds):
         ticks.append(1)
+        if len(ticks) == 1:
+            # This is a fault-isolation test, not a disk-speed benchmark.
+            # Let both real SQLite fixtures finish before testing uploads.
+            assert all(event.wait(5) for event in queued.values()), "fixture queue not ready"
         if len(ticks) > 4:
             raise KeyboardInterrupt
         real_sleep(0.05)

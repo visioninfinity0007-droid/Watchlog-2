@@ -116,6 +116,20 @@ function ReviewBlock({review,views,loadView,tz}){
   </section>;
 }
 
+function CustomerTicketStatus({siteId}){
+  const [state,setState]=useState({site:"",rows:null,error:false});
+  useEffect(()=>{let cancelled=false;if(!siteId)return;setState({site:siteId,rows:null,error:false});
+    supabase().rpc("wl_my_ticket_status",{p_site:siteId}).then(({data,error})=>{
+      if(!cancelled)setState({site:siteId,rows:error?null:(data||[]),error:!!error});
+    });return()=>{cancelled=true;};
+  },[siteId]);
+  if(!siteId)return null;
+  const same=state.site===siteId,rows=same?state.rows:null;
+  return <section aria-label="Service ticket status" className={styles.block}><h2>Service ticket status</h2>
+    {same&&state.error?<p className="ow-muted">Ticket status is unavailable.</p>:rows===null?<p role="status">Loading ticket status...</p>:rows.length===0?<p className="ow-muted">No service tickets are listed for this site.</p>:<div className="ow-rows">{rows.map(t=><div className="ow-row compact" key={t.id}><div className="ow-row-main"><h3>Service ticket #{t.id}</h3><p>{t.state==="under_review"?"Resolution under review":t.state==="closed"?"Closed":t.state==="cancelled"?"Cancelled":"Open"}</p>{t.resolution&&<p>{t.resolution}</p>}<div className="ow-row-meta"><span>Updated {when(t.updated_at,"Asia/Karachi")}</span></div></div></div>)}</div>}
+  </section>;
+}
+
 export default function CustomerIncidents(){
   const[email,setEmail]=useState("");
   const[sites,setSites]=useState([]);
@@ -300,6 +314,7 @@ export default function CustomerIncidents(){
     </>}>
     {error&&<Notice tone="bad">{error}</Notice>}
     {note&&<Notice>{note}</Notice>}
+    <CustomerTicketStatus key={siteId} siteId={siteId}/>
     {rows===null?<Loading label="Checking recent incidents"/>:rows.length===0&&error?<Empty title="Security information is unavailable.">Check monitoring coverage and try again.</Empty>:rows.length===0?<Empty title={"No incidents listed in the "+periodLabel+"."} action={<a className="ow-btn quiet small" href={withSite("/site-health/",siteId)}>Check monitoring coverage</a>}>Check monitoring coverage before treating this as a complete security picture.</Empty>:<>
       {lead&&<Lead tone={lead.tone} title={lead.title} body={lead.body}/>}
       <section className={styles.layout}>

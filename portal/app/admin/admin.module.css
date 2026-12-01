@@ -127,3 +127,5 @@ a.row:hover{background:color-mix(in srgb,var(--ow-violet) 4%,transparent)}
 .form textarea,.dangerBox textarea{min-height:64px}
 .card .card,.card .detailGrid,.card .tableWrap{margin-bottom:0}
 @media(max-width:760px){.card,.twoCol>.card,.twoCol>.card+.card{padding:14px}.detailGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.toolbar .field{width:100%}}
+
+.staffMain{max-width:1120px;margin:0 auto;padding:24px 16px;min-width:0}
