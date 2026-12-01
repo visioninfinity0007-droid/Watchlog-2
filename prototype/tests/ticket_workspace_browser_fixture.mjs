@@ -51,6 +51,8 @@ try{
    else{status=400;}
    payload=segmentRow;
   }
+  else if(key==="wl_my_ticket_delivery_status")payload={preferences:{enabled:false,minimum_severity:"attention",quiet_start:null,quiet_end:null,timezone:"UTC",urgent_override:false},devices:[],history:[]};
+  else if(key==="wl_my_ticket_delivery_preferences"){const p=JSON.parse(q.postData||"{}");payload={enabled:p.p_enabled,minimum_severity:p.p_minimum,timezone:p.p_timezone,urgent_override:p.p_urgent_override};}
   else if(key==="wl_my_ticket_alerts")payload=state==="assigned"?[{id:77,ticket_id:123,site_id:site,severity:"critical",kind:"assigned",created_at:now,read_at:alertRead}]:[];
   else if(key==="wl_my_ticket_alert_read"){const p=JSON.parse(q.postData||"{}");payload=String(p.p_alert)==="77";if(payload)alertRead=now;}
   else if(key==="wl_ticket_sla_get")payload=[{severity:"attention",ack_minutes:policyAck,resolution_minutes:120,configured:false},{severity:"critical",ack_minutes:5,resolution_minutes:30,configured:false}];
@@ -79,6 +81,7 @@ try{
  const change=async (text,value)=>check(await ev("(()=>{const l=[...document.querySelectorAll('label')].find(x=>x.textContent.startsWith("+JSON.stringify(text)+"));const el=l?.querySelector('select,input,textarea');if(!el)return false;const setter=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value').set;setter.call(el,"+JSON.stringify(value)+");el.dispatchEvent(new Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));return true})()"),"set "+text);
  await send("Page.navigate",{url:base+"/admin/tickets/"});
  check(await until("Incident #456"),"authorized ticket loads");
+ check(await until("No devices enrolled"),"delivery settings default to no enrolled devices");
  check(await until("No shift requirements configured"),"unknown roster coverage rendered");
  const datetime=v=>{const d=new Date(v);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
  await change("Shift label","Fixture Morning Shift");
@@ -117,7 +120,7 @@ try{
  check(evidenceWrites.length===1&&String(evidenceWrites[0].p_ticket)==="123"&&evidenceWrites[0].p_event==="654","exact evidence RPC");
  check(await until("Change saved."),"attachment receipt displayed");
 
- const dir=resolve("../qa/wl28-monitoring-workspace");await mkdir(dir,{recursive:true});
+ const dir=resolve("../qa/wl27-delivery-workspace");await mkdir(dir,{recursive:true});
  const desktop=await send("Page.captureScreenshot",{format:"png"});await writeFile(join(dir,"desktop.png"),Buffer.from(desktop.data,"base64"));
  await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
  await wait(500);check(await ev("document.documentElement.scrollWidth<=innerWidth+1"),"mobile no document overflow");
@@ -141,6 +144,8 @@ try{
  check(await until("Fixture Morning Shift"),"check-out refreshed");
  await click("View shift");check(await until("Handover awaiting acceptance"),"handover awaits supervisor");
 
+ await send("Page.navigate",{url:base+"/admin/tickets/?site="+site+"&ticket=123"});check(await until("Action history"),"authorized ticket deep link opens");
+ await send("Page.navigate",{url:base+"/admin/tickets/?site="+other+"&ticket=123"});check(await until("Requested site is not available"),"unauthorized site link rejected");
  check(errors.length===0,"no runtime exceptions");check(unexpected.length===0,"all API calls used fixtures");
  console.log("TICKET WORKSPACE BROWSER ACCEPTANCE",dir);
 }finally{ws?.close();chrome.kill();server.close();await wait(500);await rm(profile,{recursive:true,force:true}).catch(()=>{});}

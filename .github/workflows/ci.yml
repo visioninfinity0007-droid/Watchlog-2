@@ -47,6 +47,8 @@ jobs:
         run: python -m pytest prototype/tests/test_multi_recorder_initial_install.py prototype/tests/test_setup_gui_multi_recorder_flow.py prototype/tests/test_manage_recorders_retained_events.py prototype/tests/test_installer_child_wiring.py prototype/tests/test_setup_unknown_recorder_identity.py -q
       - name: Phase A model + store tests (health/coverage/inventory/nvr/camera/reconcile/store/faults)
         run: python -m pytest prototype/tests/test_health_model.py prototype/tests/test_coverage_model.py prototype/tests/test_inventory_model.py prototype/tests/test_nvr_health.py prototype/tests/test_camera_health.py prototype/tests/test_reconcile_model.py prototype/tests/test_health_store.py prototype/tests/test_recording_model.py prototype/tests/test_recording_health.py prototype/tests/test_recorder_storage_truth.py prototype/tests/test_recording_current_truth.py prototype/tests/test_reconcile_split.py prototype/tests/test_fault_model.py prototype/tests/test_apply_migrations.py -q
+      - name: Ticket delivery worker (offline fixtures)
+        run: python -m pytest prototype/tests/test_ticket_delivery.py -q
       - name: Warehouse integration contract (offline fixtures)
         run: python -m pytest prototype/tests/test_warehouse_integration.py -q
       - name: WordPress PHP syntax
@@ -658,6 +660,8 @@ jobs:
         run: python prototype/tests/e2e_industry_profiles_pg.py
       - name: Monitoring roster and handover authorization
         run: python prototype/tests/e2e_monitoring_shifts_pg.py
+      - name: Ticket outbound delivery authorization and retry contract
+        run: python prototype/tests/e2e_ticket_delivery_pg.py
       - name: Shared review context — every run reads earlier verdicts, hourly summaries, camera patterns and notes (0185)
         run: python prototype/tests/e2e_review_context_pg.py
       - name: Incidents from detections — restricted areas and after hours by site hours, review closes the loop (0186, 0188)
