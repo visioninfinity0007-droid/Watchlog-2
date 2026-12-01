@@ -6,7 +6,7 @@ recovery RPC contract, Hikvision terminal search errors, stream liveness, last_l
 burst clocks, event time, targets, auth downgrade...) that no CI step ran, so a regression in
 any of them could merge green, and their results were "locally proven" at best.
 
-A test file counts as run when a path or glob in ci.yml (or in a shell script ci.yml runs)
+A test file counts as run when a path or glob in ci.yml or the unconditional WL36 acceptance workflow (or a shell script they run)
 matches it. Files that no CI step ran on origin/main 6488bab are listed below so this guard
 could land without changing what CI covers for them; a NEW unreferenced file fails here. A
 listed file that CI starts running must leave the list.
@@ -20,6 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 TESTS = ROOT / "prototype" / "tests"
 CI = ROOT / ".github" / "workflows" / "ci.yml"
+WL36_CI = CI.with_name("wl36-shadow-ci.yml")
 
 # test_*.py files no ci.yml step ran on origin/main 6488bab (live-cloud, Windows-only or manual
 # tests among them). Do not add to this list: run a new test in CI instead.
@@ -40,9 +41,21 @@ _PATH = re.compile(r"prototype/tests/[A-Za-z0-9_*?\[\]./-]+\.(?:py|sh)")
 
 
 def _ci_patterns() -> set[str]:
-    """Every prototype/tests path or glob named by ci.yml or by a test script it runs."""
+    """Every test path named by main CI or the unconditional dedicated acceptance workflow."""
+    import yaml
     texts = [CI.read_text(encoding="utf-8")]
-    patterns = set(_PATH.findall(texts[0]))
+    if WL36_CI.exists():
+        dedicated = yaml.safe_load(WL36_CI.read_text(encoding="utf-8"))
+        # PyYAML parses the YAML 1.1 key `on` as True.
+        triggers = dedicated.get("on", dedicated.get(True, {}))
+        assert "pull_request" in triggers and triggers["pull_request"] in (None, {}), "WL36 must run on every PR"
+        for job in dedicated["jobs"].values():
+            assert not job.get("if") and not job.get("continue-on-error"), "WL36 acceptance must be mandatory"
+            for step in job["steps"]:
+                if "run" in step:
+                    assert not step.get("if") and not step.get("continue-on-error"), "WL36 test step must run"
+                    texts.append(step["run"])
+    patterns = set(_PATH.findall("\n".join(texts)))
     for script in sorted(p for p in patterns if p.endswith(".sh")):
         path = ROOT / script
         if path.exists():
