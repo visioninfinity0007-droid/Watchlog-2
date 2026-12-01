@@ -183,11 +183,26 @@ def main():
             check(not one("select wl36_dispatch_receipt(%s,'hour',%s,null)",site_b,start)["found"],"foreign site cannot receive another site's receipt")
             check(denied("select wl36_dispatch_receipt(%s,'day',%s,%s)",site,start,day),"invalid stage scope rejected")
             check("summary" not in dayrec and "inputs" not in dayrec and "observations" not in dayrec,"dispatcher receipt contains no customer content")
+            p=one("select wl36_preview_business_measurements(%s,%s)",site,day)
+            check(p["ok"] and p["shadow"] and p["status"]=="provisional" and p["receipt_id"]==ds["receipt_id"],"preview tied to current saved daily receipt")
+            bm=p["business_measurements"]
+            check(bm["schema"]=="business-measurements-v1" and bm["site_id"]==str(site) and bm["date"]==str(day),"canonical customer report schema and exact scope")
+            rows={row["key"]:row for row in bm["measurements"]}
+            check(rows["view_peak:"+str(cam)]["value"]==6 and rows["view_sample_avg:"+str(cam)]["value"]==4 and rows["view_peak:"+str(cam)]["denominator"]==3,"canonical measurements use frozen weighted observations")
+            check(not bm["coverage"]["known"] and bm["coverage"]["coverage_ratio"] is None,"review sample count never converted into monitoring coverage")
+            check(p["custom_metrics"][0]["value"] is None,"unsupported customer analytics remain unknown")
+            check(not one("select wl36_preview_business_measurements(%s,%s)",site_b,day)["ok"],"preview cannot retrieve foreign site receipt")
+            execute("update cameras set image_review_excluded=true where id=%s",cam)
+            check(one("select wl36_preview_business_measurements(%s,%s)",site,day)["reason"]=="configuration_changed_or_mixed","camera permission change invalidates preview")
+            execute("update cameras set image_review_excluded=false where id=%s",cam)
+            check(one("select wl36_preview_business_measurements(%s,%s)",site,day)["ok"],"unchanged configuration preserves canonical preview")
+
 
             execute("select set_config('request.jwt.claims',%s,true)",json.dumps({"sub":str(uid),"role":"authenticated"}))
             execute("set local role authenticated")
             check(denied("select wl36_claim_interval(%s,%s)",site,hour),"customer cannot invoke reviewer claims")
             check(denied("select count(*) from wl36_interval_jobs"),"direct table read denied")
+            check(denied("select wl36_preview_business_measurements(%s,%s)",site,day),"unreleased shadow preview not customer accessible")
             execute("reset role")
             print(f"{len(checks)}/{len(checks)} WL36 integration checks passed",flush=True)
         finally:
