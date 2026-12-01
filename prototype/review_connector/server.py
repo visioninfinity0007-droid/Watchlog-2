@@ -434,6 +434,66 @@ def _room(o: dict) -> dict:
     return {"camera": str(o.get("camera")), "people_max": o.get("people_max"), "people_avg": o.get("people_avg")}
 
 
+
+# WL-36 shadow path: never enable against production before migration/field acceptance.
+# It does not replace legacy reviews, reports, or tickets.
+def _wl36_enabled():
+    if os.environ.get("WL36_SHADOW_ENABLED") != "1":
+        raise ValueError("WL36 shadow review disabled")
+
+@mcp.tool(annotations=WRITE)
+async def wl36_claim(site_id: str, interval_start_utc: str) -> dict:
+    """Shadow only. Claim a settled interval and its immutable all-eligible-image manifest.
+    Load get_rules before review. Do not treat a manifest as continuous camera coverage."""
+    _wl36_enabled()
+    return await _call("select public.wl36_claim_interval(%s::uuid,%s::timestamptz)", site_id, interval_start_utc)
+
+@mcp.tool(annotations=WRITE)
+async def wl36_next_images(site_id: str, job_id: str, claim_token: str) -> list:
+    """Shadow only. Retrieve the next at most six pending authorized views.
+    Inspect returned images. Save clear visible counts or null for unclear evidence before continuing."""
+    _wl36_enabled()
+    refs = await _call("select public.wl36_next_frames(%s::uuid,%s::uuid,%s::uuid)", site_id, job_id, claim_token)
+    if not isinstance(refs, list):
+        raise ValueError("Invalid manifest page")
+    if not refs:
+        return ["No pending references. Finish only when all delivered views are saved."]
+    ids = [int(r["event_id"]) for r in refs]
+    views = await get_stills(ids)
+    # Derive availability from the trusted retrieval code, not the model's assertions.
+    available = set()
+    for i, v in enumerate(views[:-1]):
+        if isinstance(v, str) and v.startswith("event_id ") and " | status: available | " in v and isinstance(views[i+1], Image):
+            available.add(int(v.split(" | ", 1)[0].split()[1]))
+    result = await _call("select public.wl36_note_delivery(%s::uuid,%s::uuid,%s::uuid,%s::jsonb)",
+                         site_id, job_id, claim_token, json.dumps([{"event_id": i, "available": i in available} for i in ids]))
+    if not result or not result.get("ok"):
+        raise ValueError("WL36 delivery receipt unavailable")
+    return [json.dumps(refs)] + views
+
+@mcp.tool(annotations=WRITE)
+async def wl36_save_image_observations(site_id: str, job_id: str, claim_token: str, observations: list[dict]) -> dict:
+    """Shadow only. For each actually inspected, available image provide event_id, aggregate
+    visible people count or null when unclear, and optional factual owner-language note.
+    No identities, demographics, attendance or inferred intent. Never count unavailable views."""
+    _wl36_enabled()
+    return await _call("select public.wl36_save_frames(%s::uuid,%s::uuid,%s::uuid,%s::jsonb)",
+                       site_id, job_id, claim_token, json.dumps(observations))
+
+@mcp.tool(annotations=WRITE)
+async def wl36_finalize_interval(site_id: str, job_id: str, claim_token: str) -> dict:
+    """Shadow only. Finalize a manifest after all pages are saved; incomplete views are not zero."""
+    _wl36_enabled()
+    return await _call("select public.wl36_finish_interval(%s::uuid,%s::uuid,%s::uuid)", site_id, job_id, claim_token)
+
+@mcp.tool(annotations=READ)
+async def wl36_hour_inputs(site_id: str, hour_start_utc: str) -> dict:
+    """Shadow only. Read four quarter-hour receipts and deterministic per-camera occupancy.
+    This is provisional and does not include fully integrated custom metrics; no image reads."""
+    _wl36_enabled()
+    return await _call("select public.wl36_read_hour(%s::uuid,%s::timestamptz)", site_id, hour_start_utc)
+
+
 @mcp.tool(annotations=WRITE)
 async def claim_hour(site_id: str, hour_start_utc: str) -> dict:
     """Claim one completed hour. A complete or pre-existing legacy review is not overwritten."""
