@@ -46,6 +46,26 @@ def redact(text) -> str:
     return (lines[0] if lines else "")[:160]
 
 
+def redact_recorder_error(error, cfg) -> str:
+    """Strip known credential values as well as URL/IP patterns from recorder errors."""
+    text = str(error or "")
+    from urllib.parse import quote, quote_plus
+    secrets = set()
+    for name in ("nvr_username", "nvr_password"):
+        value = str(getattr(cfg, name, "") or "")
+        if value:
+            secrets.update((value, quote(value, safe=""), quote_plus(value, safe="")))
+    # Redact URLs and addresses before literal replacement: a short login value
+    # must not break the URL matcher and expose the rest of the URL.
+    text = _URL_RE.sub("[url]", text)
+    text = _CRED_RE.sub("[redacted]", text)
+    text = _IP_RE.sub("[ip]", text)
+    if secrets:
+        pattern = "|".join(re.escape(value) for value in sorted(secrets, key=len, reverse=True))
+        text = re.sub(pattern, "[redacted]", text)
+    return redact(text)
+
+
 def _classify_probe_error(e: Exception):
     """(reachable, auth_ok, state, reason) from a probe failure. Structured driver errors
     are authoritative; a bare DriverError is classified by message as a fallback."""

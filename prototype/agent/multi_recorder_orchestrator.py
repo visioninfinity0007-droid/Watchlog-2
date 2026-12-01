@@ -17,6 +17,7 @@ import time
 from dataclasses import dataclass, field
 
 import capability_sync
+import nvr_health
 import recorder_registry
 import recorder_runtime
 
@@ -389,7 +390,7 @@ def probe_and_sync_recorder(cloud, state: dict,
             channels=[],
             capabilities=None,
             camera_mapping=None,
-            error=f"{type(exc).__name__}: {str(exc).splitlines()[0][:160]}",
+            error=f"{type(exc).__name__}: {nvr_health.redact_recorder_error(exc,ctx.config)}",
         )
     finally:
         if driver is not None:
@@ -406,7 +407,7 @@ def _probe_into(slot: PreparedRecorder, cloud, state: dict, open_driver_fn) -> N
         result = PreparedRecorder(
             context=slot.context, device=None, channels=[], capabilities=None,
             camera_mapping=None,
-            error=f"{type(exc).__name__}: {str(exc).splitlines()[0][:160] if str(exc) else ''}",
+            error=f"{type(exc).__name__}: {nvr_health.redact_recorder_error(exc,slot.context.config)}",
         )
     slot._resolve(result)
 

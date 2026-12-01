@@ -584,7 +584,16 @@ def _connect_recorder(cfg: Config, base_url: str):
     if cfg.nvr_driver in ("auto", ""):
         return autodetect(base_url, cfg.nvr_username, cfg.nvr_password, log=log)
     driver = build(cfg.nvr_driver, base_url, cfg.nvr_username, cfg.nvr_password)
-    return driver, driver.probe()
+    try:
+        return driver, driver.probe()
+    except Exception:
+        # Failed probes do not transfer ownership to the caller. Close the
+        # failed session before the next port or reconnect attempt.
+        try:
+            driver.close()
+        except Exception:
+            pass
+        raise
 
 
 def _fingerprint_serial(identity_fingerprint) -> str | None:
@@ -599,11 +608,16 @@ def require_recorder_identity(cfg, info) -> None:
 
     The recorder's address is operational configuration, not its identity (contract
     sections 3, 8, 12): after an address swap another recorder that accepts the same login
-    can answer there. Unknown stays unknown: with no saved or no reported serial nothing
-    is refused."""
+    can answer there. An unpinned recorder remains compatible with older hardware,
+    but a recorder with a saved serial must prove that same serial before any
+    runtime camera, event, health or evidence operation can use the session."""
     expected = _fingerprint_serial(getattr(cfg, "recorder_identity_fingerprint", None))
     observed = str(getattr(info, "serial", "") or "").strip().upper() or None
-    if expected and observed and expected != observed:
+    if expected and not observed:
+        raise RecorderIdentityMismatch(
+            "the device at this recorder's address did not report its saved serial number; "
+            "recorder identity is unverified; confirm the recorder in Setup")
+    if expected and expected != observed:
         raise RecorderIdentityMismatch(
             "the device at this recorder's address reports a different serial number than "
             "the saved recorder; it is not monitored until Setup confirms the recorder")
@@ -662,7 +676,7 @@ def _open_driver_unverified(cfg: Config):
                 if attempts >= RECORDER_PROBE_MAX_ATTEMPTS:
                     break
                 attempts += 1
-                log(f"recorder: configured URL failed; trying {cand['base_url']}")
+                log(f"recorder: configured URL failed; trying {cand['scheme']} port {cand['port']} on the configured host")
                 try:
                     return _connect_recorder(cfg, cand["base_url"])
                 except DriverError as alt:
