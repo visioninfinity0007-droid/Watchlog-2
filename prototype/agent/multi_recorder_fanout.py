@@ -480,17 +480,17 @@ def run(base_cfg, state: dict, cloud, *, once: bool, prepared_recorders,
     analytic = worker_supervisor.supervised(
         "analytics", analytics_worker,
         args=(base_cfg, state, shared_detector, stop, authority),
-        cfg=base_cfg, stop=stop, name="analytics-site",
+        cfg=base_cfg, stop=stop, name="analytics-site", enabled=bool(getattr(base_cfg, "analytics_enabled", False)),
     )
     archive = worker_supervisor.supervised(
         "archive", archive_worker,
         args=(base_cfg, state, stop, authority, shared_detector),
-        cfg=base_cfg, stop=stop, name="archive-site",
+        cfg=base_cfg, stop=stop, name="archive-site", enabled=bool(getattr(base_cfg, "analytics_enabled", False)),
     )
     sitectl = worker_supervisor.supervised(
         "site_control", core.command_worker,
         args=(base_cfg, state, cloud, stop),
-        cfg=base_cfg, stop=stop, name="sitecontrol-site",
+        cfg=base_cfg, stop=stop, name="sitecontrol-site", enabled=bool(getattr(base_cfg, "site_control_enabled", False)),
     )
 
     restart = {}

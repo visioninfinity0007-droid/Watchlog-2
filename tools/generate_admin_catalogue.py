@@ -3,7 +3,7 @@ import re,json,yaml
 root=Path(__file__).resolve().parents[1]
 catalogue={}
 lines=["# Industry intelligence dictionary","", "Canonical semantic catalogue. Status describes implementation capability, not data availability at any site. Never display raw detection totals as customer KPIs. Use approved site context and the governed report window, local timezone, coverage and configured camera purposes. Null means unknown.", ""]
-for industry in ("office","school","restaurant","retail","factory","warehouse"):
+for industry in ("office","school","restaurant","retail","factory","warehouse","dark_store","security_company","site_association"):
  p=root/"ai-harness"/"site-types"/(industry+".yaml")
  src=p.read_text(encoding="utf-8")
  # Quote comma-containing flow-map strings; preserve every word and status.
@@ -25,5 +25,5 @@ for industry in ("office","school","restaurant","retail","factory","warehouse"):
  catalogue[industry]=metrics
  lines.append("")
 (root/"portal/app/admin/capability-catalogue.generated.json").write_text(json.dumps(catalogue,indent=2,ensure_ascii=False)+"\n",encoding="utf-8")
-(root/"docs/production/INDUSTRY_INTELLIGENCE_DICTIONARY.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
-print("Regenerated",sum(map(len,catalogue.values())),"metrics from six source policies")
+(root/"docs/production/INDUSTRY_INTELLIGENCE_DICTIONARY.md").write_text("\n".join(lines).rstrip()+"\n",encoding="utf-8")
+print("Regenerated",sum(map(len,catalogue.values())),"metrics from source policies")

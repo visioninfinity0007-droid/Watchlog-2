@@ -200,10 +200,19 @@ REDEFINED_LATER = {
     # The original 0144/0145 files remain pinned above. Later approved migrations
     # extend school camera roles, correct owner overview counts, and revise the
     # notification review model. Keep the original ACL/search-path assertions.
-    "wl_analytics_valid_purpose(text)": ("0235_school_site_type.sql", "0596780e704ae0be5c6773005103544b"),
+    # 0269 extends the configured camera-purpose allowlist; original ACL and search path remain pinned.
+    "wl_analytics_valid_purpose(text)": ("0269_industry_profiles.sql", "8c571e13151afb38b96cb4c33a97de2d"),
     "wl_portal_overview(integer)": ("0224_one_alert_count_one_camera_status.sql", "6f19e1cf7533c4a5e595e43ef7b1e4a2"),
     "wl_notifications(uuid,integer)": ("0228_audit_13nov.sql", "c7eb8391df14df9c62c5466a880eb833"),
 }
+
+
+def test_current_camera_purpose_body_matches_explicit_pin():
+    name, expected = REDEFINED_LATER["wl_analytics_valid_purpose(text)"]
+    body = re.search(r"create or replace function public\.wl_analytics_valid_purpose\(p text\).*?\$\$(.*?)\$\$;", _text(name), re.S)
+    assert body and hashlib.md5(body[1].encode("utf-8")).hexdigest() == expected
+    # The independent SQL integration suite checks actual role acceptance;
+    # the old production-file checks and all original grants remain unchanged.
 
 
 def _pg_check() -> None:

@@ -167,3 +167,41 @@ Source: ai-harness/site-types/warehouse.yaml
 | shipment_throughput | Not specified in policy; validate before use | external_data_required | requires WMS/dispatch records | Not specified in policy; validate before use |
 | orders_or_tonnes | Not specified in policy; validate before use | external_data_required | requires WMS/ERP/weighbridge data | Not specified in policy; validate before use |
 | attendance | Not specified in policy; validate before use | external_data_required | requires HR/access-control records | Not specified in policy; validate before use |
+
+## Dark_Store
+
+Source: ai-harness/site-types/dark_store.yaml
+
+| Metric | Semantic definition | Implementation | Source / prerequisites | Limitations |
+|---|---|---|---|---|
+| view_peak | Maximum people seen at once in one configured view in a completed window | derivable | Governed per-view occupancy measurements | Never call: unique_people, attendance, site_total |
+| monitoring_coverage | Verified monitoring coverage; unknown gaps remain unknown | implemented | Governed business-day coverage | Not specified in policy; validate before use |
+| attention_items | Evidence-backed authorized incidents and exceptions | implemented | Existing incident and attention records | Not specified in policy; validate before use |
+| order_handover | Approved order-event mapping and evidence verification | field_gated | Approved order-event mapping and evidence verification | Never call: identity, attendance, misconduct |
+| stock_discrepancy | Authorized warehouse or ERP records | field_gated | Authorized warehouse or ERP records | Never call: identity, attendance, misconduct |
+| bottleneck | Calibrated zone and approved threshold | field_gated | Calibrated zone and approved threshold | Never call: identity, attendance, misconduct |
+
+## Security_Company
+
+Source: ai-harness/site-types/security_company.yaml
+
+| Metric | Semantic definition | Implementation | Source / prerequisites | Limitations |
+|---|---|---|---|---|
+| view_peak | Maximum people seen at once in one configured view in a completed window | derivable | Governed per-view occupancy measurements | Never call: unique_people, attendance, site_total |
+| monitoring_coverage | Verified monitoring coverage; unknown gaps remain unknown | implemented | Governed business-day coverage | Not specified in policy; validate before use |
+| attention_items | Evidence-backed authorized incidents and exceptions | implemented | Existing incident and attention records | Not specified in policy; validate before use |
+| post_occupancy_rate | Validated sampled guard-post zone coverage and clear views | field_gated | Validated sampled guard-post zone coverage and clear views | Never call: identity, attendance, misconduct |
+| uniform_compliance | Approved visible equipment criteria and human verification | field_gated | Approved visible equipment criteria and human verification | Never call: identity, attendance, misconduct |
+| equipment_exception | Human verified exception with evidence | field_gated | Human verified exception with evidence | Never call: identity, attendance, misconduct |
+
+## Site_Association
+
+Source: ai-harness/site-types/site_association.yaml
+
+| Metric | Semantic definition | Implementation | Source / prerequisites | Limitations |
+|---|---|---|---|---|
+| view_peak | Maximum people seen at once in one configured view in a completed window | derivable | Governed per-view occupancy measurements | Never call: unique_people, attendance, site_total |
+| monitoring_coverage | Verified monitoring coverage; unknown gaps remain unknown | implemented | Governed business-day coverage | Not specified in policy; validate before use |
+| attention_items | Evidence-backed authorized incidents and exceptions | implemented | Existing incident and attention records | Not specified in policy; validate before use |
+| waste_collection_exception | Written common-area permission and verified evidence | field_gated | Written common-area permission and verified evidence | Never call: identity, attendance, misconduct |
+| common_area_incident | Approved purpose and human-reviewed incident | field_gated | Approved purpose and human-reviewed incident | Never call: identity, attendance, misconduct |

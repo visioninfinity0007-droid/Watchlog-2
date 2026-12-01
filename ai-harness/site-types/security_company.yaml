@@ -1,0 +1,106 @@
+version: 1
+id: security_company
+status: PARTIAL
+kind: site_type
+purpose: Guard-post observations in explicitly authorized zones; aggregate observations
+  only.
+working_day:
+  yesterday_rule: Use the latest completed configured operating day.
+  incomplete_day_rule: Do not present an unfinished day as complete.
+camera_roles:
+  guard_post:
+    purpose: Guard post
+    allowed_outputs:
+    - person_activity
+    - view_peak
+    - coverage
+    forbidden_outputs:
+    - identity
+    - attendance
+    - productivity
+    - misconduct
+    - exact_stock
+  security_gate:
+    purpose: Security gate
+    allowed_outputs:
+    - person_activity
+    - view_peak
+    - coverage
+    forbidden_outputs:
+    - identity
+    - attendance
+    - productivity
+    - misconduct
+    - exact_stock
+  equipment_area:
+    purpose: Equipment area
+    allowed_outputs:
+    - person_activity
+    - view_peak
+    - coverage
+    forbidden_outputs:
+    - identity
+    - attendance
+    - productivity
+    - misconduct
+    - exact_stock
+metric_definitions:
+  view_peak:
+    definition: Maximum people seen at once in one configured view in a completed
+      window
+    never_call:
+    - unique_people
+    - attendance
+    - site_total
+  monitoring_coverage:
+    definition: Verified monitoring coverage; unknown gaps remain unknown
+  attention_items:
+    definition: Evidence-backed authorized incidents and exceptions
+  post_occupancy_rate:
+    definition: Validated sampled guard-post zone coverage and clear views
+    never_call:
+    - identity
+    - attendance
+    - misconduct
+  uniform_compliance:
+    definition: Approved visible equipment criteria and human verification
+    never_call:
+    - identity
+    - attendance
+    - misconduct
+  equipment_exception:
+    definition: Human verified exception with evidence
+    never_call:
+    - identity
+    - attendance
+    - misconduct
+metric_status:
+  view_peak:
+    status: derivable
+    evidence: Governed per-view occupancy measurements
+  monitoring_coverage:
+    status: implemented
+    evidence: Governed business-day coverage
+  attention_items:
+    status: implemented
+    evidence: Existing incident and attention records
+  post_occupancy_rate:
+    status: field_gated
+    evidence: Validated sampled guard-post zone coverage and clear views
+  uniform_compliance:
+    status: field_gated
+    evidence: Approved visible equipment criteria and human verification
+  equipment_exception:
+    status: field_gated
+    evidence: Human verified exception with evidence
+owner_questions:
+- Which configured areas had observed activity?
+- Which coverage gaps need attention?
+prohibited_interpretations:
+- No identification or individual attendance
+- No automatic disciplinary decisions or misconduct inference
+- No sales or exact inventory from camera images
+truth_boundaries:
+- Only configured camera roles and qualified observations may be reported.
+- Missing or unclear evidence is unknown, never zero.
+- Peak counts are single-view observations, not unique people or continuous coverage.

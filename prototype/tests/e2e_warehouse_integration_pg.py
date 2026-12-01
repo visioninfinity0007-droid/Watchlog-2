@@ -1,0 +1,100 @@
+"""Isolated PG warehouse contract: no provider connection, all fixture writes rolled back."""
+import os,json
+import psycopg
+from psycopg.types.json import Jsonb
+
+def main():
+    with psycopg.connect(host=os.environ["SUPABASE_DB_HOST"],port=os.environ["SUPABASE_DB_PORT"],
+        user=os.environ["SUPABASE_DB_USER"],password=os.environ["SUPABASE_DB_PASSWORD"],
+        dbname=os.environ["SUPABASE_DB_NAME"]) as conn, conn.cursor() as c:
+        def one(sql,*args):
+            return c.execute(sql,args or None).fetchone()[0]
+        def role_call(role,uid,sql,*args,denied=False):
+            c.execute("savepoint actor")
+            c.execute("select set_config('request.jwt.claims',%s,true)",(json.dumps({"sub":str(uid),"role":role}) if uid else json.dumps({"role":role}),))
+            assert role in ("authenticated","service_role","anon")
+            c.execute("set local role "+role)
+            try:
+                result=one(sql,*args)
+            except psycopg.Error:
+                c.execute("rollback to savepoint actor")
+                c.execute("release savepoint actor")
+                if not denied: raise
+                return None
+            c.execute("reset role")
+            c.execute("release savepoint actor")
+            assert not denied,"unexpected allowed operation"
+            return result
+        def auth(uid,sql,*args,**kw):return role_call("authenticated",uid,sql,*args,**kw)
+        def svc(sql,*args,**kw):return role_call("service_role",None,sql,*args,**kw)
+        try:
+            admin,a,b=[one("insert into auth.users(email) values(%s) returning id",x+"@warehouse.test") for x in ("admin","a","b")]
+            c.execute("insert into platform_admins(user_id,role) values(%s,'platform_owner')",(admin,))
+            t=auth(a,"select wl_bootstrap_tenant(%s,%s)","Warehouse A","Site A")
+            u=auth(b,"select wl_bootstrap_tenant(%s,%s)","Warehouse B","Site B")
+            tenant,other=t["tenant_id"],u["tenant_id"]
+            site=one("select id from sites where tenant_id=%s",tenant)
+            other_site=one("select id from sites where tenant_id=%s",other)
+            config="select wl_platform_warehouse_configure(%s,%s,%s,%s)"
+            claim="select wl_warehouse_claim(%s,%s)"
+            commit="select wl_warehouse_commit(%s,%s,%s,%s,%s,%s,%s,%s)"
+            fail="select wl_warehouse_fail(%s,%s,%s)"
+            health="select wl_my_warehouse_health(%s)"
+            auth(a,config,site,"fixture",True,"verified fixture",denied=True)
+            x=auth(admin,config,site,"fixture",False,"configure fixture")
+            key=x["id"]
+            assert svc(claim,key,"fixture") is None
+            auth(admin,config,site,"fixture",True,"authorize fixture")
+            auth(a,claim,key,"fixture",denied=True)
+            role_call("anon",None,health,site,denied=True)
+            auth(b,health,site,denied=True)
+            auth(a,"select count(*) from warehouse_source_records",denied=True)
+            svc("select count(*) from warehouse_integrations",denied=True)
+            assert svc(claim,key,"wrong") is None
+            lease=svc(claim,key,"fixture")
+            assert lease["site_id"]==str(site) and lease["tenant_id"]==str(tenant)
+            assert svc(claim,key,"fixture") is None
+            def rec(src="receipt-1",rev=1,qty="2.00",**kw):
+                d=dict(source_id=src,revision=rev,kind="goods_received",occurred_at="2026-12-01T12:30:00+05:00",
+                       state="received",zone_ref="loading-a",quantity=qty,unit="carton")
+                d.update(kw);return d
+            def send(l,rows,nxt,**kw):
+                return svc(commit,key,kw.get("tenant",tenant),kw.get("site",site),l["lease_token"],l["cursor"],nxt,False,Jsonb(rows),denied=kw.get("denied",False))
+            send(lease,[rec()],"c1",tenant=other,site=other_site,denied=True)
+            send(lease,[rec(password="fixture")],"c1",denied=True)
+            send(lease,[rec(occurred_at="2026-12-01T12:30:00")],"c1",denied=True)
+            assert send(lease,[rec()],"c1")["inserted"]==1
+            send(lease,[rec()],"c2",denied=True)
+            l=svc(claim,key,"fixture")
+            assert l["cursor"]=="c1"
+            assert send(l,[rec(qty="2"),rec(rev=2,qty="3")],"c2")["inserted"]==1
+            l=svc(claim,key,"fixture")
+            send(l,[rec("receipt-2"),rec(qty="999")],"c3",denied=True)
+            assert one("select count(*) from warehouse_source_records where integration_id=%s",key)==2
+            assert one("select cursor from warehouse_integrations where id=%s",key)=="c2"
+            send(l,[rec("receipt-3")],"c1",denied=True)
+            send(l,[rec(rev=3,kind="dispatch")],"c3",denied=True)
+            assert svc(fail,key,l["lease_token"],"retry") is True
+            assert svc(claim,key,"fixture") is None
+            assert one("select cursor from warehouse_integrations where id=%s",key)=="c2"
+            c.execute("update warehouse_integrations set retry_at=clock_timestamp()-interval '1 second' where id=%s",(key,))
+            l=svc(claim,key,"fixture")
+            c.execute("update warehouse_integrations set lease_until=clock_timestamp()-interval '1 second' where id=%s",(key,))
+            send(l,[rec("expired")],"c3",denied=True)
+            replacement=svc(claim,key,"fixture")
+            assert replacement["lease_token"]!=l["lease_token"]
+            assert send(replacement,[rec("receipt-2")],"c3")["inserted"]==1
+            h=auth(a,health,site)[0]
+            assert h["state"]=="ok" and h["source_window_completeness"]=="unknown"
+            assert not set(h)&{"cursor","lease_token","provider_ref","tenant_id"}
+            assert auth(b,health,other_site)==[]
+            l=svc(claim,key,"fixture")
+            auth(admin,config,site,"fixture",False,"disable fixture")
+            send(l,[rec("disabled")],"c4",denied=True)
+            assert one("select cursor from warehouse_integrations where id=%s",key)=="c3"
+            assert one("select count(*) from warehouse_source_records where integration_id=%s",key)==3
+            print("PASS: config authorization/audit path, tenant isolation, private grants, exclusive leases, cursor replay, strict record normalization, atomic conflicts, retry, expiry, disabled integration, customer-safe health")
+        finally:
+            conn.rollback()
+if __name__=="__main__":
+    main()
