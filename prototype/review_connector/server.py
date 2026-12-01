@@ -555,6 +555,14 @@ def _wl36_enabled(site_id: str):
         raise ValueError("WL36 shadow review disabled for this site")
 
 @mcp.tool(annotations=READ)
+async def wl36_interval_workload(site_id: str, interval_start_utc: str) -> dict:
+    """Shadow pilot only. Report exact eligible reference count and remaining six-image
+    batches without transferring images. This does not predict coverage or model accuracy."""
+    _wl36_enabled(site_id)
+    return await _call("select public.wl36_interval_workload(%s::uuid,%s::timestamptz)", site_id, interval_start_utc)
+
+
+@mcp.tool(annotations=READ)
 async def wl36_scheduled_jobs(stage: str) -> dict:
     """Shadow pilot only. Return server-derived due jobs and at most two older recovery
     candidates total, oldest first. Use this in regular ChatGPT scheduled tasks.
