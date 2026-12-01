@@ -429,6 +429,111 @@ async def get_stills(event_ids: list[int]) -> list:
     return out
 
 
+
+# Optional, read-only dispatcher interface. Separate from ChatGPT's OAuth session.
+# A separately provisioned high-entropy token (only its SHA256 digest on the server)
+# and explicit site allow-list are both required. Disabled by default.
+def _wl36_dispatch_sites(request: Request) -> set[str]:
+    if os.environ.get("WL36_SHADOW_ENABLED") != "1" or os.environ.get("WL36_DISPATCH_ENABLED") != "1":
+        return set()
+    digest = os.environ.get("WL36_DISPATCH_TOKEN_SHA256", "")
+    header = request.headers.get("authorization", "")
+    if len(digest) != 64 or not header.startswith("Bearer ") or len(header) > 512:
+        return set()
+    candidate = header.removeprefix("Bearer ")
+    if len(candidate) < 32 or not secrets.compare_digest(hashlib.sha256(candidate.encode()).hexdigest(), digest):
+        return set()
+    return {value.strip() for value in os.environ.get("WL36_DISPATCH_SITE_IDS", "").split(",") if value.strip()}
+
+
+def _wl36_reply(payload: dict, status: int = 200) -> Response:
+    return Response(json.dumps(payload), status_code=status, media_type="application/json",
+                    headers={"Cache-Control": "no-store", "Vary": "Authorization"})
+
+
+def _wl36_utc(value):
+    from datetime import datetime, timezone
+    dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    if dt.tzinfo is None:
+        raise ValueError("UTC timestamp required")
+    return dt.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+@mcp.custom_route("/wl36/dispatch/plan", methods=["GET"])
+async def wl36_dispatch_plan(request: Request) -> Response:
+    """Authorized due-job metadata, no camera data, narratives, or report output."""
+    from datetime import datetime, timedelta, timezone
+    allowed = _wl36_dispatch_sites(request)
+    if not allowed:
+        return _wl36_reply({"ok": False, "reason": "not_authorized"}, 403)
+    stage = request.query_params.get("stage")
+    if stage not in ("interval", "hour", "day"):
+        return _wl36_reply({"ok": False, "reason": "invalid_stage"}, 400)
+    now = datetime.now(timezone.utc)
+    if stage == "interval":
+        end = now - timedelta(minutes=5)
+        end = end.replace(minute=(end.minute // 15) * 15, second=0, microsecond=0)
+        start = end - timedelta(minutes=15)
+    elif stage == "hour":
+        end = (now - timedelta(minutes=10)).replace(minute=0, second=0, microsecond=0)
+        start = end - timedelta(hours=1)
+    else:
+        start = end = None
+    jobs = []
+    skipped = []
+    try:
+        sites = await _call("select public.wl_review_sites()")
+        if not isinstance(sites, list):
+            raise ValueError("site list unavailable")
+        for row in sites:
+            sid = str(row["site_id"])
+            if sid not in allowed:
+                continue
+            manifest = await _call("select public.wl_review_manifest(%s::uuid)", sid)
+            category, version = manifest.get("business_type"), manifest.get("analytics_config_version")
+            if not category or version is None:
+                skipped.append({"siteId": sid, "reason": "context_missing"})
+                continue
+            business_date = None
+            if stage == "day":
+                cal = await _call("select public.wl_review_calendar(%s::uuid)", sid)
+                completed = cal.get("last_completed")
+                if not completed or not completed.get("complete"):
+                    skipped.append({"siteId": sid, "reason": "calendar_not_completed"})
+                    continue
+                start, end, business_date = completed["from"], completed["to"], completed["date"]
+            jobs.append({"stage": stage, "siteId": sid, "tenantId": str(manifest["tenant_id"]),
+                         "category": str(category), "configVersion": str(version),
+                         "startUtc": _wl36_utc(start), "endUtc": _wl36_utc(end), "businessDate": business_date})
+    except Exception:
+        return _wl36_reply({"ok": False, "reason": "plan_unavailable"}, 503)
+    return _wl36_reply({"ok": True, "shadow": True, "promptVersion": "wl36-v1-candidate", "jobs": jobs, "skipped": skipped})
+
+
+@mcp.custom_route("/wl36/dispatch/receipt", methods=["GET"])
+async def wl36_dispatch_receipt(request: Request) -> Response:
+    allowed = _wl36_dispatch_sites(request)
+    sid = request.query_params.get("site_id", "")
+    if not allowed or sid not in allowed:
+        return _wl36_reply({"ok": False, "reason": "not_authorized"}, 403)
+    stage = request.query_params.get("stage")
+    if stage not in ("interval", "hour", "day"):
+        return _wl36_reply({"ok": False, "reason": "invalid_stage"}, 400)
+    start = request.query_params.get("start_utc")
+    business_date = request.query_params.get("business_date")
+    if (stage == "day" and (not business_date or start)) or (stage != "day" and (not start or business_date)):
+        return _wl36_reply({"ok": False, "reason": "invalid_scope"}, 400)
+    try:
+        receipt = await _call("select public.wl36_dispatch_receipt(%s::uuid,%s,%s::timestamptz,%s::date)",
+                              sid, stage, start, business_date)
+        if receipt.get("found"):
+            receipt["startUtc"], receipt["endUtc"] = _wl36_utc(receipt["startUtc"]), _wl36_utc(receipt["endUtc"])
+            receipt["promptVersion"] = "wl36-v1-candidate"
+        return _wl36_reply({"ok": True, "receipt": receipt})
+    except Exception:
+        return _wl36_reply({"ok": False, "reason": "receipt_unavailable"}, 503)
+
+
 def _room(o: dict) -> dict:
     """Counts-only projection; demographic or identity fields are never written."""
     return {"camera": str(o.get("camera")), "people_max": o.get("people_max"), "people_avg": o.get("people_avg")}
