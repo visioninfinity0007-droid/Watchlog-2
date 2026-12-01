@@ -10,6 +10,7 @@ assert os.environ.get("WL36_DISPOSABLE") == "1", "Explicit disposable database r
 assert os.environ.get("SUPABASE_DB_HOST") in ("127.0.0.1", "localhost"), "Loopback only"
 assert os.environ.get("SUPABASE_DB_USER") == "wl36_test", "Dedicated fixture user required"
 assert os.environ.get("SUPABASE_DB_PORT") == "55439", "Dedicated fixture port required"
+assert os.environ.get("SUPABASE_DB_NAME") in ("postgres", "wl36_combined"), "Dedicated fixture database required"
 
 def main():
     checks = []
@@ -18,7 +19,7 @@ def main():
         checks.append(label)
         print("PASS", label, flush=True)
     with psycopg.connect(host=os.environ["SUPABASE_DB_HOST"], port=55439,
-                         user="wl36_test", dbname="postgres", autocommit=False) as conn:
+                         user="wl36_test", dbname=os.environ["SUPABASE_DB_NAME"], autocommit=False) as conn:
         try:
             def one(sql, *args):
                 return conn.execute(sql, args or None).fetchone()[0]
