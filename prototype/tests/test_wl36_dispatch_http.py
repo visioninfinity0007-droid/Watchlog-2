@@ -55,6 +55,13 @@ async def main():
             return {"tenant_id":TENANT,"business_type":"warehouse","analytics_config_version":3}
         if "wl_review_calendar" in sql:
             return {"last_completed":{"complete":True,"date":"2026-11-30","from":"2026-11-30T23:15:00+05:00","to":"2026-12-01T05:45:00+05:00"}}
+        if "wl36_recovery_intervals" in sql:
+            return [{"interval_start":"2026-11-30T01:00:00Z","reason":"late_evidence"},
+                    {"interval_start":"2026-11-30T01:15:00Z","reason":"interrupted"}]
+        if "wl36_recovery_hours" in sql:
+            return [{"hour_start":"2026-11-30T01:00:00Z","reason":"changed_inputs"}]
+        if "wl36_recovery_days" in sql:
+            return [{"business_date":"2026-11-29","reason":"changed_inputs"}]
         if "wl36_dispatch_receipt" in sql:
             assert args[0]==SITE
             return {"found":True,"receiptId":"fixture-receipt","tenantId":TENANT,"siteId":SITE,"stage":"interval",
@@ -95,6 +102,11 @@ async def main():
             check(denied,"MCP pilot guard rejects non-allowlisted site")
             server._wl36_enabled(SITE)
             check(True,"MCP pilot guard permits explicit site")
+            plan=await server.wl36_scheduled_jobs("interval")
+            check(len(plan["fresh"])==1 and plan["fresh"][0]["site_id"]==SITE and len(plan["recovery"])==2,"native task receives pilot jobs and bounded recovery")
+            check(plan["recovery"][0]["reason"]=="late_evidence","recovery ordered oldest first")
+            plan=await server.wl36_scheduled_jobs("day")
+            check(plan["fresh"][0]["business_date"]=="2026-11-30" and plan["recovery"][0]["business_date"]=="2026-11-29","daily native job preserves completed business dates")
         async def broken(*args): raise RuntimeError("fixture internal details")
         with patch.object(server,"_call",broken),patch.dict(os.environ,ENV):
             r=await c.get("/wl36/dispatch/plan?stage=hour",headers=headers)
