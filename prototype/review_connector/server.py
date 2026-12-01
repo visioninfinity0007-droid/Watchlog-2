@@ -701,6 +701,15 @@ async def wl36_day_inputs(site_id: str, business_date: str) -> dict:
     _wl36_enabled(site_id)
     return await _call("select public.wl36_prepare_day(%s::uuid,%s::date)", site_id, business_date)
 
+@mcp.tool(annotations=READ)
+async def wl36_report_preview(site_id: str, business_date: str) -> dict:
+    """Shadow pilot only. Project the latest frozen daily receipt into WatchLog's existing
+    business-measurements format. Verify freshness and current approved camera scope.
+    No customer publication and no raw camera reads. Missing measurements remain unknown."""
+    _wl36_enabled(site_id)
+    return await _call("select public.wl36_preview_business_measurements(%s::uuid,%s::date)", site_id, business_date)
+
+
 @mcp.tool(annotations=WRITE)
 async def wl36_save_day_summary(site_id: str, business_date: str, source_hash: str, summary: str) -> dict:
     """Shadow only. Store a provisional daily narrative against immutable inputs; not portal publication."""
