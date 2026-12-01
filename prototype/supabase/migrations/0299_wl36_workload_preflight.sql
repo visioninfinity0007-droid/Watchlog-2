@@ -24,7 +24,7 @@ BEGIN
    AND n.image IS NOT NULL AND octet_length(n.image)>0
   ORDER BY n.event_id,n.captured_at,n.id
  )
- SELECT count(*),count(DISTINCT camera_id),count(*) FILTER(WHERE f.event_id IS NULL OR f.state='unavailable')
+ SELECT count(*),count(DISTINCT r.camera_id),count(*) FILTER(WHERE f.event_id IS NULL OR f.state='unavailable')
  INTO eligible,eligible_cameras,newly_available FROM refs r LEFT JOIN wl36_interval_frames f
  ON f.job_id=j.id AND f.event_id=r.event_id;
  IF j.id IS NOT NULL THEN
