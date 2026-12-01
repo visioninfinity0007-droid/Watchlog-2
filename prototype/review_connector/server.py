@@ -481,17 +481,41 @@ async def wl36_save_image_observations(site_id: str, job_id: str, claim_token: s
                        site_id, job_id, claim_token, json.dumps(observations))
 
 @mcp.tool(annotations=WRITE)
-async def wl36_finalize_interval(site_id: str, job_id: str, claim_token: str) -> dict:
-    """Shadow only. Finalize a manifest after all pages are saved; incomplete views are not zero."""
+async def wl36_finalize_interval(site_id: str, job_id: str, claim_token: str, summary: str,
+                                 observations: list[dict], attention: list[dict], metric_notes: list[dict]) -> dict:
+    """Shadow only. Finalize the tenant's interval after all delivered views are saved.
+    Observations: event_id, factual note. Attention: event_id, note, severity low/medium/high.
+    Custom metric notes: every configured key, value null until validated, reason note.
+    No identity, demographics, guessed business figures, or automatic incident promotion."""
     _wl36_enabled()
-    return await _call("select public.wl36_finish_interval(%s::uuid,%s::uuid,%s::uuid)", site_id, job_id, claim_token)
+    return await _call("select public.wl36_finalize_intelligence(%s::uuid,%s::uuid,%s::uuid,%s,%s::jsonb,%s::jsonb,%s::jsonb)",
+                       site_id, job_id, claim_token, summary, json.dumps(observations), json.dumps(attention), json.dumps(metric_notes))
 
 @mcp.tool(annotations=READ)
 async def wl36_hour_inputs(site_id: str, hour_start_utc: str) -> dict:
-    """Shadow only. Read four quarter-hour receipts and deterministic per-camera occupancy.
-    This is provisional and does not include fully integrated custom metrics; no image reads."""
+    """Shadow only. Read the four frozen interval receipt records and deterministic occupancy.
+    No image reads; keep status provisional. Use get_rules for customer context."""
     _wl36_enabled()
-    return await _call("select public.wl36_read_hour(%s::uuid,%s::timestamptz)", site_id, hour_start_utc)
+    return await _call("select public.wl36_prepare_hour(%s::uuid,%s::timestamptz)", site_id, hour_start_utc)
+
+@mcp.tool(annotations=WRITE)
+async def wl36_save_hour_summary(site_id: str, hour_start_utc: str, source_hash: str, summary: str) -> dict:
+    """Shadow only. Save an hourly narrative against the exact source hash; no numerical overrides."""
+    _wl36_enabled()
+    return await _call("select public.wl36_save_hour(%s::uuid,%s::timestamptz,%s,%s)", site_id, hour_start_utc, source_hash, summary)
+
+@mcp.tool(annotations=READ)
+async def wl36_day_inputs(site_id: str, business_date: str) -> dict:
+    """Shadow only. Read the completed business day's exact calendar slots from frozen hourly receipts.
+    No raw image reads. A missing or unqualified business period is unknown."""
+    _wl36_enabled()
+    return await _call("select public.wl36_prepare_day(%s::uuid,%s::date)", site_id, business_date)
+
+@mcp.tool(annotations=WRITE)
+async def wl36_save_day_summary(site_id: str, business_date: str, source_hash: str, summary: str) -> dict:
+    """Shadow only. Store a provisional daily narrative against immutable inputs; not portal publication."""
+    _wl36_enabled()
+    return await _call("select public.wl36_save_day(%s::uuid,%s::date,%s,%s)", site_id, business_date, source_hash, summary)
 
 
 @mcp.tool(annotations=WRITE)
