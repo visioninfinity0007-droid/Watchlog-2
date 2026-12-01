@@ -135,6 +135,8 @@ def main():
             # A late arrival after a finalized receipt must not rescan prior views or double count.
             old_receipt=h["quarters"][0]["receipt_id"]
             late=frame(tid,site,cam,start,15)
+            queue=one("select wl36_recovery_intervals(%s,4)",site)
+            check(any(x["reason"]=="late_evidence" and x["next_revision"]==2 for x in queue),"bounded queue discovers late evidence")
             revise=one("select wl36_claim_interval(%s,%s)",site,start)
             check(revise["ok"] and revise["revision"]==2 and revise["remaining"]==1,"late arrival opens immutable revision with one new frame")
             check(revise["previous_intelligence"]["receipt_id"]==old_receipt,"prior narrative supplied for delta review")
@@ -145,11 +147,15 @@ def main():
             result=one("select wl36_finalize_intelligence(%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s::jsonb)",site,job,token,"Reception activity observed.",json.dumps([{"event_id":first,"note":"Reception occupancy observed."},{"event_id":late,"note":"Further occupancy observed."}]),"[]",json.dumps([{"key":"people_entered","value":None,"note":"Direction not confirmed."}]))
             check(result["ok"] and result["receipt_id"]!=old_receipt and result["qualified_frames"]==2,"new receipt preserves prior count and adds late evidence")
             check(one("select count(*) from wl36_interval_jobs where site_id=%s and interval_start=%s and finalized_at is not null",site,start)==2,"historical receipt retained")
+            dirty=one("select wl36_recovery_hours(%s,4)",site)
+            check(any(x["reason"]=="changed_inputs" for x in dirty),"recovery discovers stale hourly dependencies")
             new_h=one("select wl36_prepare_hour(%s,%s)",site,start)
             check(new_h["quarters"][0]["receipt_id"]==result["receipt_id"] and new_h["occupancy"][0]["sample_count"]==3,"latest-only rollup avoids double counting")
             check(one("select wl36_save_hour(%s,%s,%s,%s)",site,start,updated["source_hash"],"Reception activity observed.")["reason"]=="inputs_changed","late evidence invalidates earlier hour input")
             h2=one("select wl36_save_hour(%s,%s,%s,%s)",site,start,new_h["source_hash"],"Reception activity observed.")
             check(h2["revision"]==3,"late revision produces new hour receipt")
+            days=one("select wl36_recovery_days(%s,4)",site)
+            check(any(x["business_date"]==str(day) for x in days),"recovery discovers missing completed business date")
             old_d=d
             d=one("select wl36_prepare_day(%s,%s)",site,day)
             check(d["source_hash"]!=old_d["source_hash"] and d["occupancy"][0]["sample_count"]==3,"day depends on newest hour with no repeat evidence")
@@ -161,6 +167,7 @@ def main():
             ds=one("select wl36_save_day(%s,%s,%s,%s)",site,day,d["source_hash"],"Available observations are incomplete.")
             check(ds["ok"] and ds["revision"]==1 and ds["status"]=="provisional","daily shadow receipt saved")
             check(one("select wl36_save_day(%s,%s,%s,%s)",site,day,d["source_hash"],"Available observations are incomplete.")["receipt_id"]==ds["receipt_id"],"daily replay idempotent")
+            check(not any(x["business_date"]==str(day) for x in one("select wl36_recovery_days(%s,4)",site)),"saved day excluded from recovery queue")
             rec=one("select wl36_dispatch_receipt(%s,'hour',%s,null)",site,start)
             check(rec["found"] and rec["receiptId"]==h2["receipt_id"] and rec["status"]=="partial" and rec["shadow"],"dispatcher receives latest real provisional hourly receipt")
             dayrec=one("select wl36_dispatch_receipt(%s,'day',null,%s)",site,day)
