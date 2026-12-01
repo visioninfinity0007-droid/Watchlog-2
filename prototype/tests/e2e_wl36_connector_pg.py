@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import sys
+import tempfile
 from pathlib import Path
 from uuid import uuid4
 from unittest.mock import patch
@@ -24,6 +25,9 @@ DSN=make_conninfo(host="127.0.0.1",port=55439,user="wl36_test",dbname="wl36_comb
 os.environ.update(PUBLIC_URL="http://127.0.0.1:18080",DATABASE_URL=make_conninfo(DSN,options="-c role=watchlog_reviewer"),
                   AUTH_URL="https://fixture.invalid/auth/v1",AUTH_ANON_KEY="fixture-only")
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"review_connector"))
+# Never open the production OAuth volume, including when the fixture fails.
+_OAUTH_FIXTURE = tempfile.TemporaryDirectory(prefix="wl36-oauth-fixture-")
+os.environ["DATA_DIR"] = _OAUTH_FIXTURE.name
 import server
 
 JPEG=base64.b64decode("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAIAAgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AKAAH//Z")
