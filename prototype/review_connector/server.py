@@ -17,6 +17,7 @@ import secrets
 import sqlite3
 import time
 from collections import defaultdict, deque
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -48,16 +49,21 @@ RULES = json.loads((Path(__file__).with_name("harness_rules.generated.json")).re
 # ---------------------------------------------------------------------------------------------
 # OAuth storage (SQLite on a volume: registered ChatGPT clients must stay valid across restarts)
 
-def _db() -> sqlite3.Connection:
+@contextmanager
+def _db():
     DATA.mkdir(parents=True, exist_ok=True)
     c = sqlite3.connect(DATA / "oauth.db")
-    c.executescript("""
+    try:
+        c.executescript("""
       create table if not exists clients (client_id text primary key, info text not null);
       create table if not exists pending (id text primary key, data text not null, expires real not null);
       create table if not exists codes   (code text primary key, data text not null, expires real not null);
       create table if not exists tokens  (hash text primary key, kind text not null, data text not null, expires real not null);
     """)
-    return c
+        with c:
+            yield c
+    finally:
+        c.close()
 
 
 def _h(token: str) -> str:
