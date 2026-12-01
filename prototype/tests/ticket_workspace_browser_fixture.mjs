@@ -22,7 +22,7 @@ try{
  const actor="44444444-4444-4444-8444-444444444444",site="22222222-2222-4222-8222-222222222222",other="33333333-3333-4333-8333-333333333333";
  const now=new Date().toISOString(),due=new Date(Date.now()+3600000).toISOString();
  let role="platform_owner",state="created",revision=1,assignee=null,alertRead=null;
- const writes=[],errors=[],unexpected=[],manualWrites=[],evidenceWrites=[],policyWrites=[];let extra=null;let extraEvidence=null;let policyAck=15;
+ const writes=[],errors=[],unexpected=[],manualWrites=[],evidenceWrites=[],policyWrites=[],rosterWrites=[];let shiftRow=null;let segmentRow=null;let extra=null;let extraEvidence=null;let policyAck=15;
  const sites=[{site_id:site,site:"Main QA",tenant:"Fixture Company",role:"platform"},{site_id:other,site:"Second QA",tenant:"Fixture Company",role:"platform"}];
  const ticket=()=>({id:123,source_incident_id:456,severity:"critical",state,revision,assignee,ack_due_at:due,resolution_due_at:due});
  const workspace=p=>p.p_site?{role:role?"platform":"operator",tickets:p.p_site===site?[ticket(),...(extra?[extra]:[])]:[],candidates:[],assignees:role?[{user_id:actor,email:"operator@fixture.invalid"}]:[],staff:[]}: {sites:role?sites:[{...sites[0],role:"operator"}]};
@@ -35,6 +35,22 @@ try{
   if(q.method==="OPTIONS")payload={};
   else if(key==="wl_platform_me")payload=role?{role,email:"owner@fixture.invalid"}:null;
   else if(key==="wl_ticket_workspace")payload=workspace(JSON.parse(q.postData||"{}"));
+  else if(key==="wl_monitoring_workspace"){
+   const p=JSON.parse(q.postData||"{}");payload={site_id:p.p_site,role:role?"platform":"operator",open_tickets:p.p_site===site?1:0,ack_overdue:0,unresolved_tickets:p.p_site===site?[{id:123,state,severity:"critical",ack_due_at:due}]:[],shifts:p.p_site===site&&shiftRow?[{...shiftRow,segments:segmentRow?[segmentRow]:[],coverage_gaps:segmentRow?[]:[{from:shiftRow.starts_at,to:shiftRow.ends_at,planned:0,required:1}],current_declared_checkins:segmentRow?.checked_in_at&&!segmentRow.checked_out_at?1:0}]:[]};
+  }
+  else if(key==="wl_monitoring_shift_create"){
+   const p=JSON.parse(q.postData||"{}");rosterWrites.push([key,p]);shiftRow={id:801,label:p.p_label,starts_at:p.p_start,ends_at:p.p_end,required_operators:p.p_required,escalation_note:p.p_escalation};payload=shiftRow;
+  }
+  else if(key==="wl_monitoring_shift_assign"){
+   const p=JSON.parse(q.postData||"{}");rosterWrites.push([key,p]);segmentRow={id:802,operator_id:p.p_operator,starts_at:p.p_start,ends_at:p.p_end,revision:1,currently_authorized:true};payload=segmentRow;
+  }
+  else if(key==="wl_monitoring_segment_action"){
+   const p=JSON.parse(q.postData||"{}");rosterWrites.push([key,p]);
+   if(p.p_action==="check_in")segmentRow={...segmentRow,checked_in_at:now,checklist:p.p_checklist,revision:2};
+   else if(p.p_action==="check_out")segmentRow={...segmentRow,checked_out_at:now,handover_note:p.p_reason,handover_ticket_ids:p.p_ticket_ids,revision:3};
+   else{status=400;}
+   payload=segmentRow;
+  }
   else if(key==="wl_my_ticket_alerts")payload=state==="assigned"?[{id:77,ticket_id:123,site_id:site,severity:"critical",kind:"assigned",created_at:now,read_at:alertRead}]:[];
   else if(key==="wl_my_ticket_alert_read"){const p=JSON.parse(q.postData||"{}");payload=String(p.p_alert)==="77";if(payload)alertRead=now;}
   else if(key==="wl_ticket_sla_get")payload=[{severity:"attention",ack_minutes:policyAck,resolution_minutes:120,configured:false},{severity:"critical",ack_minutes:5,resolution_minutes:30,configured:false}];
@@ -63,6 +79,17 @@ try{
  const change=async (text,value)=>check(await ev("(()=>{const l=[...document.querySelectorAll('label')].find(x=>x.textContent.startsWith("+JSON.stringify(text)+"));const el=l?.querySelector('select,input,textarea');if(!el)return false;const setter=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value').set;setter.call(el,"+JSON.stringify(value)+");el.dispatchEvent(new Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));return true})()"),"set "+text);
  await send("Page.navigate",{url:base+"/admin/tickets/"});
  check(await until("Incident #456"),"authorized ticket loads");
+ check(await until("No shift requirements configured"),"unknown roster coverage rendered");
+ const datetime=v=>{const d=new Date(v);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
+ await change("Shift label","Fixture Morning Shift");
+ await change("Shift starts",datetime(Date.now()-60000));await change("Shift ends",datetime(Date.now()+3600000));
+ await change("Escalation contact / procedure","Contact duty supervisor");await change("Plan approval reason","Fixture approved roster");
+ await click("Create shift requirement");check(await until("Fixture Morning Shift"),"shift receipt renders");
+ check(rosterWrites[0]?.[0]==="wl_monitoring_shift_create"&&rosterWrites[0][1].p_site===site&&rosterWrites[0][1].p_required===1,"exact shift creation scope");
+ await click("View shift");check(await until("1 gap intervals"),"unassigned coverage shown");
+ await change("Assigned operator",actor);await change("Assignment reason","Fixture relief assignment");await click("Assign segment");
+ check(await until("No planned gaps"),"assigned coverage reflected");
+ check(rosterWrites[1]?.[0]==="wl_monitoring_shift_assign"&&rosterWrites[1][1].p_shift==="801"&&rosterWrites[1][1].p_operator===actor,"exact relief assignment scope");
  await click("Open");check(await until("Synthetic fixture"),"action history loads");
  check(await until("Fixture evidence"),"scoped evidence references render");
  check(await until("Create service ticket"),"manual ticket form renders");
@@ -90,13 +117,30 @@ try{
  check(evidenceWrites.length===1&&String(evidenceWrites[0].p_ticket)==="123"&&evidenceWrites[0].p_event==="654","exact evidence RPC");
  check(await until("Change saved."),"attachment receipt displayed");
 
- const dir=resolve("../qa/wl24-ticket-workspace");await mkdir(dir,{recursive:true});
+ const dir=resolve("../qa/wl28-monitoring-workspace");await mkdir(dir,{recursive:true});
  const desktop=await send("Page.captureScreenshot",{format:"png"});await writeFile(join(dir,"desktop.png"),Buffer.from(desktop.data,"base64"));
  await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
  await wait(500);check(await ev("document.documentElement.scrollWidth<=innerWidth+1"),"mobile no document overflow");
  const mobile=await send("Page.captureScreenshot",{format:"png"});await writeFile(join(dir,"mobile.png"),Buffer.from(mobile.data,"base64"));
  role=null;await send("Page.navigate",{url:base+"/"});check(await until("Incident #456"),"site staff login routes to ticket workspace");
  check(!(await ev("document.body.innerText")).includes("Site staff access"),"operator cannot see staff administration");
+ check(await until("Fixture Morning Shift"),"operator sees assigned roster");
+ check(!(await ev("document.body.innerText")).includes("Create shift requirement"),"operator cannot create coverage requirements");
+ await click("View shift");await click("View segment");await change("Segment action","check_in");
+ await change("Camera availability","checked");await change("Recorder availability","issue");await change("Reason / review note","Fixture start checklist");
+ await click("Save segment action");
+ for(let i=0;i<60&&rosterWrites.length<3;i++)await wait(200);
+ check(rosterWrites[2]?.[1].p_segment==="802"&&rosterWrites[2][1].p_revision===1&&rosterWrites[2][1].p_checklist.recorder_availability==="issue","exact check-in and checklist");
+ check(await until("Fixture Morning Shift"),"roster refreshed after check-in");
+ await click("View shift");await click("View segment");await change("Segment action","check_out");
+ await change("Handover note","Fixture unresolved work");
+ check(await ev("(()=>{const l=[...document.querySelectorAll('label')].find(x=>x.textContent.includes('#123'));const el=l?.querySelector('input[type=checkbox]');if(!el)return false;el.click();return true})()"),"select unresolved ticket");
+ await click("Save segment action");
+ for(let i=0;i<60&&rosterWrites.length<4;i++)await wait(200);
+ check(rosterWrites[3]?.[1].p_revision===2&&rosterWrites[3][1].p_ticket_ids[0]===123,"exact handover ticket link");
+ check(await until("Fixture Morning Shift"),"check-out refreshed");
+ await click("View shift");check(await until("Handover awaiting acceptance"),"handover awaits supervisor");
+
  check(errors.length===0,"no runtime exceptions");check(unexpected.length===0,"all API calls used fixtures");
  console.log("TICKET WORKSPACE BROWSER ACCEPTANCE",dir);
 }finally{ws?.close();chrome.kill();server.close();await wait(500);await rm(profile,{recursive:true,force:true}).catch(()=>{});}

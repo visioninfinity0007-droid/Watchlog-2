@@ -656,6 +656,8 @@ jobs:
         run: python prototype/tests/e2e_warehouse_integration_pg.py
       - name: Extended industry configuration and scoped period facts
         run: python prototype/tests/e2e_industry_profiles_pg.py
+      - name: Monitoring roster and handover authorization
+        run: python prototype/tests/e2e_monitoring_shifts_pg.py
       - name: Shared review context — every run reads earlier verdicts, hourly summaries, camera patterns and notes (0185)
         run: python prototype/tests/e2e_review_context_pg.py
       - name: Incidents from detections — restricted areas and after hours by site hours, review closes the loop (0186, 0188)
