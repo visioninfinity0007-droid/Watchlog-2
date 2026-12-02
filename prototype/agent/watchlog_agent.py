@@ -757,7 +757,7 @@ def collector(cfg: Config, spool, stop: threading.Event, holder: dict = None) ->
                         except Exception as e:              # noqa: BLE001
                             raw = None
                             log(f"snapshot ch{ev.channel} failed: "
-                                f"{type(e).__name__}: {str(e)[:120]}")
+                                f"{type(e).__name__}: {nvr_health.redact_recorder_error(e,cfg)}")
                         if raw and len(raw) <= SNAPSHOT_MAX_BYTES:
                             ev = ev.with_snapshot(
                                 base64.b64encode(raw).decode("ascii"))
@@ -801,16 +801,16 @@ def collector(cfg: Config, spool, stop: threading.Event, holder: dict = None) ->
             # they can act on; the per-driver reasons are the diagnosis.
             for line in str(e).splitlines():
                 if line.strip():
-                    log(f"ERROR: driver: {line.strip()[:200]}")
+                    log(f"ERROR: driver: {nvr_health.redact_recorder_error(line,cfg)}")
             log("run  watchlog-agent.exe --probe  to find out what is at "
                 "that address")
         except SystemExit as e:
             # open_driver() exits on missing config. In a thread that would
             # end the thread silently, leaving an agent that heartbeats
             # forever and collects nothing with no explanation in the log.
-            log(f"ERROR: driver not configured: {str(e).splitlines()[0][:200]}")
+            log(f"ERROR: driver not configured: {nvr_health.redact_recorder_error(e,cfg)}")
         except Exception as e:                       # noqa: BLE001
-            log(f"ERROR: driver crashed: {type(e).__name__}: {e}")
+            log(f"ERROR: driver crashed: {type(e).__name__}: {nvr_health.redact_recorder_error(e,cfg)}")
         finally:
             if driver:
                 if holder is not None and holder.get("live_driver") is driver:

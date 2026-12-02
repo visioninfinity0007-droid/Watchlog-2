@@ -40,6 +40,7 @@ from drivers import DriverError, autodetect, build
 from drivers.base import RecorderIdentityMismatch
 
 import credential_store
+from ingest_receipt import validate_ingest_receipt
 from wl_version import VERSION as AGENT_VERSION  # single source of truth
 
 # --- server address helpers (5.1.6) ---------------------------------------
@@ -584,7 +585,16 @@ def _connect_recorder(cfg: Config, base_url: str):
     if cfg.nvr_driver in ("auto", ""):
         return autodetect(base_url, cfg.nvr_username, cfg.nvr_password, log=log)
     driver = build(cfg.nvr_driver, base_url, cfg.nvr_username, cfg.nvr_password)
-    return driver, driver.probe()
+    try:
+        return driver, driver.probe()
+    except Exception:
+        # Failed probes do not transfer ownership to the caller. Close the
+        # failed session before the next port or reconnect attempt.
+        try:
+            driver.close()
+        except Exception:
+            pass
+        raise
 
 
 def _fingerprint_serial(identity_fingerprint) -> str | None:
@@ -599,11 +609,16 @@ def require_recorder_identity(cfg, info) -> None:
 
     The recorder's address is operational configuration, not its identity (contract
     sections 3, 8, 12): after an address swap another recorder that accepts the same login
-    can answer there. Unknown stays unknown: with no saved or no reported serial nothing
-    is refused."""
+    can answer there. An unpinned recorder remains compatible with older hardware,
+    but a recorder with a saved serial must prove that same serial before any
+    runtime camera, event, health or evidence operation can use the session."""
     expected = _fingerprint_serial(getattr(cfg, "recorder_identity_fingerprint", None))
     observed = str(getattr(info, "serial", "") or "").strip().upper() or None
-    if expected and observed and expected != observed:
+    if expected and not observed:
+        raise RecorderIdentityMismatch(
+            "the device at this recorder's address did not report its saved serial number; "
+            "recorder identity is unverified; confirm the recorder in Setup")
+    if expected and expected != observed:
         raise RecorderIdentityMismatch(
             "the device at this recorder's address reports a different serial number than "
             "the saved recorder; it is not monitored until Setup confirms the recorder")
@@ -662,7 +677,7 @@ def _open_driver_unverified(cfg: Config):
                 if attempts >= RECORDER_PROBE_MAX_ATTEMPTS:
                     break
                 attempts += 1
-                log(f"recorder: configured URL failed; trying {cand['base_url']}")
+                log(f"recorder: configured URL failed; trying {cand['scheme']} port {cand['port']} on the configured host")
                 try:
                     return _connect_recorder(cfg, cand["base_url"])
                 except DriverError as alt:
@@ -744,28 +759,19 @@ def _upload_isolating(cloud: Cloud, state: dict, spool, ids: list, events: list)
             stack.append((part_ids[half:], part_events[half:]))
             stack.append((part_ids[:half], part_events[:half]))
             continue
+        receipt = validate_ingest_receipt(res, len(part_ids))
         spool.ack(part_ids)
-        inserted += int((res or {}).get("inserted") or 0)
+        inserted += receipt["inserted"]
     log(f"uploaded around rejected events: {inserted} new; {spool.count()} left in spool")
     return inserted
 
 
 def upload_once(cloud: Cloud, state: dict, spool) -> int:
-    ids, events = spool.take(UPLOAD_BATCH)
+    # Bound materialization as well as the outgoing batch. Preserve FIFO
+    # and allow one oversized head event to avoid a permanently wedged queue.
+    ids, events = spool.take_bounded(UPLOAD_BATCH, UPLOAD_MAX_BYTES)
     if not ids:
         return 0
-
-    # Trim the batch by payload size. Events carrying stills are ~200 KB
-    # each, so a full count-based batch would be a multi-megabyte POST on
-    # a site uplink. Always keep at least one, or a single oversized row
-    # would wedge the queue forever.
-    total, cut = 0, len(events)
-    for i, ev in enumerate(events):
-        total += len(ev.get("snapshot_b64") or "") + 512
-        if total > UPLOAD_MAX_BYTES and i > 0:
-            cut = i
-            break
-    ids, events = ids[:cut], events[:cut]
 
     try:
         res = cloud.call("wl_ingest_events", p_agent_id=state["agent_id"],
@@ -778,7 +784,9 @@ def upload_once(cloud: Cloud, state: dict, spool) -> int:
         inserted = _upload_isolating(cloud, state, spool, ids, events)
         CLOUD_PROOF["upload_ok_at"] = now_utc()
         return inserted
-    # Only acknowledge after the server has committed.
+    # Do not discard evidence on an incomplete or malformed success response.
+    # Retrying stable event IDs lets the server deduplicate committed events.
+    res = validate_ingest_receipt(res, len(ids))
     spool.ack(ids)
     CLOUD_PROOF["upload_ok_at"] = now_utc()
     shots = res.get("snapshots") or 0

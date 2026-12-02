@@ -422,6 +422,15 @@ jobs:
           # run the real scripts; the runner is elevated, so task registration runs for real.
           python -m pytest -q prototype/tests/test_repair_lifecycle_gate.py prototype/tests/test_upgrade_helper_lifecycle.py prototype/tests/test_remote_update_commit_gate.py prototype/tests/test_update_contract.py prototype/tests/test_installer_lifecycle_contract.py
           if ($LASTEXITCODE -ne 0) { throw "5.1.1 installer/upgrade lifecycle tests failed ($LASTEXITCODE)" }
+      - name: Windows recorder startup latency regression (unchanged half-second gates)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          # The Linux backend runs these too. Windows filesystem and SQLite
+          # startup costs can differ; exercise the original thresholds here
+          # using the synthetic recorder fixtures and isolated ProgramData.
+          python -m pytest -q --durations=2 prototype/tests/test_multi_recorder_cloud_binding.py::test_probe_wait_returns_promptly_and_late_results_are_delivered prototype/tests/test_multi_recorder_cloud_binding.py::test_offline_recorder_does_not_hold_back_its_siblings_collector
+          if ($LASTEXITCODE -ne 0) { throw "Windows recorder startup latency gate failed ($LASTEXITCODE)" }
       - name: Repair downgrade guard under Windows PowerShell 5.1 (whole orchestrator, sandbox ProgramData)
         shell: powershell
         run: |

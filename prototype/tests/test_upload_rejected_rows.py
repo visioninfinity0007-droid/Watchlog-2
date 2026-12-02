@@ -89,3 +89,76 @@ def test_a_transport_failure_keeps_the_whole_batch(tmp_path):
         core.upload_once(Down(), STATE, sp)
     assert sp.count() == 20
     sp.close()
+
+
+@pytest.mark.parametrize("receipt", [
+    None, [], {}, {"received": 20},
+    {"received": 19, "inserted": 19, "skipped": 0},
+    {"received": 20, "inserted": 19, "skipped": 0},
+    {"received": 20, "inserted": 21, "skipped": -1},
+    {"received": 20, "inserted": 19, "skipped": True},
+    {"received": "20", "inserted": 20, "skipped": 0},
+    {"received": 20, "inserted": 20, "skipped": 0, "snapshots": 21},
+])
+def test_incomplete_success_receipt_preserves_queue_and_upload_proof(tmp_path, receipt):
+    sp = _spool(tmp_path, bad=())
+    class Incomplete:
+        def call(self, fn, **kw):
+            return receipt
+    try:
+        original = sp.take(100)
+        proof = core.CLOUD_PROOF.get("upload_ok_at")
+        with pytest.raises(RuntimeError, match="receipt"):
+            core.upload_once(Incomplete(), STATE, sp)
+        assert sp.take(100) == original
+        assert core.CLOUD_PROOF.get("upload_ok_at") == proof
+        # The server may have already committed: an accounted duplicate reply
+        # is sufficient under the existing ingest contract.
+        class Duplicate:
+            def call(self, fn, **kw):
+                n = len(kw["p_events"])
+                return {"received": n, "inserted": 0, "skipped": n, "snapshots": 0}
+        assert core.upload_once(Duplicate(), STATE, sp) == 0
+        assert sp.count() == 0
+    finally:
+        sp.close()
+
+
+def test_isolation_keeps_unconfirmed_subbatch(tmp_path):
+    sp = _spool(tmp_path, bad=(3,), n=4)
+    class Partial:
+        def call(self, fn, **kw):
+            events = kw["p_events"]
+            if any(e["bad"] for e in events):
+                raise core.CloudError(fn, 400, "22007", "bad fixture")
+            if events[0]["n"] == 2:
+                return {"received": 0, "inserted": 0, "skipped": 0}
+            return {"received": len(events), "inserted": len(events), "skipped": 0}
+    try:
+        with pytest.raises(RuntimeError, match="receipt"):
+            core.upload_once(Partial(), STATE, sp)
+        # The first valid half is acknowledged; the unconfirmed half remains.
+        assert [e["n"] for e in sp.take(100)[1]] == [2, 3]
+    finally:
+        sp.close()
+
+
+def test_shipped_analytics_upload_requires_complete_receipt(tmp_path):
+    from analytics_agent import analytics_upload_once
+    sp = _spool(tmp_path, bad=(), n=2)
+    class Partial:
+        def call(self, fn, **kw):
+            assert fn == "wl_ingest_analytic_events"
+            return {"received": 2, "inserted": 1, "skipped": 0}
+    class Accounted:
+        def call(self, fn, **kw):
+            return {"received": 2, "inserted": 1, "skipped": 1, "promoted_incidents": 0}
+    try:
+        original = sp.take(100)
+        with pytest.raises(RuntimeError, match="receipt"):
+            analytics_upload_once(Partial(), STATE, sp)
+        assert sp.take(100) == original
+        assert analytics_upload_once(Accounted(), STATE, sp) == 1
+        assert sp.count() == 0
+    finally:
+        sp.close()

@@ -17,6 +17,7 @@ import time
 from dataclasses import dataclass, field
 
 import capability_sync
+import nvr_health
 import recorder_registry
 import recorder_runtime
 
@@ -220,8 +221,23 @@ def _stamp_legacy_spool(cfg, recorder_id: str) -> int:
     """Attribute queued singleton events to the immutable continuity recorder."""
     if not recorder_id:
         raise RuntimeError("continuity recorder cloud identity is not bound")
+    from pathlib import Path
     from spool import Spool
-    spool = Spool(cfg.spool_path, cfg.spool_max_rows)
+    path = Path(cfg.spool_path)
+    # A fresh install has no historical events to attribute. Do not create
+    # and close a new SQLite database just to stamp an empty queue.
+    # An orphaned SQLite sidecar is not proof of an empty queue.
+    try:
+        path.stat()
+    except FileNotFoundError:
+        for suffix in ("-wal", "-shm", "-journal"):
+            try:
+                Path(str(path) + suffix).stat()
+            except FileNotFoundError:
+                continue
+            raise RuntimeError("legacy event queue missing but SQLite recovery file exists")
+        return 0
+    spool = Spool(path, cfg.spool_max_rows)
     try:
         return spool.stamp_missing_recorder_id(str(recorder_id))
     finally:
@@ -389,7 +405,7 @@ def probe_and_sync_recorder(cloud, state: dict,
             channels=[],
             capabilities=None,
             camera_mapping=None,
-            error=f"{type(exc).__name__}: {str(exc).splitlines()[0][:160]}",
+            error=f"{type(exc).__name__}: {nvr_health.redact_recorder_error(exc,ctx.config)}",
         )
     finally:
         if driver is not None:
@@ -406,7 +422,7 @@ def _probe_into(slot: PreparedRecorder, cloud, state: dict, open_driver_fn) -> N
         result = PreparedRecorder(
             context=slot.context, device=None, channels=[], capabilities=None,
             camera_mapping=None,
-            error=f"{type(exc).__name__}: {str(exc).splitlines()[0][:160] if str(exc) else ''}",
+            error=f"{type(exc).__name__}: {nvr_health.redact_recorder_error(exc,slot.context.config)}",
         )
     slot._resolve(result)
 

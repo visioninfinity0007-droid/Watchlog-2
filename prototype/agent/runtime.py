@@ -27,6 +27,7 @@ from __future__ import annotations
 import json
 import time
 from pathlib import Path
+from ingest_receipt import validate_ingest_receipt
 
 
 def _now():
@@ -139,9 +140,10 @@ class AgentRuntime:
             self.log("analytics: standby/fenced — analytic-event upload suppressed")
             return 0
         res = self.cloud.call("wl_ingest_analytic_events", p_agent_id=self.state["agent_id"],
-                              p_agent_key=self.state["agent_key"], p_events=rows) or {}
+                              p_agent_key=self.state["agent_key"], p_events=rows)
+        res = validate_ingest_receipt(res, len(ids))
         spool.ack(ids)
-        return int(res.get("inserted") or 0)
+        return res["inserted"]
 
     # ---- archive background workload (bounded, lower priority) --------------
     def poll_archive(self, limit=1) -> list:
