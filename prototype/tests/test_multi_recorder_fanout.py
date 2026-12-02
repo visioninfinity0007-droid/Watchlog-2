@@ -179,6 +179,17 @@ def test_duplicate_cloud_recorder_identity_fails_closed(tmp_path):
         )
 
 
+def test_state_path_alias_fails_before_spool_open(tmp_path, monkeypatch):
+    a = _prepared(tmp_path, "A", "11111111-1111-1111-1111-111111111111")
+    b = _prepared(tmp_path, "B", "22222222-2222-2222-2222-222222222222")
+    b.context.config.spool_path = a.context.config.spool_path
+    calls = []
+    monkeypatch.setattr(fanout, "Spool", lambda *args: calls.append(args))
+    with pytest.raises(RuntimeError, match="shared recorder state path"):
+        fanout.build_worker_sets([a, b], {}, object(), threading.Event())
+    assert calls == []
+
+
 def test_once_mode_starts_both_collectors_and_uploads_both_spools(
         tmp_path, monkeypatch):
     a = _prepared(

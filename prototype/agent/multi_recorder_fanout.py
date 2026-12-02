@@ -255,14 +255,27 @@ def _watch_credential(cfg, holder: dict, ready: threading.Event,
 def build_worker_sets(prepared_recorders, state: dict, cloud,
                       stop: threading.Event) -> list[RecorderWorkers]:
     """Build but do not start one recorder-scoped worker set per recorder."""
-    out = []
-    cloud_ids = []
+    prepared_recorders = list(prepared_recorders)
+    cloud_ids = set()
+    state_paths = set()
     for item in prepared_recorders:
         cfg = item.context.config
         recorder_id = str(getattr(cfg, "recorder_cloud_id", "") or "")
         if not recorder_id:
             raise RuntimeError("prepared recorder is missing cloud recorder identity")
-        cloud_ids.append(recorder_id)
+        if recorder_id in cloud_ids:
+            raise RuntimeError("duplicate cloud recorder identity in worker fan-out")
+        cloud_ids.add(recorder_id)
+        for field in ("spool_path", "health_store_path", "last_live_path"):
+            path = Path(getattr(cfg, field)).resolve()
+            if path in state_paths:
+                raise RuntimeError("shared recorder state path in worker fan-out")
+            state_paths.add(path)
+
+    out = []
+    for item in prepared_recorders:
+        cfg = item.context.config
+        recorder_id = str(cfg.recorder_cloud_id)
 
         Path(cfg.spool_path).parent.mkdir(parents=True, exist_ok=True)
         Path(cfg.health_store_path).parent.mkdir(parents=True, exist_ok=True)
@@ -370,9 +383,6 @@ def build_worker_sets(prepared_recorders, state: dict, cloud,
             stills=stills,
         ))
 
-    if len(cloud_ids) != len(set(cloud_ids)):
-        _close(out)
-        raise RuntimeError("duplicate cloud recorder identity in worker fan-out")
     return out
 
 
