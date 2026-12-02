@@ -17,6 +17,7 @@ import secrets
 import sqlite3
 import time
 from collections import defaultdict, deque
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -48,16 +49,21 @@ RULES = json.loads((Path(__file__).with_name("harness_rules.generated.json")).re
 # ---------------------------------------------------------------------------------------------
 # OAuth storage (SQLite on a volume: registered ChatGPT clients must stay valid across restarts)
 
-def _db() -> sqlite3.Connection:
+@contextmanager
+def _db():
     DATA.mkdir(parents=True, exist_ok=True)
     c = sqlite3.connect(DATA / "oauth.db")
-    c.executescript("""
+    try:
+        c.executescript("""
       create table if not exists clients (client_id text primary key, info text not null);
       create table if not exists pending (id text primary key, data text not null, expires real not null);
       create table if not exists codes   (code text primary key, data text not null, expires real not null);
       create table if not exists tokens  (hash text primary key, kind text not null, data text not null, expires real not null);
     """)
-    return c
+        with c:
+            yield c
+    finally:
+        c.close()
 
 
 def _h(token: str) -> str:
@@ -429,9 +435,346 @@ async def get_stills(event_ids: list[int]) -> list:
     return out
 
 
+
+# Optional, read-only dispatcher interface. Separate from ChatGPT's OAuth session.
+# A separately provisioned high-entropy token (only its SHA256 digest on the server)
+# and explicit site allow-list are both required. Disabled by default.
+def _wl36_dispatch_sites(request: Request) -> set[str]:
+    if os.environ.get("WL36_SHADOW_ENABLED") != "1" or os.environ.get("WL36_DISPATCH_ENABLED") != "1":
+        return set()
+    digest = os.environ.get("WL36_DISPATCH_TOKEN_SHA256", "")
+    header = request.headers.get("authorization", "")
+    if len(digest) != 64 or not header.startswith("Bearer ") or len(header) > 512:
+        return set()
+    candidate = header.removeprefix("Bearer ")
+    if len(candidate) < 32 or not secrets.compare_digest(hashlib.sha256(candidate.encode()).hexdigest(), digest):
+        return set()
+    return ({value.strip() for value in os.environ.get("WL36_DISPATCH_SITE_IDS", "").split(",") if value.strip()}
+            & {value.strip() for value in os.environ.get("WL36_PILOT_SITE_IDS", "").split(",") if value.strip()})
+
+
+def _wl36_reply(payload: dict, status: int = 200) -> Response:
+    return Response(json.dumps(payload), status_code=status, media_type="application/json",
+                    headers={"Cache-Control": "no-store", "Vary": "Authorization"})
+
+
+def _wl36_utc(value):
+    from datetime import datetime, timezone
+    dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    if dt.tzinfo is None:
+        raise ValueError("UTC timestamp required")
+    return dt.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+@mcp.custom_route("/wl36/dispatch/plan", methods=["GET"])
+async def wl36_dispatch_plan(request: Request) -> Response:
+    """Authorized due-job metadata, no camera data, narratives, or report output."""
+    from datetime import datetime, timedelta, timezone
+    allowed = _wl36_dispatch_sites(request)
+    if not allowed:
+        return _wl36_reply({"ok": False, "reason": "not_authorized"}, 403)
+    stage = request.query_params.get("stage")
+    if stage not in ("interval", "hour", "day"):
+        return _wl36_reply({"ok": False, "reason": "invalid_stage"}, 400)
+    now = datetime.now(timezone.utc)
+    if stage == "interval":
+        end = now - timedelta(minutes=5)
+        end = end.replace(minute=(end.minute // 15) * 15, second=0, microsecond=0)
+        start = end - timedelta(minutes=15)
+    elif stage == "hour":
+        end = (now - timedelta(minutes=10)).replace(minute=0, second=0, microsecond=0)
+        start = end - timedelta(hours=1)
+    else:
+        start = end = None
+    jobs = []
+    recovery = []
+    skipped = []
+    try:
+        sites = await _call("select public.wl_review_sites()")
+        if not isinstance(sites, list):
+            raise ValueError("site list unavailable")
+        for row in sites:
+            sid = str(row["site_id"])
+            if sid not in allowed:
+                continue
+            manifest = await _call("select public.wl_review_manifest(%s::uuid)", sid)
+            category, version = manifest.get("business_type"), manifest.get("analytics_config_version")
+            if not category or version is None:
+                skipped.append({"siteId": sid, "reason": "context_missing"})
+                continue
+            business_date = None
+            if stage == "day":
+                cal = await _call("select public.wl_review_calendar(%s::uuid)", sid)
+                completed = cal.get("last_completed")
+                if not completed or not completed.get("complete"):
+                    skipped.append({"siteId": sid, "reason": "calendar_not_completed"})
+                    continue
+                start, end, business_date = completed["from"], completed["to"], completed["date"]
+            scope = {"stage": stage, "siteId": sid, "tenantId": str(manifest["tenant_id"]),
+                     "category": str(category), "configVersion": str(version)}
+            fresh = {**scope, "startUtc": _wl36_utc(start), "endUtc": _wl36_utc(end), "businessDate": business_date}
+            jobs.append(fresh)
+            # Use existing governed recovery discovery. Older finalized receipts are fences,
+            # not evidence that a newly requested revision has completed.
+            queries = {"interval": ("select public.wl36_recovery_intervals(%s::uuid,2)", "interval_start"),
+                       "hour": ("select public.wl36_recovery_hours(%s::uuid,2)", "hour_start"),
+                       "day": ("select public.wl36_recovery_days(%s::uuid,2)", "business_date")}
+            query, field = queries[stage]
+            older = await _call(query, sid)
+            if not isinstance(older, list):
+                raise ValueError("WL36 recovery inventory unavailable")
+            for item in older:
+                if stage == "day":
+                    date = str(item[field])
+                    inputs = await _call("select public.wl36_prepare_day(%s::uuid,%s::date)", sid, date)
+                    window = inputs.get("calendar") or {}
+                    if inputs.get("status") == "not_eligible" or not window.get("from") or not window.get("to"):
+                        continue
+                    candidate = {**scope, "startUtc": _wl36_utc(window["from"]),
+                                 "endUtc": _wl36_utc(window["to"]), "businessDate": date}
+                    receipt_start, receipt_date = None, date
+                else:
+                    from_at = datetime.fromisoformat(str(item[field]).replace("Z", "+00:00"))
+                    duration = timedelta(minutes=15) if stage == "interval" else timedelta(hours=1)
+                    candidate = {**scope, "startUtc": _wl36_utc(from_at),
+                                 "endUtc": _wl36_utc(from_at + duration), "businessDate": None}
+                    receipt_start, receipt_date = candidate["startUtc"], None
+                prior = await _call("select public.wl36_dispatch_receipt(%s::uuid,%s,%s::timestamptz,%s::date)",
+                                    sid, stage, receipt_start, receipt_date)
+                if not isinstance(prior, dict):
+                    raise ValueError("WL36 prior receipt unavailable")
+                if prior.get("found"):
+                    if any(str(prior.get(k)) != str(candidate.get(k)) for k in ("tenantId", "siteId", "category", "configVersion")):
+                        skipped.append({"siteId": sid, "reason": "recovery_configuration_changed"})
+                        continue
+                    candidate["afterReceiptId"] = str(prior["receiptId"])
+                elif item.get("reason") in ("late_evidence", "changed_inputs"):
+                    skipped.append({"siteId": sid, "reason": "recovery_prior_receipt_unavailable"})
+                    continue
+                # Do not offer the same unversioned period twice. A later revision is distinct.
+                if candidate["startUtc"] == fresh["startUtc"] and candidate["businessDate"] == fresh["businessDate"]:
+                    if candidate.get("afterReceiptId"):
+                        jobs[-1] = candidate
+                    continue
+                recovery.append(candidate)
+    except Exception:
+        return _wl36_reply({"ok": False, "reason": "plan_unavailable"}, 503)
+    recovery.sort(key=lambda j: (j["startUtc"], j["siteId"]))
+    return _wl36_reply({"ok": True, "shadow": True, "promptVersion": "wl36-v1-candidate", "jobs": jobs + recovery[:2], "skipped": skipped})
+
+
+@mcp.custom_route("/wl36/dispatch/receipt", methods=["GET"])
+async def wl36_dispatch_receipt(request: Request) -> Response:
+    allowed = _wl36_dispatch_sites(request)
+    sid = request.query_params.get("site_id", "")
+    if not allowed or sid not in allowed:
+        return _wl36_reply({"ok": False, "reason": "not_authorized"}, 403)
+    stage = request.query_params.get("stage")
+    if stage not in ("interval", "hour", "day"):
+        return _wl36_reply({"ok": False, "reason": "invalid_stage"}, 400)
+    start = request.query_params.get("start_utc")
+    business_date = request.query_params.get("business_date")
+    if (stage == "day" and (not business_date or start)) or (stage != "day" and (not start or business_date)):
+        return _wl36_reply({"ok": False, "reason": "invalid_scope"}, 400)
+    try:
+        receipt = await _call("select public.wl36_dispatch_receipt(%s::uuid,%s,%s::timestamptz,%s::date)",
+                              sid, stage, start, business_date)
+        if receipt.get("found"):
+            receipt["startUtc"], receipt["endUtc"] = _wl36_utc(receipt["startUtc"]), _wl36_utc(receipt["endUtc"])
+            receipt["promptVersion"] = "wl36-v1-candidate"
+        return _wl36_reply({"ok": True, "receipt": receipt})
+    except Exception:
+        return _wl36_reply({"ok": False, "reason": "receipt_unavailable"}, 503)
+
+
 def _room(o: dict) -> dict:
     """Counts-only projection; demographic or identity fields are never written."""
     return {"camera": str(o.get("camera")), "people_max": o.get("people_max"), "people_avg": o.get("people_avg")}
+
+
+
+# WL-36 shadow path: never enable against production before migration/field acceptance.
+# It does not replace legacy reviews, reports, or tickets.
+def _wl36_enabled(site_id: str):
+    allowed = {v.strip() for v in os.environ.get("WL36_PILOT_SITE_IDS", "").split(",") if v.strip()}
+    if os.environ.get("WL36_SHADOW_ENABLED") != "1" or site_id not in allowed:
+        raise ValueError("WL36 shadow review disabled for this site")
+
+@mcp.tool(annotations=READ)
+async def wl36_interval_workload(site_id: str, interval_start_utc: str) -> dict:
+    """Shadow pilot only. Report exact eligible reference count and remaining six-image
+    batches without transferring images. This does not predict coverage or model accuracy."""
+    _wl36_enabled(site_id)
+    return await _call("select public.wl36_interval_workload(%s::uuid,%s::timestamptz)", site_id, interval_start_utc)
+
+
+@mcp.tool(annotations=READ)
+async def wl36_scheduled_jobs(stage: str) -> dict:
+    """Shadow pilot only. Return server-derived due jobs and at most two older recovery
+    candidates total, oldest first. Use this in regular ChatGPT scheduled tasks.
+    It returns authorized scope only, not images or customer narratives."""
+    from datetime import datetime, timedelta, timezone
+    if stage not in ("interval", "hour", "day"):
+        raise ValueError("Invalid WL36 stage")
+    if os.environ.get("WL36_SHADOW_ENABLED") != "1":
+        raise ValueError("WL36 shadow review disabled")
+    allowed = {v.strip() for v in os.environ.get("WL36_PILOT_SITE_IDS", "").split(",") if v.strip()}
+    if not allowed:
+        raise ValueError("No WL36 pilot site configured")
+    now = datetime.now(timezone.utc)
+    end = now - timedelta(minutes=5 if stage == "interval" else 10)
+    if stage == "interval":
+        end = end.replace(minute=(end.minute // 15) * 15, second=0, microsecond=0)
+        start = end - timedelta(minutes=15)
+    elif stage == "hour":
+        end = end.replace(minute=0, second=0, microsecond=0)
+        start = end - timedelta(hours=1)
+    else:
+        start = end = None
+    sites = await _call("select public.wl_review_sites()")
+    if not isinstance(sites, list):
+        raise ValueError("WL36 site inventory unavailable")
+    fresh, recovery, skipped = [], [], []
+    for row in sites:
+        site = str(row["site_id"])
+        if site not in allowed:
+            continue
+        manifest = await _call("select public.wl_review_manifest(%s::uuid)", site)
+        if not manifest or not manifest.get("business_type") or manifest.get("analytics_config_version") is None:
+            skipped.append({"site_id": site, "reason": "context_missing"})
+            continue
+        scope = {"site_id": site, "tenant_id": str(manifest["tenant_id"]),
+                 "category": str(manifest["business_type"]), "config_version": str(manifest["analytics_config_version"])}
+        if stage == "day":
+            cal = await _call("select public.wl_review_calendar(%s::uuid)", site)
+            completed = (cal or {}).get("last_completed")
+            if not completed or completed.get("complete") is not True:
+                skipped.append({"site_id": site, "reason": "calendar_not_completed"})
+                continue
+            job = {**scope, "business_date": completed["date"], "start_utc": _wl36_utc(completed["from"]),
+                   "end_utc": _wl36_utc(completed["to"])}
+            identity_key = "business_date"
+        else:
+            job = {**scope, "start_utc": _wl36_utc(start), "end_utc": _wl36_utc(end)}
+            identity_key = "start_utc"
+        fresh.append(job)
+        queries = {"interval": ("select public.wl36_recovery_intervals(%s::uuid,2)", "interval_start"),
+                   "hour": ("select public.wl36_recovery_hours(%s::uuid,2)", "hour_start"),
+                   "day": ("select public.wl36_recovery_days(%s::uuid,2)", "business_date")}
+        query, key = queries[stage]
+        older = await _call(query, site)
+        if not isinstance(older, list):
+            raise ValueError("WL36 recovery inventory unavailable")
+        for item in older:
+            value = item[key] if stage == "day" else _wl36_utc(item[key])
+            if value == job[identity_key]:
+                continue
+            recovery.append({**scope, identity_key: value, "reason": item["reason"]})
+    recovery.sort(key=lambda j: (j.get("start_utc") or j.get("business_date"), j["site_id"]))
+    return {"ok": True, "shadow": True, "stage": stage, "fresh": fresh,
+            "recovery": recovery[:2], "remaining_recovery_candidates": max(0, len(recovery)-2), "skipped": skipped}
+
+
+@mcp.tool(annotations=READ)
+async def wl36_recovery_queue(site_id: str, stage: str, limit: int = 2) -> list:
+    """Shadow pilot only. Discover up to four oldest missed or revised jobs for one stage.
+    Does not retrieve images. Interval recovery claims offer only unfinished/new evidence;
+    hourly/daily recovery uses saved receipts. Respect a global two-recovery budget per run."""
+    _wl36_enabled(site_id)
+    queries = {
+        "interval": "select public.wl36_recovery_intervals(%s::uuid,%s)",
+        "hour": "select public.wl36_recovery_hours(%s::uuid,%s)",
+        "day": "select public.wl36_recovery_days(%s::uuid,%s)",
+    }
+    if stage not in queries or not 1 <= limit <= 4:
+        raise ValueError("Invalid WL36 recovery scope")
+    return await _call(queries[stage], site_id, limit)
+
+
+@mcp.tool(annotations=WRITE)
+async def wl36_claim(site_id: str, interval_start_utc: str) -> dict:
+    """Shadow only. Claim a settled interval and its immutable all-eligible-image manifest.
+    Load get_rules before review. Do not treat a manifest as continuous camera coverage."""
+    _wl36_enabled(site_id)
+    return await _call("select public.wl36_claim_interval(%s::uuid,%s::timestamptz)", site_id, interval_start_utc)
+
+@mcp.tool(annotations=WRITE)
+async def wl36_next_images(site_id: str, job_id: str, claim_token: str) -> list:
+    """Shadow only. Retrieve the next at most six pending authorized views.
+    Inspect returned images. Save clear visible counts or null for unclear evidence before continuing."""
+    _wl36_enabled(site_id)
+    refs = await _call("select public.wl36_next_frames(%s::uuid,%s::uuid,%s::uuid)", site_id, job_id, claim_token)
+    if not isinstance(refs, list):
+        raise ValueError("Invalid manifest page")
+    if not refs:
+        return ["No pending references. Finish only when all delivered views are saved."]
+    ids = [int(r["event_id"]) for r in refs]
+    views = await get_stills(ids)
+    # Derive availability from the trusted retrieval code, not the model's assertions.
+    available = set()
+    for i, v in enumerate(views[:-1]):
+        if isinstance(v, str) and v.startswith("event_id ") and " | status: available | " in v and isinstance(views[i+1], Image):
+            available.add(int(v.split(" | ", 1)[0].split()[1]))
+    result = await _call("select public.wl36_note_delivery(%s::uuid,%s::uuid,%s::uuid,%s::jsonb)",
+                         site_id, job_id, claim_token, json.dumps([{"event_id": i, "available": i in available} for i in ids]))
+    if not result or not result.get("ok"):
+        raise ValueError("WL36 delivery receipt unavailable")
+    return [json.dumps(refs)] + views
+
+@mcp.tool(annotations=WRITE)
+async def wl36_save_image_observations(site_id: str, job_id: str, claim_token: str, observations: list[dict]) -> dict:
+    """Shadow only. For each actually inspected, available image provide event_id, aggregate
+    visible people count or null when unclear, and optional factual owner-language note.
+    No identities, demographics, attendance or inferred intent. Never count unavailable views."""
+    _wl36_enabled(site_id)
+    return await _call("select public.wl36_save_frames(%s::uuid,%s::uuid,%s::uuid,%s::jsonb)",
+                       site_id, job_id, claim_token, json.dumps(observations))
+
+@mcp.tool(annotations=WRITE)
+async def wl36_finalize_interval(site_id: str, job_id: str, claim_token: str, summary: str,
+                                 observations: list[dict], attention: list[dict], metric_notes: list[dict]) -> dict:
+    """Shadow only. Finalize the tenant's interval after all delivered views are saved.
+    Observations: event_id, factual note. Attention: event_id, note, severity low/medium/high.
+    Custom metric notes: every configured key, value null until validated, reason note.
+    No identity, demographics, guessed business figures, or automatic incident promotion."""
+    _wl36_enabled(site_id)
+    return await _call("select public.wl36_finalize_intelligence(%s::uuid,%s::uuid,%s::uuid,%s,%s::jsonb,%s::jsonb,%s::jsonb)",
+                       site_id, job_id, claim_token, summary, json.dumps(observations), json.dumps(attention), json.dumps(metric_notes))
+
+@mcp.tool(annotations=READ)
+async def wl36_hour_inputs(site_id: str, hour_start_utc: str) -> dict:
+    """Shadow only. Read the four frozen interval receipt records and deterministic occupancy.
+    No image reads; keep status provisional. Use get_rules for customer context."""
+    _wl36_enabled(site_id)
+    return await _call("select public.wl36_prepare_hour(%s::uuid,%s::timestamptz)", site_id, hour_start_utc)
+
+@mcp.tool(annotations=WRITE)
+async def wl36_save_hour_summary(site_id: str, hour_start_utc: str, source_hash: str, summary: str) -> dict:
+    """Shadow only. Save an hourly narrative against the exact source hash; no numerical overrides."""
+    _wl36_enabled(site_id)
+    return await _call("select public.wl36_save_hour(%s::uuid,%s::timestamptz,%s,%s)", site_id, hour_start_utc, source_hash, summary)
+
+@mcp.tool(annotations=READ)
+async def wl36_day_inputs(site_id: str, business_date: str) -> dict:
+    """Shadow only. Read the completed business day's exact calendar slots from frozen hourly receipts.
+    No raw image reads. A missing or unqualified business period is unknown."""
+    _wl36_enabled(site_id)
+    return await _call("select public.wl36_prepare_day(%s::uuid,%s::date)", site_id, business_date)
+
+@mcp.tool(annotations=READ)
+async def wl36_report_preview(site_id: str, business_date: str) -> dict:
+    """Shadow pilot only. Project the latest frozen daily receipt into WatchLog's existing
+    business-measurements format. Verify freshness and current approved camera scope.
+    No customer publication and no raw camera reads. Missing measurements remain unknown."""
+    _wl36_enabled(site_id)
+    return await _call("select public.wl36_preview_business_measurements(%s::uuid,%s::date)", site_id, business_date)
+
+
+@mcp.tool(annotations=WRITE)
+async def wl36_save_day_summary(site_id: str, business_date: str, source_hash: str, summary: str) -> dict:
+    """Shadow only. Store a provisional daily narrative against immutable inputs; not portal publication."""
+    _wl36_enabled(site_id)
+    return await _call("select public.wl36_save_day(%s::uuid,%s::date,%s,%s)", site_id, business_date, source_hash, summary)
 
 
 @mcp.tool(annotations=WRITE)
