@@ -1565,6 +1565,7 @@ class RecorderManagerWindow(QMainWindow):
         self.config_path = config_path
         self.pool = QThreadPool.globalInstance()
         self._worker = None
+        self._busy = False
         self.setWindowTitle("WatchLog — Manage Recorders")
         self.setMinimumSize(900, 600)
         self.setStyleSheet(STYLE)
@@ -1627,7 +1628,10 @@ class RecorderManagerWindow(QMainWindow):
         self.enable_btn.setObjectName("secondary")
         self.enable_btn.clicked.connect(self.toggle_selected)
         actions.addWidget(self.enable_btn)
+        actions.addStretch(1)
+        outer.addLayout(actions)
 
+        actions = QHBoxLayout()
         self.repair_btn = QPushButton("Repair Login")
         self.repair_btn.setObjectName("secondary")
         self.repair_btn.clicked.connect(self.repair_selected)
@@ -1639,9 +1643,9 @@ class RecorderManagerWindow(QMainWindow):
         actions.addWidget(self.recovery_btn)
 
         actions.addStretch(1)
-        close = QPushButton("Close")
-        close.clicked.connect(self.close)
-        actions.addWidget(close)
+        self.close_btn = QPushButton("Close")
+        self.close_btn.clicked.connect(self.close)
+        actions.addWidget(self.close_btn)
         outer.addLayout(actions)
         self.refresh()
 
@@ -1653,9 +1657,10 @@ class RecorderManagerWindow(QMainWindow):
         return item.data(Qt.UserRole) if item else None
 
     def _set_busy(self, busy: bool, message: str = ""):
+        self._busy = busy
         for button in (
             self.add_btn, self.rename_btn, self.primary_btn,
-            self.enable_btn, self.repair_btn, self.recovery_btn
+            self.enable_btn, self.repair_btn, self.recovery_btn, self.close_btn
         ):
             button.setEnabled(not busy)
         self.table.setEnabled(not busy)
@@ -1667,7 +1672,7 @@ class RecorderManagerWindow(QMainWindow):
 
     def _selection_changed(self):
         row = self._selected()
-        enabled = row is not None and not self.progress.isVisible()
+        enabled = row is not None and not self._busy
         self.rename_btn.setEnabled(enabled)
         self.repair_btn.setEnabled(enabled)
         self.recovery_btn.setEnabled(bool(enabled and row.get("recovery_eligible")))
@@ -1731,6 +1736,8 @@ class RecorderManagerWindow(QMainWindow):
 
     def _run_change(self, fn, *args, message: str, success):
         """``success`` is the status text, or a function of the change's result."""
+        if self._busy:
+            return
         self._set_busy(True, message)
         worker = Worker(fn, *args)
         worker.signals.progress.connect(self.status.setText)
@@ -1750,7 +1757,15 @@ class RecorderManagerWindow(QMainWindow):
 
     def _change_failed(self, message: str):
         self._worker = None
-        self._set_busy(False, message or "WatchLog could not apply that recorder change.")
+        self._set_busy(False)
+        self.refresh()
+        self.status.setText(message or "WatchLog could not apply that recorder change.")
+
+    def closeEvent(self, event: QCloseEvent):
+        if self._busy:
+            event.ignore()
+            return
+        event.accept()
 
     def add_recorder(self):
         dialog = AddRecorderDialog(self.config_path, self)
@@ -1837,7 +1852,7 @@ class RecorderManagerWindow(QMainWindow):
 
     def recover_selected(self):
         row = self._selected()
-        if not row or not row.get("recovery_eligible"):
+        if self._busy or not row or not row.get("recovery_eligible"):
             return
         url, ok = QInputDialog.getText(
             self, "Recover Recorder Address",
@@ -1863,7 +1878,7 @@ class RecorderManagerWindow(QMainWindow):
 
     def repair_selected(self):
         row = self._selected()
-        if not row:
+        if self._busy or not row:
             return
         username, ok = QInputDialog.getText(
             self, "Recorder Login", "Username:", text="admin"

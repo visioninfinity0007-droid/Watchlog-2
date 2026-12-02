@@ -415,7 +415,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "setup UI lock install failed ($LASTEXITCODE)" }
           python -m pip install --disable-pip-version-check --quiet pytest
           if ($LASTEXITCODE -ne 0) { throw "test dependency install failed ($LASTEXITCODE)" }
-          python -m pytest -q prototype/tests/test_existing_site_repair.py prototype/tests/test_setup_registry_selftest.py prototype/tests/test_setup_gui_elevation.py prototype/tests/test_pilot_hardening.py prototype/tests/test_remote_update_stage_trust.py
+          $env:QT_QPA_PLATFORM = "offscreen"
+          python -m pytest -q prototype/tests/test_existing_site_repair.py prototype/tests/test_setup_registry_selftest.py prototype/tests/test_setup_gui_elevation.py prototype/tests/test_recorder_manager_qt.py prototype/tests/test_pilot_hardening.py prototype/tests/test_remote_update_stage_trust.py
           if ($LASTEXITCODE -ne 0) { throw "Repair/Upgrade, registry and elevation tests failed ($LASTEXITCODE)" }
           # 5.1.1 lifecycle: per-recorder Repair gate, proven rollback, interrupted-upgrade
           # recovery, uninstall policy and power baseline, remote-update launcher rollback. They
