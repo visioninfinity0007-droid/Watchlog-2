@@ -257,6 +257,7 @@ class SamplingDiagnostics:
         self.log = log
         self.since = None
         self.counts = {}
+        self.camera_counts = {}
         self.policy = None
 
     def configure(self, settings, schedule, channels, profiles):
@@ -272,14 +273,39 @@ class SamplingDiagnostics:
                 self.log(f"role policy admitted: {len(intervals)} accelerated of {len(channels)} cameras; "
                          f"periodic recorder request budget {settings['request_budget']}/min")
 
-    def count(self, kind, now):
+    def count(self, kind, now, *, channel=None, raw_bytes=None, elapsed=None):
         if self.since is None:
             self.since = now
         self.counts[kind] = self.counts.get(kind, 0) + 1
-        if now - self.since >= 300:
+        if channel is not None:
+            # Bounded scope, channel identifiers only; never image data or credentials.
+            ch = str(channel)
+            if ch not in self.camera_counts and len(self.camera_counts) >= 256:
+                ch = "_other"
+            # Recorder channel identifiers are normally numeric; sanitize external
+            # strings so a malformed identifier cannot inject a diagnostic line.
+            if not ch or len(ch) > 64 or not all(c.isascii() and (c.isalnum() or c in "-_.:") for c in ch):
+                ch = "_other"
+            row = self.camera_counts.setdefault(ch, {})
+            row[kind] = row.get(kind, 0) + 1
+            if raw_bytes is not None:
+                row["capture_bytes"] = row.get("capture_bytes", 0) + max(0, int(raw_bytes))
+            if elapsed is not None:
+                ms = max(0, int(elapsed * 1000))
+                row["capture_ms_total"] = row.get("capture_ms_total", 0) + ms
+                row["capture_ms_max"] = max(row.get("capture_ms_max", 0), ms)
+        self.flush(now)
+
+    def flush(self, now):
+        if self.since is None or now - self.since < 300:
+            return
+        if self.counts:
             self.log("sampling outcomes (local only; pause/unavailable are coverage gaps; delivery unverified): "
                      + ", ".join(f"{k}={v}" for k, v in sorted(self.counts.items())))
-            self.since, self.counts = now, {}
+        for channel, counts in sorted(self.camera_counts.items()):
+            self.log("sampling camera " + channel + " (local attempts; delivery unverified): "
+                     + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
+        self.since, self.counts, self.camera_counts = now, {}, {}
 
 
 class Schedule:
@@ -532,6 +558,7 @@ class StreamStillSampler:
         if not self.enabled or self.spool is None:
             return []
         now = self.clock()
+        self.diagnostics.flush(now)
         if self.started is None:
             self.started = now
         if now >= self.next_enumerate:
@@ -552,11 +579,11 @@ class StreamStillSampler:
                                           now):
             # The server is scheduling this camera's stills; ours would duplicate them.
             self.schedule.skip(channel, now)
-            self.diagnostics.count("delegated_to_server", now)
+            self.diagnostics.count("delegated_to_server", now, channel=channel)
             return []
         waiting = self.spool.count()
         if waiting >= _high_water(self.spool):
-            self.diagnostics.count("spool_paused", now)
+            self.diagnostics.count("spool_paused", now, channel=channel)
             self.schedule.skip(channel, now)
             if not self.paused_logged:
                 self.paused_logged = True
@@ -566,6 +593,7 @@ class StreamStillSampler:
         if self.paused_logged:
             self.paused_logged = False
             self._log("resumed")
+        started = self.clock()
         try:
             raw = view_quality.snapshot(self.driver, channel, quality="standard")
         except Exception as error:                          # noqa: BLE001 — camera-level
@@ -573,11 +601,15 @@ class StreamStillSampler:
             self._log(f"ch{channel} gave no still "
                       f"({type(error).__name__}: {nvr_health.redact(str(error))})")
         captured = self.wall()
-        self.schedule.done(channel, self.clock())
+        completed = self.clock()
+        self.diagnostics.count("capture_attempt", completed, channel=channel,
+                               raw_bytes=len(raw) if isinstance(raw, (bytes, bytearray)) else 0,
+                               elapsed=completed-started)
+        self.schedule.done(channel, completed)
         if not usable_still(raw):
-            self.diagnostics.count("unavailable", now)
+            self.diagnostics.count("unavailable", completed, channel=channel)
             return []
-        self.diagnostics.count("returned_to_collector", now)
+        self.diagnostics.count("returned_to_collector", completed, channel=channel)
         event = build_event(self.vendor, channel, bytes(raw), captured)
         return [event.with_recorder_id(getattr(self.cfg, "recorder_cloud_id", None))]
 
@@ -649,6 +681,7 @@ def periodic_still_worker(cfg, spool, stop: threading.Event, channels=None, *,
         while not stop.is_set():
             worker_supervisor.tick()
             now = clock()
+            diagnostics.flush(now)
             try:
                 if now < backoff.until:
                     if backoff.auth and now >= next_credential_check:
@@ -669,6 +702,7 @@ def periodic_still_worker(cfg, spool, stop: threading.Event, channels=None, *,
                         driver, _info = opener(cfg)
                     except (DriverError, requests.RequestException, RuntimeError, OSError,
                             SystemExit) as error:
+                        diagnostics.count("recorder_connect_failed", clock())
                         delay = backoff.fail(now, auth=core._is_auth_failure(error))
                         log(f"recorder not reachable; next try in {int(delay)}s "
                             f"({nvr_health.redact(str(error))})")
@@ -719,12 +753,12 @@ def periodic_still_worker(cfg, spool, stop: threading.Event, channels=None, *,
                                                   channel, now):
                     # The server is scheduling this camera's stills; ours would duplicate.
                     schedule.skip(channel, now)
-                    diagnostics.count("delegated_to_server", now)
+                    diagnostics.count("delegated_to_server", now, channel=channel)
                     continue
 
                 waiting = spool.count()
                 if waiting >= _high_water(spool):
-                    diagnostics.count("spool_paused", now)
+                    diagnostics.count("spool_paused", now, channel=channel)
                     schedule.skip(channel, now)
                     if not paused_logged:
                         paused_logged = True
@@ -735,6 +769,7 @@ def periodic_still_worker(cfg, spool, stop: threading.Event, channels=None, *,
                     paused_logged = False
                     log("resumed")
 
+                started = clock()
                 try:
                     raw = view_quality.snapshot(driver, channel, quality="standard")
                 except (NvrUnreachable, NvrAuthFailed, requests.RequestException) as error:
@@ -745,8 +780,11 @@ def periodic_still_worker(cfg, spool, stop: threading.Event, channels=None, *,
                     if upper is not None:
                         # Not this camera's fault and no still: it keeps its due time, so it is
                         # first in the rotation when the recorder is back.
-                        diagnostics.count("recorder_unavailable", now)
-                        schedule.last_request = clock()
+                        completed = clock()
+                        diagnostics.count("capture_attempt", completed, channel=channel,
+                                          raw_bytes=0, elapsed=completed-started)
+                        diagnostics.count("recorder_unavailable", completed, channel=channel)
+                        schedule.last_request = completed
                         delay = backoff.fail(now, auth=isinstance(upper, NvrAuthFailed)
                                              or core._is_auth_failure(upper))
                         log(f"recorder stopped answering (ch{channel}); "
@@ -763,10 +801,14 @@ def periodic_still_worker(cfg, spool, stop: threading.Event, channels=None, *,
                     log(f"ch{channel} gave no still "
                              f"({type(error).__name__}: {nvr_health.redact(str(error))})")
                 captured = wall()
-                schedule.done(channel, clock())
+                completed = clock()
+                diagnostics.count("capture_attempt", completed, channel=channel,
+                                  raw_bytes=len(raw) if isinstance(raw, (bytes, bytearray)) else 0,
+                                  elapsed=completed-started)
+                schedule.done(channel, completed)
 
                 if not usable_still(raw):
-                    diagnostics.count("unavailable", now)
+                    diagnostics.count("unavailable", completed, channel=channel)
                     if raw:
                         log(f"ch{channel} still discarded "
                                  f"({len(raw) // 1024} KB, not a JPEG within the size limit)")
@@ -788,7 +830,7 @@ def periodic_still_worker(cfg, spool, stop: threading.Event, channels=None, *,
                 # the no-registry path keeps the 5.0.28 row exactly.
                 event = event.with_recorder_id(getattr(cfg, "recorder_cloud_id", None))
                 spool.add(event.to_json(wall()))
-                diagnostics.count("spooled", now)
+                diagnostics.count("spooled", clock(), channel=channel)
                 worker_supervisor.success()
                 dropped = spool.trim()
                 if dropped:

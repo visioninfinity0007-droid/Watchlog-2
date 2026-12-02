@@ -745,3 +745,46 @@ def test_acceleration_yields_to_upcoming_baseline_camera():
     schedule.done("2",115)
     assert schedule.due(134) is None
     assert schedule.due(135)=="1"
+
+
+def test_camera_diagnostics_flush_during_no_capture_and_preserve_scope():
+    lines = []
+    d = ps.SamplingDiagnostics(lines.append)
+    d.count("capture_attempt", 0, channel="1", raw_bytes=200, elapsed=.25)
+    d.count("spooled", 1, channel="1")
+    d.count("capture_attempt", 2, channel="2", raw_bytes=0, elapsed=2)
+    d.count("recorder_unavailable", 2, channel="2")
+    d.flush(299)
+    assert not lines
+    d.flush(300)
+    assert len(lines) == 3
+    assert "capture_bytes=200" in lines[1] and "spooled=1" in lines[1]
+    assert "capture_ms_max=2000" in lines[2] and "recorder_unavailable=1" in lines[2]
+    assert "spooled" not in lines[2]
+    assert all("delivery unverified" in line for line in lines)
+    assert d.camera_counts == {}
+    d.flush(600)
+    assert len(lines) == 3
+
+
+def test_camera_diagnostics_bound_and_sanitize_channel_labels():
+    lines = []
+    d = ps.SamplingDiagnostics(lines.append)
+    for i in range(300):
+        d.count("capture_attempt", 0, channel=str(i))
+    d.count("unavailable", 1, channel="invalid\nchannel")
+    assert len(d.camera_counts) <= 257
+    assert d.camera_counts["_other"]["unavailable"] == 1
+    assert d.counts["capture_attempt"] == 300
+    d.flush(300)
+    assert all("invalid" not in line for line in lines)
+
+
+def test_worker_reports_capture_attempts_separately_from_delivery(monkeypatch):
+    lines=[]
+    monkeypatch.setattr(core,"log",lines.append)
+    clock=SimClock()
+    run=_run(700,driver=FakeDriver(clock,channels=[Channel("1")]),clock=clock)
+    assert len(run.spool.rows) >= 2
+    assert any("sampling camera 1" in line and "capture_attempt=" in line for line in lines)
+    assert any("sampling camera 1" in line and "delivery unverified" in line for line in lines)
