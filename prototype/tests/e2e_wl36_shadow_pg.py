@@ -119,11 +119,12 @@ def main():
                 sql="select wl36_finalize_intelligence(%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s::jsonb)"
                 metrics=[{"key":"people_entered","value":None,"note":"Direction not confirmed."}]
                 obs=[{"event_id":fid,"note":"Reception occupancy observed."}]
+                attention=[{"event_id":fid,"note":"Reception view requires follow-up.","severity":"low"}]
                 check(denied(sql,site,job,token,"Reception occupancy observed.",json.dumps([{"event_id":foreign,"note":"Outside scope."}]),"[]",json.dumps(metrics)),"foreign qualitative evidence rejected")
                 check(denied(sql,site,job,token,"Reception occupancy observed.",json.dumps(obs),"[]",json.dumps([{"key":"people_entered","value":1,"note":"Direction not confirmed."}])),"unsupported custom metric number rejected")
-                result=one(sql,site,job,token,"Reception occupancy observed.",json.dumps(obs),"[]",json.dumps(metrics))
+                result=one(sql,site,job,token,"Reception occupancy observed.",json.dumps(obs),json.dumps(attention),json.dumps(metrics))
                 check(result["ok"] and result["intelligence_saved"],"rich interval receipt persisted atomically")
-                again=one(sql,site,job,token,"Reception occupancy observed.",json.dumps(obs),"[]",json.dumps(metrics))
+                again=one(sql,site,job,token,"Reception occupancy observed.",json.dumps(obs),json.dumps(attention),json.dumps(metrics))
                 check(again["receipt_id"]==result["receipt_id"] and again["already_finalized"],"rich interval replay idempotent")
                 return fid
             first=rich_slot(start,2,0)
@@ -161,7 +162,15 @@ def main():
             check([v["event_id"] for v in one("select wl36_next_frames(%s,%s,%s)",site,job,token)]==[late],"prior reviewed evidence is not reoffered")
             one("select wl36_note_delivery(%s,%s,%s,%s::jsonb)",site,job,token,json.dumps([{"event_id":late,"available":True}]))
             one("select wl36_save_frames(%s,%s,%s,%s::jsonb)",site,job,token,json.dumps([{"event_id":late,"people":4}]))
-            result=one("select wl36_finalize_intelligence(%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s::jsonb)",site,job,token,"Reception activity observed.",json.dumps([{"event_id":first,"note":"Reception occupancy observed."},{"event_id":late,"note":"Further occupancy observed."}]),"[]",json.dumps([{"key":"people_entered","value":None,"note":"Direction not confirmed."}]))
+            finalize="select wl36_finalize_intelligence(%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s::jsonb)"
+            old_obs={"event_id":first,"note":"Reception occupancy observed."}
+            new_obs={"event_id":late,"note":"Further occupancy observed."}
+            old_attention={"event_id":first,"note":"Reception view requires follow-up.","severity":"low"}
+            metric_json=json.dumps([{"key":"people_entered","value":None,"note":"Direction not confirmed."}])
+            check(denied(finalize,site,job,token,"Reception activity observed.",json.dumps([new_obs]),json.dumps([old_attention]),metric_json),"late revision cannot erase prior observation")
+            check(denied(finalize,site,job,token,"Reception activity observed.",json.dumps([old_obs,new_obs]),"[]",metric_json),"late revision cannot erase prior attention")
+            check(one("select finalized_at is null and receipt_id is null from wl36_interval_jobs where id=%s",job),"rejected revision leaves claim and receipt unfinalized")
+            result=one(finalize,site,job,token,"Reception activity observed.",json.dumps([old_obs,new_obs]),json.dumps([old_attention]),metric_json)
             check(result["ok"] and result["receipt_id"]!=old_receipt and result["qualified_frames"]==2,"new receipt preserves prior count and adds late evidence")
             check(one("select count(*) from wl36_interval_jobs where site_id=%s and interval_start=%s and finalized_at is not null",site,start)==2,"historical receipt retained")
             dirty=one("select wl36_recovery_hours(%s,4)",site)
