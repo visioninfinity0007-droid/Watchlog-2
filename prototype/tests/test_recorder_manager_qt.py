@@ -26,7 +26,7 @@ def test_recovery_manager_selection_confirmation_and_busy_guard(tmp_path, monkey
                 assert QFontDatabase.addApplicationFont(str(font))>=0
     rows=[{"local_id":"fixture-a","display_name":"Recorder A","url":"http://192.0.2.10",
            "is_primary":True,"continuity_owner":True,"is_configured":True,"cloud_linked":True,
-           "credential_state":"available","recovery_eligible":True},
+           "credential_state":"available","recovery_eligible":True,"strict_recovery_transport":True},
           {"local_id":"fixture-b","display_name":"Recorder B","url":"http://192.0.2.20",
            "is_configured":True,"cloud_linked":True,"credential_state":"available",
            "recovery_eligible":False}]
@@ -34,9 +34,9 @@ def test_recovery_manager_selection_confirmation_and_busy_guard(tmp_path, monkey
     window=sg.RecorderManagerWindow(tmp_path/"watchlog.ini")
     try:
         window.resize(900,600);window.show();app.processEvents()
-        assert window.recovery_btn.isEnabled()
+        assert window.recovery_btn.isEnabled() and window.resume_recovery_btn.isEnabled()
         window.table.selectRow(1);app.processEvents()
-        assert not window.recovery_btn.isEnabled()
+        assert not window.recovery_btn.isEnabled() and not window.resume_recovery_btn.isEnabled()
         window.table.selectRow(0);app.processEvents()
         calls=[]
         monkeypatch.setattr(window,"_run_change",lambda *a,**k:calls.append((a,k)))
@@ -51,6 +51,13 @@ def test_recovery_manager_selection_confirmation_and_busy_guard(tmp_path, monkey
         assert args[0] is sg.backend.stage_managed_recorder_recovery
         assert args[2:]==("fixture-a","http://192.168.10.21")
         assert "still stopped" in kwargs["success"]
+        with patch.object(QMessageBox,"question",return_value=QMessageBox.No):
+            window.resume_recovery_btn.click()
+        assert len(calls)==1
+        with patch.object(QMessageBox,"question",return_value=QMessageBox.Yes):
+            window.resume_recovery_btn.click()
+        assert calls[1][0][0] is sg.backend.resume_recovered_recorder
+        assert calls[1][0][2:]==("fixture-a","http://192.0.2.10")
         window._set_busy(True,"Fixture operation")
         window._selection_changed()
         assert not window.close_btn.isEnabled() and not window.recovery_btn.isEnabled()
@@ -68,7 +75,7 @@ def test_recovery_manager_selection_confirmation_and_busy_guard(tmp_path, monkey
         if screenshot:
             assert window.grab().save(screenshot)
         for button in (window.rename_btn,window.primary_btn,window.enable_btn,
-                       window.repair_btn,window.recovery_btn,window.close_btn):
+                       window.repair_btn,window.recovery_btn,window.resume_recovery_btn,window.close_btn):
             assert button.geometry().width()>=button.sizeHint().width(),button.text()
     finally:
         window._set_busy(False)

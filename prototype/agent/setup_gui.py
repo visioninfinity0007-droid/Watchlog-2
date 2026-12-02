@@ -1642,6 +1642,11 @@ class RecorderManagerWindow(QMainWindow):
         self.recovery_btn.clicked.connect(self.recover_selected)
         actions.addWidget(self.recovery_btn)
 
+        self.resume_recovery_btn = QPushButton("Resume Monitoring")
+        self.resume_recovery_btn.setObjectName("secondary")
+        self.resume_recovery_btn.clicked.connect(self.resume_recovery_selected)
+        actions.addWidget(self.resume_recovery_btn)
+
         actions.addStretch(1)
         self.close_btn = QPushButton("Close")
         self.close_btn.clicked.connect(self.close)
@@ -1660,7 +1665,7 @@ class RecorderManagerWindow(QMainWindow):
         self._busy = busy
         for button in (
             self.add_btn, self.rename_btn, self.primary_btn,
-            self.enable_btn, self.repair_btn, self.recovery_btn, self.close_btn
+            self.enable_btn, self.repair_btn, self.recovery_btn, self.resume_recovery_btn, self.close_btn
         ):
             button.setEnabled(not busy)
         self.table.setEnabled(not busy)
@@ -1676,6 +1681,8 @@ class RecorderManagerWindow(QMainWindow):
         self.rename_btn.setEnabled(enabled)
         self.repair_btn.setEnabled(enabled)
         self.recovery_btn.setEnabled(bool(enabled and row.get("recovery_eligible")))
+        self.resume_recovery_btn.setEnabled(bool(enabled and row.get("recovery_eligible")
+                                                  and row.get("strict_recovery_transport")))
         self.primary_btn.setEnabled(
             bool(enabled and row and not row.get("is_primary")
                  and row.get("is_configured") and row.get("cloud_linked"))
@@ -1873,8 +1880,26 @@ class RecorderManagerWindow(QMainWindow):
         self._run_change(backend.stage_managed_recorder_recovery,
                          self.config_path, row["local_id"], url.strip(),
                          message="Verifying the approved recorder address...",
-                         success="Address staged. Monitoring is still stopped. Resume the installed "
-                                 "WatchLog task and verify this recorder's camera views.")
+                         success="Address staged. Monitoring is still stopped. Select Resume Monitoring "
+                                 "and verify this recorder's camera views.")
+
+    def resume_recovery_selected(self):
+        row = self._selected()
+        if (self._busy or not row or not row.get("recovery_eligible")
+                or not row.get("strict_recovery_transport")):
+            return
+        reply = QMessageBox.question(
+            self, "Resume Site Monitoring",
+            "Start the installed WatchLog Agent for this site after rechecking "
+            "the recovered recorder? This resumes monitoring for every configured "
+            "recorder. Verify camera views before ending the maintenance window.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if reply != QMessageBox.Yes:
+            return
+        self._run_change(backend.resume_recovered_recorder, self.config_path,
+                         row["local_id"], row["url"],
+                         message="Rechecking the recovered recorder...",
+                         success=backend.recovered_recorder_resume_message)
 
     def repair_selected(self):
         row = self._selected()

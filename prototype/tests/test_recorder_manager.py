@@ -415,3 +415,51 @@ def test_setup_recovery_refuses_before_probe_if_agent_not_quiescent(monkeypatch)
         with pytest.raises(ValueError,match="maintenance"):
             sb.stage_managed_recorder_recovery(env.ini,a,"http://192.168.10.21")
         assert rr.load_registry()==before
+
+
+def _staged_recovery_fixture(monkeypatch, env):
+    a,b,d=_recovery_fixture(monkeypatch)
+    monkeypatch.setattr(sb,"recovery_maintenance_confirmed",lambda:True)
+    out=sb.stage_managed_recorder_recovery(env.ini,a,"http://192.168.10.21")
+    return a,b,d,out
+
+
+def test_resume_recovery_distinguishes_site_readiness_from_recorder_acceptance(monkeypatch):
+    with _Env() as env:
+        a,b,d,out=_staged_recovery_fixture(monkeypatch,env)
+        saved=rr.load_registry()
+        calls=[]
+        for proven in (False,True):
+            monkeypatch.setattr(sb,"ensure_background_agent",lambda **kw:calls.append(kw) or {"started":True,"proven":proven})
+            result=sb.resume_recovered_recorder(env.ini,a,out["url"])
+            assert result["started"] and result["site_readiness_confirmed"] is proven
+            assert result["recorder_acceptance"]=="pending"
+            assert "camera views" in sb.recovered_recorder_resume_message(result)
+        assert all(c["require_readiness"] for c in calls)
+        assert rr.load_registry()==saved
+
+
+def test_resume_recovery_refuses_stale_endpoint_and_lost_maintenance(monkeypatch):
+    import pytest
+    with _Env() as env:
+        a,b,d,out=_staged_recovery_fixture(monkeypatch,env)
+        saved=rr.load_registry()
+        monkeypatch.setattr(sb,"ensure_background_agent",lambda **kw:pytest.fail("must not start"))
+        with pytest.raises(ValueError,match="changed"):
+            sb.resume_recovered_recorder(env.ini,a,"http://192.168.10.99")
+        checks=iter([True,False])
+        monkeypatch.setattr(sb,"recovery_maintenance_confirmed",lambda:next(checks))
+        with pytest.raises(ValueError,match="changed"):
+            sb.resume_recovered_recorder(env.ini,a,out["url"])
+        assert rr.load_registry()==saved
+
+
+def test_resume_recovery_unknown_start_retains_verified_address(monkeypatch):
+    import pytest
+    with _Env() as env:
+        a,b,d,out=_staged_recovery_fixture(monkeypatch,env)
+        saved=rr.load_registry()
+        monkeypatch.setattr(sb,"ensure_background_agent",lambda **kw:{"started":False})
+        with pytest.raises(ValueError,match="could not be confirmed"):
+            sb.resume_recovered_recorder(env.ini,a,out["url"])
+        assert rr.load_registry()==saved
