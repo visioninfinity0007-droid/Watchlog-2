@@ -736,6 +736,26 @@ def _set_aside(spool, row_id: int, event: dict, error: "CloudError") -> None:
     spool.ack([row_id])
 
 
+def _validated_ingest_receipt(result, expected: int) -> dict:
+    """Require the complete aggregate receipt before acknowledging local rows.
+
+    The deployed ingest contract returns received/inserted/skipped integers.
+    Skipped includes server deduplication. This validates accounting, not the
+    existence of each individual snapshot or an independent commit proof.
+    """
+    if not isinstance(result, dict):
+        raise RuntimeError("Event upload receipt unavailable; keeping queue for retry")
+    counts = [result.get(key) for key in ("received", "inserted", "skipped")]
+    if (any(type(value) is not int or value < 0 for value in counts)
+            or counts[0] != expected or counts[1] + counts[2] != expected):
+        raise RuntimeError("Event upload receipt incomplete; keeping queue for retry")
+    if "snapshots" in result:
+        shots = result["snapshots"]
+        if type(shots) is not int or not 0 <= shots <= counts[1]:
+            raise RuntimeError("Event snapshot receipt invalid; keeping queue for retry")
+    return result
+
+
 def _upload_isolating(cloud: Cloud, state: dict, spool, ids: list, events: list) -> int:
     """Deliver a batch the server rejected because of particular rows: halve it until each
     rejected row stands alone, set those aside, deliver every other row."""
@@ -758,8 +778,9 @@ def _upload_isolating(cloud: Cloud, state: dict, spool, ids: list, events: list)
             stack.append((part_ids[half:], part_events[half:]))
             stack.append((part_ids[:half], part_events[:half]))
             continue
+        receipt = _validated_ingest_receipt(res, len(part_ids))
         spool.ack(part_ids)
-        inserted += int((res or {}).get("inserted") or 0)
+        inserted += receipt["inserted"]
     log(f"uploaded around rejected events: {inserted} new; {spool.count()} left in spool")
     return inserted
 
@@ -792,7 +813,9 @@ def upload_once(cloud: Cloud, state: dict, spool) -> int:
         inserted = _upload_isolating(cloud, state, spool, ids, events)
         CLOUD_PROOF["upload_ok_at"] = now_utc()
         return inserted
-    # Only acknowledge after the server has committed.
+    # Do not discard evidence on an incomplete or malformed success response.
+    # Retrying stable event IDs lets the server deduplicate committed events.
+    res = _validated_ingest_receipt(res, len(ids))
     spool.ack(ids)
     CLOUD_PROOF["upload_ok_at"] = now_utc()
     shots = res.get("snapshots") or 0
