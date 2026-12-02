@@ -62,8 +62,12 @@ async def main():
             return [{"hour_start":"2026-11-30T01:00:00Z","reason":"changed_inputs"}]
         if "wl36_recovery_days" in sql:
             return [{"business_date":"2026-11-29","reason":"changed_inputs"}]
+        if "wl36_prepare_day" in sql:
+            return {"status":"provisional","calendar":{"from":"2026-11-29T23:15:00+05:00","to":"2026-11-30T05:45:00+05:00"}}
         if "wl36_dispatch_receipt" in sql:
             assert args[0]==SITE
+            if args[2]=="2026-11-30T01:15:00.000Z":
+                return {"found":False}
             return {"found":True,"receiptId":"fixture-receipt","tenantId":TENANT,"siteId":SITE,"stage":"interval",
                     "startUtc":"2026-12-01T10:00:00+05:00","endUtc":"2026-12-01T10:15:00+05:00",
                     "category":"warehouse","configVersion":"3","status":"partial","shadow":True}
@@ -82,10 +86,12 @@ async def main():
             check(r.status_code==400 and not calls,"invalid stage rejected")
             r=await c.get("/wl36/dispatch/plan?stage=interval",headers=headers)
             payload=r.json()
-            check(r.status_code==200 and len(payload["jobs"])==1 and payload["jobs"][0]["siteId"]==SITE,"plan restricted to intersection of both allowlists")
+            check(r.status_code==200 and len(payload["jobs"])==3 and all(j["siteId"]==SITE for j in payload["jobs"]),"plan restricted to intersection of both allowlists")
+            check(payload["jobs"][1]["afterReceiptId"]=="fixture-receipt" and "afterReceiptId" not in payload["jobs"][2],"late revision fenced from prior receipt; interrupted job keeps original identity")
             check(payload["jobs"][0]["tenantId"]==TENANT and payload["jobs"][0]["category"]=="warehouse","server tenant/category identity preserved")
             check(r.headers["cache-control"]=="no-store" and r.headers["vary"]=="Authorization","private receipt metadata not cached")
             r=await c.get("/wl36/dispatch/plan?stage=day",headers=headers)
+            check(len(r.json()["jobs"])==2 and r.json()["jobs"][1]["businessDate"]=="2026-11-29" and r.json()["jobs"][1]["afterReceiptId"]=="fixture-receipt","older business-date recovery included with prior receipt fence")
             job=r.json()["jobs"][0]
             check(job["businessDate"]=="2026-11-30" and job["endUtc"]=="2026-12-01T00:45:00.000Z","overnight completed calendar normalized to UTC")
             before=len(calls)
