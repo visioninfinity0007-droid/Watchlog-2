@@ -196,6 +196,7 @@ def collector(cfg, spool, stop, holder=None) -> None:
                 driver.between_slices = periodic_stills.StreamStillSampler(
                     cfg, driver, spool,
                     profiles=(holder or {}).get("still_profiles"),
+                    telemetry=holder,
                     label=getattr(cfg, "recorder_display_name", None))
                 # Server capture requests for this recorder use this same session.
                 server_capture.register_live_driver(driver)

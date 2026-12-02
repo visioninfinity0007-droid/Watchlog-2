@@ -461,3 +461,47 @@ def test_grants_report_to_anon_read_to_authenticated():
     for table in ("agent_runtime_status", "agent_runtime_recorders", "agent_runtime_summary"):
         assert f"alter table public.{table} enable row level security;" in sql
         assert f"revoke all on table public.{table} from public, anon, authenticated;" in sql
+
+
+def test_sampling_window_runtime_report_preserves_recorder_scope_and_staleness():
+    from periodic_stills import SamplingDiagnostics
+    sup = ws.Supervisor(log=lambda _: None)
+    a, b = {}, {}
+    d = SamplingDiagnostics(lambda _: None, a)
+    d.count("capture_attempt", 0, channel="1", raw_bytes=30_000, elapsed=.2)
+    d.count("spooled", 1, channel="1")
+    d.flush(300)
+    d2 = SamplingDiagnostics(lambda _: None, b)
+    d2.count("unavailable", 0, channel="1")
+    d2.flush(300)
+    sources = [runtime_status.RecorderSource(A,a),runtime_status.RecorderSource(B,b)]
+    cloud = FakeCloud()
+    reporter = runtime_status.RuntimeStatusReporter(cloud, {"agent_id":"a","agent_key":"k"},
+        sup, lambda: sources, cloud_proof={})
+    assert reporter.maybe_report(301)
+    rows = cloud.named("wl_report_agent_runtime")[0]["p_status"]["recorders"]
+    assert rows[0]["recorder_id"] == A
+    assert rows[0]["detail"]["sampling"]["totals"] == {"capture_attempt":1,"spooled":1}
+    assert rows[1]["detail"]["sampling"]["totals"] == {"unavailable":1}
+    assert reporter.maybe_report(901)
+    stale = cloud.named("wl_report_agent_runtime")[-1]["p_status"]["recorders"]
+    assert stale[0]["detail"]["sampling"] == {"schema":"sampling_window_v1","state":"stale"}
+    assert stale[1]["detail"]["sampling"]["state"] == "stale"
+
+
+def test_optional_sampling_does_not_expand_existing_runtime_payload_over_budget():
+    from periodic_stills import SamplingDiagnostics
+    sup = ws.Supervisor(log=lambda _: None)
+    sources = []
+    for i in range(64):
+        holder = {}
+        d=SamplingDiagnostics(lambda _:None,holder)
+        for channel in range(12):
+            d.count("capture_attempt",0,channel=str(channel),raw_bytes=1_000_000,elapsed=1)
+        d.flush(300)
+        sources.append(runtime_status.RecorderSource(f"{i:08d}-0000-0000-0000-000000000000",holder))
+    payload = runtime_status.build_payload(sup,iter(sources),clock=301)
+    assert len(payload["recorders"])==64
+    assert len(json.dumps(payload).encode("utf-8"))<=55000
+    assert all(len(json.dumps(r["detail"]).encode("utf-8"))<=1600 for r in payload["recorders"])
+    assert any("sampling" in r["detail"] for r in payload["recorders"])

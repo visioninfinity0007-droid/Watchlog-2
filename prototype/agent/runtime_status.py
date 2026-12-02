@@ -21,6 +21,7 @@ and states only: no address, login, display name or unredacted error text.
 from __future__ import annotations
 
 import time
+import json
 from typing import Callable, Iterable
 
 import worker_supervisor
@@ -130,6 +131,20 @@ def _credential_unavailable(source: RecorderSource) -> bool:
                     and not getattr(cfg, "recorder_local_id", None)))
 
 
+def sampling_detail(holder, clock):
+    window = holder.get("sampling_window")
+    if not window:
+        return None
+    age = clock - window["ended_monotonic"]
+    if age < 0 or age > 600:
+        return {"schema": "sampling_window_v1", "state": "stale"}
+    return {"schema": "sampling_window_v1", "state": "local_only",
+            "age_s": int(age), "duration_s": window["duration_s"],
+            "totals": window["totals"], "camera_fields": window["camera_fields"],
+            "camera_count": window["camera_count"], "cameras": window["cameras"],
+            "omitted_buckets": window["camera_count"]-len(window["cameras"])}
+
+
 def recorder_row(source: RecorderSource, clock: float) -> dict:
     holder = source.holder
     stream = holder.get("event_stream") or {}
@@ -189,7 +204,8 @@ def build_payload(supervisor: worker_supervisor.Supervisor, recorders: Iterable[
             "restart_count": int(row["restart_count"]),
             "detail": _bounded_detail(row["detail"]),
         })
-    recorder_rows = [recorder_row(source, clock) for source in list(recorders)[:MAX_RECORDER_ROWS]]
+    recorders = list(recorders)[:MAX_RECORDER_ROWS]
+    recorder_rows = [recorder_row(source, clock) for source in recorders]
 
     depths = [r["spool_depth"] for r in recorder_rows]
     capacities = []
@@ -215,13 +231,27 @@ def build_payload(supervisor: worker_supervisor.Supervisor, recorders: Iterable[
         "critical_unhealthy": sum(1 for w in critical if not w["healthy"]),
         "healthy": bool(critical) and all(w["healthy"] for w in critical),
     }
-    return {
+    payload = {
         "schema": SCHEMA,
         "agent_version": str(getattr(wl_version, "VERSION", "") or "")[:40],
         "workers": workers,
         "recorders": recorder_rows,
         "agent": agent,
     }
+    # Existing RPC limits: 2 KiB detail, 64 KiB whole payload. Leave
+    # conservative room for PostgreSQL jsonb formatting and non-ASCII escaping.
+    # Never sacrifice existing health reporting for optional telemetry.
+    size = len(json.dumps(payload, ensure_ascii=True).encode("utf-8"))
+    for source, row in zip(recorders, recorder_rows):
+        sample = sampling_detail(source.holder, clock)
+        if sample is None:
+            continue
+        proposed = dict(row["detail"], sampling=sample)
+        delta = len(json.dumps(proposed, ensure_ascii=True).encode("utf-8"))
+        if delta <= 1600 and size + delta <= 55000:
+            row["detail"] = proposed
+            size += delta
+    return payload
 
 
 def change_signature(supervisor: worker_supervisor.Supervisor,

@@ -1515,7 +1515,7 @@ def enhanced_cmd_run(cfg: Config, state: dict, cloud: core.Cloud, once: bool,
     # Timed still per configured camera (~300 s), spooled like every other event (NEW-L2).
     stills = worker_supervisor.supervised(
         "periodic_stills", periodic_stills.periodic_still_worker,
-        args=(cfg, spool, stop, channels), name="periodic-stills", **scope)
+        args=(cfg, spool, stop, channels), kwargs={"telemetry": holder}, name="periodic-stills", **scope)
     collector.start()
     analytic.start()
 
