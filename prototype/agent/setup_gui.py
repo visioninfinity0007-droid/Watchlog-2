@@ -1633,6 +1633,11 @@ class RecorderManagerWindow(QMainWindow):
         self.repair_btn.clicked.connect(self.repair_selected)
         actions.addWidget(self.repair_btn)
 
+        self.recovery_btn = QPushButton("Recover Address")
+        self.recovery_btn.setObjectName("secondary")
+        self.recovery_btn.clicked.connect(self.recover_selected)
+        actions.addWidget(self.recovery_btn)
+
         actions.addStretch(1)
         close = QPushButton("Close")
         close.clicked.connect(self.close)
@@ -1650,7 +1655,7 @@ class RecorderManagerWindow(QMainWindow):
     def _set_busy(self, busy: bool, message: str = ""):
         for button in (
             self.add_btn, self.rename_btn, self.primary_btn,
-            self.enable_btn, self.repair_btn
+            self.enable_btn, self.repair_btn, self.recovery_btn
         ):
             button.setEnabled(not busy)
         self.table.setEnabled(not busy)
@@ -1665,6 +1670,7 @@ class RecorderManagerWindow(QMainWindow):
         enabled = row is not None and not self.progress.isVisible()
         self.rename_btn.setEnabled(enabled)
         self.repair_btn.setEnabled(enabled)
+        self.recovery_btn.setEnabled(bool(enabled and row.get("recovery_eligible")))
         self.primary_btn.setEnabled(
             bool(enabled and row and not row.get("is_primary")
                  and row.get("is_configured") and row.get("cloud_linked"))
@@ -1828,6 +1834,32 @@ class RecorderManagerWindow(QMainWindow):
                 message="Re-enabling this recorder…",
                 success="Recorder re-enabled.",
             )
+
+    def recover_selected(self):
+        row = self._selected()
+        if not row or not row.get("recovery_eligible"):
+            return
+        url, ok = QInputDialog.getText(
+            self, "Recover Recorder Address",
+            "Enter the exact alternate private HTTP(S) address approved for this recorder:"
+        )
+        if not ok or not url.strip():
+            return
+        reply = QMessageBox.question(
+            self, "Stage Recorder Address Recovery",
+            "This requires an approved maintenance window. Stop WatchLog Agent and "
+            "disable its scheduled task first. Only the saved recorder's verified "
+            "address is changed. HTTPS must have a trusted certificate. "
+            "Monitoring will remain stopped after staging; resume the installed task "
+            "explicitly and verify this recorder's camera views. Continue?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if reply != QMessageBox.Yes:
+            return
+        self._run_change(backend.stage_managed_recorder_recovery,
+                         self.config_path, row["local_id"], url.strip(),
+                         message="Verifying the approved recorder address...",
+                         success="Address staged. Monitoring is still stopped. Resume the installed "
+                                 "WatchLog task and verify this recorder's camera views.")
 
     def repair_selected(self):
         row = self._selected()

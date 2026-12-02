@@ -352,3 +352,66 @@ def test_repair_reports_a_failed_restart_truthfully(monkeypatch):
             assert "saved" in text and "restart" in text
         # The verified login is kept; it is not rolled back to the rejected one.
         assert cs.load_recorder_credential(b)["password"] == "pw-b2"
+
+
+def test_recovery_maintenance_probe_requires_positive_receipt():
+    for code, result in [(1,"WL_RECOVERY_QUIESCENT"),(0,""),(0,"WL_RECOVERY_NOT_QUIESCENT"),
+                         (0,"WL_RECOVERY_QUIESCENT\nother")]:
+        assert sb.recovery_maintenance_confirmed(_run=lambda *a:(code,result)) is False
+    assert sb.recovery_maintenance_confirmed(_run=lambda *a:(0,"WL_RECOVERY_QUIESCENT")) is True
+
+
+def _recovery_fixture(monkeypatch):
+    import connector_rediscovery as rd
+    from types import SimpleNamespace
+    a,b=_seed_two()
+    reg=rr.load_registry();reg["site_id"]="fixture-site"
+    reg["recorders"][0]["identity_fingerprint"]="serial:A-SERIAL"
+    rr.save_registry(reg)
+    monkeypatch.setattr(sb,"_load_existing_identity",lambda *_:{"site_id":"fixture-site"})
+    class Candidate:
+        closed=False
+        def close(self): self.closed=True
+    candidate=Candidate()
+    monkeypatch.setattr(rd,"probe_approved_recorder",lambda *args:("http://192.168.10.21",
+        candidate,SimpleNamespace(serial="A-SERIAL")))
+    return a,b,candidate
+
+
+def test_setup_stages_verified_address_without_starting_monitoring(monkeypatch):
+    with _Env() as env:
+        a,b,d=_recovery_fixture(monkeypatch)
+        before=rr.load_registry()
+        checks=[]
+        monkeypatch.setattr(sb,"recovery_maintenance_confirmed",lambda:checks.append(True) or True)
+        monkeypatch.setattr(sb,"ensure_background_agent",lambda *a,**k: (_ for _ in ()).throw(AssertionError("must not start")))
+        out=sb.stage_managed_recorder_recovery(env.ini,a,"http://192.168.10.21")
+        assert out["staged"] and not out["monitoring_resumed"]
+        assert out["strict_recovery_transport"] and out["recovery_eligible"]
+        assert out["url"]=="http://192.168.10.21" and len(checks)==2 and d.closed
+        assert rr.recorder(b)==before["recorders"][1]
+        assert "password" not in json.dumps(out)
+
+
+def test_setup_recovery_refuses_when_maintenance_lost(monkeypatch):
+    import pytest
+    with _Env() as env:
+        a,b,d=_recovery_fixture(monkeypatch)
+        before=rr.load_registry(); checks=iter([True,False])
+        monkeypatch.setattr(sb,"recovery_maintenance_confirmed",lambda:next(checks))
+        with pytest.raises(ValueError,match="not saved"):
+            sb.stage_managed_recorder_recovery(env.ini,a,"http://192.168.10.21")
+        assert rr.load_registry()==before and d.closed
+
+
+def test_setup_recovery_refuses_before_probe_if_agent_not_quiescent(monkeypatch):
+    import pytest
+    import connector_rediscovery as rd
+    with _Env() as env:
+        a,b,d=_recovery_fixture(monkeypatch)
+        before=rr.load_registry()
+        monkeypatch.setattr(sb,"recovery_maintenance_confirmed",lambda:False)
+        monkeypatch.setattr(rd,"probe_approved_recorder",lambda *args:pytest.fail("must not probe"))
+        with pytest.raises(ValueError,match="maintenance"):
+            sb.stage_managed_recorder_recovery(env.ini,a,"http://192.168.10.21")
+        assert rr.load_registry()==before

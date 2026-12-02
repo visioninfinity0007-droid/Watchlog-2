@@ -203,7 +203,7 @@ def rediscover_same_recorder(cfg, log=lambda _m: None, *, approved_urls=()):
     return driver, info
 
 
-def persist_verified_registry_recovery(cfg, *, site_id, approved_urls, log=lambda _m: None):
+def persist_verified_registry_recovery(cfg, *, site_id, approved_urls, log=lambda _m: None, before_commit=None):
     """Explicit approved recovery preparation for a stopped/quiesced recorder.
 
     Verify against the current stamped registry and credential generation, then
@@ -244,6 +244,8 @@ def persist_verified_registry_recovery(cfg, *, site_id, approved_urls, log=lambd
     url, driver, info = result
     try:
         with rr.registry_write_guard():
+            if before_commit is not None and before_commit() is not True:
+                raise rr.RegistryChanged("recorder maintenance state changed; recovery refused")
             if rr.load_registry() != before or cs.recorder_credential_generation(local_id) != generation:
                 raise rr.RegistryChanged("recorder recovery preimage changed; verify again")
             changed = {**before, "recorders":[dict(r, url=url, strict_recovery_transport=True)
