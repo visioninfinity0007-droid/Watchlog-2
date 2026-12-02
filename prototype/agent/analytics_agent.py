@@ -294,6 +294,7 @@ def _write_json_atomic(path: Path, payload: dict) -> None:
 
 
 def analytics_upload_once(cloud: core.Cloud, state: dict, spool: Spool) -> int:
+    from ingest_receipt import validate_ingest_receipt
     ids, rows = spool.take(ANALYTICS_UPLOAD_BATCH)
     if not ids:
         return 0
@@ -301,6 +302,7 @@ def analytics_upload_once(cloud: core.Cloud, state: dict, spool: Spool) -> int:
                      p_agent_id=state["agent_id"],
                      p_agent_key=state["agent_key"],
                      p_events=rows)
+    res = validate_ingest_receipt(res, len(ids))
     spool.ack(ids)
     core.log("analytics: uploaded "
              f"{res.get('received', 0)} measurements, "

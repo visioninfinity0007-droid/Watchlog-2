@@ -141,3 +141,24 @@ def test_isolation_keeps_unconfirmed_subbatch(tmp_path):
         assert [e["n"] for e in sp.take(100)[1]] == [2, 3]
     finally:
         sp.close()
+
+
+def test_shipped_analytics_upload_requires_complete_receipt(tmp_path):
+    from analytics_agent import analytics_upload_once
+    sp = _spool(tmp_path, bad=(), n=2)
+    class Partial:
+        def call(self, fn, **kw):
+            assert fn == "wl_ingest_analytic_events"
+            return {"received": 2, "inserted": 1, "skipped": 0}
+    class Accounted:
+        def call(self, fn, **kw):
+            return {"received": 2, "inserted": 1, "skipped": 1, "promoted_incidents": 0}
+    try:
+        original = sp.take(100)
+        with pytest.raises(RuntimeError, match="receipt"):
+            analytics_upload_once(Partial(), STATE, sp)
+        assert sp.take(100) == original
+        assert analytics_upload_once(Accounted(), STATE, sp) == 1
+        assert sp.count() == 0
+    finally:
+        sp.close()

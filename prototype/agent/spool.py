@@ -82,6 +82,37 @@ class Spool:
                 (limit,)).fetchall()
         return [r[0] for r in rows], [json.loads(r[1]) for r in rows]
 
+    def take_bounded(self, limit: int, max_bytes: int) -> tuple[list[int], list[dict]]:
+        """Peek at a FIFO prefix under a serialized-payload budget.
+
+        Read sizes before materializing payloads. Allow one oversized head row
+        so it can be delivered or explicitly rejected, never silently dropped.
+        The budget covers stored UTF-8 JSON plus a conservative per-row envelope
+        allowance; it is not a strict HTTP wire-size or process-RSS limit.
+        """
+        if type(limit) is not int or type(max_bytes) is not int or limit <= 0 or max_bytes <= 0:
+            raise ValueError("positive queue limits required")
+        with self._lock:
+            sizes = self.db.execute(
+                "select id,length(cast(payload as blob)) from spool order by id limit ?",
+                (limit,)).fetchall()
+            ids = []
+            total = 0
+            for row_id, size in sizes:
+                cost = size + 512
+                if ids and total + cost > max_bytes:
+                    break
+                ids.append(row_id)
+                total += cost
+            if not ids:
+                return [], []
+            rows = self.db.execute(
+                "select id,payload from spool where id <= ? order by id",
+                (ids[-1],)).fetchall()
+            if [row[0] for row in rows] != ids:
+                raise RuntimeError("queue changed while reading bounded prefix")
+            return ids, [json.loads(row[1]) for row in rows]
+
     def ack(self, ids: list[int]) -> None:
         """Delete rows the server has confirmed. At-least-once, never at-most-once."""
         if not ids:

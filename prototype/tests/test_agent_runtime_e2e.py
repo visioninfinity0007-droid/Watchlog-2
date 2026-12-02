@@ -94,7 +94,7 @@ class FakeCloud:
             if self.fail_ingest:
                 raise RuntimeError("cloud down")
             self.ingested.extend(kw["p_events"])
-            return {"inserted": len(kw["p_events"])}
+            return {"received": len(kw["p_events"]), "inserted": len(kw["p_events"]), "skipped": 0}
         if fn == "wl_agent_acquire_lease":
             return self.lease.acquire(kw["p_agent_id"], kw["p_lease_seconds"])
         if fn == "wl_agent_is_fenced_authority":
@@ -262,6 +262,18 @@ class RuntimeE2E(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             rt.upload_analytics(spool)                       # cloud down
         self.assertEqual(2, spool.count())                   # nothing acked/lost -> retried later
+
+    def test_incomplete_analytics_receipt_retains_queue(self):
+        class PartialCloud:
+            def call(self, fn, **kw):
+                return {"received": 1, "inserted": 1, "skipped": 0}
+        rt = AgentRuntime(cloud=PartialCloud(), state=STATE, engine=engine_with())
+        spool = FakeSpool()
+        spool.add({"e": 1})
+        spool.add({"e": 2})
+        with self.assertRaisesRegex(RuntimeError, "receipt"):
+            rt.upload_analytics(spool)
+        self.assertEqual(2, spool.count())
 
     def test_archive_background_bounded_and_provenance(self):
         scans = [{"scan_id": "s1", "camera_ids": ["cam-1"], "rule_ids": None,
