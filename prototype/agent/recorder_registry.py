@@ -177,7 +177,13 @@ def _validate_record(rec: dict) -> dict:
             rec.get("continuity_owner", rec.get("is_primary", False))
         ),
         "is_configured": bool(rec.get("is_configured", True)),
+        "strict_recovery_transport": rec.get("strict_recovery_transport", False) is True,
     }
+    if type(rec.get("strict_recovery_transport", False)) is not bool:
+        raise ValueError("invalid recorder transport policy")
+    if out["strict_recovery_transport"] and (out["driver"] not in ("hikvision-isapi","dahua-cgi","onvif")
+            or not _serial(out["identity_fingerprint"])):
+        raise ValueError("strict recorder transport requires a pinned identity and explicit driver")
     return out
 
 

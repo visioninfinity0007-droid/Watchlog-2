@@ -1204,7 +1204,9 @@ def health_cycle(cloud: Cloud, state: dict, cfg: Config, holder: dict) -> None:
             if from_stream is not None:
                 assessment = from_stream
                 raise _LiveStreamProven()
-            if cfg.nvr_driver in ("auto", ""):
+            if getattr(cfg, "strict_recovery_transport", False):
+                driver, _ = open_driver(cfg)
+            elif cfg.nvr_driver in ("auto", ""):
                 driver, _ = autodetect(cfg.nvr_url, cfg.nvr_username,
                                        cfg.nvr_password, log=lambda *a, **k: None)
             else:
@@ -1389,7 +1391,9 @@ def _site_control_driver(cfg: Config):
     is saved for this recorder, the device's reported serial is checked before any command
     runs (a RecorderIdentityMismatch then fails the claimed command); with none saved nothing
     extra is probed and nothing is refused."""
-    if cfg.nvr_driver in ("auto", ""):
+    if getattr(cfg, "strict_recovery_transport", False):
+        driver, info = open_driver(cfg)
+    elif cfg.nvr_driver in ("auto", ""):
         driver, info = autodetect(cfg.nvr_url, cfg.nvr_username, cfg.nvr_password,
                                   log=lambda *a, **k: None)
     else:

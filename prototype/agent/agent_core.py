@@ -582,10 +582,15 @@ def _effective_scheme_port(scheme, port):
 
 
 def _connect_recorder(cfg: Config, base_url: str):
+    if getattr(cfg, "strict_recovery_transport", False):
+        if base_url.rstrip("/") != cfg.nvr_url.rstrip("/") or cfg.nvr_driver in ("auto", ""):
+            raise DriverError("strict recorder transport requires the approved endpoint and explicit driver")
     if cfg.nvr_driver in ("auto", ""):
         return autodetect(base_url, cfg.nvr_username, cfg.nvr_password, log=log)
     driver = build(cfg.nvr_driver, base_url, cfg.nvr_username, cfg.nvr_password)
     try:
+        if getattr(cfg, "strict_recovery_transport", False):
+            driver.restrict_recovery_endpoint(cfg.nvr_url)
         return driver, driver.probe()
     except Exception:
         # Failed probes do not transfer ownership to the caller. Close the
@@ -649,6 +654,8 @@ def _open_driver_unverified(cfg: Config):
     try:
         return _connect_recorder(cfg, cfg.nvr_url)
     except DriverError as primary:
+        if getattr(cfg, "strict_recovery_transport", False):
+            raise
         # An AUTH failure means the host/port is RIGHT and only the credential is wrong.
         # Never reprobe other ports then: it is pointless and risks a recorder lockout — let
         # the caller's auth backoff handle it.
