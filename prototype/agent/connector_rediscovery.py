@@ -140,6 +140,7 @@ def probe_approved_recorder(cfg, expected: dict, approved_urls, log=lambda _m: N
         driver = None
         try:
             driver = build(driver_name, url, cfg.nvr_username, cfg.nvr_password, 5)
+            driver.restrict_recovery_endpoint(url)
             info = driver.probe()
             if same_device(expected, info):
                 matches.append((url, driver, info))

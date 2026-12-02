@@ -252,7 +252,12 @@ def test_recovery_proves_only_approved_recorder_without_mutating_registry(monkey
     class Candidate:
         def __init__(self, url):
             self.url, self.closed = url, False
+            self.restricted = False
+        def restrict_recovery_endpoint(self, url):
+            assert self.url == url
+            self.restricted = True
         def probe(self):
+            assert self.restricted
             return info("Hikvision", "same", "A-SERIAL" if self.url.endswith(".21") else "B-SERIAL")
         def close(self):
             self.closed = True
@@ -273,7 +278,12 @@ def test_recovery_stops_after_auth_refusal_and_closes_prior_match(monkeypatch):
     class Candidate:
         def __init__(self, url):
             self.url, self.closed = url, False
+            self.restricted = False
+        def restrict_recovery_endpoint(self, url):
+            assert self.url == url
+            self.restricted = True
         def probe(self):
+            assert self.restricted
             if self.url.endswith(".21"):
                 raise NvrAuthFailed("fixture authentication refused")
             return info("Hikvision", "same", "A-SERIAL")
@@ -304,6 +314,74 @@ def test_probe_error_does_not_publish_raw_login(monkeypatch):
     result=mro.probe_and_sync_recorder(None,STATE,ctx,fail)
     assert result.error and "fixture-user" not in result.error and "fixture-secret" not in result.error
     assert "192.168.10.20" not in result.error
+
+
+@pytest.mark.parametrize("name", ["hikvision-isapi", "dahua-cgi", "onvif"])
+def test_recovery_transport_fences_requests_and_verifies_tls(monkeypatch, name):
+    import requests
+    from drivers import build
+    from drivers.base import DriverError
+    from requests.adapters import HTTPAdapter
+    calls=[]
+    def transport(self, request, **kwargs):
+        calls.append((request.url, kwargs))
+        response=requests.Response()
+        response.status_code=200
+        response._content=b"fixture"
+        return response
+    monkeypatch.setattr(HTTPAdapter,"send",transport)
+    driver=build(name,"https://192.168.10.20","fixture","fixture",5)
+    try:
+        driver.restrict_recovery_endpoint("https://192.168.10.20")
+        assert not driver.s.trust_env and driver.s.verify is True
+        driver.s.get("https://192.168.10.20:443/test", verify=False,
+                     proxies={"https":"http://proxy.invalid"})
+        assert calls[0][1]["verify"] is True and calls[0][1]["proxies"]=={}
+        for url in ["http://192.168.10.20/test","https://192.168.10.21/test",
+                    "https://192.168.10.20:8443/test","https://user@192.168.10.20/test",
+                    "https://example.invalid/test"]:
+            with pytest.raises(DriverError,match="origin"):
+                driver.s.get(url)
+        assert len(calls)==1
+    finally:
+        driver.close()
+
+
+@pytest.mark.parametrize("status", [301,302,307,308])
+def test_recovery_never_follows_redirect_even_with_credentials_in_body(monkeypatch,status):
+    import requests
+    from drivers import build
+    from requests.adapters import HTTPAdapter
+    calls=[]
+    def transport(self,request,**kwargs):
+        calls.append(request.url)
+        response=requests.Response()
+        response.status_code=status
+        response.headers["Location"]="https://192.168.10.21/other"
+        response._content=b""
+        response._content_consumed=True
+        return response
+    monkeypatch.setattr(HTTPAdapter,"send",transport)
+    driver=build("onvif","https://192.168.10.20","fixture","fixture",5)
+    try:
+        driver.restrict_recovery_endpoint(driver.base_url)
+        with pytest.raises(DriverError,match="redirect"):
+            driver.s.post(driver.base_url+"/onvif/device_service",data="fixture authentication body")
+        assert calls==["https://192.168.10.20/onvif/device_service"]
+    finally:
+        driver.close()
+
+
+def test_recovery_rejects_unfenced_candidate_before_probe(monkeypatch):
+    class Candidate:
+        closed=False
+        def probe(self): pytest.fail("unfenced candidate must not be probed")
+        def close(self): self.closed=True
+    driver=Candidate()
+    monkeypatch.setattr(rediscovery,"build",lambda *a:driver)
+    assert rediscovery.probe_approved_recorder(_recovery_cfg(),{"serial":"A-SERIAL"},
+                                               ["https://192.168.10.20"]) is None
+    assert driver.closed
 
 
 if __name__ == "__main__":
