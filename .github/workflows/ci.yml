@@ -178,7 +178,7 @@ jobs:
       - name: Portal + installer alignment contract
         run: python prototype/tests/test_portal_alignment_contract.py
       - name: Intelligence agent + reporting units (native-verify, config-drift, offline-spool, PDF, WhatsApp)
-        run: python -m pytest prototype/tests/test_native_verification.py prototype/tests/test_config_drift.py prototype/tests/test_spool_offline.py prototype/tests/test_intelligence_pdf.py prototype/tests/test_intelligence_whatsapp.py -q
+        run: python -m pytest prototype/tests/test_native_verification.py prototype/tests/test_config_drift.py prototype/tests/test_spool_offline.py prototype/tests/test_spool_recovery_gap.py prototype/tests/test_intelligence_pdf.py prototype/tests/test_intelligence_whatsapp.py -q
       - name: Backfill + advisor + monthly units (backfill, AI site-config skill, monthly render)
         run: python -m pytest prototype/tests/test_backfill.py prototype/tests/test_site_config_advisor.py prototype/tests/test_intelligence_monthly.py -q
       - name: Canonical report unification + operational PDF (one dataset -> portal/WhatsApp/PDF, real PDF)
