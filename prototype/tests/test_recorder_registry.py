@@ -484,3 +484,78 @@ def test_readding_a_disabled_recorder_says_to_re_enable_it():
         with pytest.raises(ValueError, match="re-enable"):
             rr.add_recorder(display_name="Again", url="http://192.0.2.70/", driver="dahua-cgi",
                             username="x", password="y")
+
+
+def test_stale_registry_restore_refused():
+    import pytest
+    with _Env() as wl:
+        a=str(uuid.uuid4())
+        initial={"schema":rr.REGISTRY_SCHEMA,"recorders":[{"local_id":a,"display_name":"First",
+            "url":"http://192.0.2.10","is_primary":True}]}
+        before=rr.save_registry(initial)
+        rr.rename_recorder(a,"Changed")
+        with pytest.raises(rr.RegistryChanged):
+            rr.save_registry(before,expected=before)
+        assert rr.recorder(a)["display_name"]=="Changed"
+
+
+def test_cross_process_registry_guard_preserves_both_updates():
+    import subprocess
+    import time
+    with _Env() as wl:
+        a,b=str(uuid.uuid4()),str(uuid.uuid4())
+        rr.save_registry({"schema":rr.REGISTRY_SCHEMA,"recorders":[
+            {"local_id":a,"display_name":"First","url":"http://192.0.2.10","is_primary":True},
+            {"local_id":b,"display_name":"Second","url":"http://192.0.2.11"}]})
+        child_code="import sys;sys.path.insert(0,sys.argv[1]);import recorder_registry as rr;print('READY',flush=True);rr.rename_recorder(sys.argv[2],'Child');print('DONE',flush=True)"
+        proc=None
+        try:
+            with rr.registry_write_guard():
+                proc=subprocess.Popen([sys.executable,"-c",child_code,str(AGENT),b],
+                                      stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+                assert proc.stdout.readline().strip()=="READY"
+                time.sleep(.15)
+                assert proc.poll() is None
+                rr.rename_recorder(a,"Parent")
+            out,err=proc.communicate(timeout=20)
+            assert proc.returncode==0,err
+            assert "DONE" in out
+            assert rr.recorder(a)["display_name"]=="Parent"
+            assert rr.recorder(b)["display_name"]=="Child"
+        finally:
+            if proc is not None and proc.poll() is None:
+                proc.kill();proc.communicate()
+
+
+def test_registry_guard_releases_after_exception():
+    import pytest
+    with _Env():
+        with pytest.raises(RuntimeError):
+            with rr.registry_write_guard():
+                raise RuntimeError("fixture")
+        with rr.registry_write_guard():
+            with rr.registry_write_guard():
+                assert rr.registry_path().with_suffix(".lock").is_file()
+
+
+def test_busy_registry_thread_refuses_stale_update(monkeypatch):
+    import threading
+    with _Env():
+        a=str(uuid.uuid4())
+        rr.save_registry({"schema":rr.REGISTRY_SCHEMA,"recorders":[{"local_id":a,
+            "display_name":"First","url":"http://192.0.2.10","is_primary":True}]})
+        monkeypatch.setattr(rr,"REGISTRY_LOCK_SECONDS",.2)
+        errors=[]
+        def competing():
+            try:
+                rr.rename_recorder(a,"Must not apply")
+            except Exception as exc:
+                errors.append(exc)
+        with rr.registry_write_guard():
+            t=threading.Thread(target=competing)
+            t.start();t.join(3)
+            assert not t.is_alive()
+            assert len(errors)==1 and isinstance(errors[0],rr.RegistryBusy)
+        assert rr.recorder(a)["display_name"]=="First"
+        rr.rename_recorder(a,"Retry")
+        assert rr.recorder(a)["display_name"]=="Retry"

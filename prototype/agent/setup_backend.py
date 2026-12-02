@@ -867,9 +867,14 @@ def _activate_managed_registry_change(
     progress("Restarting WatchLog with the updated recorder settings…")
     log_path = programdata_dir() / "agent.log"
     offset = _log_size(log_path)
+    activating_registry = recorder_registry.load_registry()
     started = ensure_background_agent(timeout=BACKGROUND_START_TIMEOUT_SECONDS)
     if not started.get("started"):
-        recorder_registry.save_registry(before_registry)
+        try:
+            recorder_registry.save_registry(before_registry, expected=activating_registry)
+        except recorder_registry.RegistryChanged as exc:
+            raise ValueError("WatchLog could not activate the recorder change; another configuration "
+                             "change was saved. Previous settings were not restored; open Setup again.") from exc
         restore = ensure_background_agent(timeout=BACKGROUND_START_TIMEOUT_SECONDS)
         raise ValueError(
             "WatchLog could not activate the recorder change. "
