@@ -15,3 +15,5 @@ Stage day. For each job call wl36_day_inputs with exact site_id/business_date. R
 
 ## Release checks
 Enable WL36_SHADOW_ENABLED and WL36_PILOT_SITE_IDS only after approved deployment and connector authorization checks. Test one permitted site with known aggregate ground truth, exact all-image manifest, 4 quarters, hour and completed business day, missing/late data, configuration change, no image calls from hour/day, bounded recovery, usage limits and turnaround. Separately validate the canonical customer measurements, dashboard/report/Ask/ticket projection, retention, source revisions and rollback. Do not remove urgent event reviews. Do not enable a second writer for the same customer report. All production accuracy and readiness claims require field evidence.
+
+Release numbering: the previously unpublished WL36 migration train 0290–0299 is now 0272–0281, contiguous after merged operations migration 0271. SQL contents are unchanged. Old-number disposable fixtures must be recreated, not ledger-renamed. No production migration has been applied by WL36.
