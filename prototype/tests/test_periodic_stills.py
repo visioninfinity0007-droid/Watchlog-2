@@ -155,6 +155,8 @@ def _no_env(monkeypatch):
     monkeypatch.delenv("WATCHLOG_PERIODIC_STILL_SECONDS", raising=False)
     monkeypatch.delenv("WATCHLOG_PERIODIC_STILL_ROLE_CADENCES_JSON", raising=False)
     monkeypatch.delenv("WATCHLOG_PERIODIC_STILL_RECORDER_REQUESTS_PER_MINUTE", raising=False)
+    monkeypatch.delenv("WATCHLOG_PERIODIC_STILL_CAPTURE_BYTES_PER_5MIN", raising=False)
+    monkeypatch.delenv("WATCHLOG_PERIODIC_STILL_SUPPRESS_OPTIONAL_DUPLICATES", raising=False)
     monkeypatch.setattr(core, "log", lambda _m: None)
     # Never read the real credential store under ProgramData from a unit test.
     monkeypatch.setattr(core, "_credential_generation", lambda _cfg: "gen-0")
@@ -841,6 +843,60 @@ def test_stream_sampler_never_suppresses_without_enqueue_receipt(monkeypatch):
     monkeypatch.setenv("WATCHLOG_PERIODIC_STILL_ROLE_CADENCES_JSON",'{"entrance":120}')
     monkeypatch.setenv("WATCHLOG_PERIODIC_STILL_RECORDER_REQUESTS_PER_MINUTE","3")
     monkeypatch.setenv("WATCHLOG_PERIODIC_STILL_SUPPRESS_OPTIONAL_DUPLICATES","true")
+    clock=SimClock()
+    sampler=ps.StreamStillSampler(_cfg(),FakeDriver(clock,channels=[Channel("1")]),ListSpool(),
+                                  profiles=[{"channel":"1","purpose":"entrance"}],clock=clock,wall=clock.wall)
+    assert sampler()
+    clock.t=sampler.schedule.next_due["1"]+1
+    assert sampler()
+
+
+def test_capture_budget_reserves_baseline_and_expires_without_resetting_bytes():
+    schedule = ps.Schedule(300, min_spacing=20)
+    schedule.channel_cadences = {"1":120}
+    b = ps.OptionalCaptureBudget(100)
+    b.note_capture(100, b"x"*100)
+    b.record_saved("1",100,schedule)
+    assert b.should_defer("1",220,schedule)
+    assert not b.should_defer("2",220,schedule)
+    assert not b.should_defer("1",340,schedule)
+    b.reset("1")
+    assert b.total==100 and not b.should_defer("1",220,schedule)
+    b.note_capture(400,b"")
+    assert b.total==0
+
+
+@pytest.mark.parametrize("raw",["-1","bad","1000000001"])
+def test_invalid_capture_budget_disables_acceleration(monkeypatch,raw):
+    monkeypatch.setenv("WATCHLOG_PERIODIC_STILL_ROLE_CADENCES_JSON",'{"entrance":120}')
+    monkeypatch.setenv("WATCHLOG_PERIODIC_STILL_RECORDER_REQUESTS_PER_MINUTE","3")
+    monkeypatch.setenv("WATCHLOG_PERIODIC_STILL_CAPTURE_BYTES_PER_5MIN",raw)
+    settings=ps.load_settings(_cfg())
+    assert settings["role_cadences"]=={} and "invalid capture byte budget" in settings["policy_error"]
+
+
+def test_optional_capture_budget_reduces_requests_but_retains_baseline(monkeypatch):
+    monkeypatch.setenv("WATCHLOG_PERIODIC_STILL_ROLE_CADENCES_JSON",'{"entrance":120}')
+    monkeypatch.setenv("WATCHLOG_PERIODIC_STILL_RECORDER_REQUESTS_PER_MINUTE","3")
+    cfg=_cfg(camera_profiles=[{"channel":"1","purpose":"entrance"},{"channel":"2","purpose":"custom"}])
+    results=[]
+    for limit in ("0","30000"):
+        monkeypatch.setenv("WATCHLOG_PERIODIC_STILL_CAPTURE_BYTES_PER_5MIN",limit)
+        clock=SimClock()
+        run=_run(1800,driver=FakeDriver(clock,channels=[Channel("1"),Channel("2")]),cfg=cfg,clock=clock)
+        results.append(run)
+    before,after=results
+    first=[t for t,ch in after.driver.calls if ch=="1"]
+    assert len(first)<sum(ch=="1" for _,ch in before.driver.calls)
+    assert len(first)>=6 and all(b-a<=300 for a,b in zip(first,first[1:]))
+    assert sum(ch=="2" for _,ch in after.driver.calls)==sum(ch=="2" for _,ch in before.driver.calls)
+    assert len(after.spool.rows)==len(after.driver.calls)
+
+
+def test_stream_capture_budget_does_not_drop_unconfirmed_collector_views(monkeypatch):
+    monkeypatch.setenv("WATCHLOG_PERIODIC_STILL_ROLE_CADENCES_JSON",'{"entrance":120}')
+    monkeypatch.setenv("WATCHLOG_PERIODIC_STILL_RECORDER_REQUESTS_PER_MINUTE","3")
+    monkeypatch.setenv("WATCHLOG_PERIODIC_STILL_CAPTURE_BYTES_PER_5MIN","1")
     clock=SimClock()
     sampler=ps.StreamStillSampler(_cfg(),FakeDriver(clock,channels=[Channel("1")]),ListSpool(),
                                   profiles=[{"channel":"1","purpose":"entrance"}],clock=clock,wall=clock.wall)
