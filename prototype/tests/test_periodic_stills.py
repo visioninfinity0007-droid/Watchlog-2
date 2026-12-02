@@ -788,3 +788,62 @@ def test_worker_reports_capture_attempts_separately_from_delivery(monkeypatch):
     assert len(run.spool.rows) >= 2
     assert any("sampling camera 1" in line and "capture_attempt=" in line for line in lines)
     assert any("sampling camera 1" in line and "delivery unverified" in line for line in lines)
+
+
+def test_optional_duplicate_filter_keeps_baseline_and_changed_content():
+    f = ps.OptionalDuplicateFilter(True)
+    schedule = ps.Schedule(300, min_spacing=20)
+    schedule.channel_cadences = {"1":120}
+    f.record("1", JPEG, 100, schedule)
+    schedule.next_due = {"1":340, "2":340}
+    assert f.should_suppress("1", JPEG, 220, schedule)
+    assert not f.should_suppress("1", JPEG+b"x", 220, schedule)
+    assert not f.should_suppress("2", JPEG, 220, schedule)
+    assert not f.should_suppress("1", JPEG, 99, schedule)
+    schedule.next_due["1"]=460
+    assert not f.should_suppress("1", JPEG, 340, schedule)
+    f.reset("1")
+    schedule.next_due["1"]=340
+    assert not f.should_suppress("1", JPEG, 220, schedule)
+
+
+def test_optional_duplicate_filter_is_opt_in_and_bounded():
+    schedule=ps.Schedule(300)
+    schedule.channel_cadences={str(i):120 for i in range(300)}
+    f=ps.OptionalDuplicateFilter(False)
+    f.record("1",JPEG,100,schedule)
+    assert not f.last
+    f=ps.OptionalDuplicateFilter(True)
+    for i in range(300):
+        f.record(str(i),JPEG,100,schedule)
+    assert len(f.last)==256
+    schedule.next_due["299"]=340
+    assert not f.should_suppress("299",JPEG,220,schedule)
+
+
+def test_optional_duplicate_policy_retains_baseline_cameras(monkeypatch):
+    monkeypatch.setenv("WATCHLOG_PERIODIC_STILL_ROLE_CADENCES_JSON",'{"entrance":120}')
+    monkeypatch.setenv("WATCHLOG_PERIODIC_STILL_RECORDER_REQUESTS_PER_MINUTE","3")
+    monkeypatch.setenv("WATCHLOG_PERIODIC_STILL_SUPPRESS_OPTIONAL_DUPLICATES","true")
+    cfg=_cfg(camera_profiles=[{"channel":"1","purpose":"entrance"},{"channel":"2","purpose":"custom"}])
+    clock=SimClock()
+    run=_run(1800,driver=FakeDriver(clock,channels=[Channel("1"),Channel("2")]),cfg=cfg,clock=clock)
+    calls={ch:sum(c==ch for _,c in run.driver.calls) for ch in ("1","2")}
+    rows={ch:[r for r in run.spool.rows if str(r["channel"])==ch] for ch in ("1","2")}
+    assert 0<len(rows["1"])<calls["1"]
+    assert len(rows["2"])==calls["2"]
+    times=[datetime.fromisoformat(r["device_ts"].replace("Z","+00:00")) for r in rows["1"]]
+    assert all((b-a).total_seconds()<=300 for a,b in zip(times,times[1:]))
+    assert all(r["event_type"]=="visual_sample" for r in run.spool.rows)
+
+
+def test_stream_sampler_never_suppresses_without_enqueue_receipt(monkeypatch):
+    monkeypatch.setenv("WATCHLOG_PERIODIC_STILL_ROLE_CADENCES_JSON",'{"entrance":120}')
+    monkeypatch.setenv("WATCHLOG_PERIODIC_STILL_RECORDER_REQUESTS_PER_MINUTE","3")
+    monkeypatch.setenv("WATCHLOG_PERIODIC_STILL_SUPPRESS_OPTIONAL_DUPLICATES","true")
+    clock=SimClock()
+    sampler=ps.StreamStillSampler(_cfg(),FakeDriver(clock,channels=[Channel("1")]),ListSpool(),
+                                  profiles=[{"channel":"1","purpose":"entrance"}],clock=clock,wall=clock.wall)
+    assert sampler()
+    clock.t=sampler.schedule.next_due["1"]+1
+    assert sampler()
