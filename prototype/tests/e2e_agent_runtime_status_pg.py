@@ -310,9 +310,12 @@ def run() -> int:
             sig = "public.wl_platform_sampling_telemetry(uuid,uuid)"
             step(priv("authenticated",sig) and not priv("anon",sig) and not priv("service_role",sig),
                  "platform sampling execute is authenticated only")
+            fields=["capture_attempt","capture_bytes","capture_ms_total","capture_ms_max",
+                    "spooled","returned_to_collector","unavailable","recorder_unavailable","spool_paused",
+                    "delegated_to_server","optional_identical_omitted","optional_capture_budget_deferred"]
             sample={"schema":"sampling_window_v1","state":"local_only","age_s":1,"duration_s":300,
-                    "camera_fields":["capture_attempt"],"camera_count":1,"omitted_buckets":0,
-                    "cameras":[["1",3]],"totals":{"capture_attempt":3}}
+                    "camera_fields":fields,"camera_count":1,"omitted_buckets":0,
+                    "cameras":[["1",3,1000,100,100,3,0,0,0,0,0,0,0]],"totals":{"capture_attempt":3}}
             second["recorders"][0]["detail"]={"sampling":sample,"private_fixture":"must not return"}
             report(agent_a,key_a,second)
             platform = cur.execute("insert into auth.users(id,email) values(gen_random_uuid(),'runtime-support@watchlog.test') returning id").fetchone()[0]
@@ -328,6 +331,35 @@ def run() -> int:
                  "mismatched tenant/site rejected even for platform support")
             step(as_auth(platform,read_sql,tenant_b,site_b)[0]["recorders"]==[],
                  "other site returns its own empty result")
+
+            # Agent-authenticated does not mean arbitrary detail is trusted.
+            bad = dict(sample, private_fixture="private_agent_value",
+                       totals={"capture_attempt":3,"private":"private_agent_value"},
+                       cameras=[["private_agent_value"]+sample["cameras"][0][1:]])
+            second["recorders"][0]["detail"]={"sampling":bad}
+            report(agent_a,key_a,second)
+            cleaned=as_auth(platform,read_sql,tenant_a,site_a)[0]["recorders"][0]["sampling"]
+            step(cleaned["cameras"][0][0]=="bucket" and "private_agent_value" not in json.dumps(cleaned)
+                 and cleaned["totals"]=={"capture_attempt":3},
+                 "arbitrary agent strings and unrecognized fields removed at platform boundary")
+            for bad in [dict(sample,age_s="1"),dict(sample,cameras=[["1",-1]+sample["cameras"][0][2:]]),
+                        dict(sample,omitted_buckets=1),dict(sample,camera_fields=[])]:
+                second["recorders"][0]["detail"]={"sampling":bad}
+                report(agent_a,key_a,second)
+                invalid=as_auth(platform,read_sql,tenant_a,site_a)[0]["recorders"][0]
+                step(invalid["state"]=="unavailable" and invalid["sampling"] is None,
+                     "malformed agent sampling remains unavailable")
+            second["recorders"][0]["detail"]={"sampling":dict(sample,age_s=590)}
+            report(agent_a,key_a,second)
+            cur.execute("update agent_runtime_recorders set reported_at=now()-interval '20 seconds' where agent_id=%s",(agent_a,))
+            expired=as_auth(platform,read_sql,tenant_a,site_a)[0]["recorders"][0]
+            step(expired["state"]=="stale" and expired["sampling"] is None,
+                 "window expiry includes time since server receipt")
+            second["recorders"][0]["detail"]={"sampling":sample}
+            report(agent_a,key_a,second)
+            for helper in ("public.wl_sampling_safe_uint(jsonb)","public.wl_sampling_safe_window(jsonb)"):
+                step(not any(priv(role,helper) for role in ("anon","authenticated","service_role")),
+                     "sampling validator is private")
 
             # ---------------------------------------------------------- freshness
             cur.execute("update agent_runtime_summary set reported_at=now()-interval '10 minutes' "

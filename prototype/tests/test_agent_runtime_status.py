@@ -49,6 +49,9 @@ class FakeCloud:
             raise core.CloudError(fn, 404, "PGRST202", "Could not find the function")
         if fn == "wl_agent_claim_command":
             return {"command": None}
+        if fn == "wl_report_agent_runtime":
+            return {"ok":True,"workers_accepted":len(params["p_status"]["workers"]),
+                    "recorders_accepted":len(params["p_status"]["recorders"]),"rejected":[]}
         return {"ok": True}
 
     def named(self, fn):
@@ -505,3 +508,25 @@ def test_optional_sampling_does_not_expand_existing_runtime_payload_over_budget(
     assert len(json.dumps(payload).encode("utf-8"))<=55000
     assert all(len(json.dumps(r["detail"]).encode("utf-8"))<=1600 for r in payload["recorders"])
     assert any("sampling" in r["detail"] for r in payload["recorders"])
+
+
+def test_runtime_report_requires_complete_receipt_and_retries_without_storm():
+    sup=ws.Supervisor(log=lambda _:None)
+    class Partial(FakeCloud):
+        receipt={"ok":True,"workers_accepted":0,"recorders_accepted":0,"rejected":[]}
+        def call(self,fn,**params):
+            super().call(fn,**params)
+            return self.receipt
+    cloud=Partial()
+    reporter=runtime_status.RuntimeStatusReporter(cloud,{"agent_id":"a","agent_key":"k"},
+        sup,lambda:[runtime_status.RecorderSource(A)],cloud_proof={})
+    for i,receipt in enumerate([None,{"ok":True},cloud.receipt,
+        {"ok":True,"workers_accepted":0,"recorders_accepted":1,"rejected":[{"reason":"fixture"}]},
+        {"ok":True,"workers_accepted":False,"recorders_accepted":1,"rejected":[]}]):
+        cloud.receipt=receipt
+        now=i*60
+        assert reporter.maybe_report(now) is False
+        assert reporter.reports==0 and reporter.signature is None and not reporter.disabled
+        assert reporter.maybe_report(now+1) is False
+    cloud.receipt={"ok":True,"workers_accepted":0,"recorders_accepted":1,"rejected":[]}
+    assert reporter.maybe_report(300) and reporter.reports==1

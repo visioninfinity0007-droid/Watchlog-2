@@ -300,8 +300,17 @@ class RuntimeStatusReporter:
         payload = build_payload(self.supervisor, sources, clock=clock,
                                 cloud_proof=self.cloud_proof)
         try:
-            self.cloud.call("wl_report_agent_runtime", p_agent_id=self.state["agent_id"],
-                            p_agent_key=self.state["agent_key"], p_status=payload)
+            receipt = self.cloud.call("wl_report_agent_runtime", p_agent_id=self.state["agent_id"],
+                                      p_agent_key=self.state["agent_key"], p_status=payload)
+            # 0165 reports accepted rows and explicitly rejected rows. A 2xx
+            # alone is not proof of complete runtime reporting.
+            if (not isinstance(receipt, dict) or receipt.get("ok") is not True
+                    or type(receipt.get("workers_accepted")) is not int
+                    or type(receipt.get("recorders_accepted")) is not int
+                    or receipt["workers_accepted"] != len(payload["workers"])
+                    or receipt["recorders_accepted"] != len(payload["recorders"])
+                    or receipt.get("rejected") != []):
+                raise RuntimeError("Runtime report receipt incomplete; will retry")
         except Exception as error:  # noqa: BLE001 — reporting never disturbs monitoring
             if rpc_missing(error):
                 self.disabled = True
