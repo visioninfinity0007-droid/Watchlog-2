@@ -487,6 +487,7 @@ async def wl36_dispatch_plan(request: Request) -> Response:
     else:
         start = end = None
     jobs = []
+    recovery = []
     skipped = []
     try:
         sites = await _call("select public.wl_review_sites()")
@@ -509,12 +510,57 @@ async def wl36_dispatch_plan(request: Request) -> Response:
                     skipped.append({"siteId": sid, "reason": "calendar_not_completed"})
                     continue
                 start, end, business_date = completed["from"], completed["to"], completed["date"]
-            jobs.append({"stage": stage, "siteId": sid, "tenantId": str(manifest["tenant_id"]),
-                         "category": str(category), "configVersion": str(version),
-                         "startUtc": _wl36_utc(start), "endUtc": _wl36_utc(end), "businessDate": business_date})
+            scope = {"stage": stage, "siteId": sid, "tenantId": str(manifest["tenant_id"]),
+                     "category": str(category), "configVersion": str(version)}
+            fresh = {**scope, "startUtc": _wl36_utc(start), "endUtc": _wl36_utc(end), "businessDate": business_date}
+            jobs.append(fresh)
+            # Use existing governed recovery discovery. Older finalized receipts are fences,
+            # not evidence that a newly requested revision has completed.
+            queries = {"interval": ("select public.wl36_recovery_intervals(%s::uuid,2)", "interval_start"),
+                       "hour": ("select public.wl36_recovery_hours(%s::uuid,2)", "hour_start"),
+                       "day": ("select public.wl36_recovery_days(%s::uuid,2)", "business_date")}
+            query, field = queries[stage]
+            older = await _call(query, sid)
+            if not isinstance(older, list):
+                raise ValueError("WL36 recovery inventory unavailable")
+            for item in older:
+                if stage == "day":
+                    date = str(item[field])
+                    inputs = await _call("select public.wl36_prepare_day(%s::uuid,%s::date)", sid, date)
+                    window = inputs.get("calendar") or {}
+                    if inputs.get("status") == "not_eligible" or not window.get("from") or not window.get("to"):
+                        continue
+                    candidate = {**scope, "startUtc": _wl36_utc(window["from"]),
+                                 "endUtc": _wl36_utc(window["to"]), "businessDate": date}
+                    receipt_start, receipt_date = None, date
+                else:
+                    from_at = datetime.fromisoformat(str(item[field]).replace("Z", "+00:00"))
+                    duration = timedelta(minutes=15) if stage == "interval" else timedelta(hours=1)
+                    candidate = {**scope, "startUtc": _wl36_utc(from_at),
+                                 "endUtc": _wl36_utc(from_at + duration), "businessDate": None}
+                    receipt_start, receipt_date = candidate["startUtc"], None
+                prior = await _call("select public.wl36_dispatch_receipt(%s::uuid,%s,%s::timestamptz,%s::date)",
+                                    sid, stage, receipt_start, receipt_date)
+                if not isinstance(prior, dict):
+                    raise ValueError("WL36 prior receipt unavailable")
+                if prior.get("found"):
+                    if any(str(prior.get(k)) != str(candidate.get(k)) for k in ("tenantId", "siteId", "category", "configVersion")):
+                        skipped.append({"siteId": sid, "reason": "recovery_configuration_changed"})
+                        continue
+                    candidate["afterReceiptId"] = str(prior["receiptId"])
+                elif item.get("reason") in ("late_evidence", "changed_inputs"):
+                    skipped.append({"siteId": sid, "reason": "recovery_prior_receipt_unavailable"})
+                    continue
+                # Do not offer the same unversioned period twice. A later revision is distinct.
+                if candidate["startUtc"] == fresh["startUtc"] and candidate["businessDate"] == fresh["businessDate"]:
+                    if candidate.get("afterReceiptId"):
+                        jobs[-1] = candidate
+                    continue
+                recovery.append(candidate)
     except Exception:
         return _wl36_reply({"ok": False, "reason": "plan_unavailable"}, 503)
-    return _wl36_reply({"ok": True, "shadow": True, "promptVersion": "wl36-v1-candidate", "jobs": jobs, "skipped": skipped})
+    recovery.sort(key=lambda j: (j["startUtc"], j["siteId"]))
+    return _wl36_reply({"ok": True, "shadow": True, "promptVersion": "wl36-v1-candidate", "jobs": jobs + recovery[:2], "skipped": skipped})
 
 
 @mcp.custom_route("/wl36/dispatch/receipt", methods=["GET"])
