@@ -78,6 +78,15 @@ async def main():
                 check(await server._call("select current_user")=="watchlog_reviewer","actual connector calls use restricted database role")
                 rule=await server.get_rules(site)
                 check(rule["analytics_manifest"]["business_type"]=="warehouse","actual tenant category is retrieved")
+                headers={"Authorization":"Bearer "+token}
+                async with httpx.AsyncClient(transport=httpx.ASGITransport(app=server.app),base_url="http://127.0.0.1:18080") as client:
+                    plan=await client.get("/wl36/dispatch/plan",params={"stage":"interval"},headers=headers)
+                    check(plan.status_code==200,"actual mounted planner reads recovery inventory")
+                    jobs=plan.json()["jobs"]
+                    check(len(jobs)==3 and all(x["siteId"]==site for x in jobs),"actual planner offers current interval and two oldest missing intervals only")
+                    check([x["startUtc"] for x in jobs[1:]]==[x[0] for x in frames[:2]],"actual planner orders eligible missed intervals")
+                    check(all("afterReceiptId" not in x for x in jobs),"initial missing intervals have no historical receipt fence")
+                receipts=[]
                 for slot,eid in frames:
                     claim=await server.wl36_claim(site,slot)
                     check(claim["ok"] and claim["expected_frames"]==1,"interval claimed with exact synthetic evidence")
@@ -88,6 +97,7 @@ async def main():
                     check(saved["ok"] and saved["saved"]==1,"empty synthetic view recorded as confirmed zero")
                     done=await server.wl36_finalize_interval(site,j,t,"No people visible in the camera view.",[],[],[])
                     check(done["ok"] and done["intelligence_saved"],"actual connector finalizes receipt")
+                    receipts.append(done["receipt_id"])
                 original=server.get_stills
                 async def forbid_images(*args,**kwargs):
                     raise AssertionError("hour/day attempted image retrieval")
@@ -108,6 +118,30 @@ async def main():
                     check(r.status_code==403,"actual mounted HTTP app rejects unauthenticated receipt")
                     r=await client.get("/wl36/dispatch/receipt",params=params,headers={"Authorization":"Bearer "+token})
                     check(r.status_code==200 and r.json()["receipt"]["receiptId"]==ds["receipt_id"],"actual mounted HTTP app returns real persisted daily receipt")
+                    # A late synthetic frame is inserted after the first four receipts and daily save.
+                    # Real plan must name the prior receipt, not treat it as completion of the new job.
+                    capture=one("select %s::timestamptz+interval '2 minutes'",frames[0][0])
+                    late=one("""insert into events(tenant_id,site_id,camera_id,event_type,device_ts,agent_ts,received_at,dedupe_key)
+                        values(%s,%s,%s,'visual_sample',%s,now(),now(),%s) returning id""",tenant,site,cam,capture,str(uid)+"-late")
+                    db.execute("""insert into snapshots(tenant_id,event_id,site_id,camera_id,image,bytes,content_type,captured_at,capture_source)
+                        values(%s,%s,%s,%s,%s,%s,'image/jpeg',%s,'periodic')""",(tenant,late,site,cam,JPEG,len(JPEG),capture))
+                    db.commit()
+                    plan=await client.get("/wl36/dispatch/plan",params={"stage":"interval"},headers=headers)
+                    check(plan.status_code==200,"actual late-evidence planner response")
+                    revisions=[x for x in plan.json()["jobs"] if x["startUtc"]==frames[0][0]]
+                    check(len(revisions)==1 and revisions[0]["afterReceiptId"]==receipts[0],"actual planner fences late revision against exact prior receipt")
+                    prior=await client.get("/wl36/dispatch/receipt",params={"stage":"interval","site_id":site,"start_utc":frames[0][0]},headers=headers)
+                    check(prior.status_code==200 and prior.json()["receipt"]["receiptId"]==receipts[0],"prior receipt remains unchanged until new evidence is finalized")
+                    claim=await server.wl36_claim(site,frames[0][0])
+                    check(claim["ok"] and claim["revision"]==2 and claim["remaining"]==1,"late revision offers only the new frame")
+                    j,t=claim["job_id"],claim["claim_token"]
+                    await server.wl36_next_images(site,j,t)
+                    await server.wl36_save_image_observations(site,j,t,[{"event_id":late,"people":0}])
+                    revised=await server.wl36_finalize_interval(site,j,t,"No people visible in the represented camera views.",[],[],[])
+                    check(revised["ok"] and revised["receipt_id"]!=receipts[0],"new receipt is actually saved after inspecting new synthetic frame")
+                    plan=await client.get("/wl36/dispatch/plan",params={"stage":"hour"},headers=headers)
+                    check(plan.status_code==200 and any(x.get("afterReceiptId")==hs["receipt_id"] for x in plan.json()["jobs"]),"actual planner discovers changed downstream hour receipt")
+
             print(f"{checks}/{checks} actual connector PostgreSQL checks passed")
         finally:
             db.rollback()
