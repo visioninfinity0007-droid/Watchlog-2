@@ -17,3 +17,18 @@ Stage day. For each job call wl36_day_inputs with exact site_id/business_date. R
 Enable WL36_SHADOW_ENABLED and WL36_PILOT_SITE_IDS only after approved deployment and connector authorization checks. Test one permitted site with known aggregate ground truth, exact all-image manifest, 4 quarters, hour and completed business day, missing/late data, configuration change, no image calls from hour/day, bounded recovery, usage limits and turnaround. Separately validate the canonical customer measurements, dashboard/report/Ask/ticket projection, retention, source revisions and rollback. Do not remove urgent event reviews. Do not enable a second writer for the same customer report. All production accuracy and readiness claims require field evidence.
 
 Release numbering: the previously unpublished WL36 migration train 0290–0299 is now 0272–0281, contiguous after merged operations migration 0271. SQL contents are unchanged. Old-number disposable fixtures must be recreated, not ledger-renamed. No production migration has been applied by WL36.
+
+## Five-slot native scheduling fallback (staged alternative, not activated)
+The exact six-routine design cannot fit into five native task slots. Preserve the existing four hourly offsets and daily task as a capacity-constrained fallback rather than creating another concurrent writer. This intentionally shifts quarter dispatch five minutes later than the original design; the server still supplies exact settled quarter windows. No time/slot change is applied until a live pilot proves throughput and the operator accepts the fallback.
+
+| Existing task | Pakistan time | New staged sequence |
+| --- | --- | --- |
+| Hourly Review | :10 | interval, then hour; hourly rollup only from frozen inputs |
+| Event Review :25 | :25 | urgent event review, then interval |
+| Event Review :40 | :40 | urgent event review, then interval |
+| Event Review :55 | :55 | urgent event review, then interval |
+| Daily Report Compile | 06:30 | day only, after verifying latest saved hour inputs |
+
+For each combined task: keep independent error handling and receipts for each stage. Empty urgent event queue does not skip interval work; a failed interval does not justify reading raw images from hour/day. Fresh period before recovery, globally at most two older recovery jobs for the entire combined run. Use only connector-authorized sites. Retain the current urgent event-review policy and evidence permissions; do not modify its incident thresholds or duplicate ticket creation. An unfinished interval remains checkpointed, and the hour/day receipt remains provisional with missing inputs; later recovery recalculates dependent receipts. No new customer publication during the shadow pilot. Do not use the Vision Infinity launcher and native task for the same job concurrently. If the combined task cannot complete within the actual time/tool budget, do not activate this fallback as production-ready. An exact independent :05/:20/:35/:50 plus :10 plus daily design needs a separately supported execution arrangement, not a browser-limit bypass.
+
+For activation, export and retain the existing five task prompts/schedules, confirm the live connector methods and pilot allowlist, verify production migration order and backup restore, run an isolated authorized trial, then change only the agreed tasks. The rollback is to restore the original task prompts/schedules and disable the shadow flags, preserving frozen customer reports. This is an alternative implementation plan, not a claim that any task has been updated.
