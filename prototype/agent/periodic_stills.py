@@ -34,12 +34,14 @@ from __future__ import annotations
 
 import base64
 import configparser
+import hashlib
 import json
 import math
 import os
 import random
 import threading
 import time
+from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -149,8 +151,22 @@ def load_settings(cfg) -> dict:
         except (TypeError, ValueError):
             role_cadences, budget = {}, None
             policy_error = "invalid role cadence or recorder request budget; retaining baseline"
+    capture_budget = 0
+    raw_capture_budget = get("periodic_still_capture_bytes_per_5min")
+    if raw_capture_budget is not None:
+        try:
+            capture_budget = int(raw_capture_budget)
+            if not 0 <= capture_budget <= 1_000_000_000:
+                raise ValueError()
+        except (TypeError, ValueError):
+            # An invalid explicitly configured budget cannot silently enable acceleration.
+            role_cadences, budget = {}, None
+            capture_budget = 0
+            policy_error = "invalid capture byte budget; retaining baseline"
     return {"enabled": enabled, "cadence_seconds": cadence, "floor_seconds": min(floor, cadence),
-            "role_cadences": role_cadences, "request_budget": budget, "policy_error": policy_error}
+            "role_cadences": role_cadences, "request_budget": budget, "policy_error": policy_error,
+            "suppress_optional_duplicates": _flag(get("periodic_still_suppress_optional_duplicates"), False),
+            "capture_bytes_per_5min": capture_budget}
 
 
 def vendor_family(driver) -> str:
@@ -249,6 +265,108 @@ def role_intervals(settings, channels, profiles):
     if demand > budget:
         return {}, MIN_SPACING_SECONDS, "role policy exceeds recorder request budget; retaining baseline"
     return intervals, max(MIN_SPACING_SECONDS, 60 / budget), None
+
+
+class OptionalDuplicateFilter:
+    """Exact byte equality for extra captures, never a claim of scene continuity.
+
+    Recorder-local and volatile. Remember only confirmed local enqueue, not
+    an attempted request or a collector return. Suppression is explicitly
+    opt-in and never applies to a baseline-only camera or native event.
+    """
+    def __init__(self, enabled=False):
+        self.enabled = enabled
+        self.last = {}
+
+    def reset(self, channel=None):
+        if channel is None:
+            self.last.clear()
+        else:
+            self.last.pop(str(channel), None)
+
+    def _eligible(self, channel, schedule):
+        return self.enabled and schedule.channel_cadences.get(channel, schedule.cadence) < schedule.cadence
+
+    def should_suppress(self, channel, raw, now, schedule):
+        if not self._eligible(channel, schedule):
+            return False
+        previous = self.last.get(channel)
+        if previous is None:
+            return False
+        saved_at, digest = previous
+        # Allow only if the *next* planned request still fits inside the
+        # baseline window, with a spacing margin. Never postpone the window
+        # by refreshing the reference on suppressed requests. Actual delays,
+        # outages and queue pauses remain coverage gaps, not observed counts.
+        next_due = schedule.next_due.get(channel)
+        if (next_due is None or now < saved_at
+                or next_due + schedule.min_spacing > saved_at + schedule.cadence):
+            return False
+        return hashlib.sha256(raw).digest() == digest
+
+    def record(self, channel, raw, now, schedule):
+        if not self._eligible(channel, schedule):
+            self.reset(channel)
+            return
+        if channel not in self.last and len(self.last) >= 256:
+            return  # fail open: keep images for untracked cameras
+        self.last[channel] = (now, hashlib.sha256(raw).digest())
+
+
+class OptionalCaptureBudget:
+    """Soft returned-byte budget for optional acceleration, never native events.
+
+    The independent worker makes at most one request at a time. Track bytes
+    actually returned in a rolling five-minute window. A request can overshoot
+    the target; baseline requests are exempt. No network or upload SLA claim.
+    """
+    WINDOW = 300
+
+    def __init__(self, limit=0):
+        self.limit = limit
+        self.returned = deque()
+        self.total = 0
+        self.saved = {}
+
+    def _expire(self, now):
+        while self.returned and self.returned[0][0] <= now - self.WINDOW:
+            _, count = self.returned.popleft()
+            self.total -= count
+
+    def note_capture(self, now, raw):
+        if not self.limit:
+            return
+        self._expire(now)
+        if isinstance(raw, (bytes, bytearray)) and raw:
+            self.returned.append((now, len(raw)))
+            self.total += len(raw)
+
+    def reset(self, channel=None):
+        # Do not forgive bytes already consumed on reconnect or a queue fault.
+        if channel is None:
+            self.saved.clear()
+        else:
+            self.saved.pop(channel, None)
+
+    def record_saved(self, channel, now, schedule):
+        if not self.limit or schedule.channel_cadences.get(channel, schedule.cadence) >= schedule.cadence:
+            self.reset(channel)
+            return
+        if channel in self.saved or len(self.saved) < 256:
+            self.saved[channel] = now
+
+    def should_defer(self, channel, now, schedule):
+        if not self.limit:
+            return False
+        self._expire(now)
+        cadence = schedule.channel_cadences.get(channel, schedule.cadence)
+        saved = self.saved.get(channel)
+        if self.total < self.limit or cadence >= schedule.cadence or saved is None or now < saved:
+            return False
+        # Reserve the worst jittered next turn and a request-spacing margin.
+        # Never refresh the anchor on a deferred request.
+        latest_next = now + max(schedule.floor, cadence * (1 + schedule.jitter))
+        return latest_next + schedule.min_spacing <= saved + schedule.cadence
 
 
 class SamplingDiagnostics:
@@ -664,6 +782,10 @@ def periodic_still_worker(cfg, spool, stop: threading.Event, channels=None, *,
     last_inventory = None
     schedule = Schedule(cadence, floor=settings["floor_seconds"], rng=rng)
     diagnostics = SamplingDiagnostics(log)
+    duplicates = OptionalDuplicateFilter(settings["suppress_optional_duplicates"])
+    capture_budget = OptionalCaptureBudget(settings["capture_bytes_per_5min"])
+    if capture_budget.limit:
+        log(f"optional capture budget {capture_budget.limit} returned bytes per 5 min; baseline exempt")
     backoff = Backoff(rng=rng)
     driver = None
     vendor = "unknown"
@@ -698,6 +820,8 @@ def periodic_still_worker(cfg, spool, stop: threading.Event, channels=None, *,
                     continue
 
                 if driver is None:
+                    duplicates.reset()
+                    capture_budget.reset()
                     try:
                         driver, _info = opener(cfg)
                     except (DriverError, requests.RequestException, RuntimeError, OSError,
@@ -729,6 +853,8 @@ def periodic_still_worker(cfg, spool, stop: threading.Event, channels=None, *,
                         last_inventory = listed
                     found = configured_channels(last_inventory, startup, profiles)
                     diagnostics.configure(settings, schedule, found, profiles)
+                    duplicates.reset()
+                    capture_budget.reset()
                     if restagger:
                         start = now + (STARTUP_DELAY_SECONDS if first_open else 0.0)
                         schedule.set_channels(found, now, start=start, restagger=True)
@@ -753,11 +879,15 @@ def periodic_still_worker(cfg, spool, stop: threading.Event, channels=None, *,
                                                   channel, now):
                     # The server is scheduling this camera's stills; ours would duplicate.
                     schedule.skip(channel, now)
+                    duplicates.reset(channel)
+                    capture_budget.reset(channel)
                     diagnostics.count("delegated_to_server", now, channel=channel)
                     continue
 
                 waiting = spool.count()
                 if waiting >= _high_water(spool):
+                    duplicates.reset(channel)
+                    capture_budget.reset(channel)
                     diagnostics.count("spool_paused", now, channel=channel)
                     schedule.skip(channel, now)
                     if not paused_logged:
@@ -769,6 +899,10 @@ def periodic_still_worker(cfg, spool, stop: threading.Event, channels=None, *,
                     paused_logged = False
                     log("resumed")
 
+                if capture_budget.should_defer(channel, now, schedule):
+                    schedule.skip(channel, now)
+                    diagnostics.count("optional_capture_budget_deferred", now, channel=channel)
+                    continue
                 started = clock()
                 try:
                     raw = view_quality.snapshot(driver, channel, quality="standard")
@@ -802,12 +936,15 @@ def periodic_still_worker(cfg, spool, stop: threading.Event, channels=None, *,
                              f"({type(error).__name__}: {nvr_health.redact(str(error))})")
                 captured = wall()
                 completed = clock()
+                capture_budget.note_capture(completed, raw)
                 diagnostics.count("capture_attempt", completed, channel=channel,
                                   raw_bytes=len(raw) if isinstance(raw, (bytes, bytearray)) else 0,
                                   elapsed=completed-started)
                 schedule.done(channel, completed)
 
                 if not usable_still(raw):
+                    duplicates.reset(channel)
+                    capture_budget.reset(channel)
                     diagnostics.count("unavailable", completed, channel=channel)
                     if raw:
                         log(f"ch{channel} still discarded "
@@ -825,15 +962,22 @@ def periodic_still_worker(cfg, spool, stop: threading.Event, channels=None, *,
 
                 camera_failures = 0
                 backoff.reset()
+                if duplicates.should_suppress(channel, raw, completed, schedule):
+                    diagnostics.count("optional_identical_omitted", completed, channel=channel)
+                    continue
                 event = build_event(vendor, channel, bytes(raw), captured)
                 # Stamped like every other event of a bound recorder (the collector's rule);
                 # the no-registry path keeps the 5.0.28 row exactly.
                 event = event.with_recorder_id(getattr(cfg, "recorder_cloud_id", None))
                 spool.add(event.to_json(wall()))
+                duplicates.record(channel, raw, completed, schedule)
+                capture_budget.record_saved(channel, completed, schedule)
                 diagnostics.count("spooled", clock(), channel=channel)
                 worker_supervisor.success()
                 dropped = spool.trim()
                 if dropped:
+                    duplicates.reset()
+                    capture_budget.reset()
                     core.log(f"WARNING: spool over capacity, dropped {dropped} oldest events")
             except Exception as error:                      # noqa: BLE001 — never end the thread
                 core.worker_fault(name, error)
