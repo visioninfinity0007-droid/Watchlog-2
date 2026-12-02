@@ -306,6 +306,29 @@ def run() -> int:
             other = as_auth(uid_b, "select wl_site_agent_runtime(%s)", site_b)[0]
             step(other["agents"] == [], "a tenant without reports reads an empty list")
 
+            # ---------------------------------------------------------- selected-site platform diagnostics
+            sig = "public.wl_platform_sampling_telemetry(uuid,uuid)"
+            step(priv("authenticated",sig) and not priv("anon",sig) and not priv("service_role",sig),
+                 "platform sampling execute is authenticated only")
+            sample={"schema":"sampling_window_v1","state":"local_only","age_s":1,"duration_s":300,
+                    "camera_fields":["capture_attempt"],"camera_count":1,"omitted_buckets":0,
+                    "cameras":[["1",3]],"totals":{"capture_attempt":3}}
+            second["recorders"][0]["detail"]={"sampling":sample,"private_fixture":"must not return"}
+            report(agent_a,key_a,second)
+            platform = cur.execute("insert into auth.users(id,email) values(gen_random_uuid(),'runtime-support@watchlog.test') returning id").fetchone()[0]
+            cur.execute("insert into platform_admins(user_id,role) values(%s,'platform_support')",(platform,))
+            read_sql="select wl_platform_sampling_telemetry(%s,%s)"
+            view=as_auth(platform,read_sql,tenant_a,site_a)[0]
+            step(view["site_id"]==str(site_a) and len(view["recorders"])==1
+                 and view["recorders"][0]["sampling"]==sample and "private_fixture" not in json.dumps(view),
+                 "platform support sees only selected sampling detail from actual agent receipt")
+            step(as_role_raises("authenticated",read_sql,tenant_a,site_a,uid=uid_a)==(True,"42501"),
+                 "tenant member cannot use platform sampling endpoint")
+            step(as_role_raises("authenticated",read_sql,tenant_a,site_b,uid=platform)==(True,"42501"),
+                 "mismatched tenant/site rejected even for platform support")
+            step(as_auth(platform,read_sql,tenant_b,site_b)[0]["recorders"]==[],
+                 "other site returns its own empty result")
+
             # ---------------------------------------------------------- freshness
             cur.execute("update agent_runtime_summary set reported_at=now()-interval '10 minutes' "
                         "where agent_id=%s", (agent_a,))
@@ -319,6 +342,10 @@ def run() -> int:
                  and all(w["healthy"] is False for w in stale["workers"])
                  and all(r["event_stream"] == "unknown" for r in stale["recorders"]),
                  "a stale report is never read as healthy, and its stream reads unknown")
+
+            view=as_auth(platform,read_sql,tenant_a,site_a)[0]["recorders"][0]
+            step(view["state"]=="stale" and view["sampling"] is None,
+                 "stale recorder telemetry never returns old measurement counts")
 
             # ---------------------------------------------------------- capability
             caps = as_anon("select wl_agent_report_capabilities(%s,%s,%s::jsonb)", agent_a, key_a,
