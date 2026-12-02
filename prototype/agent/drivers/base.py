@@ -29,6 +29,7 @@ import warnings
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Iterator
+from urllib.parse import urlsplit
 
 import requests
 from urllib3.exceptions import InsecureRequestWarning
@@ -165,6 +166,37 @@ def explain(e: Exception) -> str:
     return str(e).splitlines()[0][:160]
 
 
+def _recovery_origin(url):
+    try:
+        parts = urlsplit(url)
+        if (parts.scheme not in ("http", "https") or not parts.hostname
+                or parts.username is not None or parts.password is not None):
+            raise ValueError()
+        return parts.scheme, parts.hostname.lower(), parts.port or (443 if parts.scheme=="https" else 80)
+    except (TypeError, ValueError):
+        raise DriverError("invalid recorder recovery request origin") from None
+
+
+class RecoveryEndpointAdapter(requests.adapters.HTTPAdapter):
+    """Fence every prepared request, including auth retries, to one origin."""
+    def __init__(self, approved_url):
+        super().__init__()
+        self.origin = _recovery_origin(approved_url)
+
+    def send(self, request, **kwargs):
+        if _recovery_origin(request.url) != self.origin:
+            raise DriverError("recorder recovery refused off-origin request")
+        # The alternate endpoint has not yet established device identity.
+        # Do not inherit the legacy self-signed TLS exception or any proxy.
+        kwargs["verify"] = True
+        kwargs["proxies"] = {}
+        response = super().send(request, **kwargs)
+        if 300 <= response.status_code < 400:
+            response.close()
+            raise DriverError("recorder recovery refused HTTP redirect")
+        return response
+
+
 class NvrDriver:
     """Base class. Subclasses must set `name` and implement the three methods."""
 
@@ -200,6 +232,22 @@ class NvrDriver:
         self.username = username
         self.password = password
         self.timeout = timeout
+
+    def restrict_recovery_endpoint(self, approved_url: str) -> None:
+        """Before probing an alternate endpoint; retain the fence on adoption."""
+        if _recovery_origin(self.base_url) != _recovery_origin(approved_url):
+            raise DriverError("recorder recovery origin mismatch")
+        session = getattr(self, "s", None)
+        if not isinstance(session, requests.Session):
+            raise DriverError("recorder recovery transport cannot be restricted")
+        for adapter in set(session.adapters.values()):
+            adapter.close()
+        session.adapters.clear()
+        session.mount("http://", RecoveryEndpointAdapter(approved_url))
+        session.mount("https://", RecoveryEndpointAdapter(approved_url))
+        session.trust_env = False
+        session.verify = True
+        session.proxies.clear()
 
     def probe(self) -> DeviceInfo:
         raise NotImplementedError

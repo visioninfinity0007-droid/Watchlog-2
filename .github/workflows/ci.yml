@@ -178,7 +178,7 @@ jobs:
       - name: Portal + installer alignment contract
         run: python prototype/tests/test_portal_alignment_contract.py
       - name: Intelligence agent + reporting units (native-verify, config-drift, offline-spool, PDF, WhatsApp)
-        run: python -m pytest prototype/tests/test_native_verification.py prototype/tests/test_config_drift.py prototype/tests/test_spool_offline.py prototype/tests/test_intelligence_pdf.py prototype/tests/test_intelligence_whatsapp.py -q
+        run: python -m pytest prototype/tests/test_native_verification.py prototype/tests/test_config_drift.py prototype/tests/test_spool_offline.py prototype/tests/test_spool_recovery_gap.py prototype/tests/test_intelligence_pdf.py prototype/tests/test_intelligence_whatsapp.py -q
       - name: Backfill + advisor + monthly units (backfill, AI site-config skill, monthly render)
         run: python -m pytest prototype/tests/test_backfill.py prototype/tests/test_site_config_advisor.py prototype/tests/test_intelligence_monthly.py -q
       - name: Canonical report unification + operational PDF (one dataset -> portal/WhatsApp/PDF, real PDF)
@@ -300,7 +300,7 @@ jobs:
       - name: Closing check - doors, lights and people after closing (0196)
         run: node --test tests/closing-check.test.mjs
       - name: Portal audit Batch B - broken views, deep links, review in incidents, customer wording (0199)
-        run: node --test tests/portal-batch-b.test.mjs
+        run: node --test tests/portal-batch-b.test.mjs tests/sampling-model.test.mjs
       - name: Setup site details save keeps camera roles
         run: node --test tests/site-details.test.mjs
       - name: Owner Home - urgent first, staff today, compact hourly views
@@ -415,7 +415,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "setup UI lock install failed ($LASTEXITCODE)" }
           python -m pip install --disable-pip-version-check --quiet pytest
           if ($LASTEXITCODE -ne 0) { throw "test dependency install failed ($LASTEXITCODE)" }
-          python -m pytest -q prototype/tests/test_existing_site_repair.py prototype/tests/test_setup_registry_selftest.py prototype/tests/test_setup_gui_elevation.py prototype/tests/test_pilot_hardening.py prototype/tests/test_remote_update_stage_trust.py
+          $env:QT_QPA_PLATFORM = "offscreen"
+          python -m pytest -q prototype/tests/test_existing_site_repair.py prototype/tests/test_setup_registry_selftest.py prototype/tests/test_setup_gui_elevation.py prototype/tests/test_recorder_manager_qt.py prototype/tests/test_pilot_hardening.py prototype/tests/test_remote_update_stage_trust.py
           if ($LASTEXITCODE -ne 0) { throw "Repair/Upgrade, registry and elevation tests failed ($LASTEXITCODE)" }
           # 5.1.1 lifecycle: per-recorder Repair gate, proven rollback, interrupted-upgrade
           # recovery, uninstall policy and power baseline, remote-update launcher rollback. They

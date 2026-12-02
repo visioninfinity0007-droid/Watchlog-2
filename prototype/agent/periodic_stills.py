@@ -371,8 +371,9 @@ class OptionalCaptureBudget:
 
 class SamplingDiagnostics:
     """Bounded local aggregate counters; no image data or people inference."""
-    def __init__(self, log):
+    def __init__(self, log, telemetry=None):
         self.log = log
+        self.telemetry = telemetry
         self.since = None
         self.counts = {}
         self.camera_counts = {}
@@ -423,6 +424,24 @@ class SamplingDiagnostics:
         for channel, counts in sorted(self.camera_counts.items()):
             self.log("sampling camera " + channel + " (local attempts; delivery unverified): "
                      + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
+        if self.telemetry is not None and self.counts:
+            # Replace atomically with a completed immutable-by-convention window.
+            # No images, arbitrary error text, addresses or camera display names.
+            fields = ("capture_attempt", "capture_bytes", "capture_ms_total",
+                      "capture_ms_max", "spooled", "returned_to_collector",
+                      "unavailable", "recorder_unavailable", "spool_paused",
+                      "delegated_to_server", "optional_identical_omitted",
+                      "optional_capture_budget_deferred")
+            cameras = sorted(self.camera_counts.items())
+            self.telemetry["sampling_window"] = {
+                "ended_monotonic": now,
+                "duration_s": int(now-self.since),
+                "totals": dict(self.counts),
+                "camera_fields": fields,
+                "camera_count": len(cameras),
+                "cameras": [[ch]+[row.get(key, 0) for key in fields]
+                            for ch,row in cameras[:6]],
+            }
         self.since, self.counts, self.camera_counts = now, {}, {}
 
 
@@ -643,7 +662,7 @@ class StreamStillSampler:
     same event row (build_event, recorder_id stamped). The driver calls it between slices
     (``between_slices``); it returns at most one event and never raises."""
 
-    def __init__(self, cfg, driver, spool, *, profiles=None, startup=None, label=None,
+    def __init__(self, cfg, driver, spool, *, profiles=None, startup=None, label=None, telemetry=None,
                  clock=time.monotonic, wall=None, rng: random.Random | None = None) -> None:
         self.cfg, self.driver, self.spool = cfg, driver, spool
         self.profiles = getattr(cfg, "camera_profiles", None) if profiles is None else profiles
@@ -654,7 +673,7 @@ class StreamStillSampler:
         settings = load_settings(cfg)
         self.enabled = bool(settings["enabled"])
         self.settings = settings
-        self.diagnostics = SamplingDiagnostics(self._log)
+        self.diagnostics = SamplingDiagnostics(self._log, telemetry)
         self.schedule = Schedule(settings["cadence_seconds"], floor=settings["floor_seconds"],
                                  rng=rng or random.Random())
         self.vendor = vendor_family(driver)
@@ -743,7 +762,7 @@ def samples_in_stream(cfg, driver=None) -> bool:
 def periodic_still_worker(cfg, spool, stop: threading.Event, channels=None, *,
                           open_driver=None, clock=time.monotonic, wall=None,
                           rng: random.Random | None = None, profiles=None,
-                          label: str | None = None) -> None:
+                          label: str | None = None, telemetry=None) -> None:
     """Long-running timed-still producer. Outbound only; one recorder request at a time.
 
     Each still goes through the normal spool, so it waits out a cloud outage and uploads with
@@ -781,7 +800,7 @@ def periodic_still_worker(cfg, spool, stop: threading.Event, channels=None, *,
     startup = list(channels or [])
     last_inventory = None
     schedule = Schedule(cadence, floor=settings["floor_seconds"], rng=rng)
-    diagnostics = SamplingDiagnostics(log)
+    diagnostics = SamplingDiagnostics(log, telemetry)
     duplicates = OptionalDuplicateFilter(settings["suppress_optional_duplicates"])
     capture_budget = OptionalCaptureBudget(settings["capture_bytes_per_5min"])
     if capture_budget.limit:

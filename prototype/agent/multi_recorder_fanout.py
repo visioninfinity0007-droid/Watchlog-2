@@ -363,6 +363,7 @@ def build_worker_sets(prepared_recorders, state: dict, cloud,
             args=(cfg, spool, stop, channels),
             kwargs={
                 "profiles": still_profiles,
+                "telemetry": holder,
                 "label": getattr(cfg, "recorder_display_name", None) or recorder_id[:8],
             },
             name=f"periodic-stills-{recorder_id[:8]}",

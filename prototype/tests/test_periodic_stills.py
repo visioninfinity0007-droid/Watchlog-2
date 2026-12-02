@@ -597,8 +597,8 @@ def test_shipped_run_loop_starts_the_periodic_still_worker(monkeypatch, tmp_path
     started = {}
     ready = threading.Event()
 
-    def worker(cfg, spool, stop, channels):
-        started.update(cfg=cfg, spool=spool, channels=channels,
+    def worker(cfg, spool, stop, channels, *, telemetry=None):
+        started.update(cfg=cfg, spool=spool, channels=channels, telemetry=telemetry,
                        thread=threading.current_thread().name)
         ready.set()
 
@@ -645,6 +645,7 @@ def test_shipped_run_loop_starts_the_periodic_still_worker(monkeypatch, tmp_path
     assert started["cfg"] is cfg and started["channels"] == chans
     assert isinstance(started["spool"], FakeSpool)                # the normal event spool
     assert started["thread"] == "periodic-stills"
+    assert isinstance(started["telemetry"], dict)
 
 
 if __name__ == "__main__":
@@ -903,3 +904,23 @@ def test_stream_capture_budget_does_not_drop_unconfirmed_collector_views(monkeyp
     assert sampler()
     clock.t=sampler.schedule.next_due["1"]+1
     assert sampler()
+
+
+def test_completed_sampling_window_is_bounded_scoped_and_stale():
+    import runtime_status
+    holder={}
+    d=ps.SamplingDiagnostics(lambda _:None,holder)
+    for i in range(12):
+        d.count("capture_attempt",0,channel=str(i),raw_bytes=200,elapsed=.25)
+    d.count("spooled",1,channel="0")
+    assert "sampling_window" not in holder
+    d.flush(300)
+    report=runtime_status.sampling_detail(holder,301)
+    assert report["state"]=="local_only"
+    assert report["totals"]=={"capture_attempt":12,"spooled":1}
+    assert report["camera_count"]==12 and report["omitted_buckets"]==6
+    assert len(report["cameras"])==6
+    assert runtime_status.sampling_detail({},301) is None
+    assert runtime_status.sampling_detail(holder,901)["state"]=="stale"
+    d.count("capture_attempt",302,channel="1")
+    assert report["totals"]["capture_attempt"]==12

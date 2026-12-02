@@ -30,7 +30,7 @@ UNREFERENCED_ON_MAIN = {
     "test_installer_connectivity.py", "test_office_reporting.py", "test_platform_admin_authz.py",
     "test_proc_util.py", "test_recorder_push_live.py", "test_recorder_setup.py",
     "test_release_hardening.py",
-    "test_site_lifecycle_notifications_contract.py", "test_spool_recovery_gap.py",
+    "test_site_lifecycle_notifications_contract.py",
     "test_team_and_trial.py", "test_tenant_isolation.py", "test_videoloss_reconciliation.py",
     "test_vision_worker_runtime.py", "test_watch_ai_customer_harness.py",
 }

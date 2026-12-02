@@ -140,6 +140,7 @@ def probe_approved_recorder(cfg, expected: dict, approved_urls, log=lambda _m: N
         driver = None
         try:
             driver = build(driver_name, url, cfg.nvr_username, cfg.nvr_password, 5)
+            driver.restrict_recovery_endpoint(url)
             info = driver.probe()
             if same_device(expected, info):
                 matches.append((url, driver, info))
@@ -200,3 +201,56 @@ def rediscover_same_recorder(cfg, log=lambda _m: None, *, approved_urls=()):
     save_identity(cfg, info, url)
     log("recorder recovery: saved serial proven at approved endpoint")
     return driver, info
+
+
+def persist_verified_registry_recovery(cfg, *, site_id, approved_urls, log=lambda _m: None, before_commit=None):
+    """Explicit approved recovery preparation for a stopped/quiesced recorder.
+
+    Verify against the current stamped registry and credential generation, then
+    commit only the URL and strict transport policy under the shared write guard.
+    The caller must coordinate stopping/restarting the installed agent. This
+    function does not start workers, mutate a running config, or change logins.
+    """
+    import recorder_registry as rr
+    import credential_store as cs
+
+    local_id = getattr(cfg, "recorder_local_id", None)
+    before = rr.load_registry()
+    row = next((r for r in before["recorders"] if r["local_id"] == local_id), None)
+    if (not site_id or before.get("site_id") != site_id or row is None
+            or not row["is_configured"] or not row["cloud_recorder_id"]
+            or row["cloud_recorder_id"] != getattr(cfg, "recorder_cloud_id", None)
+            or row["url"].rstrip("/") != str(cfg.nvr_url).rstrip("/")
+            or row["driver"] != cfg.nvr_driver
+            or row["identity_fingerprint"] != getattr(cfg, "recorder_identity_fingerprint", None)
+            or not rr._serial(row["identity_fingerprint"])):
+        raise rr.RegistryChanged("recorder recovery configuration is not current and bound")
+    generation = cs.recorder_credential_generation(local_id)
+    if generation in ("absent","unknown") or generation != getattr(cfg,"credential_generation_seen",None):
+        raise rr.RegistryChanged("recorder recovery credential generation is not current")
+    credentials = cs.load_recorder_credential(local_id)
+    if credentials.get("username") != cfg.nvr_username or credentials.get("password") != cfg.nvr_password:
+        raise rr.RegistryChanged("recorder recovery credential is not current")
+    endpoints = approved_endpoints(cfg, approved_urls)
+    # Do not contact an address reserved by another row, even a disabled one.
+    for url in endpoints:
+        rr._reject_duplicate(before["recorders"], url, row["identity_fingerprint"], ignore_local_id=local_id)
+        if rr._endpoint(url) == rr._endpoint(row["url"]):
+            raise ValueError("alternate recorder endpoint must differ from current endpoint")
+    result = probe_approved_recorder(cfg, {"serial":rr._serial(row["identity_fingerprint"]),
+                                         "vendor":row["vendor"],"driver":row["driver"]},endpoints,log)
+    if result is None:
+        return None
+    url, driver, info = result
+    try:
+        with rr.registry_write_guard():
+            if before_commit is not None and before_commit() is not True:
+                raise rr.RegistryChanged("recorder maintenance state changed; recovery refused")
+            if rr.load_registry() != before or cs.recorder_credential_generation(local_id) != generation:
+                raise rr.RegistryChanged("recorder recovery preimage changed; verify again")
+            changed = {**before, "recorders":[dict(r, url=url, strict_recovery_transport=True)
+                       if r["local_id"] == local_id else r for r in before["recorders"]]}
+            saved = rr.save_registry(changed, expected=before)
+            return next(r for r in saved["recorders"] if r["local_id"] == local_id)
+    finally:
+        _close(driver)

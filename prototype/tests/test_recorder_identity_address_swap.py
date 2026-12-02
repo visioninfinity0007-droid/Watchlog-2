@@ -252,7 +252,12 @@ def test_recovery_proves_only_approved_recorder_without_mutating_registry(monkey
     class Candidate:
         def __init__(self, url):
             self.url, self.closed = url, False
+            self.restricted = False
+        def restrict_recovery_endpoint(self, url):
+            assert self.url == url
+            self.restricted = True
         def probe(self):
+            assert self.restricted
             return info("Hikvision", "same", "A-SERIAL" if self.url.endswith(".21") else "B-SERIAL")
         def close(self):
             self.closed = True
@@ -273,7 +278,12 @@ def test_recovery_stops_after_auth_refusal_and_closes_prior_match(monkeypatch):
     class Candidate:
         def __init__(self, url):
             self.url, self.closed = url, False
+            self.restricted = False
+        def restrict_recovery_endpoint(self, url):
+            assert self.url == url
+            self.restricted = True
         def probe(self):
+            assert self.restricted
             if self.url.endswith(".21"):
                 raise NvrAuthFailed("fixture authentication refused")
             return info("Hikvision", "same", "A-SERIAL")
@@ -304,6 +314,196 @@ def test_probe_error_does_not_publish_raw_login(monkeypatch):
     result=mro.probe_and_sync_recorder(None,STATE,ctx,fail)
     assert result.error and "fixture-user" not in result.error and "fixture-secret" not in result.error
     assert "192.168.10.20" not in result.error
+
+
+@pytest.mark.parametrize("name", ["hikvision-isapi", "dahua-cgi", "onvif"])
+def test_recovery_transport_fences_requests_and_verifies_tls(monkeypatch, name):
+    import requests
+    from drivers import build
+    from drivers.base import DriverError
+    from requests.adapters import HTTPAdapter
+    calls=[]
+    def transport(self, request, **kwargs):
+        calls.append((request.url, kwargs))
+        response=requests.Response()
+        response.status_code=200
+        response._content=b"fixture"
+        return response
+    monkeypatch.setattr(HTTPAdapter,"send",transport)
+    driver=build(name,"https://192.168.10.20","fixture","fixture",5)
+    try:
+        driver.restrict_recovery_endpoint("https://192.168.10.20")
+        assert not driver.s.trust_env and driver.s.verify is True
+        driver.s.get("https://192.168.10.20:443/test", verify=False,
+                     proxies={"https":"http://proxy.invalid"})
+        assert calls[0][1]["verify"] is True and calls[0][1]["proxies"]=={}
+        for url in ["http://192.168.10.20/test","https://192.168.10.21/test",
+                    "https://192.168.10.20:8443/test","https://user@192.168.10.20/test",
+                    "https://example.invalid/test"]:
+            with pytest.raises(DriverError,match="origin"):
+                driver.s.get(url)
+        assert len(calls)==1
+    finally:
+        driver.close()
+
+
+@pytest.mark.parametrize("status", [301,302,307,308])
+def test_recovery_never_follows_redirect_even_with_credentials_in_body(monkeypatch,status):
+    import requests
+    from drivers import build
+    from requests.adapters import HTTPAdapter
+    calls=[]
+    def transport(self,request,**kwargs):
+        calls.append(request.url)
+        response=requests.Response()
+        response.status_code=status
+        response.headers["Location"]="https://192.168.10.21/other"
+        response._content=b""
+        response._content_consumed=True
+        return response
+    monkeypatch.setattr(HTTPAdapter,"send",transport)
+    driver=build("onvif","https://192.168.10.20","fixture","fixture",5)
+    try:
+        driver.restrict_recovery_endpoint(driver.base_url)
+        with pytest.raises(DriverError,match="redirect"):
+            driver.s.post(driver.base_url+"/onvif/device_service",data="fixture authentication body")
+        assert calls==["https://192.168.10.20/onvif/device_service"]
+    finally:
+        driver.close()
+
+
+def test_recovery_rejects_unfenced_candidate_before_probe(monkeypatch):
+    class Candidate:
+        closed=False
+        def probe(self): pytest.fail("unfenced candidate must not be probed")
+        def close(self): self.closed=True
+    driver=Candidate()
+    monkeypatch.setattr(rediscovery,"build",lambda *a:driver)
+    assert rediscovery.probe_approved_recorder(_recovery_cfg(),{"serial":"A-SERIAL"},
+                                               ["https://192.168.10.20"]) is None
+    assert driver.closed
+
+
+def _recovery_registry_fixture(root):
+    from recorder_runtime import load_contexts
+    a,b,base=seed_two(root)
+    _fingerprints(a,b)
+    reg=rr.load_registry()
+    reg["site_id"]="fixture-site"
+    rr.save_registry(reg)
+    rr.apply_cloud_mapping({a:"11111111-1111-1111-1111-111111111111",b:"22222222-2222-2222-2222-222222222222"})
+    cfg=load_contexts(base)[0].config
+    cfg.require_nvr=lambda:None
+    return a,b,base,cfg
+
+
+def test_verified_recovery_persists_only_address_and_transport_policy(monkeypatch):
+    import credential_store as cs
+    from recorder_runtime import load_contexts
+    with Env() as env:
+        a,b,base,cfg=_recovery_registry_fixture(env.root)
+        before=rr.load_registry()
+        generation=cs.recorder_credential_generation(a)
+        d=Driver("candidate")
+        monkeypatch.setattr(rediscovery,"probe_approved_recorder",lambda *args:("http://192.168.10.21",d,info("Hikvision","A","A-SERIAL")))
+        saved=rediscovery.persist_verified_registry_recovery(cfg,site_id="fixture-site",approved_urls=["http://192.168.10.21"])
+        expected=dict(before["recorders"][0],url="http://192.168.10.21",strict_recovery_transport=True)
+        assert saved==expected and d.closed
+        assert rr.recorder(b)==before["recorders"][1]
+        assert cs.recorder_credential_generation(a)==generation
+        assert cfg.nvr_url==before["recorders"][0]["url"]
+        fresh=load_contexts(base)[0].config
+        assert fresh.strict_recovery_transport and fresh.nvr_url==saved["url"]
+        assert fresh.spool_path==cfg.spool_path and fresh.recorder_cloud_id==cfg.recorder_cloud_id
+
+
+def test_verified_recovery_refuses_concurrent_change(monkeypatch):
+    with Env() as env:
+        a,b,base,cfg=_recovery_registry_fixture(env.root)
+        d=Driver("candidate")
+        def probe(*args):
+            rr.rename_recorder(b,"Concurrent edit")
+            return "http://192.168.10.21",d,info("Hikvision","A","A-SERIAL")
+        monkeypatch.setattr(rediscovery,"probe_approved_recorder",probe)
+        with pytest.raises(rr.RegistryChanged):
+            rediscovery.persist_verified_registry_recovery(cfg,site_id="fixture-site",approved_urls=["http://192.168.10.21"])
+        assert d.closed and rr.recorder(a)["url"]==cfg.nvr_url
+        assert rr.recorder(b)["display_name"]=="Concurrent edit"
+
+
+def test_verified_recovery_refuses_stale_site_or_credential_before_network(monkeypatch):
+    import credential_store as cs
+    with Env() as env:
+        a,b,base,cfg=_recovery_registry_fixture(env.root)
+        monkeypatch.setattr(rediscovery,"probe_approved_recorder",lambda *args:pytest.fail("must not probe"))
+        with pytest.raises(rr.RegistryChanged):
+            rediscovery.persist_verified_registry_recovery(cfg,site_id="other",approved_urls=["http://192.168.10.21"])
+        cs.save_recorder_credential(a,"changed","fixture")
+        with pytest.raises(rr.RegistryChanged):
+            rediscovery.persist_verified_registry_recovery(cfg,site_id="fixture-site",approved_urls=["http://192.168.10.21"])
+
+
+def test_strict_recovery_runtime_does_not_fallback(monkeypatch):
+    cfg=SimpleNamespace(nvr_url="https://192.168.10.21",nvr_driver="onvif",
+        nvr_username="fixture",nvr_password="fixture",strict_recovery_transport=True,require_nvr=lambda:None)
+    calls=[]
+    class Failing(Driver):
+        def restrict_recovery_endpoint(self,url): calls.append(("fence",url))
+        def probe(self): raise DriverError("fixture TLS refusal")
+    def build(name,url,*args):
+        calls.append(("build",url))
+        return Failing("fixture")
+    monkeypatch.setattr(agent_core,"build",build)
+    with pytest.raises(DriverError,match="TLS"):
+        agent_core.open_driver(cfg)
+    assert calls==[("build",cfg.nvr_url),("fence",cfg.nvr_url)]
+
+
+def test_verified_recovery_refuses_sibling_endpoint_before_probe(monkeypatch):
+    with Env() as env:
+        a,b,base,cfg=_recovery_registry_fixture(env.root)
+        reg=rr.load_registry()
+        reg["recorders"][1]["url"]="http://192.168.10.21"
+        rr.save_registry(reg)
+        monkeypatch.setattr(rediscovery,"probe_approved_recorder",lambda *args:pytest.fail("must not probe sibling"))
+        with pytest.raises(rr.DuplicateRecorder):
+            rediscovery.persist_verified_registry_recovery(cfg,site_id="fixture-site",approved_urls=["http://192.168.10.21"])
+
+
+def test_verified_recovery_failed_write_keeps_old_configuration(monkeypatch):
+    with Env() as env:
+        a,b,base,cfg=_recovery_registry_fixture(env.root)
+        before=rr.load_registry()
+        d=Driver("candidate")
+        monkeypatch.setattr(rediscovery,"probe_approved_recorder",lambda *args:("http://192.168.10.21",d,info("Hikvision","A","A-SERIAL")))
+        def fail(*args,**kwargs):
+            raise OSError("fixture registry write failed")
+        monkeypatch.setattr(rr,"save_registry",fail)
+        with pytest.raises(OSError,match="fixture"):
+            rediscovery.persist_verified_registry_recovery(cfg,site_id="fixture-site",approved_urls=["http://192.168.10.21"])
+        assert rr.load_registry()==before and d.closed
+
+
+def test_strict_health_and_control_do_not_use_legacy_builder(monkeypatch):
+    cfg=SimpleNamespace(nvr_driver="hikvision-isapi",nvr_url=A_URL,
+        recorder_local_id="local-a",recorder_cloud_id="11111111-1111-1111-1111-111111111111",
+        recorder_identity_fingerprint="serial:A-SERIAL",credential_generation_seen="g1",
+        strict_recovery_transport=True,health_batch=4,health_concurrency=1)
+    calls=[]
+    def denied(cfg):
+        calls.append(cfg)
+        raise DriverError("fixture strict connection refused")
+    monkeypatch.setattr(core,"open_driver",denied)
+    monkeypatch.setattr(core,"build",lambda *a,**k:pytest.fail("legacy build forbidden"))
+    monkeypatch.setattr(core,"_credential_generation_for_cfg",lambda _cfg:"g1")
+    monkeypatch.setattr(core,"log",lambda _m:None)
+    cloud=_HealthCloud()
+    core.health_cycle(cloud,STATE,cfg,{})
+    assert len(calls)==1
+    assert "wl_sync_recorder_cameras" not in [name for name,_ in cloud.calls]
+    with pytest.raises(DriverError,match="strict connection refused"):
+        core._site_control_driver(cfg)
+    assert len(calls)==2
 
 
 if __name__ == "__main__":
