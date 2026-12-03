@@ -43,6 +43,7 @@ try{
  if(v.method==='Fetch.requestPaused'){
  const q=v.params.request,u=new URL(q.url),key=u.pathname.split('/').pop();let payload=null,status=200;
  if(q.method==='OPTIONS')payload={};
+ else if(key==="wl_my_warehouse_health"&&warehouseFailure){status=503;payload={message:"Synthetic unavailable source"};}
  else if(u.pathname.includes('/rest/v1/rpc/')){const f=fixtures[key];if(f===undefined){unexpectedRequests.push({route:auditRoute,key});status=400;payload={message:'Fixture not configured: '+key}}else payload=typeof f==='function'?f(JSON.parse(q.postData||'{}')):f}
  else if(u.pathname.endsWith('/functions/v1/watchlog-ai')){
  const request=JSON.parse(q.postData||"{}");if(request.task==="business_discovery"){check(!request.answers&&!request.profile,"discovery does not send raw answers");payload={question:"Which management patterns matter most for your business?",mode:"personalised"};}else payload={answer:"Isolated test response",mode:"guided_fallback"};
@@ -79,6 +80,8 @@ try{
  const labels={office:"Reception peak",school:"Classroom peak",restaurant:"Dining-view peak",retail:"Sales-floor peak",factory:"Production-area peak",warehouse:"Loading-dock peak"};
  const hours=[{key:"2026-11-25T04:00:00Z",label:"9:00 AM",date:"2026-11-25"},{key:"2026-11-25T05:00:00Z",label:"10:00 AM",date:"2026-11-25"},{key:"2026-11-25T06:00:00Z",label:"11:00 AM",date:"2026-11-25"}];
  let empty=false;
+ let warehouseRows=[],warehouseCalls=[],warehouseFailure=false;
+ fixtures.wl_my_warehouse_health=p=>{warehouseCalls.push(p.p_site);if(p.p_site!==site)throw Error("Wrong warehouse scope");return warehouseRows;};
  let revision=0,draft={},approved={};
  const discovery=()=>({site_id:site,site_name:"QA Main",company:"Isolated QA Company",timezone:"Asia/Karachi",can_edit:true,context:sc(),approved,draft,revision});
  fixtures.wl_my_business_discovery=discovery;
@@ -95,6 +98,18 @@ try{
  fixtures.wl_set_my_crm_share=p=>{check(p.p_expected_revision===share.revision&&fixtures.wl_my_role==="owner","contact approval owner and revision");check(p.p_site_id===null&&p.p_approved_requirements===null,"no unapproved business context sent");share={...share,revision:share.revision+1,sharing:p.p_share,status:p.p_share?"pending":"disabled"};return share;};
  fixtures.wl_my_room_occupancy_v2=p=>({schema:"room-occupancy-v2",site_id:site,date:p.p_date||"2026-11-25",timezone:"Asia/Karachi",window:{schedule_configured:true,complete:true},hour_slots:hours,rooms:empty?[]:[{camera_id:cams[0].id,room:"Configured area",purpose:purposes[industry]||"general",hours:{[hours[0].key]:{max:0,avg:0},[hours[2].key]:{max:4,avg:2}}}],metrics:industry==="school"&&!empty?[{key:"people_entered",label:"Gate entries",total:7,confirmed_hours:2,hours:{[hours[0].key]:0,[hours[2].key]:7}},{key:"people_left",label:"Gate exits",total:3,confirmed_hours:1,hours:{[hours[2].key]:3}}]:[]});
  fixtures.wl_my_room_occupancy_period_v2=p=>({schema:"room-occupancy-period-v2",site_id:site,schedule_configured:true,days:Array.from({length:p.p_days},(_,i)=>({date:new Date(Date.UTC(2026,10,25-p.p_days+1+i)).toISOString().slice(0,10),views:empty||i%2===1?[]:[{camera_id:cams[0].id,room:"Configured area",purpose:purposes[industry]||"general",peak:i===0?0:4,confirmed_hours:2}]}))});
+ if(process.env.WL_WAREHOUSE_ONLY==="1"){
+  industry="office";await nav("/home/?site="+site,"Reception peak");check(!await ev('document.body.innerText.includes("Warehouse business records")'),"office does not display warehouse status");check(warehouseCalls.length===0,"office does not request warehouse data");
+  industry="warehouse";await nav("/home/?site="+site,"No business record source configured");check(await until("Completeness of stock, order and dispatch records is not verified"),"empty source is not zero records");
+  warehouseRows=[{id:"55555555-5555-4555-8555-555555555555",enabled:true,state:"ok",last_success:now,source_window_completeness:"unknown",provider_ref:"PRIVATE_FIXTURE_VALUE"}];
+  await click("Refresh source status");check(await until("Source contact recorded"),"successful source contact refresh");check(!await ev('document.body.innerText.includes("PRIVATE_FIXTURE_VALUE")'),"provider metadata not rendered");
+  await nav("/analytics/?site="+site,"Source contact recorded");check(await until("independent of camera observations"),"insights separates current status from reporting period");
+  warehouseRows=[{...warehouseRows[0],state:"retry"}];await click("Refresh source status");check(await until("Source contact needs retry"),"retry status visible");
+  warehouseFailure=true;await click("Refresh source status");check(await until("Business record source status unavailable"),"source request failure distinct from empty");check(!await ev('document.body.innerText.includes("Source contact needs retry")'),"previous status cleared after error");
+  warehouseFailure=false;warehouseRows=[{...warehouseRows[0],enabled:false}];industry="dark_store";await nav("/analytics/?site="+site,"Not enabled");
+  await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});await wait(500);check(await ev("document.documentElement.scrollWidth<=innerWidth+1"),"warehouse mobile no overflow");
+  check(warehouseCalls.length>=4&&warehouseCalls.every(id=>id===site),"warehouse requests scoped to selected site");check(runtimeErrors.length===0,"no runtime exceptions");console.log("WAREHOUSE SOURCE BROWSER ACCEPTANCE");
+ }else{
  let calendarRevision=0,calendarWritable=true,calendarWeekly={"1":[{"start":480,"end":720,"label":"Morning"}]},calendarExceptions={};
  const calendar=()=>({schema:"business-calendar-v1",site_id:site,timezone:"Asia/Karachi",local_date:"2026-11-27",can_edit:calendarWritable,revision:calendarRevision,effective_from:calendarRevision?"2026-11-28":null,weekly:calendarWeekly,exceptions:calendarExceptions});
  fixtures.wl_my_business_calendar=calendar;
@@ -268,4 +283,5 @@ try{
  check(runtimeErrors.length===0,"no runtime exceptions");
  check(shots.every(s=>s.width<=s.viewport+1),"no horizontal overflow in captured views");
  await writeFile(join(dir,"audit.json"),JSON.stringify({shots,runtimeErrors,unexpectedRequests},null,2));console.log("AUDIT COMPLETE",shots.length,dir,"runtime errors",runtimeErrors.length);
+ }
 }finally{ws?.close();chrome.kill();server.close();await wait(500);await rm(profile,{recursive:true,force:true}).catch(()=>{});}

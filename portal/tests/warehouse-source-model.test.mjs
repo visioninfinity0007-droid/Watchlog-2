@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {warehouseProfile,warehouseHealth,sourceContactLabel} from "../app/owner/warehouse-source-model.mjs";
+const fixture={id:"22222222-2222-4222-8222-222222222222",enabled:true,state:"ok",last_success:"2026-12-03T08:00:00+00:00",source_window_completeness:"unknown"};
+test("only relevant profiles render the integration",()=>{assert(warehouseProfile("warehouse"));assert(warehouseProfile("dark_store"));assert(!warehouseProfile("office"));assert(!warehouseProfile(null));});
+test("successful contact does not claim current or complete records",()=>{assert.deepEqual(warehouseHealth([fixture]),[{id:fixture.id,label:"Source contact recorded",tone:"neutral",lastSuccess:"2026-12-03T08:00:00.000Z"}]);assert.equal(warehouseHealth([{...fixture,last_success:null}])[0].label,"Source contact not confirmed");});
+test("disabled, retry and blocked are distinct",()=>{assert.equal(warehouseHealth([{...fixture,enabled:false}])[0].label,"Not enabled");for(const state of ["retry","blocked","invalid_contract"])assert.equal(warehouseHealth([{...fixture,state}])[0].tone,"warn");});
+test("empty is distinct from malformed or failed response",()=>{assert.deepEqual(warehouseHealth([]),[]);for(const data of [null,{},[fixture,fixture],[{...fixture,state:"secret"}],[{...fixture,enabled:"true"}],[{...fixture,source_window_completeness:"complete"}]])assert.equal(warehouseHealth(data),null);});
+test("no raw provider data reaches presentation",()=>{const [row]=warehouseHealth([{...fixture,cursor:"private",provider_ref:"private",lease_token:"private"}]);assert.deepEqual(Object.keys(row),["id","label","tone","lastSuccess"]);});
+test("timestamp labelled site time, unknown or UTC fallback",()=>{assert.match(sourceContactLabel(fixture.last_success,"Asia/Karachi"),/13:00.*site time/);assert.match(sourceContactLabel(null,"Asia/Karachi"),/not available/);assert.match(sourceContactLabel(fixture.last_success,"bad-zone"),/UTC/);});
