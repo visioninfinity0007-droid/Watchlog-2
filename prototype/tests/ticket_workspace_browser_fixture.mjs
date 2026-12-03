@@ -23,6 +23,7 @@ try{
  const now=new Date().toISOString(),due=new Date(Date.now()+3600000).toISOString();
  let role="platform_owner",state="created",revision=1,assignee=null,alertRead=null;
  const writes=[],errors=[],unexpected=[],manualWrites=[],evidenceWrites=[],policyWrites=[],rosterWrites=[],loginAttempts=[];let shiftRow=null;let segmentRow=null;let rosterReadFailure=false;let rosterReceiptWrong=false;let failRefreshAfterCreate=false;let extra=null;let detailRequests=[];let extraEvidence=null;let policyAck=15;
+ let deliveryPrefs={enabled:false,minimum_severity:"attention",quiet_start:null,quiet_end:null,timezone:"UTC",urgent_override:false},deliveryDevices=[],deliveryWrites=[],deliveryMode="ok",deliveryReadFailure=false;const device="66666666-6666-4666-8666-666666666666";
  const sites=[{site_id:site,site:"Main QA",tenant:"Fixture Company",role:"platform"},{site_id:other,site:"Second QA",tenant:"Fixture Company",role:"platform"}];
  const ticket=()=>({id:123,source_incident_id:456,severity:"critical",state,revision,assignee,ack_due_at:due,resolution_due_at:due});
  const workspace=p=>p.p_site?{role:role?"platform":"operator",tickets:p.p_site===site?[ticket(),...(extra?[extra]:[])]:[],candidates:[],assignees:role?[{user_id:actor,email:"operator@fixture.invalid"}]:[],staff:[]}: {sites:role?sites:[{...sites[0],role:"operator"}]};
@@ -55,8 +56,9 @@ try{
    else{status=400;}
    payload=segmentRow;
   }
-  else if(key==="wl_my_ticket_delivery_status")payload={preferences:{enabled:false,minimum_severity:"attention",quiet_start:null,quiet_end:null,timezone:"UTC",urgent_override:false},devices:[],history:[]};
-  else if(key==="wl_my_ticket_delivery_preferences"){const p=JSON.parse(q.postData||"{}");payload={enabled:p.p_enabled,minimum_severity:p.p_minimum,timezone:p.p_timezone,urgent_override:p.p_urgent_override};}
+  else if(key==="wl_my_ticket_delivery_status"){if(deliveryReadFailure){status=503;payload={message:"Fixture unavailable"};}else payload={preferences:deliveryPrefs,devices:deliveryDevices,history:[]};}
+  else if(key==="wl_my_ticket_delivery_preferences"){const p=JSON.parse(q.postData||"{}");deliveryWrites.push([key,p]);deliveryPrefs={enabled:p.p_enabled,minimum_severity:p.p_minimum,timezone:p.p_timezone,urgent_override:p.p_urgent_override,quiet_start:p.p_quiet_start?p.p_quiet_start+":00":null,quiet_end:p.p_quiet_end?p.p_quiet_end+":00":null};payload=deliveryMode==="wrong"?{...deliveryPrefs,enabled:!deliveryPrefs.enabled}:deliveryPrefs;if(deliveryMode==="refresh_fail")deliveryReadFailure=true;if(deliveryMode==="readback_wrong")deliveryPrefs={...deliveryPrefs,enabled:!deliveryPrefs.enabled};}
+  else if(key==="wl_my_ticket_delivery_revoke"){const p=JSON.parse(q.postData||"{}");deliveryWrites.push([key,p]);payload=p.p_device===device;if(payload&&deliveryMode!=="readback_wrong")deliveryDevices=deliveryDevices.map(d=>d.id===device?{...d,enabled:false}:d);}
   else if(key==="wl_my_ticket_alerts")payload=state==="assigned"?[{id:77,ticket_id:123,site_id:site,severity:"critical",kind:"assigned",created_at:now,read_at:alertRead}]:[];
   else if(key==="wl_my_ticket_alert_read"){const p=JSON.parse(q.postData||"{}");payload=String(p.p_alert)==="77";if(payload)alertRead=now;}
   else if(key==="wl_ticket_sla_get")payload=[{severity:"attention",ack_minutes:policyAck,resolution_minutes:120,configured:false},{severity:"critical",ack_minutes:5,resolution_minutes:30,configured:false}];
@@ -187,6 +189,14 @@ try{
  rosterReceiptWrong=false;await click("Load roster");check(await until("Create shift requirement"),"explicit refresh restores write controls");
  await fillShift();failRefreshAfterCreate=true;await click("Create shift requirement");check(await until("Change saved; roster refresh failed"),"confirmed write with failed refresh distinguished");check(!await ev("document.body.innerText.includes('Create shift requirement')"),"failed refresh leaves write controls unavailable");
  failRefreshAfterCreate=false;rosterReadFailure=false;await click("Load roster");check(await until("Fixture Receipt Shift"),"successful recovery read shows saved record");
+ // Delivery settings: synthetic account preferences and revocation, never provider transport.
+ deliveryDevices=[{id:device,provider:"fixture",enabled:true,registered_at:now,invalidated_at:null}];
+ await send("Page.navigate",{url:base+"/admin/tickets/?site="+site});check(await until("Revoke device"),"synthetic enrolled device visible");
+ await change("Quiet hours start","22:00");await click("Save delivery settings");check(await until("Enter valid delivery settings"),"incomplete quiet hours rejected");check(deliveryWrites.length===0,"invalid preferences send no write");
+ await change("Quiet hours end","07:00");await change("Delivery timezone","Asia/Karachi");await change("Minimum severity","critical");await click("Save delivery settings");check(await until("Delivery settings saved."),"overnight settings receipt and readback confirmed");check(deliveryWrites[0][1].p_quiet_start==="22:00"&&deliveryWrites[0][1].p_quiet_end==="07:00"&&deliveryWrites[0][1].p_timezone==="Asia/Karachi","exact preference payload");
+ deliveryMode="wrong";await click("Save delivery settings");check(await until("Change not confirmed. Load delivery settings"),"incorrect preference receipt rejected");check(!await ev("document.body.innerText.includes('Save delivery settings')"),"unconfirmed delivery write hides controls");deliveryMode="ok";await click("Load delivery settings");check(await until("Save delivery settings"),"delivery reload restores controls");
+ deliveryMode="refresh_fail";await click("Save delivery settings");check(await until("Change confirmed; delivery settings refresh failed"),"confirmed settings save with failed refresh distinguished");deliveryReadFailure=false;deliveryMode="ok";await click("Load delivery settings");check(await until("Revoke device"),"device restored after read recovery");
+ deliveryMode="readback_wrong";await click("Revoke device");check(await until("refreshed settings differ"),"revocation requires exact disabled device readback");deliveryMode="ok";await click("Load delivery settings");check(await until("Revoke device"),"reload after uncertain revocation");await click("Revoke device");check(await until("Device revocation saved."),"device revocation confirmed");check(deliveryWrites.at(-1)[1].p_device===device,"exact device scope");check(!await ev("document.body.innerText.includes('Revoke device')"),"revoked device no longer offers revoke");
  check(errors.length===0,"no runtime exceptions");check(unexpected.length===0,"all API calls used fixtures");
  console.log("TICKET WORKSPACE BROWSER ACCEPTANCE",dir);
 }finally{ws?.close();chrome.kill();server.close();await wait(500);await rm(profile,{recursive:true,force:true}).catch(()=>{});}

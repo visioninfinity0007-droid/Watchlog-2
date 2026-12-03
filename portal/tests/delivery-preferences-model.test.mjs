@@ -1,0 +1,11 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {deliveryPreferences,deliveryArgs,deliveryReceipt,deliveryReadback} from "../app/admin/tickets/delivery-preferences-model.mjs";
+const p={enabled:true,minimum_severity:"critical",quiet_start:"22:00",quiet_end:"07:00",timezone:"Asia/Karachi",urgent_override:true};
+const a=deliveryArgs(p),name="wl_my_ticket_delivery_preferences",revoke="wl_my_ticket_delivery_revoke";
+test("overnight quiet hours and SQL time formatting",()=>{assert.deepEqual(deliveryPreferences({...p,quiet_start:"22:00:00"}),p);assert.equal(a.p_quiet_end,"07:00");});
+test("invalid and equal quiet times rejected",()=>{for(const q of [{quiet_end:""},{quiet_end:"22:00"},{quiet_start:"25:00"},{urgent_override:"true"},{minimum_severity:"unknown"}])assert.throws(()=>deliveryArgs({...p,...q}));});
+test("blank times and whitespace normalization",()=>{const b=deliveryArgs({...p,quiet_start:"",quiet_end:"",timezone:" UTC "});assert.equal(b.p_quiet_start,null);assert.equal(b.p_timezone,"UTC");});
+test("exact preference receipt required",()=>{assert(deliveryReceipt(name,a,p));for(const r of [true,{},null,{...p,enabled:false},{...p,quiet_end:"08:00"}])assert(!deliveryReceipt(name,a,r));});
+test("readback verifies current preferences",()=>{assert(deliveryReadback(name,a,{preferences:p}));assert(!deliveryReadback(name,a,{preferences:{...p,urgent_override:false}}));});
+test("revocation requires true receipt and exact disabled device",()=>{assert(deliveryReceipt(revoke,{},true));assert(!deliveryReceipt(revoke,{},{}));const args={p_device:"fixture"};assert(deliveryReadback(revoke,args,{devices:[{id:"fixture",enabled:false}]}));for(const devices of [[],[{id:"wrong",enabled:false}],[{id:"fixture",enabled:true}],[{id:"fixture",enabled:false},{id:"fixture",enabled:false}]])assert(!deliveryReadback(revoke,args,{devices}));});
