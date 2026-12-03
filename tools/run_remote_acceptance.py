@@ -24,8 +24,9 @@ The access token is read from the environment only and is never printed or writt
 line this tool prints is scrubbed of it. SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY may also
 come from the repository's .env (public values only; the token never does).
 
-Exit: 0 = no check FAILed, 2 = at least one FAIL, 3 = the command failed, expired or did not
-finish in time, 1 = usage or HTTP error.
+Exit: 0 = complete returned checks all PASS, 2 = at least one FAIL, 3 = command failed,
+expired or timed out, 4 = incomplete, UNKNOWN, unsupported or invalid evidence, 1 = usage
+or HTTP error. Exit 0 is not independent certification of all installed hardware.
 """
 from __future__ import annotations
 
@@ -117,6 +118,37 @@ def rpc(conf: dict, fn: str, body: dict, *, http=_http_post):
     return data
 
 
+def evidence_problem(result, command_id, site_id, recorder_id):
+    """Validate the returned evidence envelope, without guessing missing coverage."""
+    if (result.get("command_id") != command_id or result.get("site_id") != site_id
+            or result.get("all_recorders") is not (recorder_id is None)
+            or (recorder_id is not None and result.get("recorder_id") != recorder_id)
+            or result.get("recorded") is not True):
+        return "result scope or durable receipt mismatch"
+    if result.get("truncated") is not False or (result.get("checks_omitted_pass") is not None and result.get("checks_omitted_pass") is not False):
+        return "truncated or unverified result completeness"
+    summary, checks, recorders = (result.get(k) for k in ("summary", "checks", "recorders"))
+    if not isinstance(summary, dict) or not isinstance(checks, list) or not checks or not isinstance(recorders, list) or not recorders:
+        return "missing summary, checks or recorder sections"
+    keys = {"PASS": "passed", "FAIL": "failed", "UNKNOWN": "unknown", "UNSUPPORTED": "unsupported"}
+    counts = dict.fromkeys(keys.values(), 0)
+    for c in checks:
+        if not isinstance(c, dict) or not isinstance(c.get("name"), str) or not c["name"].strip() or not isinstance(c.get("status"), str) or c["status"] not in keys:
+            return "invalid check"
+        counts[keys[c["status"]]] += 1
+    counts.update(total=len(checks), recorders=len(recorders))
+    if any(type(summary.get(k)) is not int or summary[k] != n for k, n in counts.items()):
+        return "summary counts do not match returned evidence"
+    if not isinstance(summary.get("hardware"), dict) or not isinstance(summary.get("agent"), dict):
+        return "invalid hardware or build metadata"
+    ids = [r.get("recorder_id") if isinstance(r, dict) else None for r in recorders]
+    if any(not isinstance(rid, str) or not rid for rid in ids) or len(set(ids)) != len(ids):
+        return "invalid or duplicate recorder sections"
+    if recorder_id is not None and ids != [recorder_id]:
+        return "wrong recorder section"
+    return None
+
+
 def run(site_id: str, recorder_id: str | None, *, conf: dict, timeout: float, poll: float,
         out=print, http=_http_post, sleep=time.sleep, monotonic=time.monotonic,
         json_path: str | None = None) -> int:
@@ -133,7 +165,10 @@ def run(site_id: str, recorder_id: str | None, *, conf: dict, timeout: float, po
     last = None
     while True:
         result = rpc(conf, "wl_site_acceptance_result", {"p_command_id": command_id}, http=http)
-        status = (result or {}).get("status")
+        if not isinstance(result, dict):
+            say("acceptance result unavailable or invalid")
+            return 3
+        status = result.get("status")
         if status != last:
             say(f"status: {status}")
             last = status
@@ -154,10 +189,20 @@ def run(site_id: str, recorder_id: str | None, *, conf: dict, timeout: float, po
     if json_path:
         Path(json_path).write_text(json.dumps(result, indent=2, sort_keys=True),
                                    encoding="utf-8")
+    problem = evidence_problem(result, command_id, site_id, recorder_id)
+    if problem:
+        say(f"INCONCLUSIVE: {problem}")
+        return 4
     say()
     for line in full_acceptance.format_table(document):
         say(line)
-    return 2 if int(document["summary"].get("failed") or 0) else 0
+    summary = document["summary"]
+    if summary["failed"]:
+        return 2
+    if summary["unknown"] or summary["unsupported"]:
+        say("INCONCLUSIVE: not every returned check passed")
+        return 4
+    return 0
 
 
 def _uuid(value: str) -> str:
