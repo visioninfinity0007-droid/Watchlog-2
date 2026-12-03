@@ -1,0 +1,11 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {sourceInventory,sourceWriteArgs,sourceReceipt,sourceReadback} from "../app/admin/warehouse-sources-model.mjs";
+const tenant="11111111-1111-4111-8111-111111111111",site="22222222-2222-4222-8222-222222222222",id="33333333-3333-4333-8333-333333333333";
+const row={id,provider_ref:"fixture",enabled:false,state:"not_run",last_success:null},data={tenant_id:tenant,site_id:site,site_type:"warehouse",sources:[row]};
+test("exact scoped inventory and safe projection",()=>{const x=sourceInventory({...data,sources:[{...row,cursor:"private"}]},tenant,site);assert.deepEqual(x,{canStage:true,rows:[row]});assert.equal(sourceInventory(data,site,tenant),null);});
+test("nonwarehouse profiles cannot stage",()=>{assert.equal(sourceInventory({...data,site_type:"office"},tenant,site).canStage,false);});
+test("invalid/duplicate source rows are unavailable",()=>{for(const sources of [[row,row],[{...row,provider_ref:"https://example.invalid"}],[{...row,enabled:"false"}],[{...row,state:"unknown"}]])assert.equal(sourceInventory({...data,sources},tenant,site),null);});
+test("only opaque identifiers and audited actions",()=>{assert.deepEqual(sourceWriteArgs(tenant,site,"stage","fixture"," approved "),{p_tenant_id:tenant,p_site_id:site,p_provider:"fixture",p_reason:"approved"});for(const x of ["https://example.invalid","secret value",""])assert.throws(()=>sourceWriteArgs(tenant,site,"stage",x,"approved"));assert.throws(()=>sourceWriteArgs(tenant,site,"enable",id,"approved"));});
+test("stage receipt and exact readback",()=>{const args=sourceWriteArgs(tenant,site,"stage","fixture","approved"),r={id,tenant_id:tenant,site_id:site,enabled:false};assert(sourceReceipt("stage",args,r));assert(!sourceReceipt("stage",args,{...r,enabled:true}));assert(!sourceReceipt("stage",args,{...r,site_id:tenant}));assert(sourceReadback("stage",args,r,sourceInventory(data,tenant,site)));assert(!sourceReadback("stage",args,r,{rows:[{...row,provider_ref:"other"}]}));});
+test("pause bound to exact source",()=>{const args=sourceWriteArgs(tenant,site,"pause",id,"approved"),r={id,tenant_id:tenant,site_id:site,enabled:false};assert(sourceReceipt("pause",args,r));assert(!sourceReceipt("pause",args,{...r,id:site}));assert(!sourceReadback("pause",args,r,{rows:[{...row,enabled:true}]}));});
