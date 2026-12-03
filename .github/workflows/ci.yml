@@ -30,7 +30,7 @@ jobs:
       - name: Compile all Python
         run: python -m compileall -q prototype tools
       - name: Test hygiene guards (every test file runs in CI; no test writes to the real ProgramData)
-        run: python -m pytest prototype/tests/test_ci_runs_every_test.py prototype/tests/test_programdata_isolation_guard.py -q
+        run: python -m pytest prototype/tests/test_ci_runs_every_test.py prototype/tests/test_programdata_isolation_guard.py prototype/tests/test_release_dependency_inventory.py -q
       - name: Review budget and CRM sender regression
         run: python -m pytest prototype/tests/test_review_budget.py prototype/tests/test_crm_sync.py -q
       - name: Governed review evidence and customer report surfaces
