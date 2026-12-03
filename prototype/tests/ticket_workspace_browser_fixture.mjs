@@ -22,7 +22,7 @@ try{
  const actor="44444444-4444-4444-8444-444444444444",site="22222222-2222-4222-8222-222222222222",other="33333333-3333-4333-8333-333333333333";
  const now=new Date().toISOString(),due=new Date(Date.now()+3600000).toISOString();
  let role="platform_owner",state="created",revision=1,assignee=null,alertRead=null;
- const writes=[],errors=[],unexpected=[],manualWrites=[],evidenceWrites=[],policyWrites=[],rosterWrites=[],loginAttempts=[];let shiftRow=null;let segmentRow=null;let extra=null;let detailRequests=[];let extraEvidence=null;let policyAck=15;
+ const writes=[],errors=[],unexpected=[],manualWrites=[],evidenceWrites=[],policyWrites=[],rosterWrites=[],loginAttempts=[];let shiftRow=null;let segmentRow=null;let rosterReadFailure=false;let rosterReceiptWrong=false;let failRefreshAfterCreate=false;let extra=null;let detailRequests=[];let extraEvidence=null;let policyAck=15;
  const sites=[{site_id:site,site:"Main QA",tenant:"Fixture Company",role:"platform"},{site_id:other,site:"Second QA",tenant:"Fixture Company",role:"platform"}];
  const ticket=()=>({id:123,source_incident_id:456,severity:"critical",state,revision,assignee,ack_due_at:due,resolution_due_at:due});
  const workspace=p=>p.p_site?{role:role?"platform":"operator",tickets:p.p_site===site?[ticket(),...(extra?[extra]:[])]:[],candidates:[],assignees:role?[{user_id:actor,email:"operator@fixture.invalid"}]:[],staff:[]}: {sites:role?sites:[{...sites[0],role:"operator"}]};
@@ -40,13 +40,13 @@ try{
    const p=JSON.parse(q.postData||"{}");detailRequests.push(p);payload=p.p_site===site&&p.p_ticket==="9223372036854775807"?{id:p.p_ticket,site_id:site,title:"Historical fixture ticket",state:"closed",severity:"info",ack_due_at:due,resolution_due_at:due,updated_at:now}:null;
   }
   else if(key==="wl_monitoring_workspace"){
-   const p=JSON.parse(q.postData||"{}");payload={site_id:p.p_site,role:role?"platform":"operator",open_tickets:p.p_site===site?1:0,ack_overdue:0,unresolved_tickets:p.p_site===site?[{id:123,state,severity:"critical",ack_due_at:due}]:[],shifts:p.p_site===site&&shiftRow?[{...shiftRow,segments:segmentRow?[segmentRow]:[],coverage_gaps:segmentRow?[]:[{from:shiftRow.starts_at,to:shiftRow.ends_at,planned:0,required:1}],current_declared_checkins:segmentRow?.checked_in_at&&!segmentRow.checked_out_at?1:0}]:[]};
+   const p=JSON.parse(q.postData||"{}");if(rosterReadFailure){status=503;payload={message:"Fixture roster unavailable"};}else payload={site_id:p.p_site,role:role?"platform":"operator",open_tickets:p.p_site===site?1:0,ack_overdue:0,unresolved_tickets:p.p_site===site?[{id:123,state,severity:"critical",ack_due_at:due}]:[],shifts:p.p_site===site&&shiftRow?[{...shiftRow,segments:segmentRow?[segmentRow]:[],coverage_gaps:segmentRow?[]:[{from:shiftRow.starts_at,to:shiftRow.ends_at,planned:0,required:1}],current_declared_checkins:segmentRow?.checked_in_at&&!segmentRow.checked_out_at?1:0}]:[]};
   }
   else if(key==="wl_monitoring_shift_create"){
-   const p=JSON.parse(q.postData||"{}");rosterWrites.push([key,p]);shiftRow={id:801,label:p.p_label,starts_at:p.p_start,ends_at:p.p_end,required_operators:p.p_required,escalation_note:p.p_escalation};payload=shiftRow;
+   const p=JSON.parse(q.postData||"{}");rosterWrites.push([key,p]);shiftRow={id:801,site_id:p.p_site,label:p.p_label,starts_at:p.p_start,ends_at:p.p_end,required_operators:p.p_required,escalation_note:p.p_escalation};payload=rosterReceiptWrong?{...shiftRow,site_id:other}:shiftRow;if(failRefreshAfterCreate)rosterReadFailure=true;
   }
   else if(key==="wl_monitoring_shift_assign"){
-   const p=JSON.parse(q.postData||"{}");rosterWrites.push([key,p]);segmentRow={id:802,operator_id:p.p_operator,starts_at:p.p_start,ends_at:p.p_end,revision:1,currently_authorized:true};payload=segmentRow;
+   const p=JSON.parse(q.postData||"{}");rosterWrites.push([key,p]);segmentRow={id:802,shift_id:801,operator_id:p.p_operator,starts_at:p.p_start,ends_at:p.p_end,revision:1,currently_authorized:true};payload=segmentRow;
   }
   else if(key==="wl_monitoring_segment_action"){
    const p=JSON.parse(q.postData||"{}");rosterWrites.push([key,p]);
@@ -91,7 +91,8 @@ try{
  await change("Shift label","Fixture Morning Shift");
  await change("Shift starts",datetime(Date.now()-60000));await change("Shift ends",datetime(Date.now()+3600000));
  await change("Escalation contact / procedure","Contact duty supervisor");await change("Plan approval reason","Fixture approved roster");
- await click("Create shift requirement");check(await until("Fixture Morning Shift"),"shift receipt renders");
+ await change("Shift ends",datetime(Date.now()-120000));await click("Create shift requirement");check(await until("Choose an end after the start"),"invalid roster window rejected");check(rosterWrites.length===0,"invalid roster window sends no write");
+ await change("Shift ends",datetime(Date.now()+3600000));await click("Create shift requirement");check(await until("Fixture Morning Shift"),"shift receipt renders");
  check(rosterWrites[0]?.[0]==="wl_monitoring_shift_create"&&rosterWrites[0][1].p_site===site&&rosterWrites[0][1].p_required===1,"exact shift creation scope");
  await click("View shift");check(await until("1 gap intervals"),"unassigned coverage shown");
  await change("Assigned operator",actor);await change("Assignment reason","Fixture relief assignment");await click("Assign segment");
@@ -179,6 +180,13 @@ try{
  await send("Page.navigate",{url:base+"/admin/tickets/?site="+other+"&ticket=9223372036854775807"});
  check(await until("Requested site is not available"),"foreign site historical link denied");
  check(detailRequests.length===2,"no lookup against unapproved site");
+ // Fresh supervisor session for receipt-negative cases.
+ role="platform_owner";await send("Page.navigate",{url:base+"/admin/tickets/?site="+site});check(await until("Create shift requirement"),"supervisor roster available for negative receipts");
+ async function fillShift(){await change("Shift label","Fixture Receipt Shift");await change("Shift starts",datetime(Date.now()+60000));await change("Shift ends",datetime(Date.now()+3600000));await change("Escalation contact / procedure","Contact duty supervisor");await change("Plan approval reason","Fixture receipt verification");}
+ await fillShift();rosterReceiptWrong=true;await click("Create shift requirement");check(await until("Write receipt not confirmed"),"mismatched site receipt rejected");check(!await ev("document.body.innerText.includes('Create shift requirement')"),"unconfirmed receipt blocks additional writes until reload");
+ rosterReceiptWrong=false;await click("Load roster");check(await until("Create shift requirement"),"explicit refresh restores write controls");
+ await fillShift();failRefreshAfterCreate=true;await click("Create shift requirement");check(await until("Change saved; roster refresh failed"),"confirmed write with failed refresh distinguished");check(!await ev("document.body.innerText.includes('Create shift requirement')"),"failed refresh leaves write controls unavailable");
+ failRefreshAfterCreate=false;rosterReadFailure=false;await click("Load roster");check(await until("Fixture Receipt Shift"),"successful recovery read shows saved record");
  check(errors.length===0,"no runtime exceptions");check(unexpected.length===0,"all API calls used fixtures");
  console.log("TICKET WORKSPACE BROWSER ACCEPTANCE",dir);
 }finally{ws?.close();chrome.kill();server.close();await wait(500);await rm(profile,{recursive:true,force:true}).catch(()=>{});}
