@@ -22,7 +22,7 @@ try{
  const actor="44444444-4444-4444-8444-444444444444",site="22222222-2222-4222-8222-222222222222",other="33333333-3333-4333-8333-333333333333";
  const now=new Date().toISOString(),due=new Date(Date.now()+3600000).toISOString();
  let role="platform_owner",state="created",revision=1,assignee=null,alertRead=null;
- const writes=[],errors=[],unexpected=[],manualWrites=[],evidenceWrites=[],policyWrites=[],rosterWrites=[];let shiftRow=null;let segmentRow=null;let extra=null;let extraEvidence=null;let policyAck=15;
+ const writes=[],errors=[],unexpected=[],manualWrites=[],evidenceWrites=[],policyWrites=[],rosterWrites=[],loginAttempts=[];let shiftRow=null;let segmentRow=null;let extra=null;let extraEvidence=null;let policyAck=15;
  const sites=[{site_id:site,site:"Main QA",tenant:"Fixture Company",role:"platform"},{site_id:other,site:"Second QA",tenant:"Fixture Company",role:"platform"}];
  const ticket=()=>({id:123,source_incident_id:456,severity:"critical",state,revision,assignee,ack_due_at:due,resolution_due_at:due});
  const workspace=p=>p.p_site?{role:role?"platform":"operator",tickets:p.p_site===site?[ticket(),...(extra?[extra]:[])]:[],candidates:[],assignees:role?[{user_id:actor,email:"operator@fixture.invalid"}]:[],staff:[]}: {sites:role?sites:[{...sites[0],role:"operator"}]};
@@ -33,6 +33,7 @@ try{
   if(v.method!=="Fetch.requestPaused")return;
   const q=v.params.request,u=new URL(q.url),key=u.pathname.split("/").pop();let payload=null,status=200;
   if(q.method==="OPTIONS")payload={};
+  else if(key==="token"&&u.searchParams.get("grant_type")==="password"){loginAttempts.push(JSON.parse(q.postData||"{}"));payload=session;}
   else if(key==="wl_platform_me")payload=role?{role,email:"owner@fixture.invalid"}:null;
   else if(key==="wl_ticket_workspace")payload=workspace(JSON.parse(q.postData||"{}"));
   else if(key==="wl_monitoring_workspace"){
@@ -74,7 +75,7 @@ try{
  const b64=o=>Buffer.from(JSON.stringify(o)).toString("base64url");
  const token=b64({alg:"HS256",typ:"JWT"})+"."+b64({sub:actor,exp:Math.floor(Date.now()/1000)+3600,aud:"authenticated",role:"authenticated"})+".fixture";
  const session={access_token:token,refresh_token:"fixture-only",expires_at:Math.floor(Date.now()/1000)+3600,expires_in:3600,token_type:"bearer",user:{id:actor,email:"operator@fixture.invalid",aud:"authenticated",role:"authenticated",app_metadata:{},user_metadata:{},created_at:now}};
- await send("Page.addScriptToEvaluateOnNewDocument",{source:"if(location.origin==="+JSON.stringify(base)+"){localStorage.setItem('sb-127-auth-token',"+JSON.stringify(JSON.stringify(session))+");}"});
+ const seedScript=await send("Page.addScriptToEvaluateOnNewDocument",{source:"if(location.origin==="+JSON.stringify(base)+"){localStorage.setItem('sb-127-auth-token',"+JSON.stringify(JSON.stringify(session))+");}"});
  const ev=async expression=>{const r=await send("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value;};
  const until=async text=>{for(let i=0;i<80;i++){try{if((await ev("document.body?.innerText||''")).includes(text))return true;}catch{}await wait(200);}return false;};
  const click=async label=>check(await ev("(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==="+JSON.stringify(label)+");if(!b||b.disabled)return false;b.click();return true})()"),"click "+label);
@@ -146,6 +147,24 @@ try{
 
  await send("Page.navigate",{url:base+"/admin/tickets/?site="+site+"&ticket=123"});check(await until("Action history"),"authorized ticket deep link opens");
  await send("Page.navigate",{url:base+"/admin/tickets/?site="+other+"&ticket=123"});check(await until("Requested site is not available"),"unauthorized site link rejected");
+ // Real sign-in through the mocked password endpoint, without a preseeded session.
+ await send("Page.removeScriptToEvaluateOnNewDocument",{identifier:seedScript.identifier});
+ await ev("localStorage.clear();sessionStorage.clear();true");
+ await send("Page.navigate",{url:base+"/admin/tickets/?site="+site+"&ticket=123"});
+ check(await until("Sign in"),"logged-out ticket link prompts sign-in");
+ check(await ev("location.pathname==='/login/' && new URLSearchParams(location.search).get('return_ticket_id')==='123'"),"ticket destination survives logged-out redirect");
+ await wait(600);await change("Email","operator@fixture.invalid");await change("Password","fixture-only-password");await click("Sign in");
+ if(!await until("Action history")){console.log("SIGN-IN FIXTURE DIAGNOSTIC",JSON.stringify({page:await ev("({path:location.pathname,search:location.search,body:document.body.innerText})"),attempts:loginAttempts.map(a=>({email:a.email,hasPassword:Boolean(a.password)})),unexpected,errors}));throw Error("FAIL signed-in operator returns to the authorized ticket");}
+ check(true,"signed-in operator returns to the authorized ticket");
+ console.log("LOGIN FIXTURE REQUESTS",JSON.stringify(loginAttempts.map(a=>({email:a.email,hasPassword:Boolean(a.password)}))));
+ check(loginAttempts.length===1&&loginAttempts[0].email==="operator@fixture.invalid","real password sign-in used synthetic backend");
+ check(await ev("location.pathname==='/admin/tickets/' && new URLSearchParams(location.search).get('ticket')==='123'"),"exact internal destination after login");
+ await ev("localStorage.clear();sessionStorage.clear();true");
+ await send("Page.navigate",{url:base+"/admin/tickets/?site="+other+"&ticket=123"});
+ check(await until("Sign in"),"foreign site link requires sign-in");
+ await wait(600);await change("Email","operator@fixture.invalid");await change("Password","fixture-only-password");await click("Sign in");
+ check(await until("Requested site is not available"),"foreign site remains denied after sign-in");
+ check(!(await ev("document.body.innerText")).includes("Action history"),"foreign ticket was not opened");
  check(errors.length===0,"no runtime exceptions");check(unexpected.length===0,"all API calls used fixtures");
  console.log("TICKET WORKSPACE BROWSER ACCEPTANCE",dir);
 }finally{ws?.close();chrome.kill();server.close();await wait(500);await rm(profile,{recursive:true,force:true}).catch(()=>{});}

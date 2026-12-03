@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useState,useRef} from "react";
 import {supabase,say} from "../../../lib/supabase";
+import {ticketLinkFromSearch,ticketLoginPath,ticketMatchesId} from "../../../lib/ticket-link.mjs";
 import {AdminNav} from "../admin-shell";
 import styles from "../admin.module.css";
 import MonitoringRoster from "./monitoring-roster";
@@ -32,17 +33,17 @@ export default function TicketOperations(){
   setLoading(true);setData(null);setAlerts(null);setAlertError("");setError("");setSelected(null);setHistory(null);setAction("");setReason("");setAssignee("");setIncident("");setStaffId("");setStaffReason("");setCreateReason("");setManualKey("");setManualTitle("");setManualReason("");setPolicyReason("");setPolicies([]);setEvidence(null);
   const [r,a,p]=await Promise.all([supabase().rpc("wl_ticket_workspace",{p_site:id}),supabase().rpc("wl_my_ticket_alerts"),supabase().rpc("wl_ticket_sla_get",{p_site:id})]);
   if(n!==seq.current)return;
-  if(r.error)setError(say(r.error));else {setData(r.data);if(requestedTicket){const match=(r.data?.tickets||[]).find(t=>String(t.id)===requestedTicket);if(match)choose(match);else setNotice("Requested ticket is not available in this authorized queue.");}}if(a.error)setAlertError("Internal alerts are unavailable.");else setAlerts(a.data||[]);if(!p.error){setPolicies(p.data||[]);const current=(p.data||[]).find(x=>x.severity==="attention");if(current){setPolicyAck(String(current.ack_minutes));setPolicyResolution(String(current.resolution_minutes));setAck(String(current.ack_minutes));setResolution(String(current.resolution_minutes));}setPolicySeverity("attention");}else setError("Site SLA policy is unavailable.");setLoading(false);
+  if(r.error)setError(say(r.error));else {setData(r.data);if(requestedTicket){const match=(r.data?.tickets||[]).find(t=>ticketMatchesId(t.id,requestedTicket));if(match)choose(match);else setNotice("Requested ticket is not available in this authorized queue.");}}if(a.error)setAlertError("Internal alerts are unavailable.");else setAlerts(a.data||[]);if(!p.error){setPolicies(p.data||[]);const current=(p.data||[]).find(x=>x.severity==="attention");if(current){setPolicyAck(String(current.ack_minutes));setPolicyResolution(String(current.resolution_minutes));setAck(String(current.ack_minutes));setResolution(String(current.resolution_minutes));}setPolicySeverity("attention");}else setError("Site SLA policy is unavailable.");setLoading(false);
  }
  useEffect(()=>{let cancelled=false;(async()=>{
   const sb=supabase(),{data:{session}}=await sb.auth.getSession();
-  if(cancelled)return;if(!session){location.replace("/login/");return;}
+  if(cancelled)return;if(!session){location.replace(ticketLoginPath(location.search));return;}
   const [me,list]=await Promise.all([sb.rpc("wl_platform_me"),sb.rpc("wl_ticket_workspace")]);
   if(cancelled)return;
   setIdentity(session.user.id);if(me.data?.role)setAdmin(me.data);
   if(list.error){setError(say(list.error));setLoading(false);return;}
   const rows=list.data?.sites||[];setSites(rows);
-  if(rows.length){const query=new URLSearchParams(location.search),requested=query.get("site"),ticket=query.get("ticket"),match=rows.find(s=>s.site_id===requested);const id=match?.site_id||rows[0].site_id;setSite(id);await load(id,match&&/^[1-9][0-9]{0,18}$/.test(ticket||"")?ticket:null);if(requested&&!match)setNotice("Requested site is not available to this account.");}else setLoading(false);
+  if(rows.length){const query=new URLSearchParams(location.search),link=ticketLinkFromSearch(location.search),requested=link?.site||query.get("site"),match=rows.find(s=>s.site_id===requested);const id=match?.site_id||rows[0].site_id;setSite(id);await load(id,match&&link?.site===id?link.ticket:null);if(requested&&!match)setNotice("Requested site is not available to this account.");}else setLoading(false);
  })();return()=>{cancelled=true;seq.current++;hs.current++;};},[]);
  async function choose(t){const n=++hs.current;setSelected(t.id);setHistory(null);setAction("");setReason("");setAssignee("");setEvidence(null);setEventId("");setEventNote("");setCustomerSummary("");setPublishReason("");const [r,e]=await Promise.all([supabase().rpc("wl_ticket_history",{p_ticket:String(t.id)}),supabase().rpc("wl_ticket_evidence_list",{p_ticket:String(t.id)})]);if(n!==hs.current)return;if(r.error)setError(say(r.error));else setHistory(r.data);if(e.error)setError("Evidence references are unavailable.");else setEvidence(e.data||[]);}
  async function write(name,args){

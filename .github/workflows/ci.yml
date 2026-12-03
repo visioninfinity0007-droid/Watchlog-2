@@ -300,7 +300,7 @@ jobs:
       - name: Closing check - doors, lights and people after closing (0196)
         run: node --test tests/closing-check.test.mjs
       - name: Portal audit Batch B - broken views, deep links, review in incidents, customer wording (0199)
-        run: node --test tests/portal-batch-b.test.mjs tests/sampling-model.test.mjs
+        run: node --test tests/portal-batch-b.test.mjs tests/sampling-model.test.mjs tests/ticket-link.test.mjs
       - name: Setup site details save keeps camera roles
         run: node --test tests/site-details.test.mjs
       - name: Owner Home - urgent first, staff today, compact hourly views
