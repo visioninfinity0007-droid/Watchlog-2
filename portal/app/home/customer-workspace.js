@@ -9,6 +9,7 @@ import {selectSiteProfile,deriveSiteDay,eligible,askQuestions,acceptPeriod,perio
 import {SiteOperations,SiteRailFacts,operationalLead} from "../owner/site-modules";
 import RoomOccupancy from "../owner/room-occupancy";
 import IndustryPeriod from "../owner/industry-period";
+import WarehouseSourceHealth from "../owner/warehouse-source-health";
 import RestaurantSessions from "../owner/restaurant-sessions";
 import HourHighlights from "../owner/hour-highlights";
 import ClosingCheck from "../owner/closing-check";
@@ -415,6 +416,7 @@ export default function CustomerHome(){
 
       {staff&&<StaffToday attendance={staff.attendance} headcount={staff.headcount} coverage={currentCoverage} siteId={siteId}/>}
 
+      <WarehouseSourceHealth key={siteId} siteId={siteId} profile={profile.key} timezone={site?.timezone}/>
       <IndustryPeriod siteId={siteId} profile={profile.key}/>
       <Section title="What changed" note="A reliable comparison is not ready yet for every business metric. View measured patterns and historical reports." action={<a href={withSite("/analytics/",siteId)}>Open insights</a>}>
         <Row title="Business reports" body={latestReportDate?reportDayLabel(latestReportDate):"Business activity insights are not ready yet."} action={<a href={reportHref}>View reports</a>}/>

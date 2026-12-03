@@ -17,3 +17,7 @@ The implementation is vendor-neutral and not connected to any live warehouse API
 
 ## Combined release rehearsal — 1 December 2026
 Rebased onto the exact ticket branch head 9b33db6a, preserving both CI registrations. Migration lint passed (264 files, 0001..0268). Disposable PostgreSQL 18 combined rehearsal passed all four suites: warehouse persistence/authorization, operations ticket core, review interval 48/48 and event review 15/15. Clean database shutdown verified. No production write performed. Stacked PR must remain dependent on PR #238 until that release is independently accepted.
+
+## 3 December 2026: customer warehouse record source status
+- Home and Business Insights now consume the existing customer-scoped wl_my_warehouse_health RPC for warehouse and dark-store profiles only. Loading, empty, unavailable, disabled, initial contact, confirmed contact, retry and blocked states are distinguished. No provider references or credentials are rendered; a successful source contact never asserts record completeness, stock, order or dispatch totals. Refresh is site-scoped and stale responses are discarded.
+- Six new presentation model tests, 56-page manual production-mode portal build and targeted synthetic Chrome workflow passed (office exclusion, warehouse Home and Insights, refresh, unavailable/disabled states, dark-store profile, mobile overflow, site scope). No new database migration. Existing 0268 authorization and persistence contract unchanged. Actual provider/Z30 transport and partner field acceptance still open.
