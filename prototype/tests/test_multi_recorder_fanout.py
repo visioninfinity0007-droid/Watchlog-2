@@ -205,6 +205,16 @@ def test_once_mode_starts_both_collectors_and_uploads_both_spools(
     )
 
     started = []
+    first_collector_ready = threading.Event()
+    sibling_start_observations = []
+    open_spool = fanout.Spool
+
+    def open_recorder_spool(path, max_rows):
+        if path == b.context.config.spool_path:
+            sibling_start_observations.append(first_collector_ready.wait(timeout=2))
+        return open_spool(path, max_rows)
+
+    monkeypatch.setattr(fanout, "Spool", open_recorder_spool)
     uploaded = []
     health = []
     heartbeats = []
@@ -212,6 +222,8 @@ def test_once_mode_starts_both_collectors_and_uploads_both_spools(
 
     def fake_collector(cfg, spool, stop, holder):
         started.append(cfg.recorder_cloud_id)
+        if cfg.recorder_cloud_id == a.context.config.recorder_cloud_id:
+            first_collector_ready.set()
         holder["recorder_live_at"] = time.monotonic()
         spool.add({
             "recorder_id": cfg.recorder_cloud_id,
@@ -256,6 +268,7 @@ def test_once_mode_starts_both_collectors_and_uploads_both_spools(
         analytics_worker=fake_analytics,
         archive_worker=lambda *_args: None,
     )
+    assert sibling_start_observations == [True]
 
     assert set(started) == {
         a.context.cloud_recorder_id, b.context.cloud_recorder_id
