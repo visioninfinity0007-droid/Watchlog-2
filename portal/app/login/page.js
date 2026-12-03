@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { supabase, say } from "../../lib/supabase";
+import { ticketAfterLogin } from "../../lib/ticket-link.mjs";
 import Mark from "../mark";
 
 function confirmRedirect() {
@@ -32,7 +33,7 @@ export default function Login() {
       setBusy(false);
       return;
     }
-    location.replace("/");
+    location.replace(ticketAfterLogin(location.search));
   }
 
   async function resendConfirmation() {
