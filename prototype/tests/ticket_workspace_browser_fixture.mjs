@@ -22,7 +22,7 @@ try{
  const actor="44444444-4444-4444-8444-444444444444",site="22222222-2222-4222-8222-222222222222",other="33333333-3333-4333-8333-333333333333";
  const now=new Date().toISOString(),due=new Date(Date.now()+3600000).toISOString();
  let role="platform_owner",state="created",revision=1,assignee=null,alertRead=null;
- const writes=[],errors=[],unexpected=[],manualWrites=[],evidenceWrites=[],policyWrites=[],rosterWrites=[],loginAttempts=[];let shiftRow=null;let segmentRow=null;let extra=null;let extraEvidence=null;let policyAck=15;
+ const writes=[],errors=[],unexpected=[],manualWrites=[],evidenceWrites=[],policyWrites=[],rosterWrites=[],loginAttempts=[];let shiftRow=null;let segmentRow=null;let extra=null;let detailRequests=[];let extraEvidence=null;let policyAck=15;
  const sites=[{site_id:site,site:"Main QA",tenant:"Fixture Company",role:"platform"},{site_id:other,site:"Second QA",tenant:"Fixture Company",role:"platform"}];
  const ticket=()=>({id:123,source_incident_id:456,severity:"critical",state,revision,assignee,ack_due_at:due,resolution_due_at:due});
  const workspace=p=>p.p_site?{role:role?"platform":"operator",tickets:p.p_site===site?[ticket(),...(extra?[extra]:[])]:[],candidates:[],assignees:role?[{user_id:actor,email:"operator@fixture.invalid"}]:[],staff:[]}: {sites:role?sites:[{...sites[0],role:"operator"}]};
@@ -36,6 +36,9 @@ try{
   else if(key==="token"&&u.searchParams.get("grant_type")==="password"){loginAttempts.push(JSON.parse(q.postData||"{}"));payload=session;}
   else if(key==="wl_platform_me")payload=role?{role,email:"owner@fixture.invalid"}:null;
   else if(key==="wl_ticket_workspace")payload=workspace(JSON.parse(q.postData||"{}"));
+  else if(key==="wl_ticket_link_detail"){
+   const p=JSON.parse(q.postData||"{}");detailRequests.push(p);payload=p.p_site===site&&p.p_ticket==="9223372036854775807"?{id:p.p_ticket,site_id:site,title:"Historical fixture ticket",state:"closed",severity:"info",ack_due_at:due,resolution_due_at:due,updated_at:now}:null;
+  }
   else if(key==="wl_monitoring_workspace"){
    const p=JSON.parse(q.postData||"{}");payload={site_id:p.p_site,role:role?"platform":"operator",open_tickets:p.p_site===site?1:0,ack_overdue:0,unresolved_tickets:p.p_site===site?[{id:123,state,severity:"critical",ack_due_at:due}]:[],shifts:p.p_site===site&&shiftRow?[{...shiftRow,segments:segmentRow?[segmentRow]:[],coverage_gaps:segmentRow?[]:[{from:shiftRow.starts_at,to:shiftRow.ends_at,planned:0,required:1}],current_declared_checkins:segmentRow?.checked_in_at&&!segmentRow.checked_out_at?1:0}]:[]};
   }
@@ -165,6 +168,17 @@ try{
  await wait(600);await change("Email","operator@fixture.invalid");await change("Password","fixture-only-password");await click("Sign in");
  check(await until("Requested site is not available"),"foreign site remains denied after sign-in");
  check(!(await ev("document.body.innerText")).includes("Action history"),"foreign ticket was not opened");
+ await send("Page.navigate",{url:base+"/admin/tickets/?site="+site+"&ticket=9223372036854775807"});
+ check(await until("Historical fixture ticket"),"authorized historical ticket outside recent queue opens");
+ check(await until("read-only"),"historical ticket is read-only");
+ check(detailRequests.length===1&&detailRequests[0].p_site===site&&detailRequests[0].p_ticket==="9223372036854775807","lookup preserves exact bigint string and site");
+ check(!(await ev("document.body.innerText")).includes("Save action"),"historical ticket has no write form");
+ await send("Page.navigate",{url:base+"/admin/tickets/?site="+site+"&ticket=999"});
+ check(await until("Requested ticket is not available"),"missing ticket is unavailable");
+ check(!(await ev("document.body.innerText")).includes("Historical fixture ticket"),"previous historical detail cleared");
+ await send("Page.navigate",{url:base+"/admin/tickets/?site="+other+"&ticket=9223372036854775807"});
+ check(await until("Requested site is not available"),"foreign site historical link denied");
+ check(detailRequests.length===2,"no lookup against unapproved site");
  check(errors.length===0,"no runtime exceptions");check(unexpected.length===0,"all API calls used fixtures");
  console.log("TICKET WORKSPACE BROWSER ACCEPTANCE",dir);
 }finally{ws?.close();chrome.kill();server.close();await wait(500);await rm(profile,{recursive:true,force:true}).catch(()=>{});}
