@@ -1,0 +1,11 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {countValue,reviewHealth,knownTotal,evidenceRate,coverageLabel} from "../app/admin/review-operations/review-health-model.mjs";
+const row={site_id:"11111111-1111-4111-8111-111111111111",tenant:"Fixture",site:"Main",frames_available:8,frames_unavailable:2,eligible_detections:5};
+const raw={schema:"review-operations-v1",as_of:"2026-12-03T17:00:00Z",frame_scope:"Attributed",hour_scope:"Completed",interval_scope:"Samples",sites:[row]};
+test("only nonnegative safe integer measurements are accepted",()=>{assert.equal(countValue(0),0);for(const x of [undefined,null,"8",false,[],NaN,Infinity,-1,1.5,Number.MAX_SAFE_INTEGER+1])assert.equal(countValue(x),null);});
+test("invalid schema, time and duplicate scope are unavailable",()=>{for(const r of [{...raw,schema:"other"},{...raw,as_of:null},{...raw,sites:[row,row]},{...raw,sites:[{...row,site_id:"invalid"}]}])assert.equal(reviewHealth(r),null);});
+test("invalid telemetry becomes unknown, not zero",()=>{const r=reviewHealth({...raw,sites:[{...row,frames_available:"8",latest_report:"2026-02-30"}]});assert.equal(r.sites[0].frames_available,null);assert.equal(r.sites[0].latest_report,null);assert.equal(r.sites[0].frames_unavailable,2);});
+test("paired evidence rate excludes one-sided telemetry",()=>{const r=evidenceRate([row,{frames_available:100,frames_unavailable:null},{frames_available:null,frames_unavailable:100}]);assert.deepEqual(r,{value:80,known:1,total:3,attempts:10});assert.equal(coverageLabel(r),"1/3 authorized sites report this measure");});
+test("zero attempts and missing pairs are never 100 percent",()=>{assert.equal(evidenceRate([{frames_available:0,frames_unavailable:0}]).value,null);assert.equal(evidenceRate([{frames_available:8},{frames_unavailable:2}]).value,null);assert.equal(evidenceRate([]).value,null);});
+test("partial totals and safe overflow",()=>{assert.deepEqual(knownTotal([row,{}, {eligible_detections:0}],"eligible_detections"),{value:5,known:2,total:3});assert.equal(knownTotal([{}],"eligible_detections").value,null);assert.equal(knownTotal([{eligible_detections:Number.MAX_SAFE_INTEGER},{eligible_detections:1}],"eligible_detections").value,null);});
