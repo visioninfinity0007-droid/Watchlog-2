@@ -166,6 +166,28 @@ def main():
             assert next(x for x in call(customer,"select wl_my_ticket_status(%s)",site) if x["id"]==mid)["resolution"]=="Service restored"
             m=call(supervisor,trans,mid,m["revision"],"reopen","fault returned",None)
             assert next(x for x in call(customer,"select wl_my_ticket_status(%s)",site) if x["id"]==mid)["resolution"] is None
+            # Exact deep link remains available after 200 newer rows; never crosses site scope.
+            c.execute("update operations_tickets set updated_at=now()-interval '2 days' where id=%s",(mid,))
+            c.execute("""insert into operations_tickets(tenant_id,site_id,source_kind,source_key,title,severity,ack_due_at,resolution_due_at)
+                select %s,%s,'service_fault','link-fixture-'||g,'Synthetic queue row','info',now()+interval '1 hour',now()+interval '2 hours'
+                from generate_series(1,201) g""",(tenant,site))
+            assert len(call(supervisor,"select wl_platform_tickets(%s,200)",site))==200
+            assert all(x['id']!=mid for x in call(supervisor,"select wl_platform_tickets(%s,200)",site))
+            lookup="select wl_ticket_link_detail(%s,%s)"
+            detail=call(supervisor,lookup,site,mid)
+            assert detail['id']==str(mid) and detail['site_id']==str(site) and detail['title']==m['title']
+            assert 'assignee' not in detail and 'customer_resolution' not in detail and 'source_key' not in detail
+            assert call(a,lookup,other_site,mid) is None
+            assert call(supervisor,lookup,site,9223372036854775807) is None
+            for actor,sid in ((customer,site),(other,site),(supervisor,other_site)):
+                call(actor,lookup,sid,mid,denied=True)
+            call(supervisor,lookup,site,0,denied=True)
+            call(a,staff_set,site,supervisor,None,"revoke detail scope")
+            call(supervisor,lookup,site,mid,denied=True)
+            for role in ('anon','service_role'):
+                assert not one("select has_function_privilege(%s,'public.wl_ticket_link_detail(uuid,bigint)','EXECUTE')",role)
+            assert one("select has_function_privilege('authenticated','public.wl_ticket_link_detail(uuid,bigint)','EXECUTE')")
+            print("PASS: exact out-of-queue ticket lookup, site binding, limited projection, missing ID, revocation and grants")
             print("PASS: manual ticket idempotency, site SLA, evidence lineage and retention, independent resolution publication and reopening")
             print("PASS: scoped operator/supervisor, revocation, cross-tenant denial, customer projection and retention")
             print("PASS: WL-24 creation, dedupe, candidate denial, role denial, version guard, assignment, acknowledgment, resolution rejection, independent verification, closure, reopening, scope and audit")
