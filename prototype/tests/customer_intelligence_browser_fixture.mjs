@@ -169,6 +169,10 @@ try{
    if(industry==="restaurant")check(await until("Estimated dining covers"),"restaurant qualified covers");
    if(industry==="school")check(await until("Gate movements during confirmed hours"),"school directional movements");
    await capture(industry+"-home");
+   check(await ev(`document.querySelectorAll('section[aria-label="People seen by area"]').length===1`),industry+" single occupancy section");
+   check(await ev(`document.querySelectorAll('select[aria-label="Activity chart camera"]').length===1`),industry+" single activity visual");
+   check(await ev(`(()=>{const b=[...document.querySelectorAll('button[aria-pressed]')].find(x=>x.getAttribute('aria-label')?.includes('people'));if(!b)return false;b.click();return true})()`),industry+" select chart point");
+   await wait(200);check(await ev(`!![...document.querySelectorAll('button[aria-pressed="true"]')].find(x=>x.getAttribute('aria-label')?.includes('people'))`),industry+" chart selection confirmed");
    console.log("CELLS",JSON.stringify(await ev('(()=>[...document.querySelectorAll("table.ow-table-grid td")].map(x=>({text:x.textContent.trim(),title:x.title})))()')));
    check(await ev('(()=>{const cells=[...document.querySelectorAll("table.ow-table-grid td")];return cells.some(x=>x.textContent.trim()==="0")&&cells.some(x=>x.title==="Count not confirmed"&&x.textContent.trim()!=="0")&&cells.some(x=>x.textContent.trim()==="4")})()'),industry+" preserves zero and unknown");
    await nav("/analytics/?site="+site,labels[industry]);

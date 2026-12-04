@@ -6,6 +6,8 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { Section, Empty, Loading, Metrics, Bars } from "./ui";
+import { ActivityVisual } from "./dashboard-visuals";
+import {withSite} from "../site-context";
 import { industryMetrics } from "./industry-measurements.mjs";
 
 function hourLabel(h) {
@@ -14,7 +16,7 @@ function hourLabel(h) {
 }
 
 function shade(value, max) {
-  if (value === null || value === undefined) return "transparent";
+  if (value === null || value === undefined) return "repeating-linear-gradient(135deg,#e9edf4 0 4px,#cdd5e0 4px 6px)";
   // Zero is a real, quiet value: no tint. Only counts above zero are shaded, in the one brand violet.
   if (!max || !Number(value)) return "transparent";
   const a = 14 + 66 * Math.min(1, value / max);
@@ -106,7 +108,7 @@ export default function RoomOccupancy({ siteId, date, title, first, trim, profil
   const cols = trim ? trimEmptyColumns(occupancyColumns(data), data) : occupancyColumns(data);
   if (!data || (!rooms.length && !metrics.length) || !cols.length) {
     return <Section first={first} title={heading}>
-      <Empty title={data ? "Room counts are not available for this day." : "Room counts could not be loaded."}>A missing count does not mean the room was empty.</Empty>
+      <Empty title={data ? "Room counts are not available for this day." : "Room counts could not be loaded."}>A missing count does not mean the room was empty. Check the operating calendar, configured camera roles and hourly review coverage. <a href={withSite("/site-health/",siteId)}>Check monitoring</a>.</Empty>
     </Section>;
   }
   // 0182: an hour counts as counted only when its review recorded rooms (older reviews did not),
@@ -116,6 +118,7 @@ export default function RoomOccupancy({ siteId, date, title, first, trim, profil
   const cell = { padding: "6px 4px", textAlign: "center", fontVariantNumeric: "tabular-nums", minWidth: 34, borderRadius: 4 };
   return <Section first={first} title={heading}
     note={(data.date||"")+" · "+(data.window?.schedule_configured?"business-day hours":"calendar-day hours (schedule not configured)")+" · "+(data.timezone||"site time")+". Peak people seen in each camera view, not unique people or combined room totals. A dash means the count is not confirmed."}>
+    <ActivityVisual key={requestKey} data={data} profile={profile}/>
     {profile&&<Metrics items={industryMetrics(profile, data)}/>}
     {["school","retail"].includes(profile)&&metrics.some(m=>["people_entered","people_left"].includes(m.key))&&<div style={{marginTop:16,marginBottom:16}}>
       <h3>{profile==="school"?"Gate movements during confirmed hours":"Entrance movements during confirmed hours"}</h3>
@@ -126,7 +129,8 @@ export default function RoomOccupancy({ siteId, date, title, first, trim, profil
       Highest observed count: <b>{top.room}</b>, up to <b>{top.max}</b> {top.max === 1 ? "person" : "people"} at {slotLabel(data,top.hour)}.
       {metrics.filter(m=>typeof m.total==="number").map((m) => <span key={m.key}> · {m.label}: <b>{metricTotal(m)}</b></span>)}
     </p>}
-    <div className="ow-scroll-x" role="region" aria-label="People in each room by hour" tabIndex={0}>
+    <p className="ow-muted" style={{marginBottom:8,fontSize:12}}>Hourly activity heatmap: darker violet means a higher observed count; striped cells are unverified.</p>
+    <div className="ow-scroll-x" role="region" aria-label="Hourly activity heatmap" tabIndex={0}>
       <table className="ow-table ow-table-grid" style={{ minWidth: 150 + cols.length * 40 }}>
         <thead><tr><th className="ow-sticky-col">Room</th>{cols.map((h) => <th key={h} style={{ textAlign: "center", whiteSpace: "nowrap" }}>{slotLabel(data,h)}</th>)}</tr></thead>
         <tbody>

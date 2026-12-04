@@ -3,6 +3,7 @@ import {useEffect,useState} from "react";
 import RichText from "../rich-text";
 import {withSite} from "../site-context";
 import {supabase,say} from "../../lib/supabase";
+import {VisualKpis,VisualBars,VisualPanel} from "../owner/dashboard-visuals";
 import useReport from "./use-report";
 import {dayObservation,observedCount,observedPeriodSum} from "./report-observation-model.mjs";
 import {frozenBusinessMeasurements} from "./frozen-business-measurements.mjs";
@@ -93,8 +94,7 @@ function OfficePeriodReport({data,days,profile}){
   return <>
     <Section title="What changed" note={(days===7?"Last 7 completed "+dayNoun+"s":"Last 30 completed days")+" vs the previous period"}>
       <div className="ow-grid2">
-        <Bars height={120} question={(profile?.comparisonLabel||"Times people were seen")+(days===7?" by "+dayNoun:" by day")} series={series} showValues={days===7}
-          legend={<><span>{days===7?"Observed":"Working day"}</span>{days===30&&<span className="prev">Non-working day</span>}{series.some(x=>x.gap)&&<span className="gap">Not observed</span>}</>}/>
+        <VisualPanel title={(profile?.comparisonLabel||"Times people were seen")+(days===7?" by "+dayNoun:" by day")} subtitle="Select a date for details. Unverified days are not zero."><VisualBars label={m.label} points={series.map((p,i)=>({...p,key:String(i),note:p.title+(p.prev?" (non-working day)":"")}))}/></VisualPanel>
         <div>{comparable?<Compare rows={[
           {label:m.label,note:m.note,current:s[m.key],previous:p[m.key],delta:c[m.delta],deltaLabel:wasLabel(s[m.key],c[m.delta])},
           {label:"Items to check",current:s.incidents_total,previous:p.incidents_total,delta:c.incidents_delta,deltaLabel:wasLabel(s.incidents_total,c.incidents_delta)},
@@ -522,7 +522,7 @@ export default function CustomerReports(){
   const lead=r.isRestaurant||frozen?null:reportLead({...r,siteDay});
   const rr={...r,siteDay,prompt,periodLabel:label};
   const periodView=r.isOffice&&(r.view==="week"||r.view==="monthly");
-  const summaryCov=periodView?num(r.officePeriod?.summary?.avg_coverage_ratio):(num(r.snapshot?.payload?.coverage?.coverage_ratio)??num(r.officeDay?.coverage?.coverage_ratio));
+  const summaryCov=frozen?num(frozen.coverage?.coverage_ratio):periodView?num(r.officePeriod?.summary?.avg_coverage_ratio):(num(r.snapshot?.payload?.coverage?.coverage_ratio)??num(r.officeDay?.coverage?.coverage_ratio));
   return <OwnerPage active="Reports" email={r.email} siteId={r.siteId}
     kicker={["Reports",periodHint]}
     title={r.site?.name||"Management report"}
@@ -536,6 +536,11 @@ export default function CustomerReports(){
     <div className="ow-tabs" role="tablist" aria-label="Reporting period">{views.map(([k,l])=><button type="button" role="tab" aria-selected={r.view===k} key={k} className="ow-tab" onClick={()=>r.setView(k)}>{l}</button>)}</div>
     {r.busy?<Loading label="Preparing your report"/>:<>
       {lead&&<Lead tone={lead.tone} title={lead.title} body={lead.body} meta={lead.meta?<p className="ow-muted" style={{margin:0}}>{lead.meta}</p>:null} action={(r.snapshot?.payload?.action_items?.length||r.snapshot?.payload?.priority_actions?.length)?<a className="ow-btn quiet" href="#recommended-action">Recommended action</a>:null}/>}
+      <VisualKpis items={[
+        {label:"Reporting period",value:periodHint,note:"Selected report window"},
+        {label:frozen?"Operating-period coverage":periodView?"Average period coverage":"Report coverage",value:summaryCov==null?null:coverageLabel(summaryCov),note:summaryCov==null?"No confirmed coverage for this window":"Coverage in the selected reporting source",tone:"teal"},
+        {label:"Saved report",value:r.snapshot?.report_date||null,note:r.snapshot?.report_date?"Stored report date":"No saved report date returned",tone:"amber"}
+      ]}/>
       {reportBody}
     </>}
   </OwnerPage>;
