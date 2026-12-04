@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from "react";
 import {supabase,say} from "../../../lib/supabase";
 import styles from "../admin.module.css";
-import {localMinute as local,rosterRange,repeatWindows,confirmedRosterWrite} from "./roster-write-model.mjs";
+import {localMinute as local,rosterRange,repeatWindows,batchShiftSelection,confirmedRosterWrite} from "./roster-write-model.mjs";
 
 const fmt=v=>v?new Date(v).toLocaleString():"Not recorded";
 const defaultWindow=()=>({from:local(Date.now()-12*3600000),to:local(Date.now()+36*3600000)});
@@ -19,11 +19,12 @@ export default function MonitoringRoster({site,role,identity,assignees=[]}){
  const [repeat,setRepeat]=useState({count:"1",days:"1"});
  let repeatPreview=null,repeatError="";
  if(Number(repeat.count)>1){try{repeatPreview=repeatWindows(create.start,create.end,Number(repeat.count),Number(repeat.days));}catch(e){repeatError=e.message;}}
+ const [batch,setBatch]=useState({ids:[],operator:"",reason:""});
  const [assign,setAssign]=useState({operator:"",start:"",end:"",reason:""}),[cancelReason,setCancelReason]=useState("");
  const live=useRef(true),seq=useRef(0),writeLock=useRef(false);
  const selected=data?.shifts?.find(s=>String(s.id)===String(shift)),a=selected?.segments?.find(s=>String(s.id)===String(segment));
  async function load(range=window){
-  const n=++seq.current;setLoading(true);setError("");setData(null);setShift(null);setSegment(null);setAction("");setReason("");setTickets([]);
+  const n=++seq.current;setLoading(true);setError("");setData(null);setBatch({ids:[],operator:"",reason:""});setShift(null);setSegment(null);setAction("");setReason("");setTickets([]);
   try{
    const {from,to}=rosterRange(range.from,range.to,168);
    const r=await supabase().rpc("wl_monitoring_workspace",{p_site:site,p_from:from,p_to:to});
@@ -34,13 +35,13 @@ export default function MonitoringRoster({site,role,identity,assignees=[]}){
   finally{if(live.current&&n===seq.current)setLoading(false);}
  }
  useEffect(()=>{live.current=true;load();return()=>{live.current=false;seq.current++;};},[site]);
- async function save(name,args){
+ async function save(name,args,receiptContext=selected?.id){
   if(writeLock.current)return;writeLock.current=true;setBusy(true);setError("");setNotice("");
   try{
    const r=await supabase().rpc(name,args);
    if(!live.current)return;
    if(r.error){setData(null);setError(r.error.code==="40001"?"Roster changed. Refresh before trying again.":"Write not confirmed. Load roster before retrying. "+say(r.error));return;}
-   if(!confirmedRosterWrite(name,args,r.data,selected?.id)){setData(null);setError("Write receipt not confirmed. Load roster before retrying.");return;}
+   if(!confirmedRosterWrite(name,args,r.data,receiptContext)){setData(null);setError("Write receipt not confirmed. Load roster before retrying.");return;}
    const refreshed=await load();if(live.current)setNotice(refreshed?"Change saved. Review the refreshed roster before continuing.":"Change saved; roster refresh failed. Load roster before further changes.");
   }catch(e){if(live.current){setData(null);setError("Write not confirmed. Load roster before retrying.");}}
   finally{writeLock.current=false;if(live.current)setBusy(false);}
@@ -70,6 +71,11 @@ export default function MonitoringRoster({site,role,identity,assignees=[]}){
    <p><b>{data.open_tickets}</b> open tickets · <b>{data.ack_overdue}</b> overdue acknowledgments. Roster gaps refer only to configured requirements, not all site hours.</p>
    {!data.shifts.length&&<p>No shift requirements configured in this window. Required staffing is unknown.</p>}
    <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>Shift / window</th><th>Required</th><th>Planned gaps</th><th>Current declared check-ins</th><th>Action</th></tr></thead><tbody>{data.shifts.map(s=><tr key={s.id}><td>{s.label}<br/><small>{fmt(s.starts_at)} – {fmt(s.ends_at)}{s.cancelled_at?" · Cancelled":""}</small></td><td>{s.required_operators}</td><td>{s.cancelled_at?"Cancelled":s.coverage_gaps.length?String(s.coverage_gaps.length)+" gap intervals":"No planned gaps"}</td><td>{s.current_declared_checkins??"Not current"}</td><td><button type="button" className="ghost small" disabled={busy} onClick={()=>selectShift(s)}>View shift</button></td></tr>)}</tbody></table></div>
+   {supervisor&&<details><summary>Assign operator to multiple future shifts</summary><p>Select 2 to 14 visible future shift requirements. Full-shift assignments save together or none save. Existing overlap and authorization checks apply.</p><form className={styles.form} onSubmit={e=>{e.preventDefault();try{const windows=batchShiftSelection(data.shifts,batch.ids);save("wl_monitoring_assign_batch",{p_site:site,p_operator:batch.operator,p_shift_ids:windows.map(w=>w.id),p_reason:batch.reason},windows);}catch(e){setError(e.message);}}}>
+    {data.shifts.filter(s=>!s.cancelled_at&&Date.parse(s.starts_at)>Date.now()).map(s=><label key={s.id}><input type="checkbox" disabled={busy} checked={batch.ids.includes(String(s.id))} onChange={e=>setBatch({...batch,ids:e.target.checked?[...batch.ids,String(s.id)]:batch.ids.filter(x=>x!==String(s.id))})}/> {s.label} ? {fmt(s.starts_at)} to {fmt(s.ends_at)}</label>)}
+    <label className={styles.field}>Batch operator<select required value={batch.operator} onChange={e=>setBatch({...batch,operator:e.target.value})}><option value="">Choose authorized staff</option>{assignees.map(x=><option key={x.user_id} value={x.user_id}>{x.email||x.user_id}</option>)}</select></label>
+    <label className={styles.field}>Batch assignment reason<input required minLength={4} maxLength={2000} value={batch.reason} onChange={e=>setBatch({...batch,reason:e.target.value})}/></label><button disabled={busy||batch.ids.length<2||batch.ids.length>14}>Assign selected shifts</button>
+   </form></details>}
    {selected&&<div style={{marginTop:16}}>
     <h3>{selected.label}</h3><p>Escalation: {selected.escalation_note}</p>
     {selected.coverage_gaps.map((g,i)=><p key={i}>{fmt(g.from)} – {fmt(g.to)}: {g.planned} planned / {g.required} required.</p>)}
