@@ -100,6 +100,29 @@ def main() -> None:
             rc, out = _run(d, "--force")
             assert rc == 0 and "2 migration(s) executed" in out, f"force:\n{out}"
 
+            # A second runner must refuse rather than planning against stale ledger state.
+            with _connect() as c:
+                assert c.execute("select pg_try_advisory_lock(1464618317::bigint)").fetchone()[0]
+                rc, out = _run(d)
+                assert rc != 0 and "another WatchLog migration runner" in out, out
+                assert _run(d, "--status")[0] == 0
+            # Failed ledger insertion must roll back the migration SQL, too.
+            # A fixture-only check constraint rejects the new filename, not existing rows.
+            m3=d/"zzt003_atomic_probe.sql"
+            m3.write_text(f"insert into {PROBE_TABLE}(id) values(3);",encoding="utf-8")
+            with _connect() as c:
+                c.execute("alter table public.schema_migrations add constraint zz_apply_probe_reject check (filename <> 'zzt003_atomic_probe.sql')")
+            try:
+                rc,out=_run(d)
+                assert rc != 0 and "FAILED" in out, out
+                with _connect() as c:
+                    assert c.execute(f"select count(*) from {PROBE_TABLE} where id=3").fetchone()[0]==0
+                    assert c.execute("select count(*) from public.schema_migrations where filename=%s",(m3.name,)).fetchone()[0]==0
+            finally:
+                with _connect() as c:
+                    c.execute("alter table public.schema_migrations drop constraint zz_apply_probe_reject")
+                m3.unlink()
+            print("PASS concurrent runner refusal, read-only status under lock, and ledger failure atomic rollback")
             print("apply_migrations integrity verified on disposable Postgres: "
                   "CRLF idempotent, drift fails closed, rehash + force OK.")
         finally:
