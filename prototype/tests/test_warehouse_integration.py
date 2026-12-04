@@ -227,3 +227,39 @@ def test_rpc_worker_reports_classified_failure_only():
     assert rpc.calls[-1][0]=="wl_warehouse_fail"
     assert rpc.calls[-1][1]["p_category"]=="retry"
     assert "fixture-sensitive" not in str(rpc.calls)
+
+
+from warehouse_integration import ScheduledSource, BoundedWarehouseScheduler
+
+def test_scheduler_explicit_activation_and_fair_bounded_ticks():
+    sources=[ScheduledSource(scope(),"fixture",True) for _ in range(3)]
+    disabled=ScheduledSource(scope(),"fixture")
+    class Worker:
+        def __init__(self): self.calls=[]
+        def run_once(self,ident,provider,*,expected_scope):
+            self.calls.append((ident,expected_scope));return {"state":"commit_unconfirmed","inserted":None}
+    w=Worker();scheduler=BoundedWarehouseScheduler(w,[*sources,disabled],max_sources=2)
+    assert scheduler.tick()["deferred"]==1
+    assert scheduler.tick()["attempted"]==2
+    assert [x[0] for x in w.calls]==[s.scope.integration_id for s in [sources[0],sources[1],sources[2],sources[0]]]
+    assert all(ident==s.integration_id for ident,s in w.calls)
+    assert BoundedWarehouseScheduler(w,[disabled]).tick()=={"attempted":0,"deferred":0,"results":[]}
+    with pytest.raises(ContractError): BoundedWarehouseScheduler(w,[sources[0],sources[0]])
+    with pytest.raises(ContractError): BoundedWarehouseScheduler(w,sources,max_sources=21)
+
+def test_scheduler_refuses_claim_for_wrong_site_before_provider_contact():
+    s=scope();rpc=FakeRpc(s,site_id=str(uuid4()));a=FixtureAdapter(s,{})
+    worker=RpcWarehouseWorker(rpc,{"fixture":a})
+    result=BoundedWarehouseScheduler(worker,[ScheduledSource(s,"fixture",True)]).tick()
+    assert result["results"][0]["result"]["state"]=="claim_unconfirmed"
+    assert not a.calls and len(rpc.calls)==1
+
+def test_scheduler_isolates_unexpected_worker_failure():
+    sources=[ScheduledSource(scope(),"fixture",True) for _ in range(2)]
+    class Worker:
+        def run_once(self,ident,provider,*,expected_scope):
+            if ident==sources[0].scope.integration_id:raise RuntimeError("private details")
+            return {"state":"held","inserted":0}
+    result=BoundedWarehouseScheduler(Worker(),sources).tick()
+    assert [x["result"]["state"] for x in result["results"]]==["worker_unconfirmed","held"]
+    assert "private details" not in str(result)
