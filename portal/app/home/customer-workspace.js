@@ -7,6 +7,7 @@ import {requireTenant} from "../shell";
 import {rememberSite,selectedSiteId,withSite} from "../site-context";
 import {selectSiteProfile,deriveSiteDay,eligible,askQuestions,acceptPeriod,periodMeasure} from "../owner/site-profiles";
 import {SiteOperations,SiteRailFacts,operationalLead} from "../owner/site-modules";
+import {VisualKpis} from "../owner/dashboard-visuals";
 import RoomOccupancy from "../owner/room-occupancy";
 import IndustryPeriod from "../owner/industry-period";
 import WarehouseSourceHealth from "../owner/warehouse-source-health";
@@ -381,14 +382,6 @@ export default function CustomerHome(){
     </RailSection>
   </>;
 
-  const mobileSummary=busy?null:<Summary items={[
-    {value:!attentionKnown?"Not verified":String(attention.length),label:"Items listed for review",muted:!attentionKnown},
-    {value:coverage===null?"Not verified":coverage+"%",label:currentCoverage!==null?"Today’s monitoring coverage":completedCoverage!==null?"Latest report coverage":"Monitoring coverage",muted:currentCoverage===null,ledger:coverage===null?null:coverage/100,classes:currentCoverage!==null?daily?.coverage?.classes:null},
-    {value:camRatio||"—",label:camUnconfirmed?"Camera status not confirmed":"Cameras working",muted:!camRatio},
-    staffFacts&&staffFacts.total>0?{value:staffFacts.seen.length+" of "+staffFacts.total,label:"Staff seen today"}:
-    null,
-  ]}/>;
-
   const restaurantView=restaurantComposer;
 
 
@@ -396,14 +389,20 @@ export default function CustomerHome(){
     kicker={["Home",site?.timezone?"Site time "+site.timezone.replace(/^.*\//,"").replace(/_/g," "):null]}
     title={(site&&site.name)||"Your site"}
     actions={<><AskBar siteId={siteId} placeholder={"Ask WatchLog about "+((site&&site.name)||"this site")+"…"}/><SiteSelect sites={sites} value={siteId} onChange={choose}/></>}
-    rail={busy?null:rail} summary={mobileSummary}>
+    rail={busy?null:rail}>
     {error&&<Notice tone="bad">{error}</Notice>}
     {partial&&<Notice>Some parts of this overview could not be refreshed. Available information is shown.</Notice>}
     {busy?<Loading label="Loading WatchLog overview"/>:<>
       {!bh.business_discovery?.approved_at&&<Notice>Tell WatchLog about your business so setup reflects your priorities. <a href={withSite("/business-profile/",siteId)}>Complete business profile</a>.</Notice>}
-      {restaurantComposer&&siteId&&<RestaurantSessions siteId={siteId}/>}
-      <RoomOccupancy key={siteId} siteId={siteId} profile={profile.key} trim first/>
       <Lead tone={leadTone} title={title} body={body} action={cta} meta={coverageStatus}/>
+      <VisualKpis items={[
+        {label:"Monitoring coverage",value:coverage===null?null:coverage+"%",note:coverage===null?"No verified coverage record yet":coverageScope,tone:"teal",href:withSite("/site-health/",siteId)},
+        {label:"Cameras working",value:connected?camRatio:null,note:!connected?"Site connection not confirmed":camUnconfirmed?"Camera status not confirmed":"Confirmed configured views",href:withSite("/site-health/",siteId)},
+        {label:"Items awaiting review",value:attentionKnown?attention.length:null,note:attentionKnown?urgent.length+" urgent in the current list":"Attention list unavailable",tone:"amber",href:withSite("/notifications/",siteId)},
+        {label:"Latest completed report",value:latestReportDate?reportDayLabel(latestReportDate):null,note:latestReportDate?"Open the stored business-day report":"No published report date returned",href:reportHref}
+      ]}/>
+      {restaurantComposer&&siteId&&<RestaurantSessions siteId={siteId}/>}
+      <RoomOccupancy key={"occupancy:"+siteId} siteId={siteId} profile={profile.key} trim first/>
 
       <Section first title="Needs attention" count={attention.length||null} action={<a href={withSite("/notifications/",siteId)}>View all</a>}>
         {attention.length?<AttentionPanel items={attention} now={now} tz={tz}
@@ -416,7 +415,7 @@ export default function CustomerHome(){
 
       {staff&&<StaffToday attendance={staff.attendance} headcount={staff.headcount} coverage={currentCoverage} siteId={siteId}/>}
 
-      <WarehouseSourceHealth key={siteId} siteId={siteId} profile={profile.key} timezone={site?.timezone}/>
+      <WarehouseSourceHealth key={"warehouse:"+siteId} siteId={siteId} profile={profile.key} timezone={site?.timezone}/>
       <IndustryPeriod siteId={siteId} profile={profile.key}/>
       <Section title="What changed" note="A reliable comparison is not ready yet for every business metric. View measured patterns and historical reports." action={<a href={withSite("/analytics/",siteId)}>Open insights</a>}>
         <Row title="Business reports" body={latestReportDate?reportDayLabel(latestReportDate):"Business activity insights are not ready yet."} action={<a href={reportHref}>View reports</a>}/>

@@ -23,6 +23,6 @@ export function industryMetrics(profile,data){
     if(!best||v.max>best.value)best={value:v.max,room:room.room};
    }
   }
-  return {label,value:best?best.value:null,note:best?"People seen at once in "+best.room+" (one view)":"No confirmed count in a configured view"};
+  return {label,value:best?best.value:null,note:best?"People seen at once in "+best.room+" (one view)":rooms.some(r=>purposes.includes(r.purpose))?"Area mapped; no verified count for this period":"No matching measured camera role returned"};
  });
 }
