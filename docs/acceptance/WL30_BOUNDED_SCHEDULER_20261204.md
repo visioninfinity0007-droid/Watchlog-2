@@ -1,0 +1,3 @@
+﻿# WL30 bounded integration scheduling - 4 December 2026
+
+A bounded tick iterates explicitly enabled sources fairly in process-local round-robin order, at most 20 sources per tick, one attempt per source. The worker checks the returned tenant/site/integration against the configured scope before contacting the adapter. Database leases, retry timestamps and cursor receipts remain authoritative. No ambiguous write is retried inside the tick. No discovery, credential storage, production adapter or automatic activation. An approved service must supply timed transports, durable operational receipts and cadence; actual POS/Z30 protocol still requires vendor documentation. All 31 warehouse contract tests passed on synthetic data; no production network or database calls.

@@ -406,7 +406,7 @@ class RpcWarehouseWorker:
         for key in self.adapters:
             token(key)
 
-    def run_once(self, integration_id, provider_ref):
+    def run_once(self, integration_id, provider_ref, *, expected_scope=None):
         integration_id = uuid_text(integration_id)
         token(provider_ref)
         adapter = self.adapters.get(provider_ref)
@@ -424,7 +424,7 @@ class RpcWarehouseWorker:
             if not isinstance(lease,dict) or lease.get("provider_ref")!=provider_ref:
                 raise ContractError("invalid lease")
             scope=Scope(lease["tenant_id"],lease["site_id"],lease["integration_id"])
-            if scope.integration_id!=integration_id:
+            if scope.integration_id!=integration_id or (expected_scope is not None and scope!=expected_scope):
                 raise ContractError("invalid lease scope")
             lease_token=uuid_text(lease["lease_token"])
             cursor=cursor_text(lease["cursor"])
@@ -469,3 +469,52 @@ class RpcWarehouseWorker:
         except Exception:
             receipt=None
         return {"state":category if receipt is True else "failure_unconfirmed","inserted":0}
+
+
+@dataclass(frozen=True)
+class ScheduledSource:
+    scope: Scope
+    provider_ref: str
+    enabled: bool = False
+
+    def __post_init__(self):
+        if not isinstance(self.scope, Scope) or type(self.enabled) is not bool:
+            raise ContractError("explicit scoped source configuration required")
+        token(self.provider_ref)
+
+
+class BoundedWarehouseScheduler:
+    """One bounded tick, no automatic source activation or discovery.
+
+    An approved service supplies explicit sources and calls tick on its own
+    cadence. SQL remains the durable lease/backoff authority. No in-tick retry,
+    even for ambiguous commits. Round-robin position is process-local, not a
+    durable scheduling receipt. Adapter transports must enforce their own timeouts.
+    """
+    def __init__(self, worker, sources, *, max_sources=10):
+        self.worker = worker
+        self.sources = tuple(sources)
+        if (type(max_sources) is not int or not 1 <= max_sources <= 20 or
+                len(self.sources) > 200 or any(not isinstance(s, ScheduledSource) for s in self.sources)):
+            raise ContractError("invalid scheduler bounds or source configuration")
+        if len({s.scope.integration_id for s in self.sources}) != len(self.sources):
+            raise ContractError("duplicate scheduled integration")
+        self.enabled = tuple(s for s in self.sources if s.enabled)
+        self.max_sources = max_sources
+        self.offset = 0
+
+    def tick(self):
+        n = len(self.enabled)
+        count = min(n, self.max_sources)
+        results = []
+        for i in range(count):
+            source = self.enabled[(self.offset+i)%n]
+            try:
+                result = self.worker.run_once(source.scope.integration_id, source.provider_ref,
+                                              expected_scope=source.scope)
+            except Exception:
+                result = {"state":"worker_unconfirmed","inserted":None}
+            results.append({"integration_id":source.scope.integration_id, "result":result})
+        if n:
+            self.offset = (self.offset+count)%n
+        return {"attempted":count,"deferred":n-count,"results":results}
