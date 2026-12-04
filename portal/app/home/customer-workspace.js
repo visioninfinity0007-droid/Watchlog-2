@@ -397,7 +397,7 @@ export default function CustomerHome(){
       <Lead tone={leadTone} title={title} body={body} action={cta} meta={coverageStatus}/>
       <VisualKpis items={[
         {label:"Monitoring coverage",value:coverage===null?null:coverage+"%",note:coverage===null?"No verified coverage record yet":coverageScope,tone:"teal",href:withSite("/site-health/",siteId)},
-        {label:"Cameras working",value:connected?camRatio:null,note:!connected?"Site connection not confirmed":camUnconfirmed?"Camera status requires confirmation":"Confirmed configured views",href:withSite("/site-health/",siteId)},
+        {label:"Cameras working",value:connected?camRatio:null,note:!connected?"Site connection not confirmed":camUnconfirmed?"Camera status not confirmed":"Confirmed configured views",href:withSite("/site-health/",siteId)},
         {label:"Items awaiting review",value:attentionKnown?attention.length:null,note:attentionKnown?urgent.length+" urgent in the current list":"Attention list unavailable",tone:"amber",href:withSite("/notifications/",siteId)},
         {label:"Latest completed report",value:latestReportDate?reportDayLabel(latestReportDate):null,note:latestReportDate?"Open the stored business-day report":"No published report date returned",href:reportHref}
       ]}/>
