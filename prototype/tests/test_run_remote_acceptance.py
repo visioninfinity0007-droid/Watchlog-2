@@ -19,6 +19,7 @@ import run_remote_acceptance as tool  # noqa: E402
 TOKEN = ".".join(["eyJ" + "hbGciOiJIUzI1NiJ9", "eyJ" + "zdWIiOiJvd25lci10ZXN0In0",
                   "c2lnbmF0dXJlLXZhbHVl"])
 SITE = "33333333-3333-3333-3333-333333333333"
+REC = "44444444-4444-4444-4444-444444444444"
 CONF = {"url": "https://example.supabase.co", "key": "sb_publishable_test", "token": TOKEN}
 
 
@@ -29,13 +30,14 @@ def check(name, status="PASS", scope="agent", channel=None, error=None):
 
 def done_result(checks, failed=0):
     passed = sum(1 for c in checks if c["status"] == "PASS")
-    return {"status": "succeeded", "summary": {
-        "passed": passed, "failed": failed, "unknown": len(checks) - passed - failed,
-        "unsupported": 0, "total": len(checks),
+    return {"status": "succeeded", "command_id": "cmd-123", "site_id": SITE, "recorder_id": REC,
+            "all_recorders": True, "recorded": True, "truncated": False, "summary": {
+        "passed": passed, "failed": failed, "unknown": sum(c["status"] == "UNKNOWN" for c in checks),
+        "unsupported": sum(c["status"] == "UNSUPPORTED" for c in checks), "total": len(checks), "recorders": 1,
         "hardware": {"vendor": "Dahua", "model": "DH-XVR1B08-I", "firmware": "4.001",
                      "serial": "8E06857PAZ7EB3A"},
         "agent": {"version": "5.1.2", "build_sha": "c151d52d0000"},
-        "tested_at": "2026-10-07T10:00:00Z"}, "checks": checks, "recorders": []}
+        "tested_at": "2026-10-07T10:00:00Z"}, "checks": checks, "recorders": [{"recorder_id": REC, "name": "Recorder"}]}
 
 
 class FakeHttp:
@@ -76,6 +78,35 @@ def test_a_failed_check_exits_2():
     assert tool.run(SITE, None, conf=CONF, timeout=60, poll=0, out=lines.append, http=http,
                     sleep=lambda _s: None) == 2
     assert lines[-4].startswith("1/2 PASS (1 FAIL")
+
+
+@pytest.mark.parametrize("status", ["UNKNOWN", "UNSUPPORTED"])
+def test_nonpassing_evidence_is_inconclusive(status):
+    result = done_result([check("Agent"), check("Recording", status)])
+    assert tool.run(SITE, None, conf=CONF, timeout=60, poll=0, out=lambda *_: None,
+                    http=FakeHttp([result])) == 4
+
+
+@pytest.mark.parametrize("patch", [{"truncated": True}, {"truncated": None}, {"checks_omitted_pass": True},
+    {"checks": []}, {"checks": [{"name":"Agent","status":"FAIL"}]}, {"recorders": []},
+    {"site_id":"foreign"}, {"command_id":"foreign"}, {"recorded":False}, {"all_recorders":False},
+    {"summary":{"total":0}}, {"checks":[{"name":"Agent","status":"bogus"}]},
+    {"checks":[{"name":"Agent","status":[]}]}, {"checks_omitted_pass":0}])
+def test_invalid_evidence_is_not_success(patch):
+    result = {**done_result([check("Agent")]), **patch}
+    lines = []
+    assert tool.run(SITE, None, conf=CONF, timeout=60, poll=0, out=lines.append,
+                    http=FakeHttp([result])) == 4
+    assert "INCONCLUSIVE" in lines[-1]
+
+
+def test_single_recorder_scope_requires_exact_result():
+    result = {**done_result([check("Agent")]), "all_recorders":False}
+    assert tool.run(SITE, REC, conf=CONF, timeout=60, poll=0, out=lambda *_: None,
+                    http=FakeHttp([result])) == 0
+    result["recorders"] = [{"recorder_id":"foreign"}]
+    assert tool.run(SITE, REC, conf=CONF, timeout=60, poll=0, out=lambda *_: None,
+                    http=FakeHttp([result])) == 4
 
 
 def test_timeout_and_expiry_exit_3():

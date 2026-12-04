@@ -40,6 +40,22 @@ def main():
             commit="select wl_warehouse_commit(%s,%s,%s,%s,%s,%s,%s,%s)"
             fail="select wl_warehouse_fail(%s,%s,%s)"
             health="select wl_my_warehouse_health(%s)"
+            inventory="select wl_platform_warehouse_sources(%s,%s)"
+            stage="select wl_platform_warehouse_stage(%s,%s,%s,%s)"
+            pause="select wl_platform_warehouse_pause(%s,%s,%s,%s)"
+            auth(a,inventory,tenant,site,denied=True)
+            role_call("anon",None,inventory,tenant,site,denied=True)
+            svc(inventory,tenant,site,denied=True)
+            auth(admin,inventory,tenant,other_site,denied=True)
+            assert auth(admin,inventory,tenant,site)["sources"]==[]
+            auth(admin,stage,tenant,site,"staged","approved staging",denied=True)
+            c.execute("update sites set site_type='warehouse' where id=%s",(site,))
+            auth(a,stage,tenant,site,"staged","approved staging",denied=True)
+            auth(admin,stage,other,site,"staged","approved staging",denied=True)
+            staged=auth(admin,stage,tenant,site,"staged","approved staging")
+            assert staged["enabled"] is False and svc(claim,staged["id"],"staged") is None
+            auth(admin,stage,tenant,site,"staged","duplicate staging",denied=True)
+            auth(admin,pause,tenant,site,staged["id"],"already disabled",denied=True)
             auth(a,config,site,"fixture",True,"verified fixture",denied=True)
             x=auth(admin,config,site,"fixture",False,"configure fixture")
             key=x["id"]
@@ -84,12 +100,21 @@ def main():
             replacement=svc(claim,key,"fixture")
             assert replacement["lease_token"]!=l["lease_token"]
             assert send(replacement,[rec("receipt-2")],"c3")["inserted"]==1
-            h=auth(a,health,site)[0]
+            h=next(x for x in auth(a,health,site) if x["id"]==key)
+            inv=auth(admin,inventory,tenant,site)
+            assert inv["tenant_id"]==str(tenant) and inv["site_id"]==str(site) and inv["site_type"]=="warehouse"
+            row=next(x for x in inv["sources"] if x["id"]==key)
+            assert set(row)=={"id","provider_ref","enabled","state","last_success"} and row["state"]=="ok"
+            auth(a,pause,tenant,site,key,"not permitted",denied=True)
+            auth(admin,pause,other,site,key,"wrong tenant",denied=True)
             assert h["state"]=="ok" and h["source_window_completeness"]=="unknown"
             assert not set(h)&{"cursor","lease_token","provider_ref","tenant_id"}
             assert auth(b,health,other_site)==[]
             l=svc(claim,key,"fixture")
-            auth(admin,config,site,"fixture",False,"disable fixture")
+            paused=auth(admin,pause,tenant,site,key,"disable fixture")
+            assert paused["id"]==key and paused["enabled"] is False
+            assert one("select state from warehouse_integrations where id=%s",key)=="ok"
+            auth(admin,pause,tenant,site,key,"repeat pause",denied=True)
             send(l,[rec("disabled")],"c4",denied=True)
             assert one("select cursor from warehouse_integrations where id=%s",key)=="c3"
             assert one("select count(*) from warehouse_source_records where integration_id=%s",key)==3

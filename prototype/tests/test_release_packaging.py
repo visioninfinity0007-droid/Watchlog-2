@@ -493,6 +493,32 @@ def test_agent_version_keeps_line_one_bare_and_adds_the_build_sha():
     assert lines[3] == "hikvision_stream_slice_seconds=30"
 
 
+def test_packaged_version_fast_path_matches_core_without_runtime_imports(tmp_path):
+    # Isolated subprocess with a deny-list import finder. Standalone version
+    # queries must not even import the runtime, recorder registry or AI stack.
+    code = """
+import importlib.abc, runpy, sys
+class DenyRuntime(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.split('.')[0] in {'analytics_agent','watchlog_agent','agent_core','drivers','vision','requests','numpy','onnxruntime','credential_store','recorder_registry','remote_update'}:
+            raise AssertionError('unexpected runtime import: '+fullname)
+sys.meta_path.insert(0,DenyRuntime())
+sys.argv=[sys.argv[1],'--version']
+runpy.run_path(sys.argv[0],run_name='__main__')
+"""
+    entry = AGENT / "release_agent.py"
+    fast = subprocess.run([sys.executable, "-c", code, str(entry)], cwd=str(AGENT),
+                          capture_output=True, text=True, timeout=120)
+    core = subprocess.run([sys.executable, str(AGENT / "watchlog_agent.py"), "--version"],
+                          cwd=str(AGENT), capture_output=True, text=True, timeout=120)
+    assert fast.returncode == core.returncode == 0, (fast.stderr, core.stderr)
+    assert fast.stdout.splitlines() == core.stdout.splitlines()
+    assert fast.stdout.splitlines()[3] == "hikvision_stream_slice_seconds=30"
+    invalid = subprocess.run([sys.executable, str(entry), "--version", "--not-a-real-option"],
+                             cwd=str(AGENT), capture_output=True, text=True, timeout=120)
+    assert invalid.returncode != 0 and "unrecognized arguments" in invalid.stderr
+
+
 def test_version_consumers_read_only_the_first_line():
     for rel in ("prototype/installer/apply-remote-update.ps1", "prototype/installer/nsis/wl-upgrade.ps1",
                 "prototype/installer/wl-repair-upgrade.ps1"):

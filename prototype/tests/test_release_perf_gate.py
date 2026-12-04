@@ -40,6 +40,46 @@ def test_budgets_breach_and_a_missing_metric_fails():
     assert gate.evaluate(metrics, {"setup_ui.first_visible_s": {"p95": 10.0}}) == []
 
 
+def test_phase_offsets_require_complete_ordered_in_window_evidence():
+    doc = {"schema": "watchlog.ui_timing.v1", "phases": {p: 100+i for i,p in enumerate(gate.UI_PHASES)}}
+    assert gate.phase_offsets(doc, 99, 9)["first_visible"] == 6
+    import copy
+    for phase, value in [("first_visible", 98), ("selftest_done", 110), ("qt_imported", float("nan")), ("qt_imported", True), ("qt_imported", "101"), ("backend_imported", 100)]:
+        bad = copy.deepcopy(doc); bad["phases"][phase] = value
+        with pytest.raises(ValueError): gate.phase_offsets(bad, 99, 9)
+    bad = copy.deepcopy(doc); del bad["phases"]["installer_child_closed"]
+    with pytest.raises(ValueError): gate.phase_offsets(bad, 99, 9)
+    with pytest.raises(ValueError): gate.phase_offsets({**doc, "schema": "other"}, 99, 9)
+
+
+def test_failed_ui_run_keeps_no_partial_samples(tmp_path, monkeypatch):
+    def fake(cmd, env, timeout):
+        Path(env["WATCHLOG_UI_TIMING_PATH"]).write_text(json.dumps({"schema":"watchlog.ui_timing.v1","phases":{"python_start":100}}))
+        return 99, 9, 0
+    monkeypatch.setattr(gate, "_timed", fake)
+    samples, failures = gate.measure_setup_ui(tmp_path / "fixture.exe", 2)
+    assert len(failures) == 2 and not any(samples.values())
+
+
+def test_agent_timeout_and_failed_runs_are_not_samples(monkeypatch, tmp_path):
+    outcomes = iter([subprocess.TimeoutExpired('fixture',120), (0,1,3), (0,2,0)])
+    def fake(*args):
+        result=next(outcomes)
+        if isinstance(result, Exception): raise result
+        return result
+    monkeypatch.setattr(gate, '_timed', fake)
+    samples, failures = gate.measure_agent(tmp_path/'fixture.exe', 2, selftest_runs=1)
+    assert len(failures)==2 and samples['agent.cold.version_s']==[] and samples['agent.version_s']==[]
+    assert samples['agent.selftest_s']==[2]
+
+
+def test_missing_artifact_produces_failed_report(tmp_path):
+    report=tmp_path/'report.json'
+    assert gate.main(['--setup-ui',str(tmp_path/'missing-ui.exe'),'--agent',str(tmp_path/'missing-agent.exe'),'--json',str(report)])==1
+    result=json.loads(report.read_text())
+    assert not result['ok'] and len(result['failures'])==2 and result['metrics']=={}
+
+
 def test_the_committed_budgets_are_strict():
     spec = json.loads((ROOT / "prototype" / "packaging" / "perf-budgets.json").read_text(encoding="utf-8"))
     b = spec["budgets"]
@@ -82,7 +122,7 @@ def test_the_installer_child_selftest_records_its_phases_in_order(tmp_path):
     phases = json.loads(timing.read_text(encoding="utf-8"))["phases"]
     order = ["python_start", "qt_imported", "backend_imported", "qapplication",
              "window_constructed", "first_visible", "installer_child_closed", "selftest_done"]
-    assert [p for p in order if p in phases] == order
+    assert set(phases) == set(order)
     assert [phases[p] for p in order] == sorted(phases[p] for p in order)
 
 
@@ -93,7 +133,7 @@ def test_the_gate_end_to_end_with_stand_in_exes(tmp_path):
     ui_py.write_text(
         "import json, os, sys, time\n"
         "t = time.time()\n"
-        "json.dump({'phases': {'python_start': t, 'first_visible': t + 0.01}},"
+        "json.dump({'schema':'watchlog.ui_timing.v1','phases':{p:t for p in " + repr(gate.UI_PHASES) + "}},"
         " open(os.environ['WATCHLOG_UI_TIMING_PATH'], 'w'))\n", encoding="utf-8")
     ui = tmp_path / "ui.cmd"
     ui.write_text(f'@"{sys.executable}" "{ui_py}" %*\r\n', encoding="ascii")
@@ -103,6 +143,8 @@ def test_the_gate_end_to_end_with_stand_in_exes(tmp_path):
     assert gate.main(["--setup-ui", str(ui), "--agent", str(agent), "--runs", "2",
                       "--json", str(report)]) == 0
     body = json.loads(report.read_text(encoding="utf-8"))
+    assert len(body["setup_phase_diagnostics"]) == 2
+    assert len(body["artifact_identity"]) == 2
     assert body["ok"] and body["metrics"]["setup_ui.cold.lifecycle_s"]["n"] == 1
     assert body["metrics"]["setup_ui.lifecycle_s"]["n"] == 1     # the first launch is the cold one
     assert body["metrics"]["agent.cold.version_s"]["n"] == 1 and body["metrics"]["agent.version_s"]["n"] == 1

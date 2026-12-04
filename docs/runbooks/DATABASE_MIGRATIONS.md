@@ -26,6 +26,8 @@ The runner is **fail-closed** and its checksums are **line-ending-normalized**:
 Proven by `prototype/tests/test_apply_migrations.py` (pure logic) and, on a disposable Postgres in CI,
 `prototype/tests/test_apply_migrations_pg.py` (CRLF idempotence + drift-fails-closed + rehash + force).
 
+- **Atomic migration receipts.** Each migration SQL body and its ledger insertion commit in one transaction; a ledger failure rolls back that migration. Previously committed migrations remain applied. Only one runner using this protocol may plan/apply against a database at a time (session advisory lock, immediate refusal if occupied). Status is read-only, even when the ledger does not exist. These guarantees apply to transactional migration files; do not include explicit transaction-control commands or nontransactional DDL. They do not replace backup/restore verification or protect against manual SQL or old runners that do not honor the lock.
+
 ## Status / apply
 
 ```bash

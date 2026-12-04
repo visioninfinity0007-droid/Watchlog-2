@@ -290,7 +290,7 @@ JPEG_MAGIC = bytes([0xFF, 0xD8])   # a JPEG always starts FF D8
 #   * the alert stream is cut into HIKVISION_STREAM_SLICE_SECONDS slices, and between slices
 #     the stream may take ONE rotating camera still on the same session (between_slices),
 #     so stills never open a competing session while native alarms still pass immediately.
-HIKVISION_STREAM_SLICE_SECONDS = 30
+from recorder_limits import HIKVISION_STREAM_SLICE_SECONDS
 
 # The lock is PER RECORDER (scheme, host, port), not module-global as in the single-recorder
 # field build: two transports to the same recorder take turns, but recorder A's stream or slow

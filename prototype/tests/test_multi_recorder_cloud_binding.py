@@ -357,6 +357,25 @@ def test_camera_sync_failure_is_recorder_local_after_identity_binding():
         assert rr.recorder(b)["cloud_recorder_id"] == mapping[b]
 
 
+def test_fresh_install_does_not_create_empty_legacy_spool():
+    with Env() as env:
+        a,b,base = seed_two(env.root)
+        assert not base.spool_path.exists()
+        assert mro._stamp_legacy_spool(base,MAPPING_IDS[0]) == 0
+        assert not base.spool_path.exists()
+
+
+def test_missing_legacy_spool_with_recovery_sidecar_fails_closed():
+    with Env() as env:
+        a,b,base = seed_two(env.root)
+        sidecar = Path(str(base.spool_path) + "-wal")
+        sidecar.write_bytes(b"fixture")
+        with pytest.raises(RuntimeError,match="recovery file"):
+            mro._stamp_legacy_spool(base,MAPPING_IDS[0])
+        assert sidecar.read_bytes() == b"fixture"
+        assert not base.spool_path.exists()
+
+
 def test_legacy_primary_spool_is_stamped_before_secondary_cloud_sync():
     with Env() as env:
         a, b, base = seed_two(env.root)

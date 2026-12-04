@@ -13,7 +13,7 @@ result is NOT_RUN or FAIL, never PASS.
 
 A capability's verdict per vendor is
   SUPPORTED_FIELD_VERIFIED  every gate is PASS or N_A, and that vendor's field gate is PASS;
-  UNSUPPORTED_BY_HARDWARE   that vendor's field gate says so (with evidence);
+  UNSUPPORTED_BY_HARDWARE   that vendor's field gate says so (with evidence), all other applicable gates complete;
   NOT_READY                 anything else (the blocking gates are listed).
 The release gate passes only when every row in the release scope is SUPPORTED_FIELD_VERIFIED or
 UNSUPPORTED_BY_HARDWARE for BOTH vendors. A Dahua PASS never certifies Hikvision.
@@ -82,19 +82,23 @@ def problems(doc: dict) -> list[str]:
 def verdict(row: dict, vendor: str) -> tuple[str, list[str]]:
     gates = row["gates"]
     field = gates[FIELD_GATES[vendor]]["status"]
-    if field == "UNSUPPORTED_BY_HARDWARE":
-        return "UNSUPPORTED_BY_HARDWARE", []
+    field_gate = FIELD_GATES[vendor]
     other_field = FIELD_GATES["hikvision" if vendor == "dahua" else "dahua"]
-    blocking = [g for g in GATES if g != other_field
+    blocking = [g for g in GATES if g not in (field_gate, other_field)
                 and gates[g]["status"] not in ("PASS", "N_A")]
-    return ("SUPPORTED_FIELD_VERIFIED", []) if not blocking else ("NOT_READY", blocking)
+    if field not in ("PASS", "UNSUPPORTED_BY_HARDWARE") or not str(gates[field_gate].get("evidence", "")).strip():
+        blocking.append(field_gate)
+    if blocking:
+        return "NOT_READY", blocking
+    return ("UNSUPPORTED_BY_HARDWARE" if field == "UNSUPPORTED_BY_HARDWARE" else "SUPPORTED_FIELD_VERIFIED", [])
 
 
 def release_gate(doc: dict, scope: str) -> list[str]:
     out = []
-    for row in doc["capabilities"]:
-        if row.get("scope") != scope:
-            continue
+    rows = [row for row in doc["capabilities"] if row.get("scope") == scope]
+    if not rows:
+        return [f"Unknown or empty release scope: {scope}"]
+    for row in rows:
         for vendor in FIELD_GATES:
             v, blocking = verdict(row, vendor)
             if v == "NOT_READY":
@@ -106,6 +110,16 @@ def record(doc: dict, vendor: str, run: dict, site: str) -> list[str]:
     """Apply a RUN_FULL_ACCEPTANCE_TEST result to the field gate of the mapped capabilities."""
     gate = FIELD_GATES[vendor]
     hw = run.get("summary", {}).get("hardware", {}) or run.get("hardware", {})
+    # A combined mixed-vendor result has one primary summary but many recorder checks.
+    # Refuse it instead of assigning another recorder's observations to this vendor.
+    if str(hw.get("vendor") or "").strip().lower() != vendor:
+        raise ValueError("Observed recorder vendor does not match selected field gate")
+    recorders = run.get("recorders")
+    if recorders is not None and (not isinstance(recorders, list) or len(recorders) != 1 or
+            str((recorders[0].get("hardware") or {}).get("vendor") or "").strip().lower() != vendor):
+        raise ValueError("Use a single-recorder acceptance result with matching observed vendor")
+    if run.get("truncated") or run.get("summary", {}).get("recorders", 1) != 1:
+        raise ValueError("Truncated or combined acceptance result cannot certify a vendor")
     agent = run.get("summary", {}).get("agent", {}) or run.get("agent", {})
     tested = run.get("summary", {}).get("tested_at") or run.get("tested_at", "")
     by_check: dict[str, list[dict]] = {}
@@ -122,9 +136,11 @@ def record(doc: dict, vendor: str, run: dict, site: str) -> list[str]:
                  f"agent {agent.get('version', '?')} {str(agent.get('build_sha', ''))[:8]}; {tested}")
         if "FAIL" in statuses:
             new = {"status": "FAIL", "evidence": f"acceptance FAIL: {where}"}
+        elif not all(by_check.get(n) for n in names):
+            continue  # partial check mapping cannot promote a field gate
         elif statuses == {"UNSUPPORTED"}:
             new = {"status": "UNSUPPORTED_BY_HARDWARE", "evidence": f"acceptance UNSUPPORTED: {where}"}
-        elif statuses <= {"PASS", "UNSUPPORTED"} and "PASS" in statuses:
+        elif statuses == {"PASS"}:
             new = {"status": "PASS", "evidence": f"acceptance PASS ({len(results)} checks): {where}"}
         else:
             continue  # any UNKNOWN: inconclusive, the gate is left as it was
@@ -185,7 +201,11 @@ def main(argv: list[str] | None = None) -> int:
         print("\n".join(blocked) or f"release gate {args.scope}: PASS")
         print(f"{len(blocked)} blocking item(s)")
         return 1 if blocked else 0
-    changed = record(doc, args.vendor, json.loads(args.run.read_text(encoding="utf-8")), args.site)
+    try:
+        changed = record(doc, args.vendor, json.loads(args.run.read_text(encoding="utf-8")), args.site)
+    except (ValueError, TypeError, AttributeError) as exc:
+        print(f"refusing field evidence: {exc}", file=sys.stderr)
+        return 2
     issues = problems(doc)
     if issues:
         print("refusing to save an invalid matrix:\n" + "\n".join(issues), file=sys.stderr)

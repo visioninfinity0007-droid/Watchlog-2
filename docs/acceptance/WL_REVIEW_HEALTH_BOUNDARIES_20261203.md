@@ -1,0 +1,5 @@
+﻿# Review Operations measurement boundaries - 3 December 2026
+
+The operator dashboard validates the review-operations-v1 envelope and distinct UUID site scope. Negative, fractional, string or unsafe integer telemetry is unknown. Evidence success uses only paired available/unavailable counts from the same sites; no attempts means no rate. Every headline displays the contributing site count, and the evidence headline also displays its attempt denominator. Refresh clears previous figures, rejects invalid responses and discards superseded loads. No change to database, customer figures, authorization, image processing or schedules.
+
+Six new model tests passed, 38 combined portal Node tests passed, and manual Next.js export produced 56 pages. Isolated Chrome desktop/mobile fixture passed partial and one-sided telemetry, exact rate, duplicate-scope rejection, clearing stale figures, recovery, no document horizontal overflow, no runtime exceptions and all RPCs intercepted. Screenshots captured but not visually inspected. No production deployment or live customer acceptance claimed.

@@ -118,14 +118,14 @@ def load_env() -> dict:
     return env
 
 
-def sql_for_execution(path: Path) -> str:
+def sql_for_execution(path: Path, *, data: bytes | None = None) -> str:
     """Return migration SQL with a narrow disposable-CI compatibility shim.
 
     Production never sets WATCHLOG_CI_PLAIN_POSTGRES, so tracked migration SQL is
     executed unchanged. The CI service is vanilla postgres:16 and cannot install
     Supabase's pg_net extension; ci_prelude.sql supplies the compatible net shim.
     """
-    sql = path.read_text(encoding="utf-8")
+    sql = (path.read_bytes() if data is None else data).decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
     if CI_PLAIN_POSTGRES:
         sql = re.sub(
             r"(?im)^\s*create\s+extension\s+if\s+not\s+exists\s+pg_net\s+with\s+schema\s+extensions\s*;\s*$",
@@ -195,26 +195,37 @@ def main() -> None:
     hashes = {f.name: normalized_sha(f.read_bytes()) for f in files}
 
     with connect(load_env()) as conn:
+        # Status must not initialize a schema or acquire a write lock.
+        if args.status:
+            with conn.transaction():
+                conn.execute("set transaction read only")
+                exists = conn.execute("select to_regclass('public.schema_migrations') is not null").fetchone()[0]
+                done = dict(conn.execute("select filename, sha256 from public.schema_migrations")) if exists else {}
+            drift = []
+            for f in files:
+                state = classify(f.name, hashes[f.name], done)
+                print(f"  {state:22} {f.name}")
+                if state == DRIFT:
+                    drift.append(f.name)
+            if drift:
+                print(f"\n  {len(drift)} DRIFT (applied, checksum changed): " + ", ".join(drift))
+                print("  Resolve with --rehash (line-endings-only) or --force (re-run SQL).")
+            return
+        # A session lock serializes planning and every migration commit, not just DDL.
+        # Connection close releases it even on failure. Never wait indefinitely for another runner.
+        if not conn.execute("select pg_try_advisory_lock(1464618317::bigint)").fetchone()[0]:
+            sys.exit("FATAL: another WatchLog migration runner holds the database lock")
         conn.execute("""
-            create table if not exists schema_migrations (
+            create table if not exists public.schema_migrations (
               filename    text primary key,
               sha256      text not null,
               applied_at  timestamptz not null default now()
             )""")
         done = {r[0]: r[1] for r in
-                conn.execute("select filename, sha256 from schema_migrations")}
+                conn.execute("select filename, sha256 from public.schema_migrations")}
 
         entries = [(f.name, classify(f.name, hashes[f.name], done)) for f in files]
-        states = dict(entries)
         drift = [n for n, s in entries if s == DRIFT]
-
-        if args.status:
-            for f in files:
-                print(f"  {states[f.name]:22} {f.name}")
-            if drift:
-                print(f"\n  {len(drift)} DRIFT (applied, checksum changed): " + ", ".join(drift))
-                print("  Resolve with --rehash (line-endings-only) or --force (re-run SQL).")
-            return
 
         if args.rehash:
             if not drift:
@@ -222,7 +233,7 @@ def main() -> None:
                       "the normalized scheme.")
                 return
             for name in drift:
-                conn.execute("update schema_migrations set sha256 = %s where filename = %s",
+                conn.execute("update public.schema_migrations set sha256 = %s where filename = %s",
                              (hashes[name], name))
                 print(f"  rehash   {name}  (checksum re-baselined, SQL NOT run)")
             print(f"\nRe-baselined {len(drift)} checksum(s). No SQL executed.")
@@ -240,14 +251,18 @@ def main() -> None:
                 continue
             print(f"  apply    {f.name} ...", end="", flush=True)
             try:
-                conn.execute(sql_for_execution(f))
+                data = f.read_bytes()
+                if normalized_sha(data) != hashes[f.name]:
+                    raise RuntimeError("migration file changed after planning")
+                with conn.transaction():
+                    conn.execute(sql_for_execution(f, data=data))
+                    conn.execute(
+                        "insert into public.schema_migrations (filename, sha256) values (%s, %s) "
+                        "on conflict (filename) do update set sha256 = excluded.sha256, "
+                        "applied_at = now()", (f.name, hashes[f.name]))
             except Exception as e:
                 print(" FAILED")
                 sys.exit(f"\n{f.name}:\n{e}")
-            conn.execute(
-                "insert into schema_migrations (filename, sha256) values (%s, %s) "
-                "on conflict (filename) do update set sha256 = excluded.sha256, "
-                "applied_at = now()", (f.name, hashes[f.name]))
             print(" ok")
             ran += 1
 

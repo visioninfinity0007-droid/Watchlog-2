@@ -89,6 +89,43 @@ def test_the_release_gate_blocks_until_both_vendors_are_proven():
     assert am.release_gate(doc, "5.1.2") == []
 
 
+def test_empty_scope_and_na_field_fail_closed():
+    assert am.release_gate({"capabilities": []}, "5.1.2")
+    assert am.release_gate({"capabilities": [_row()]}, "typo")
+    row = _row(dahua_field={"status": "N_A", "note": "not tested"})
+    assert am.verdict(row, "dahua") == ("NOT_READY", ["dahua_field"])
+
+
+def test_unsupported_does_not_bypass_implementation_or_recovery():
+    row = _row(hikvision_field={"status": "UNSUPPORTED_BY_HARDWARE", "evidence": "fixture"},
+               failure_recovery={"status": "NOT_RUN"})
+    assert am.verdict(row, "hikvision") == ("NOT_READY", ["failure_recovery"])
+
+
+def test_wrong_vendor_combined_and_truncated_results_are_rejected():
+    import pytest
+    doc = {"capabilities": [_row(dahua_field={"status": "NOT_RUN"})]}
+    run = {"summary": {"hardware": {"vendor": "Dahua"}}, "checks": [{"name": "Recording", "status": "PASS"}]}
+    for result, vendor in [(run, "hikvision"), ({**run, "truncated": True}, "dahua"),
+        ({**run, "recorders": [{"hardware": {"vendor": "Dahua"}}, {"hardware": {"vendor": "Hikvision"}}]}, "dahua"),
+        ({**run, "recorders": [{"hardware": {"vendor": "Hikvision"}}]}, "dahua")]:
+        before = copy.deepcopy(doc)
+        with pytest.raises(ValueError): am.record(doc, vendor, result, "lab")
+        assert doc == before
+
+
+def test_complete_mapping_required_and_mixed_support_not_pass():
+    row = _row(dahua_field={"status": "NOT_RUN"})
+    row["acceptance_checks"] = ["Recording", "Snapshot"]
+    doc = {"capabilities": [row]}
+    run = {"summary": {"hardware": {"vendor": "Dahua"}}, "checks": [{"name": "Recording", "status": "PASS"}]}
+    assert am.record(doc, "dahua", run, "lab") == []
+    run["checks"].append({"name": "Snapshot", "status": "UNSUPPORTED"})
+    assert am.record(doc, "dahua", run, "lab") == []
+    run["checks"][1]["status"] = "PASS"
+    assert am.record(doc, "dahua", run, "lab") == ["cap: dahua_field -> PASS"]
+
+
 def test_today_nothing_is_production_ready():
     # Honest starting point (2026-10-07): no capability is field-verified on Hikvision.
     assert all(am.verdict(r, "hikvision")[0] != "SUPPORTED_FIELD_VERIFIED"

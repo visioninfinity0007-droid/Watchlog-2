@@ -757,7 +757,7 @@ def collector(cfg: Config, spool, stop: threading.Event, holder: dict = None) ->
                         except Exception as e:              # noqa: BLE001
                             raw = None
                             log(f"snapshot ch{ev.channel} failed: "
-                                f"{type(e).__name__}: {str(e)[:120]}")
+                                f"{type(e).__name__}: {nvr_health.redact_recorder_error(e,cfg)}")
                         if raw and len(raw) <= SNAPSHOT_MAX_BYTES:
                             ev = ev.with_snapshot(
                                 base64.b64encode(raw).decode("ascii"))
@@ -801,16 +801,16 @@ def collector(cfg: Config, spool, stop: threading.Event, holder: dict = None) ->
             # they can act on; the per-driver reasons are the diagnosis.
             for line in str(e).splitlines():
                 if line.strip():
-                    log(f"ERROR: driver: {line.strip()[:200]}")
+                    log(f"ERROR: driver: {nvr_health.redact_recorder_error(line,cfg)}")
             log("run  watchlog-agent.exe --probe  to find out what is at "
                 "that address")
         except SystemExit as e:
             # open_driver() exits on missing config. In a thread that would
             # end the thread silently, leaving an agent that heartbeats
             # forever and collects nothing with no explanation in the log.
-            log(f"ERROR: driver not configured: {str(e).splitlines()[0][:200]}")
+            log(f"ERROR: driver not configured: {nvr_health.redact_recorder_error(e,cfg)}")
         except Exception as e:                       # noqa: BLE001
-            log(f"ERROR: driver crashed: {type(e).__name__}: {e}")
+            log(f"ERROR: driver crashed: {type(e).__name__}: {nvr_health.redact_recorder_error(e,cfg)}")
         finally:
             if driver:
                 if holder is not None and holder.get("live_driver") is driver:
@@ -1204,7 +1204,9 @@ def health_cycle(cloud: Cloud, state: dict, cfg: Config, holder: dict) -> None:
             if from_stream is not None:
                 assessment = from_stream
                 raise _LiveStreamProven()
-            if cfg.nvr_driver in ("auto", ""):
+            if getattr(cfg, "strict_recovery_transport", False):
+                driver, _ = open_driver(cfg)
+            elif cfg.nvr_driver in ("auto", ""):
                 driver, _ = autodetect(cfg.nvr_url, cfg.nvr_username,
                                        cfg.nvr_password, log=lambda *a, **k: None)
             else:
@@ -1389,7 +1391,9 @@ def _site_control_driver(cfg: Config):
     is saved for this recorder, the device's reported serial is checked before any command
     runs (a RecorderIdentityMismatch then fails the claimed command); with none saved nothing
     extra is probed and nothing is refused."""
-    if cfg.nvr_driver in ("auto", ""):
+    if getattr(cfg, "strict_recovery_transport", False):
+        driver, info = open_driver(cfg)
+    elif cfg.nvr_driver in ("auto", ""):
         driver, info = autodetect(cfg.nvr_url, cfg.nvr_username, cfg.nvr_password,
                                   log=lambda *a, **k: None)
     else:

@@ -68,6 +68,7 @@ def acceptance_result_doc() -> dict:
     ]
     return {
         "schema": "watchlog.acceptance.v1",
+        "truncated": True, "checks_omitted_pass": True,
         "summary": {"passed": 1, "failed": 1, "unknown": 0, "unsupported": 0, "total": 2,
                     "hardware": {"vendor": "Dahua", "model": "DH-XVR1B08-I",
                                  "firmware": "4.001", "serial": "ACCEPT-SERIAL-1"},
@@ -306,6 +307,8 @@ def run() -> int:
                  and res["summary"]["passed"] == 1 and len(res["checks"]) == 2
                  and res["all_recorders"] is True and res["agent_version"] == "5.1.2",
                  "owner reads the recorded result", json.dumps(res, default=str)[:300])
+            step(res.get("truncated") is True and res.get("checks_omitted_pass") is True,
+                 "completeness flags preserved in the scoped result")
             res = as_auth(viewer, res_sql, cmd_all)[0]
             step(res["status"] == "succeeded", "a viewer of the account can read the result")
             res = as_auth(viewer, res_sql, cmd_b)[0]

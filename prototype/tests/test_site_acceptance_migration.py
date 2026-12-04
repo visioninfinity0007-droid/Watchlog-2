@@ -104,6 +104,12 @@ def test_acceptance_runs_is_rls_protected_and_read_only():
                          r"acceptance_runs", text, re.I)
 
 
+def test_completeness_projection_only_extends_existing_rpc():
+    original = _text(M0166).split("create or replace function public.wl_site_acceptance_result(",1)[1]
+    updated = _text(MIGRATIONS / "0287_acceptance_result_completeness.sql").split("create or replace function public.wl_site_acceptance_result(",1)[1]
+    assert updated.replace(",\n    'truncated', v_result->'truncated',\n    'checks_omitted_pass', v_result->'checks_omitted_pass'", "") == original
+
+
 if __name__ == "__main__":
     import pytest
     raise SystemExit(pytest.main([__file__, "-q"]))

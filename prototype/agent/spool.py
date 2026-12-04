@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+import uuid
 from pathlib import Path
 
 # Bound the queue so a month-long outage cannot fill the disk. Oldest go
@@ -31,7 +32,8 @@ create table if not exists spool (
 create table if not exists spool_recovery_gap (
   singleton   integer primary key check(singleton=1),
   started_at  text not null,
-  ended_at    text not null
+  ended_at    text not null,
+  revision    text not null default ''
 );
 create table if not exists spool_recorder_stamp (
   singleton    integer primary key check(singleton=1),
@@ -55,9 +57,19 @@ class Spool:
         self._lock = threading.Lock()
         self.db = sqlite3.connect(path, check_same_thread=False,
                                   isolation_level=None)
-        self.db.execute("pragma journal_mode=WAL")
-        self.db.execute("pragma synchronous=NORMAL")
-        self.db.executescript(SCHEMA)
+        try:
+            self.db.execute("pragma journal_mode=WAL")
+            self.db.execute("pragma synchronous=NORMAL")
+            # One atomic schema transaction instead of three independent
+            # disk commits. Do not change the queue's durability settings.
+            self.db.executescript("begin immediate;\n" + SCHEMA)
+            columns = {row[1] for row in self.db.execute("pragma table_info(spool_recovery_gap)")}
+            if "revision" not in columns:
+                self.db.execute("alter table spool_recovery_gap add column revision text not null default ''")
+            self.db.execute("commit")
+        except BaseException:
+            self.db.close()
+            raise
 
     def add(self, payload: dict) -> None:
         with self._lock:
@@ -75,6 +87,37 @@ class Spool:
                 "select id, payload from spool order by id limit ?",
                 (limit,)).fetchall()
         return [r[0] for r in rows], [json.loads(r[1]) for r in rows]
+
+    def take_bounded(self, limit: int, max_bytes: int) -> tuple[list[int], list[dict]]:
+        """Peek at a FIFO prefix under a serialized-payload budget.
+
+        Read sizes before materializing payloads. Allow one oversized head row
+        so it can be delivered or explicitly rejected, never silently dropped.
+        The budget covers stored UTF-8 JSON plus a conservative per-row envelope
+        allowance; it is not a strict HTTP wire-size or process-RSS limit.
+        """
+        if type(limit) is not int or type(max_bytes) is not int or limit <= 0 or max_bytes <= 0:
+            raise ValueError("positive queue limits required")
+        with self._lock:
+            sizes = self.db.execute(
+                "select id,length(cast(payload as blob)) from spool order by id limit ?",
+                (limit,)).fetchall()
+            ids = []
+            total = 0
+            for row_id, size in sizes:
+                cost = size + 512
+                if ids and total + cost > max_bytes:
+                    break
+                ids.append(row_id)
+                total += cost
+            if not ids:
+                return [], []
+            rows = self.db.execute(
+                "select id,payload from spool where id <= ? order by id",
+                (ids[-1],)).fetchall()
+            if [row[0] for row in rows] != ids:
+                raise RuntimeError("queue changed while reading bounded prefix")
+            return ids, [json.loads(row[1]) for row in rows]
 
     def ack(self, ids: list[int]) -> None:
         """Delete rows the server has confirmed. At-least-once, never at-most-once."""
@@ -165,60 +208,64 @@ class Spool:
             return len(pending)
 
     def trim(self) -> int:
-        """Bound disk usage without turning overflow into permanent data loss.
+        """Atomically record a local queue-time gap and evict oldest rows.
 
-        Before deleting oldest rows, persist the dropped observation interval in the
-        same SQLite database. The recovery worker later opens that interval against
-        the recorder archive once cloud + recorder connectivity are available again.
-        Repeated overflow merges into one durable interval.
+        A recovery interval is a best-effort archive reconciliation request,
+        not proof that the dropped images can be recovered. Queue timestamps
+        are insertion times, not necessarily device observation timestamps.
         """
         with self._lock:
-            n = self.db.execute("select count(*) from spool").fetchone()[0]
-            if n <= self.max_rows:
+            # Avoid a write transaction on the usual no-overflow path.
+            if self.db.execute("select count(*) from spool").fetchone()[0] <= self.max_rows:
                 return 0
-            excess = n - self.max_rows
-            times = self.db.execute(
-                "select created_at from spool order by id limit ?", (excess,)
-            ).fetchall()
-            if times:
-                started, ended = times[0][0], times[-1][0]
-                current = self.db.execute(
-                    "select started_at, ended_at from spool_recovery_gap where singleton=1"
-                ).fetchone()
-                if current:
-                    started = min(started, current[0])
-                    ended = max(ended, current[1])
-                self.db.execute(
-                    "insert into spool_recovery_gap(singleton,started_at,ended_at) "
-                    "values(1,?,?) "
-                    "on conflict(singleton) do update set "
-                    "started_at=excluded.started_at, ended_at=excluded.ended_at",
-                    (started, ended),
-                )
-            self.db.execute(
-                "delete from spool where id in "
-                "(select id from spool order by id limit ?)", (excess,))
-            return excess
+            self.db.execute("begin immediate")
+            try:
+                n = self.db.execute("select count(*) from spool").fetchone()[0]
+                excess = max(0, n - self.max_rows)
+                if excess:
+                    started, ended = self.db.execute(
+                        "select min(created_at),max(created_at) from "
+                        "(select created_at from spool order by id limit ?)", (excess,)
+                    ).fetchone()
+                    current = self.db.execute(
+                        "select started_at,ended_at from spool_recovery_gap where singleton=1"
+                    ).fetchone()
+                    if current:
+                        started = min(started, current[0])
+                        ended = max(ended, current[1])
+                    self.db.execute(
+                        "insert into spool_recovery_gap(singleton,started_at,ended_at,revision) "
+                        "values(1,?,?,?) on conflict(singleton) do update set "
+                        "started_at=excluded.started_at,ended_at=excluded.ended_at,"
+                        "revision=excluded.revision", (started, ended, uuid.uuid4().hex)
+                    )
+                    cur = self.db.execute(
+                        "delete from spool where id in "
+                        "(select id from spool order by id limit ?)", (excess,))
+                    if cur.rowcount != excess:
+                        raise RuntimeError("spool eviction count changed")
+                self.db.execute("commit")
+                return excess
+            except BaseException:
+                if self.db.in_transaction:
+                    self.db.execute("rollback")
+                raise
 
     def pending_recovery_gap(self):
-        """Return the durable spool-overflow interval, if any."""
+        """Return the interval and exact local eviction revision, if any."""
         with self._lock:
             row = self.db.execute(
-                "select started_at, ended_at from spool_recovery_gap where singleton=1"
+                "select started_at,ended_at,revision from spool_recovery_gap where singleton=1"
             ).fetchone()
-        return tuple(row) if row else None
+            return tuple(row) if row else None
 
-    def clear_recovery_gap(self, started_at: str, ended_at: str) -> bool:
-        """Clear only the exact interval we successfully handed to the cloud.
-
-        If new overflow extended the interval while recovery was being opened, the
-        equality guard preserves the newer/wider marker for the next pass.
-        """
+    def clear_recovery_gap(self, started_at: str, ended_at: str, revision: str) -> bool:
+        """Clear only the exact handoff, including identical-time new evictions."""
         with self._lock:
             cur = self.db.execute(
                 "delete from spool_recovery_gap where singleton=1 "
-                "and started_at=? and ended_at=?",
-                (started_at, ended_at),
+                "and started_at=? and ended_at=? and revision=?",
+                (started_at, ended_at, revision),
             )
             return cur.rowcount > 0
 

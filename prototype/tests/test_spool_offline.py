@@ -44,6 +44,36 @@ class SpoolDurability(unittest.TestCase):
         self.assertEqual(s.count(), 5)                             # take() peeks, never deletes
         s.close()
 
+    def test_bounded_peek_only_decodes_selected_prefix(self):
+        from unittest.mock import patch
+        s = Spool(self.path)
+        try:
+            for i in range(8):
+                s.add({"n": i, "payload": "x" * 1000})
+            with patch.object(spool_mod.json, "loads", wraps=spool_mod.json.loads) as loads:
+                ids, rows = s.take_bounded(200, 3500)
+                self.assertEqual(loads.call_count, 2)
+            self.assertEqual([r["n"] for r in rows], [0, 1])
+            self.assertEqual(s.count(), 8)
+            s.ack(ids)
+            self.assertEqual(s.take_bounded(1, 3500)[1][0]["n"], 2)
+        finally:
+            s.close()
+
+    def test_bounded_peek_uses_metadata_and_allows_one_oversized_row(self):
+        s = Spool(self.path)
+        try:
+            s.add({"n": 0, "metadata": "x" * 5000})
+            s.add({"n": 1})
+            self.assertEqual(s.take_bounded(200, 1000)[1][0]["n"], 0)
+            self.assertEqual(len(s.take_bounded(200, 1000)[0]), 1)
+            self.assertEqual(s.count(), 2)
+            for args in [(0, 1000), (1, 0), (True, 1000)]:
+                with self.assertRaises(ValueError):
+                    s.take_bounded(*args)
+        finally:
+            s.close()
+
     def test_ack_removes_only_confirmed(self):
         s = Spool(self.path)
         for i in range(5):

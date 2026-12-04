@@ -776,6 +776,11 @@ def _public_recorder_row(row: dict, *, credential_state: str = "unknown") -> dic
         "is_configured": bool(row.get("is_configured")),
         "cloud_linked": bool(row.get("cloud_recorder_id")),
         "credential_state": credential_state,
+        "recovery_eligible": bool(row.get("is_configured") and row.get("cloud_recorder_id")
+            and recorder_registry._serial(row.get("identity_fingerprint"))
+            and row.get("driver") in ("hikvision-isapi", "dahua-cgi", "onvif")
+            and credential_state=="available"),
+        "strict_recovery_transport": row.get("strict_recovery_transport", False),
     }
 
 
@@ -867,9 +872,14 @@ def _activate_managed_registry_change(
     progress("Restarting WatchLog with the updated recorder settings…")
     log_path = programdata_dir() / "agent.log"
     offset = _log_size(log_path)
+    activating_registry = recorder_registry.load_registry()
     started = ensure_background_agent(timeout=BACKGROUND_START_TIMEOUT_SECONDS)
     if not started.get("started"):
-        recorder_registry.save_registry(before_registry)
+        try:
+            recorder_registry.save_registry(before_registry, expected=activating_registry)
+        except recorder_registry.RegistryChanged as exc:
+            raise ValueError("WatchLog could not activate the recorder change; another configuration "
+                             "change was saved. Previous settings were not restored; open Setup again.") from exc
         restore = ensure_background_agent(timeout=BACKGROUND_START_TIMEOUT_SECONDS)
         raise ValueError(
             "WatchLog could not activate the recorder change. "
@@ -883,6 +893,152 @@ def _activate_managed_registry_change(
         timeout=45.0, since_offset=offset, log_path=log_path
     )
     return {"agent_start": started, "background": confirmed}
+
+
+# Positive, read-only maintenance proof. A missing task, inaccessible process
+# list or ambiguous process path cannot be interpreted as a stopped Agent.
+_RECOVERY_QUIESCENT_SCRIPT = r"""
+$ErrorActionPreference = 'Stop'
+$task = @(Get-ScheduledTask -TaskName 'WatchLog Agent' -TaskPath '\')
+if ($task.Count -ne 1 -or [string]$task[0].State -ne 'Disabled') {
+    Write-Output 'WL_RECOVERY_NOT_QUIESCENT'; exit 0
+}
+$agents = @(Get-CimInstance Win32_Process -Filter "Name='watchlog-agent.exe'")
+if ($agents.Count -ne 0) {
+    Write-Output 'WL_RECOVERY_NOT_QUIESCENT'; exit 0
+}
+Write-Output 'WL_RECOVERY_QUIESCENT'
+"""
+
+
+def recovery_maintenance_confirmed(timeout=30, _run=None):
+    """Require an explicitly disabled installed task and no Agent processes."""
+    if os.name != "nt" and _run is None:
+        return False
+    if _run is None:
+        import proc_util
+        _run = proc_util.run_bounded
+    try:
+        code, output = _run([_powershell(), "-NoProfile", "-NonInteractive",
+                             "-Command", _RECOVERY_QUIESCENT_SCRIPT], timeout)
+        return code == 0 and str(output or "").strip() == "WL_RECOVERY_QUIESCENT"
+    except Exception:
+        return False
+
+
+def stage_managed_recorder_recovery(config_path: Path, local_id: str, approved_url: str,
+                                    *, progress=None) -> dict:
+    """Stage one explicitly approved alternate address in a maintenance window.
+
+    Never stop/start services, enroll devices, change credentials or contact
+    unapproved addresses. The operator must resume monitoring explicitly.
+    """
+    import connector_rediscovery as recovery
+    progress = progress or (lambda _: None)
+    identity = _load_existing_identity(programdata_dir() / "agent_state.json")
+    site = (identity or {}).get("site_id")
+    before = recorder_registry.load_registry()
+    row = next((r for r in before["recorders"] if r["local_id"] == local_id), None)
+    if not site or before.get("site_id") != site or row is None:
+        raise ValueError("This recorder is not linked to the current site. Nothing changed.")
+    generation = credential_store.recorder_credential_generation(local_id)
+    cred = credential_store.load_recorder_credential(local_id)
+    cfg = SimpleNamespace(nvr_url=row["url"], nvr_driver=row["driver"],
+        recorder_local_id=local_id, recorder_cloud_id=row["cloud_recorder_id"],
+        recorder_identity_fingerprint=row["identity_fingerprint"],
+        credential_generation_seen=generation, nvr_username=cred["username"],
+        nvr_password=cred["password"])
+    # Validate without contacting the recorder before requiring a maintenance window.
+    endpoints = recovery.approved_endpoints(cfg, [approved_url])
+    if not recovery_maintenance_confirmed():
+        raise ValueError("Stop the installed WatchLog Agent and disable its scheduled task in "
+                         "an approved maintenance window before recovering an address. Nothing changed.")
+    progress("Verifying the approved address against the saved recorder identity...")
+    try:
+        saved = recovery.persist_verified_registry_recovery(
+            cfg, site_id=site, approved_urls=endpoints,
+            before_commit=recovery_maintenance_confirmed)
+    except Exception as exc:
+        # No URLs, credentials or arbitrary vendor response text cross this boundary.
+        _setup_log(f"recorder recovery staging refused ({type(exc).__name__})")
+        raise ValueError("Recorder recovery was not saved. Check the approved address, "
+                         "saved identity, maintenance state and configuration before retrying.") from exc
+    if saved is None:
+        raise ValueError("The approved address did not prove the saved recorder identity. Nothing changed.")
+    out = _public_recorder_row(saved, credential_state="available")
+    out["staged"] = True
+    out["monitoring_resumed"] = False
+    return out
+
+
+def resume_recovered_recorder(config_path: Path, local_id: str, expected_url: str,
+                              *, progress=None) -> dict:
+    """Explicit maintenance resume, after re-proving the saved strict endpoint.
+
+    Starting the installed Agent is a site-wide action. A start receipt
+    does not prove this recorder's camera views. Never restore an old address
+    automatically after an ambiguous start.
+    """
+    import connector_rediscovery as recovery
+    progress = progress or (lambda _: None)
+    identity = _load_existing_identity(programdata_dir() / "agent_state.json")
+    site = (identity or {}).get("site_id")
+    before = recorder_registry.load_registry()
+    row = next((r for r in before["recorders"] if r["local_id"] == local_id), None)
+    if (not site or before.get("site_id") != site or not row
+            or not row["strict_recovery_transport"] or not row["is_configured"]
+            or not row["cloud_recorder_id"] or row["url"] != expected_url
+            or not recorder_registry._serial(row["identity_fingerprint"])):
+        raise ValueError("The selected recovery configuration changed. Refresh Manage Recorders.")
+    if not recovery_maintenance_confirmed():
+        raise ValueError("A stopped Agent and disabled scheduled task are required before this resume action.")
+    generation = credential_store.recorder_credential_generation(local_id)
+    if generation in ("absent", "unknown"):
+        raise ValueError("The selected recorder login is unavailable.")
+    cred = credential_store.load_recorder_credential(local_id)
+    cfg = SimpleNamespace(nvr_url=row["url"], nvr_driver=row["driver"],
+        recorder_local_id=local_id, recorder_identity_fingerprint=row["identity_fingerprint"],
+        nvr_username=cred["username"], nvr_password=cred["password"])
+    progress("Rechecking the verified recorder address before resuming monitoring...")
+    result = recovery.probe_approved_recorder(cfg,
+        {"serial": recorder_registry._serial(row["identity_fingerprint"]),
+         "vendor": row["vendor"], "driver": row["driver"]}, [row["url"]])
+    if result is None:
+        raise ValueError("The saved recorder could not be verified. Monitoring has not been resumed.")
+    _, driver, _ = result
+    try:
+        with recorder_registry.registry_write_guard():
+            current_identity = _load_existing_identity(programdata_dir() / "agent_state.json")
+            if (not recovery_maintenance_confirmed()
+                    or recorder_registry.load_registry() != before
+                    or credential_store.recorder_credential_generation(local_id) != generation
+                    or not current_identity
+                    or any(current_identity.get(k) != identity.get(k)
+                           for k in ("agent_id", "site_id", "tenant_id"))):
+                raise ValueError("Recovery configuration or maintenance state changed. Monitoring has not been resumed.")
+    finally:
+        recovery._close(driver)
+    # Startup itself may write the registry. Do not hold its writer lock over
+    # registration/readiness waits. This is not an exclusive service lease.
+    progress("Starting the installed WatchLog Agent...")
+    try:
+        started = ensure_background_agent(timeout=BACKGROUND_START_TIMEOUT_SECONDS,
+                                          require_readiness=True)
+    except Exception:
+        started = None
+    if not isinstance(started, dict) or started.get("started") is not True:
+        raise ValueError("WatchLog startup could not be confirmed. The verified address is retained. "
+                         "Check the installed task and Site Status before retrying; do not assume monitoring is stopped.")
+    return {"started": True, "site_readiness_confirmed": started.get("proven") is True,
+            "recorder_acceptance": "pending", "local_id": local_id}
+
+
+def recovered_recorder_resume_message(result):
+    if result.get("site_readiness_confirmed"):
+        return ("WatchLog Agent started and site readiness was reported. "
+                "Verify the recovered recorder's camera views before closing the maintenance window.")
+    return ("WatchLog Agent started; site readiness is not yet confirmed. "
+            "Check Site Status and the recovered recorder's camera views.")
 
 
 def rename_managed_recorder(

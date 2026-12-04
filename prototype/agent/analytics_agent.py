@@ -235,6 +235,14 @@ class FairSampler:
         self.next_due = {}
         self.last_global = 0.0
 
+    def poll_wait_seconds(self) -> float:
+        # Poll the scheduler more frequently than its inference budget permits.
+        # A fixed 100 ms loop cannot sustain the supported 15 fps ceiling, and
+        # quantizes short intervals even further when a camera is backed off.
+        # choose() remains the sole aggregate rate limiter. The lower bound is
+        # only a CPU guard for callers outside the supported config range.
+        return max(0.01, min(0.1, 0.5 / self.max_fps))
+
     def reset(self):
         self.next_due.clear()
         self.last_global = 0.0
@@ -294,6 +302,7 @@ def _write_json_atomic(path: Path, payload: dict) -> None:
 
 
 def analytics_upload_once(cloud: core.Cloud, state: dict, spool: Spool) -> int:
+    from ingest_receipt import validate_ingest_receipt
     ids, rows = spool.take(ANALYTICS_UPLOAD_BATCH)
     if not ids:
         return 0
@@ -301,6 +310,7 @@ def analytics_upload_once(cloud: core.Cloud, state: dict, spool: Spool) -> int:
                      p_agent_id=state["agent_id"],
                      p_agent_key=state["agent_key"],
                      p_events=rows)
+    res = validate_ingest_receipt(res, len(ids))
     spool.ack(ids)
     core.log("analytics: uploaded "
              f"{res.get('received', 0)} measurements, "
@@ -889,7 +899,7 @@ def analytics_worker(cfg: Config, state: dict, detector,
                 except OSError as error:
                     core.log(f"analytics: status write failed: {error}")
 
-            stop.wait(0.1)
+            stop.wait(sampler.poll_wait_seconds() if plan and detector is not None else 0.1)
     finally:
         drivers.close_all()
         try:
@@ -1513,7 +1523,7 @@ def enhanced_cmd_run(cfg: Config, state: dict, cloud: core.Cloud, once: bool,
     # Timed still per configured camera (~300 s), spooled like every other event (NEW-L2).
     stills = worker_supervisor.supervised(
         "periodic_stills", periodic_stills.periodic_still_worker,
-        args=(cfg, spool, stop, channels), name="periodic-stills", **scope)
+        args=(cfg, spool, stop, channels), kwargs={"telemetry": holder}, name="periodic-stills", **scope)
     collector.start()
     analytic.start()
 

@@ -20,6 +20,10 @@ import json
 import os
 import tempfile
 import time
+import threading
+import stat
+from contextlib import contextmanager
+from functools import wraps
 import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -57,6 +61,90 @@ def registry_path() -> Path:
     return data_dir() / "recorders.json"
 
 
+class RegistryBusy(ValueError):
+    """Another cooperating registry writer is active; retry instead of overwriting."""
+
+
+class RegistryChanged(ValueError):
+    """The saved registry no longer matches the expected preimage."""
+
+
+_writer_lock = threading.RLock()
+_writer_depth = threading.local()
+REGISTRY_LOCK_SECONDS = 15.0
+
+
+@contextmanager
+def registry_write_guard():
+    """Serialize cooperating Setup/Agent registry mutations across threads/processes.
+
+    The persistent sidecar contains no data or credentials. Never delete it on
+    release: replacing a lock file can split cooperating writers. OS handle
+    close releases the lock on failure or process exit. This is not a security
+    boundary against arbitrary external filesystem writers.
+    """
+    deadline = time.monotonic() + REGISTRY_LOCK_SECONDS
+    if not _writer_lock.acquire(timeout=REGISTRY_LOCK_SECONDS):
+        raise RegistryBusy("recorder configuration is busy; retry the change")
+    try:
+        if getattr(_writer_depth, "active", False):
+            yield
+            return
+        path = registry_path().with_suffix(".lock")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # Refuse an obvious reparse/symlink lock path; no bytes are written.
+        try:
+            attrs = path.lstat()
+            if stat.S_ISLNK(attrs.st_mode) or getattr(attrs, "st_file_attributes", 0) & 0x400:
+                raise RegistryBusy("recorder registry lock path is not a regular file")
+        except FileNotFoundError:
+            pass
+        fd = os.open(path, os.O_CREAT | os.O_RDWR | getattr(os, "O_BINARY", 0)
+                     | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        acquired = False
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise RegistryBusy("recorder registry lock path is not a regular file")
+            while True:
+                try:
+                    if os.name == "nt":
+                        import msvcrt
+                        os.lseek(fd, 0, os.SEEK_SET)
+                        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                    else:
+                        import fcntl
+                        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    acquired = True
+                    break
+                except OSError as exc:
+                    if time.monotonic() >= deadline:
+                        raise RegistryBusy("recorder configuration is busy; retry the change") from exc
+                    time.sleep(0.05)
+            _writer_depth.active = True
+            yield
+        finally:
+            _writer_depth.active = False
+            try:
+                if acquired:
+                    if os.name == "nt":
+                        os.lseek(fd, 0, os.SEEK_SET)
+                        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                    else:
+                        fcntl.flock(fd, fcntl.LOCK_UN)
+            finally:
+                os.close(fd)
+    finally:
+        _writer_lock.release()
+
+
+def _serialized_write(fn):
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        with registry_write_guard():
+            return fn(*args, **kwargs)
+    return wrapped
+
+
 def _validate_record(rec: dict) -> dict:
     local_id = str(rec.get("local_id") or "").strip()
     if not local_id:
@@ -89,7 +177,13 @@ def _validate_record(rec: dict) -> dict:
             rec.get("continuity_owner", rec.get("is_primary", False))
         ),
         "is_configured": bool(rec.get("is_configured", True)),
+        "strict_recovery_transport": rec.get("strict_recovery_transport", False) is True,
     }
+    if type(rec.get("strict_recovery_transport", False)) is not bool:
+        raise ValueError("invalid recorder transport policy")
+    if out["strict_recovery_transport"] and (out["driver"] not in ("hikvision-isapi","dahua-cgi","onvif")
+            or not _serial(out["identity_fingerprint"])):
+        raise ValueError("strict recorder transport requires a pinned identity and explicit driver")
     return out
 
 
@@ -348,7 +442,25 @@ def _stamped_site(path: Path) -> str | None:
     return site.strip() if isinstance(site, str) and site.strip() else None
 
 
-def save_registry(payload: dict) -> dict:
+def _publish_registry(tmp: Path, path: Path) -> None:
+    # Windows readers and scanners may briefly hold a handle without delete sharing.
+    # Retain the serialized writer lock and the already validated staged file;
+    # never fall back to a non-atomic overwrite or delete the current registry.
+    deadline = time.monotonic() + 1.0
+    while True:
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError as exc:
+            if os.name != "nt" or getattr(exc, "winerror", None) not in (5, 32, 33) or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.05)
+
+
+@_serialized_write
+def save_registry(payload: dict, *, expected: dict | None = None) -> dict:
+    if expected is not None and load_registry() != validate_registry(expected):
+        raise RegistryChanged("recorder configuration changed; stale write refused")
     # The site stamp (ensure_registry_belongs) survives every rewrite that does not set one.
     if "site_id" not in payload:
         site = _stamped_site(registry_path())
@@ -368,7 +480,7 @@ def save_registry(payload: dict) -> dict:
             os.fsync(handle.fileno())       # a power cut never publishes an empty registry
         # Prove the exact staged bytes parse and satisfy the schema before publish.
         validate_registry(json.loads(tmp.read_text(encoding="utf-8")))
-        os.replace(tmp, path)
+        _publish_registry(tmp, path)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
@@ -401,6 +513,7 @@ def continuity_recorder() -> dict | None:
     return None
 
 
+@_serialized_write
 def apply_cloud_mapping(mapping: dict) -> dict:
     """Persist wl_sync_recorders local_id -> cloud recorder UUID mapping.
 
@@ -456,6 +569,7 @@ def apply_cloud_mapping(mapping: dict) -> dict:
     return save_registry({"schema": REGISTRY_SCHEMA, "recorders": rows})
 
 
+@_serialized_write
 def update_observed_identity(local_id: str, *, vendor=None, model=None,
                              firmware=None, driver=None,
                              identity_fingerprint=None,
@@ -512,6 +626,7 @@ def _read_legacy_public(config_path: Path) -> dict:
     return section
 
 
+@_serialized_write
 def migrate_legacy_singleton(config_path: Path, *, local_id: str | None = None) -> dict | None:
     """Stage the current singleton recorder into the multi-recorder store.
 
@@ -668,6 +783,7 @@ def reusable_continuity_id(url, identity_fingerprint=None) -> str | None:
     return continuity["local_id"]
 
 
+@_serialized_write
 def ensure_registry_belongs(site_id: str, log=lambda _m: None) -> list[Path]:
     """Agent start: a registry stamped for another site is quarantined with its recorders'
     queues, state and logins (never deleted); an unstamped one is stamped as this site's.
@@ -697,6 +813,7 @@ def ensure_registry_belongs(site_id: str, log=lambda _m: None) -> list[Path]:
     return moved
 
 
+@_serialized_write
 def quarantine_registry() -> list[Path]:
     """Move the registry and the per-recorder state it owns aside; never delete.
 
@@ -720,6 +837,7 @@ def quarantine_registry() -> list[Path]:
     return moved
 
 
+@_serialized_write
 def update_recorder_connection(local_id: str, *, url: str, driver: str,
                                username: str, password: str,
                                vendor: str | None = None, model: str | None = None,
@@ -767,6 +885,7 @@ def update_recorder_connection(local_id: str, *, url: str, driver: str,
         raise
 
 
+@_serialized_write
 def add_recorder(*, display_name: str, url: str, driver: str,
                  username: str, password: str, is_primary: bool = False,
                  vendor: str | None = None, model: str | None = None,
@@ -818,6 +937,7 @@ def add_recorder(*, display_name: str, url: str, driver: str,
 
 
 
+@_serialized_write
 def _replace_record(local_id: str, updater) -> dict:
     current = load_registry()
     wanted = str(local_id or "").strip()
@@ -848,6 +968,7 @@ def rename_recorder(local_id: str, display_name: str) -> dict:
     )
 
 
+@_serialized_write
 def make_primary(local_id: str) -> dict:
     """Change operator-preferred primary without moving legacy continuity.
 
@@ -923,6 +1044,7 @@ def planned_disable(local_id: str) -> dict:
     return validate_registry({"schema": REGISTRY_SCHEMA, "recorders": rows})
 
 
+@_serialized_write
 def disable_recorder(local_id: str) -> dict:
     """Disable an ordinary recorder while preserving cloud/local history.
 
@@ -942,6 +1064,7 @@ def disable_recorder(local_id: str) -> dict:
     )
 
 
+@_serialized_write
 def enable_recorder(local_id: str) -> dict:
     """Re-enable a preserved recorder identity.
 
@@ -986,6 +1109,7 @@ def registry_cloud_descriptors(registry: dict | None = None) -> list[dict]:
     return out
 
 
+@_serialized_write
 def remove_unbound_recorder(local_id: str) -> dict:
     """Rollback a recorder that has never acquired cloud identity.
 

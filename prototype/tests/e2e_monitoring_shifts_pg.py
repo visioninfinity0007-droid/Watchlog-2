@@ -87,6 +87,41 @@ def main():
    auth(sup,cancel,future["id"],"cancel future fixture")
    assert view(sup)["shifts"][1]["cancelled_at"]
    assert one("select count(*) from monitoring_shift_history where shift_id=%s",h["id"])>=8
+   repeat="select wl_monitoring_shift_repeat(%s,%s,%s,%s,%s,%s)"
+   def window(st,en):return {"from":st.isoformat(timespec="milliseconds").replace("+00:00","Z"),"to":en.isoformat(timespec="milliseconds").replace("+00:00","Z")}
+   from datetime import timezone
+   base=now.astimezone(timezone.utc)+timedelta(days=3)
+   base=base.replace(microsecond=base.microsecond//1000*1000)
+   wins=[window(base+timedelta(days=i),base+timedelta(days=i,hours=2)) for i in range(2)]
+   def batch(uid,sid,windows,denied=False,role="authenticated"):
+    return auth(uid,repeat,sid,"Repeated",Jsonb(windows),2,"Contact duty supervisor","approved repeated plan",denied=denied,role=role)
+   batch(owner,site,wins,denied=True);batch(relief,site,wins,denied=True);batch(sup,siteb,wins,denied=True);batch(sup,site,wins,denied=True,role="anon")
+   before=one("select count(*) from monitoring_shifts")
+   batch(sup,site,[wins[0],wins[0]],denied=True)
+   assert one("select count(*) from monitoring_shifts")==before
+   batch(sup,site,[wins[0],{"from":"invalid","to":"invalid"}],denied=True)
+   assert one("select count(*) from monitoring_shifts")==before
+   receipt=batch(sup,site,wins);assert receipt["site_id"]==str(site) and len(receipt["shifts"])==2
+   assert one("select count(*) from monitoring_shifts")==before+2
+   for row in receipt["shifts"]:assert one("select count(*) from monitoring_shift_history where shift_id=%s and action='create_shift'",row["id"])==1
+   batch(sup,site,wins,denied=True)
+   assert one("select count(*) from monitoring_shifts")==before+2
+   assign_batch="select wl_monitoring_assign_batch(%s,%s,%s,%s)"
+   ids=[row["id"] for row in receipt["shifts"]]
+   def bulk(uid,sid,operator,selected,denied=False,role="authenticated"):
+    return auth(uid,assign_batch,sid,operator,selected,"approved batch coverage",denied=denied,role=role)
+   bulk(owner,site,relief,ids,denied=True);bulk(sup,siteb,relief,ids,denied=True);bulk(sup,site,relief,ids,denied=True,role="anon")
+   bulk(sup,site,op,ids,denied=True);bulk(sup,site,relief,[ids[0],ids[0]],denied=True)
+   # Second shift already assigned: the first insert must roll back.
+   r2=receipt["shifts"][1];segment(sup,r2,relief,base+timedelta(days=1),base+timedelta(days=1,hours=2))
+   before_segments=one("select count(*) from monitoring_shift_segments")
+   bulk(sup,site,relief,ids,denied=True);assert one("select count(*) from monitoring_shift_segments")==before_segments
+   auth(admin,staff,site,op,"operator","restore fixture access")
+   result=bulk(sup,site,op,ids);assert result["site_id"]==str(site) and len(result["segments"])==2
+   assert {int(x["shift_id"]) for x in result["segments"]}==set(ids)
+   for row in result["segments"]:assert one("select count(*) from monitoring_shift_history where segment_id=%s and action='assign'",int(row["id"]))==1
+   print("PASS: atomic batch assignments, role/scope, conflict rollback and audit receipts")
+   print("PASS: atomic recurring requirements, role/scope, duplicate and malformed rollback, audit receipts")
    print("PASS: scoped supervisor roster, cross-site overlap, planned gaps, explicit check-ins, stale revisions, unresolved ticket handover, independent acceptance, administrative release, revocation and cancellation")
   finally:conn.rollback()
 if __name__=="__main__":main()

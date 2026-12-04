@@ -135,10 +135,12 @@ def test_healthy_cameras_keep_their_rate_while_a_sibling_fails(tmp_path, monkeyp
     """The real sampling loop: channel 2 always fails, channels 1 and 3 keep sampling."""
     stop = threading.Event()
     shots = {"1": 0, "2": 0, "3": 0}
+    ready = threading.Event()
 
     class Cloud:
         def call(self, name, **_kw):
             if name == "wl_agent_analytics_config":
+                ready.set()
                 return {"changed": False, "multi_agent_enabled": False}
             return {}
 
@@ -189,6 +191,7 @@ def test_healthy_cameras_keep_their_rate_while_a_sibling_fails(tmp_path, monkeyp
         "agent_id": "agent", "agent_key": "key"}, detector, stop, {"ok": True}))
     worker.start()
     try:
+        assert ready.wait(10), "sampler failed to reach its first config poll within 10s"
         time.sleep(2.0)
     finally:
         stop.set()

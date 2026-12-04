@@ -179,6 +179,17 @@ def test_duplicate_cloud_recorder_identity_fails_closed(tmp_path):
         )
 
 
+def test_state_path_alias_fails_before_spool_open(tmp_path, monkeypatch):
+    a = _prepared(tmp_path, "A", "11111111-1111-1111-1111-111111111111")
+    b = _prepared(tmp_path, "B", "22222222-2222-2222-2222-222222222222")
+    b.context.config.spool_path = a.context.config.spool_path
+    calls = []
+    monkeypatch.setattr(fanout, "Spool", lambda *args: calls.append(args))
+    with pytest.raises(RuntimeError, match="shared recorder state path"):
+        fanout.build_worker_sets([a, b], {}, object(), threading.Event())
+    assert calls == []
+
+
 def test_once_mode_starts_both_collectors_and_uploads_both_spools(
         tmp_path, monkeypatch):
     a = _prepared(
@@ -194,6 +205,16 @@ def test_once_mode_starts_both_collectors_and_uploads_both_spools(
     )
 
     started = []
+    first_collector_ready = threading.Event()
+    sibling_start_observations = []
+    open_spool = fanout.Spool
+
+    def open_recorder_spool(path, max_rows):
+        if path == b.context.config.spool_path:
+            sibling_start_observations.append(first_collector_ready.wait(timeout=2))
+        return open_spool(path, max_rows)
+
+    monkeypatch.setattr(fanout, "Spool", open_recorder_spool)
     uploaded = []
     health = []
     heartbeats = []
@@ -201,6 +222,8 @@ def test_once_mode_starts_both_collectors_and_uploads_both_spools(
 
     def fake_collector(cfg, spool, stop, holder):
         started.append(cfg.recorder_cloud_id)
+        if cfg.recorder_cloud_id == a.context.config.recorder_cloud_id:
+            first_collector_ready.set()
         holder["recorder_live_at"] = time.monotonic()
         spool.add({
             "recorder_id": cfg.recorder_cloud_id,
@@ -245,6 +268,7 @@ def test_once_mode_starts_both_collectors_and_uploads_both_spools(
         analytics_worker=fake_analytics,
         archive_worker=lambda *_args: None,
     )
+    assert sibling_start_observations == [True]
 
     assert set(started) == {
         a.context.cloud_recorder_id, b.context.cloud_recorder_id

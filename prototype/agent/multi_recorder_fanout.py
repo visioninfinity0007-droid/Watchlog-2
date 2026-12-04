@@ -253,16 +253,29 @@ def _watch_credential(cfg, holder: dict, ready: threading.Event,
 
 
 def build_worker_sets(prepared_recorders, state: dict, cloud,
-                      stop: threading.Event) -> list[RecorderWorkers]:
-    """Build but do not start one recorder-scoped worker set per recorder."""
-    out = []
-    cloud_ids = []
+                      stop: threading.Event, *, on_ready=None) -> list[RecorderWorkers]:
+    """Validate the full layout, then publish each fully initialized worker set."""
+    prepared_recorders = list(prepared_recorders)
+    cloud_ids = set()
+    state_paths = set()
     for item in prepared_recorders:
         cfg = item.context.config
         recorder_id = str(getattr(cfg, "recorder_cloud_id", "") or "")
         if not recorder_id:
             raise RuntimeError("prepared recorder is missing cloud recorder identity")
-        cloud_ids.append(recorder_id)
+        if recorder_id in cloud_ids:
+            raise RuntimeError("duplicate cloud recorder identity in worker fan-out")
+        cloud_ids.add(recorder_id)
+        for field in ("spool_path", "health_store_path", "last_live_path"):
+            path = Path(getattr(cfg, field)).resolve()
+            if path in state_paths:
+                raise RuntimeError("shared recorder state path in worker fan-out")
+            state_paths.add(path)
+
+    out = []
+    for item in prepared_recorders:
+        cfg = item.context.config
+        recorder_id = str(cfg.recorder_cloud_id)
 
         Path(cfg.spool_path).parent.mkdir(parents=True, exist_ok=True)
         Path(cfg.health_store_path).parent.mkdir(parents=True, exist_ok=True)
@@ -350,6 +363,7 @@ def build_worker_sets(prepared_recorders, state: dict, cloud,
             args=(cfg, spool, stop, channels),
             kwargs={
                 "profiles": still_profiles,
+                "telemetry": holder,
                 "label": getattr(cfg, "recorder_display_name", None) or recorder_id[:8],
             },
             name=f"periodic-stills-{recorder_id[:8]}",
@@ -369,10 +383,9 @@ def build_worker_sets(prepared_recorders, state: dict, cloud,
             credential_watch=credential_watch,
             stills=stills,
         ))
+        if on_ready is not None:
+            on_ready(out[-1])
 
-    if len(cloud_ids) != len(set(cloud_ids)):
-        _close(out)
-        raise RuntimeError("duplicate cloud recorder identity in worker fan-out")
     return out
 
 
@@ -470,7 +483,7 @@ def run(base_cfg, state: dict, cloud, *, once: bool, prepared_recorders,
     persist_last_live = last_live_writer or _stream_last_live_writer()
 
     stop = threading.Event()
-    units = build_worker_sets(prepared_recorders, state, cloud, stop)
+    units: list[RecorderWorkers] = []
 
     original_build = core.vision.build
     shared_detector = LockedDetector(detector) if detector is not None else None
@@ -499,15 +512,19 @@ def run(base_cfg, state: dict, cloud, *, once: bool, prepared_recorders,
                    cfg=base_cfg, stop=stop, name="recorder-check")
                if recorder_check is not None and not once else None)
 
+    def start_collector(unit):
+        # Keep the initialized unit visible to cleanup even if thread startup fails.
+        units.append(unit)
+        unit.collector.start()
+        if unit.credential_watch is not None:
+            unit.credential_watch.start()
+            core.log(
+                f"multi-recorder: {unit.cfg.recorder_display_name} login cannot be "
+                "read on this PC; it stays unverified until WatchLog Setup repairs it"
+            )
+
     try:
-        for unit in units:
-            unit.collector.start()
-            if unit.credential_watch is not None:
-                unit.credential_watch.start()
-                core.log(
-                    f"multi-recorder: {unit.cfg.recorder_display_name} login cannot be "
-                    "read on this PC; it stays unverified until WatchLog Setup repairs it"
-                )
+        build_worker_sets(prepared_recorders, state, cloud, stop, on_ready=start_collector)
         analytic.start()
 
         if once:

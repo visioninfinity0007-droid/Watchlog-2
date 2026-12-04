@@ -25,6 +25,18 @@ from __future__ import annotations
 
 import sys
 
+# The installer and updater frequently query the exact build identity. This
+# standalone invocation needs no recorder, configuration, cloud or AI imports.
+# Combined/invalid arguments still use the existing parser and dispatch.
+if __name__ == "__main__" and sys.argv[1:] == ["--version"]:
+    from wl_version import VERSION, BUILD_SHA, BUILD_CHANNEL
+    from recorder_limits import HIKVISION_STREAM_SLICE_SECONDS
+    print(VERSION)
+    print(f"build_sha={BUILD_SHA}")
+    print(f"build_channel={BUILD_CHANNEL}")
+    print(f"hikvision_stream_slice_seconds={HIKVISION_STREAM_SLICE_SECONDS}")
+    raise SystemExit(0)
+
 import analytics_agent as app
 import dahua_archive
 import hikvision_archive

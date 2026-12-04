@@ -255,11 +255,13 @@ def _run_sampler(tmp_path, monkeypatch, driver, seconds, poll_seconds=0.05):
     import json
     stop = threading.Event()
     polls = []
+    ready = threading.Event()
 
     class Cloud:
         def call(self, name, **kw):
             if name == "wl_agent_analytics_config":
                 polls.append(time.monotonic())
+                ready.set()
                 return {"changed": False, "multi_agent_enabled": False}
             return {}
 
@@ -301,6 +303,7 @@ def _run_sampler(tmp_path, monkeypatch, driver, seconds, poll_seconds=0.05):
         "agent_id": "agent", "agent_key": "key"}, detector, stop, {"ok": True}))
     worker.start()
     try:
+        assert ready.wait(10), "sampler failed to reach its first config poll within 10s"
         time.sleep(seconds)
     finally:
         stop.set()
