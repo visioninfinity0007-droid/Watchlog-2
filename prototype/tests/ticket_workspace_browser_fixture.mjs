@@ -22,7 +22,7 @@ try{
  const actor="44444444-4444-4444-8444-444444444444",site="22222222-2222-4222-8222-222222222222",other="33333333-3333-4333-8333-333333333333";
  const now=new Date().toISOString(),due=new Date(Date.now()+3600000).toISOString();
  let role="platform_owner",state="created",revision=1,assignee=null,alertRead=null;
- const writes=[],errors=[],unexpected=[],manualWrites=[],evidenceWrites=[],policyWrites=[],rosterWrites=[],loginAttempts=[];let shiftRow=null;let segmentRow=null;let rosterReadFailure=false;let rosterReceiptWrong=false;let failRefreshAfterCreate=false;let extra=null;let detailRequests=[];let extraEvidence=null;let policyAck=15;
+ const writes=[],errors=[],unexpected=[],manualWrites=[],evidenceWrites=[],policyWrites=[],rosterWrites=[],loginAttempts=[];let batchRows=[];let batchReceiptWrong=false;let shiftRow=null;let segmentRow=null;let rosterReadFailure=false;let rosterReceiptWrong=false;let failRefreshAfterCreate=false;let extra=null;let detailRequests=[];let extraEvidence=null;let policyAck=15;
  let deliveryPrefs={enabled:false,minimum_severity:"attention",quiet_start:null,quiet_end:null,timezone:"UTC",urgent_override:false},deliveryDevices=[],deliveryWrites=[],deliveryMode="ok",deliveryReadFailure=false;const device="66666666-6666-4666-8666-666666666666";
  const sites=[{site_id:site,site:"Main QA",tenant:"Fixture Company",role:"platform"},{site_id:other,site:"Second QA",tenant:"Fixture Company",role:"platform"}];
  const ticket=()=>({id:123,source_incident_id:456,severity:"critical",state,revision,assignee,ack_due_at:due,resolution_due_at:due});
@@ -41,13 +41,16 @@ try{
    const p=JSON.parse(q.postData||"{}");detailRequests.push(p);payload=p.p_site===site&&p.p_ticket==="9223372036854775807"?{id:p.p_ticket,site_id:site,title:"Historical fixture ticket",state:"closed",severity:"info",ack_due_at:due,resolution_due_at:due,updated_at:now}:null;
   }
   else if(key==="wl_monitoring_workspace"){
-   const p=JSON.parse(q.postData||"{}");if(rosterReadFailure){status=503;payload={message:"Fixture roster unavailable"};}else payload={site_id:p.p_site,role:role?"platform":"operator",open_tickets:p.p_site===site?1:0,ack_overdue:0,unresolved_tickets:p.p_site===site?[{id:123,state,severity:"critical",ack_due_at:due}]:[],shifts:p.p_site===site&&shiftRow?[{...shiftRow,segments:segmentRow?[segmentRow]:[],coverage_gaps:segmentRow?[]:[{from:shiftRow.starts_at,to:shiftRow.ends_at,planned:0,required:1}],current_declared_checkins:segmentRow?.checked_in_at&&!segmentRow.checked_out_at?1:0}]:[]};
+   const p=JSON.parse(q.postData||"{}");if(rosterReadFailure){status=503;payload={message:"Fixture roster unavailable"};}else payload={site_id:p.p_site,role:role?"platform":"operator",open_tickets:p.p_site===site?1:0,ack_overdue:0,unresolved_tickets:p.p_site===site?[{id:123,state,severity:"critical",ack_due_at:due}]:[],shifts:p.p_site===site?(batchRows.length?batchRows:shiftRow?[{...shiftRow,segments:segmentRow?[segmentRow]:[],coverage_gaps:segmentRow?[]:[{from:shiftRow.starts_at,to:shiftRow.ends_at,planned:0,required:1}],current_declared_checkins:segmentRow?.checked_in_at&&!segmentRow.checked_out_at?1:0}]:[]):[]};
   }
   else if(key==="wl_monitoring_shift_create"){
    const p=JSON.parse(q.postData||"{}");rosterWrites.push([key,p]);shiftRow={id:801,site_id:p.p_site,label:p.p_label,starts_at:p.p_start,ends_at:p.p_end,required_operators:p.p_required,escalation_note:p.p_escalation};payload=rosterReceiptWrong?{...shiftRow,site_id:other}:shiftRow;if(failRefreshAfterCreate)rosterReadFailure=true;
   }
   else if(key==="wl_monitoring_shift_repeat"){
    const p=JSON.parse(q.postData||"{}");rosterWrites.push([key,p]);const shifts=p.p_windows.map((w,i)=>({id:901+i,site_id:p.p_site,label:p.p_label,starts_at:w.from,ends_at:w.to,required_operators:p.p_required,escalation_note:p.p_escalation}));payload={site_id:p.p_site,shifts:rosterReceiptWrong?shifts.slice(0,1):shifts};if(!rosterReceiptWrong){shiftRow=shifts[0];segmentRow=null;}
+  }
+  else if(key==="wl_monitoring_assign_batch"){
+   const p=JSON.parse(q.postData||"{}");rosterWrites.push([key,p]);const segments=p.p_shift_ids.map((id,i)=>{const row=batchRows.find(s=>String(s.id)===id);return {id:String(990+i),shift_id:id,operator_id:p.p_operator,starts_at:row.starts_at,ends_at:row.ends_at,revision:1};});payload={site_id:p.p_site,segments:batchReceiptWrong?segments.slice(0,1):segments};if(!batchReceiptWrong)batchRows=batchRows.map(s=>({...s,segments:segments.filter(a=>a.shift_id===String(s.id))}));
   }
   else if(key==="wl_monitoring_shift_assign"){
    const p=JSON.parse(q.postData||"{}");rosterWrites.push([key,p]);segmentRow={id:802,shift_id:801,operator_id:p.p_operator,starts_at:p.p_start,ends_at:p.p_end,revision:1,currently_authorized:true};payload=segmentRow;
@@ -198,6 +201,11 @@ try{
  rosterReceiptWrong=false;await click("Load roster");check(await until("Create repeated shift requirements"),"repeat controls recover after reload");
  await click("Create repeated shift requirements");check(await until("Change saved. Review the refreshed roster"),"complete repeat receipt accepted");
  check(rosterWrites.at(-1)[0]==="wl_monitoring_shift_repeat"&&rosterWrites.at(-1)[1].p_site===site&&rosterWrites.at(-1)[1].p_windows.length===2,"exact repeat windows and site scope");
+ batchRows=[1,2].map((n)=>({id:910+n,site_id:site,label:"Batch fixture "+n,starts_at:new Date(Date.now()+n*3600000).toISOString(),ends_at:new Date(Date.now()+n*3600000+1800000).toISOString(),required_operators:1,escalation_note:"Contact supervisor",segments:[],coverage_gaps:[],current_declared_checkins:null}));
+ await click("Load roster");check(await until("Batch fixture 2"),"batch fixture requirements loaded");
+ async function fillBatch(){check(await ev("(()=>{const d=[...document.querySelectorAll('details')].find(x=>x.querySelector('summary')?.textContent.includes('Assign operator to multiple'));if(!d)return false;d.open=true;for(const c of d.querySelectorAll('input[type=checkbox]'))if(!c.checked)c.click();return true})()"),"select two future shifts");await change("Batch operator",actor);await change("Batch assignment reason","Fixture batch assignment");}
+ await fillBatch();batchReceiptWrong=true;await click("Assign selected shifts");check(await until("Write receipt not confirmed"),"partial assignment receipt rejected");
+ batchReceiptWrong=false;await click("Load roster");check(await until("Batch fixture 2"),"batch reload restored");await fillBatch();await click("Assign selected shifts");check(await until("Change saved. Review the refreshed roster"),"batch assignment receipt confirmed");check(rosterWrites.at(-1)[0]==="wl_monitoring_assign_batch"&&rosterWrites.at(-1)[1].p_site===site&&rosterWrites.at(-1)[1].p_shift_ids.join(',')==='911,912',"exact selected shift IDs");batchRows=[];
  // Delivery settings: synthetic account preferences and revocation, never provider transport.
  deliveryDevices=[{id:device,provider:"fixture",enabled:true,registered_at:now,invalidated_at:null}];
  await send("Page.navigate",{url:base+"/admin/tickets/?site="+site});check(await until("Revoke device"),"synthetic enrolled device visible");

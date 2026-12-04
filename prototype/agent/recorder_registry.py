@@ -442,6 +442,21 @@ def _stamped_site(path: Path) -> str | None:
     return site.strip() if isinstance(site, str) and site.strip() else None
 
 
+def _publish_registry(tmp: Path, path: Path) -> None:
+    # Windows readers and scanners may briefly hold a handle without delete sharing.
+    # Retain the serialized writer lock and the already validated staged file;
+    # never fall back to a non-atomic overwrite or delete the current registry.
+    deadline = time.monotonic() + 1.0
+    while True:
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError as exc:
+            if os.name != "nt" or getattr(exc, "winerror", None) not in (5, 32, 33) or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.05)
+
+
 @_serialized_write
 def save_registry(payload: dict, *, expected: dict | None = None) -> dict:
     if expected is not None and load_registry() != validate_registry(expected):
@@ -465,7 +480,7 @@ def save_registry(payload: dict, *, expected: dict | None = None) -> dict:
             os.fsync(handle.fileno())       # a power cut never publishes an empty registry
         # Prove the exact staged bytes parse and satisfy the schema before publish.
         validate_registry(json.loads(tmp.read_text(encoding="utf-8")))
-        os.replace(tmp, path)
+        _publish_registry(tmp, path)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise

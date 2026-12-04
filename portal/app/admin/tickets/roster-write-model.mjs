@@ -28,7 +28,19 @@ export function repeatWindows(start,end,count,days){
 function id(v){if(typeof v==="number")return Number.isSafeInteger(v)&&v>0?String(v):null;return typeof v==="string"&&/^[1-9]\d{0,18}$/.test(v)&&BigInt(v)<=9223372036854775807n?v:null;}
 function sameId(a,b){return id(a)!==null&&id(a)===id(b);}
 function instantEqual(a,b){return typeof a==="string"&&typeof b==="string"&&Number.isFinite(Date.parse(a))&&Date.parse(a)===Date.parse(b);}
+export function batchShiftSelection(shifts,selected){
+ if(!Array.isArray(selected)||selected.length<2||selected.length>14||new Set(selected).size!==selected.length)throw Error("Select 2 to 14 distinct future shifts.");
+ const windows=selected.map(k=>{const s=shifts.find(x=>sameId(x.id,k));if(!s||s.cancelled_at||!id(s.id)||!Number.isFinite(Date.parse(s.starts_at))||!Number.isFinite(Date.parse(s.ends_at))||Date.parse(s.starts_at)<=Date.now()||Date.parse(s.ends_at)<=Date.parse(s.starts_at))throw Error("Selected shift is unavailable or has started.");return {id:id(s.id),from:s.starts_at,to:s.ends_at};});
+ return windows;
+}
 export function confirmedRosterWrite(name,args,row,shiftId){
+ if(name==="wl_monitoring_assign_batch"){
+  const windows=shiftId;
+  if(row?.site_id!==args.p_site||!Array.isArray(windows)||!Array.isArray(args.p_shift_ids)||!Array.isArray(row.segments)||row.segments.length!==windows.length||args.p_shift_ids.length!==windows.length)return false;
+  const ids=row.segments.map(x=>id(x?.id));
+  return ids.every(Boolean)&&new Set(ids).size===ids.length&&new Set(row.segments.map(x=>id(x?.shift_id))).size===windows.length&&windows.every(w=>args.p_shift_ids.includes(w.id)&&confirmedRosterWrite("wl_monitoring_shift_assign",{p_shift:w.id,p_operator:args.p_operator,p_start:w.from,p_end:w.to},row.segments.find(x=>sameId(x.shift_id,w.id))));
+ }
+
  if(name==="wl_monitoring_shift_repeat"){
   if(row?.site_id!==args.p_site||!Array.isArray(args.p_windows)||!Array.isArray(row.shifts)||row.shifts.length!==args.p_windows.length)return false;
   const ids=row.shifts.map(x=>id(x?.id));

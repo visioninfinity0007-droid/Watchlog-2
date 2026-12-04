@@ -87,8 +87,9 @@ def test_a_planted_temp_file_cannot_hijack_the_registry_write():
         assert planted.read_text(encoding="utf-8") == "attacker-controlled"
         assert len(rr.recorders()) == 1
         leftovers = [p.name for p in rr.registry_path().parent.iterdir()
-                     if p.name not in ("recorders.json", "recorders.json.tmp", "Secrets")]
+                     if p.name not in ("recorders.json", "recorders.json.tmp", "Secrets", "recorders.lock")]
         assert leftovers == []
+        assert rr.registry_path().with_suffix(".lock").read_bytes() == b""
 
 
 def test_registry_owned_by_a_standard_user_is_untrusted(monkeypatch):
@@ -192,3 +193,41 @@ def test_one_shot_run_reports_an_unusable_registry_without_holding(monkeypatch):
         with pytest.raises(SystemExit, match="cannot be trusted or read"):
             analytics_agent.enhanced_cmd_run(_agent_cfg(env.root), {"agent_id": "a"},
                                              _NoCloud(), once=True)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows sharing violations")
+def test_atomic_publish_retries_transient_windows_sharing_violation(monkeypatch):
+    with _Env():
+        original = rr.save_registry(_one_row())
+        target = rr.registry_path()
+        before = target.read_bytes()
+        replace = rr.os.replace
+        calls = []
+        def transient(src, dst):
+            calls.append(src)
+            assert target.read_bytes() == before
+            if len(calls) == 1:
+                exc = PermissionError("fixture sharing violation")
+                exc.winerror = 32
+                raise exc
+            return replace(src, dst)
+        monkeypatch.setattr(rr.os, "replace", transient)
+        result = rr.save_registry(original)
+        assert len(calls) == 2 and calls[0] == calls[1] and rr.load_registry() == result
+        assert not list(target.parent.glob(".recorders.*.tmp"))
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows sharing violations")
+def test_persistent_sharing_violation_preserves_old_registry(monkeypatch):
+    with _Env():
+        original = rr.save_registry(_one_row())
+        target = rr.registry_path()
+        before = target.read_bytes()
+        def blocked(src, dst):
+            exc = PermissionError("fixture sharing violation")
+            exc.winerror = 5
+            raise exc
+        monkeypatch.setattr(rr.os, "replace", blocked)
+        with pytest.raises(PermissionError): rr.save_registry(original)
+        assert target.read_bytes() == before and rr.load_registry() == original
+        assert not list(target.parent.glob(".recorders.*.tmp"))
