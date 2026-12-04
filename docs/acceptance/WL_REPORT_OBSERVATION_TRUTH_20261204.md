@@ -1,0 +1,3 @@
+﻿# Customer report observation truth - 4 December 2026
+
+Missing or invalid coverage and unsupported measures remain unknown; explicit observed zero remains zero. Monthly observed subtotals exclude uncovered days and fail closed on missing measured values. No causal claim about why coverage was unavailable. 46 portal model tests (4 new), 37 report contract tests, manual production-mode portal build and full synthetic customer Chrome fixture passed (60 captures; no runtime exceptions or horizontal overflow). Captures not independently visually inspected. No new migration or production data changes.
