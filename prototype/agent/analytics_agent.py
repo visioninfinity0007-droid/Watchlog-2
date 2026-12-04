@@ -235,6 +235,14 @@ class FairSampler:
         self.next_due = {}
         self.last_global = 0.0
 
+    def poll_wait_seconds(self) -> float:
+        # Poll the scheduler more frequently than its inference budget permits.
+        # A fixed 100 ms loop cannot sustain the supported 15 fps ceiling, and
+        # quantizes short intervals even further when a camera is backed off.
+        # choose() remains the sole aggregate rate limiter. The lower bound is
+        # only a CPU guard for callers outside the supported config range.
+        return max(0.01, min(0.1, 0.5 / self.max_fps))
+
     def reset(self):
         self.next_due.clear()
         self.last_global = 0.0
@@ -891,7 +899,7 @@ def analytics_worker(cfg: Config, state: dict, detector,
                 except OSError as error:
                     core.log(f"analytics: status write failed: {error}")
 
-            stop.wait(0.1)
+            stop.wait(sampler.poll_wait_seconds() if plan and detector is not None else 0.1)
     finally:
         drivers.close_all()
         try:
