@@ -1,0 +1,5 @@
+﻿# WL28 repeated shift requirements - 4 December 2026
+
+Supervisors can preview and create 2-14 explicit daily or weekly local-time shift windows. The browser converts each civil date individually, rejecting ambiguous/nonexistent times. The new RPC holds the same site lock as single-shift creation and calls the existing validated writer in one transaction. Overlaps, duplicates, invalid timestamps, role denial and failed later rows do not leave partial requirements. All returned IDs and requested windows are checked by the UI; individual audit rows are retained.
+
+Manual acceptance: 40 portal model tests, all 12 isolated PostgreSQL 17.6 suites (304 counted checks plus five suites), 284 migration lint, production-mode fixture portal build and synthetic Chrome ticket/roster/delivery workflows passed. Browser rejected a partial repeat receipt, recovered by explicit reload and confirmed a complete receipt. Desktop/mobile overflow and runtime checks passed; screenshots not independently visually inspected. No real roster or production data changed. Persistent recurring operator templates, cross-site workload planning and physical shift acceptance remain open.

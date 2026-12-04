@@ -87,6 +87,25 @@ def main():
    auth(sup,cancel,future["id"],"cancel future fixture")
    assert view(sup)["shifts"][1]["cancelled_at"]
    assert one("select count(*) from monitoring_shift_history where shift_id=%s",h["id"])>=8
+   repeat="select wl_monitoring_shift_repeat(%s,%s,%s,%s,%s,%s)"
+   def window(st,en):return {"from":st.isoformat(timespec="milliseconds").replace("+00:00","Z"),"to":en.isoformat(timespec="milliseconds").replace("+00:00","Z")}
+   from datetime import timezone
+   base=now.astimezone(timezone.utc)+timedelta(days=3)
+   wins=[window(base+timedelta(days=i),base+timedelta(days=i,hours=2)) for i in range(2)]
+   def batch(uid,sid,windows,denied=False,role="authenticated"):
+    return auth(uid,repeat,sid,"Repeated",Jsonb(windows),2,"Contact duty supervisor","approved repeated plan",denied=denied,role=role)
+   batch(owner,site,wins,denied=True);batch(relief,site,wins,denied=True);batch(sup,siteb,wins,denied=True);batch(sup,site,wins,denied=True,role="anon")
+   before=one("select count(*) from monitoring_shifts")
+   batch(sup,site,[wins[0],wins[0]],denied=True)
+   assert one("select count(*) from monitoring_shifts")==before
+   batch(sup,site,[wins[0],{"from":"invalid","to":"invalid"}],denied=True)
+   assert one("select count(*) from monitoring_shifts")==before
+   receipt=batch(sup,site,wins);assert receipt["site_id"]==str(site) and len(receipt["shifts"])==2
+   assert one("select count(*) from monitoring_shifts")==before+2
+   for row in receipt["shifts"]:assert one("select count(*) from monitoring_shift_history where shift_id=%s and action='create_shift'",row["id"])==1
+   batch(sup,site,wins,denied=True)
+   assert one("select count(*) from monitoring_shifts")==before+2
+   print("PASS: atomic recurring requirements, role/scope, duplicate and malformed rollback, audit receipts")
    print("PASS: scoped supervisor roster, cross-site overlap, planned gaps, explicit check-ins, stale revisions, unresolved ticket handover, independent acceptance, administrative release, revocation and cancellation")
   finally:conn.rollback()
 if __name__=="__main__":main()

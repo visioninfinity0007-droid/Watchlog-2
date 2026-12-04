@@ -46,6 +46,9 @@ try{
   else if(key==="wl_monitoring_shift_create"){
    const p=JSON.parse(q.postData||"{}");rosterWrites.push([key,p]);shiftRow={id:801,site_id:p.p_site,label:p.p_label,starts_at:p.p_start,ends_at:p.p_end,required_operators:p.p_required,escalation_note:p.p_escalation};payload=rosterReceiptWrong?{...shiftRow,site_id:other}:shiftRow;if(failRefreshAfterCreate)rosterReadFailure=true;
   }
+  else if(key==="wl_monitoring_shift_repeat"){
+   const p=JSON.parse(q.postData||"{}");rosterWrites.push([key,p]);const shifts=p.p_windows.map((w,i)=>({id:901+i,site_id:p.p_site,label:p.p_label,starts_at:w.from,ends_at:w.to,required_operators:p.p_required,escalation_note:p.p_escalation}));payload={site_id:p.p_site,shifts:rosterReceiptWrong?shifts.slice(0,1):shifts};if(!rosterReceiptWrong){shiftRow=shifts[0];segmentRow=null;}
+  }
   else if(key==="wl_monitoring_shift_assign"){
    const p=JSON.parse(q.postData||"{}");rosterWrites.push([key,p]);segmentRow={id:802,shift_id:801,operator_id:p.p_operator,starts_at:p.p_start,ends_at:p.p_end,revision:1,currently_authorized:true};payload=segmentRow;
   }
@@ -189,6 +192,12 @@ try{
  rosterReceiptWrong=false;await click("Load roster");check(await until("Create shift requirement"),"explicit refresh restores write controls");
  await fillShift();failRefreshAfterCreate=true;await click("Create shift requirement");check(await until("Change saved; roster refresh failed"),"confirmed write with failed refresh distinguished");check(!await ev("document.body.innerText.includes('Create shift requirement')"),"failed refresh leaves write controls unavailable");
  failRefreshAfterCreate=false;rosterReadFailure=false;await click("Load roster");check(await until("Fixture Receipt Shift"),"successful recovery read shows saved record");
+ await fillShift();await change("Occurrences (including first)","2");await change("Repeat cadence","7");
+ check(await until("All listed requirements are saved together"),"repeat plan preview rendered");
+ rosterReceiptWrong=true;await click("Create repeated shift requirements");check(await until("Write receipt not confirmed"),"partial repeat receipt rejected");
+ rosterReceiptWrong=false;await click("Load roster");check(await until("Create repeated shift requirements"),"repeat controls recover after reload");
+ await click("Create repeated shift requirements");check(await until("Change saved. Review the refreshed roster"),"complete repeat receipt accepted");
+ check(rosterWrites.at(-1)[0]==="wl_monitoring_shift_repeat"&&rosterWrites.at(-1)[1].p_site===site&&rosterWrites.at(-1)[1].p_windows.length===2,"exact repeat windows and site scope");
  // Delivery settings: synthetic account preferences and revocation, never provider transport.
  deliveryDevices=[{id:device,provider:"fixture",enabled:true,registered_at:now,invalidated_at:null}];
  await send("Page.navigate",{url:base+"/admin/tickets/?site="+site});check(await until("Revoke device"),"synthetic enrolled device visible");
