@@ -18,10 +18,22 @@ export function rosterRange(start,end,maxHours){
  if(duration<=0||duration>maxHours*3600000)throw Error("Choose an end after the start, within "+maxHours+" hours.");
  return {from,to};
 }
+// Repeat civil dates, not elapsed 24-hour instants: retain the selected local wall time.
+export function repeatWindows(start,end,count,days){
+ if(!Number.isInteger(count)||count<2||count>14||![1,7].includes(days))throw Error("Choose 2 to 14 daily or weekly shifts.");
+ rosterRange(start,end,24);
+ function advance(v,n){const d=new Date(v+"Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,16);}
+ return Array.from({length:count},(_,i)=>rosterRange(advance(start,i*days),advance(end,i*days),24));
+}
 function id(v){if(typeof v==="number")return Number.isSafeInteger(v)&&v>0?String(v):null;return typeof v==="string"&&/^[1-9]\d{0,18}$/.test(v)&&BigInt(v)<=9223372036854775807n?v:null;}
 function sameId(a,b){return id(a)!==null&&id(a)===id(b);}
 function instantEqual(a,b){return typeof a==="string"&&typeof b==="string"&&Number.isFinite(Date.parse(a))&&Date.parse(a)===Date.parse(b);}
 export function confirmedRosterWrite(name,args,row,shiftId){
+ if(name==="wl_monitoring_shift_repeat"){
+  if(row?.site_id!==args.p_site||!Array.isArray(args.p_windows)||!Array.isArray(row.shifts)||row.shifts.length!==args.p_windows.length)return false;
+  const ids=row.shifts.map(x=>id(x?.id));
+  return ids.every(Boolean)&&new Set(ids).size===ids.length&&row.shifts.every((s,i)=>confirmedRosterWrite("wl_monitoring_shift_create",{...args,p_start:args.p_windows[i].from,p_end:args.p_windows[i].to},s));
+ }
  if(name==="wl_monitoring_shift_cancel")return row===true;
  if(!row||typeof row!=="object"||!id(row.id))return false;
  if(name==="wl_monitoring_shift_create")return row.site_id===args.p_site&&row.label===args.p_label.trim()&&row.required_operators===args.p_required&&row.escalation_note===args.p_escalation.trim()&&instantEqual(row.starts_at,args.p_start)&&instantEqual(row.ends_at,args.p_end);

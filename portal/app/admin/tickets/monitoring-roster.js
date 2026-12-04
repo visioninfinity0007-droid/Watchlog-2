@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from "react";
 import {supabase,say} from "../../../lib/supabase";
 import styles from "../admin.module.css";
-import {localMinute as local,rosterRange,confirmedRosterWrite} from "./roster-write-model.mjs";
+import {localMinute as local,rosterRange,repeatWindows,confirmedRosterWrite} from "./roster-write-model.mjs";
 
 const fmt=v=>v?new Date(v).toLocaleString():"Not recorded";
 const defaultWindow=()=>({from:local(Date.now()-12*3600000),to:local(Date.now()+36*3600000)});
@@ -16,6 +16,9 @@ export default function MonitoringRoster({site,role,identity,assignees=[]}){
  const [window,setWindow]=useState(defaultWindow),[data,setData]=useState(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [shift,setShift]=useState(null),[segment,setSegment]=useState(null),[action,setAction]=useState(""),[reason,setReason]=useState(""),[checklist,setChecklist]=useState(initialChecklist),[tickets,setTickets]=useState([]);
  const [create,setCreate]=useState({label:"",start:"",end:"",required:"1",escalation:"",reason:""});
+ const [repeat,setRepeat]=useState({count:"1",days:"1"});
+ let repeatPreview=null,repeatError="";
+ if(Number(repeat.count)>1){try{repeatPreview=repeatWindows(create.start,create.end,Number(repeat.count),Number(repeat.days));}catch(e){repeatError=e.message;}}
  const [assign,setAssign]=useState({operator:"",start:"",end:"",reason:""}),[cancelReason,setCancelReason]=useState("");
  const live=useRef(true),seq=useRef(0),writeLock=useRef(false);
  const selected=data?.shifts?.find(s=>String(s.id)===String(shift)),a=selected?.segments?.find(s=>String(s.id)===String(segment));
@@ -91,10 +94,12 @@ export default function MonitoringRoster({site,role,identity,assignees=[]}){
      {new Date(selected.starts_at)>new Date()&&<form className={styles.form} onSubmit={e=>{e.preventDefault();save("wl_monitoring_shift_cancel",{p_shift:String(selected.id),p_reason:cancelReason});}}><label className={styles.field}>Cancel future shift reason<input required minLength={4} maxLength={2000} value={cancelReason} onChange={e=>setCancelReason(e.target.value)}/></label><button disabled={busy}>Cancel future shift</button></form>}
     </>}
    </div>}
-   {supervisor&&<div style={{marginTop:16}}><h3>New shift requirement</h3><form className={styles.form} onSubmit={e=>{e.preventDefault();timedWrite("wl_monitoring_shift_create",{p_site:site,p_label:create.label,p_required:Number(create.required),p_escalation:create.escalation,p_reason:create.reason},create.start,create.end);}}>
+   {supervisor&&<div style={{marginTop:16}}><h3>New shift requirement</h3><form className={styles.form} onSubmit={e=>{e.preventDefault();const args={p_site:site,p_label:create.label,p_required:Number(create.required),p_escalation:create.escalation,p_reason:create.reason};if(Number(repeat.count)===1)timedWrite("wl_monitoring_shift_create",args,create.start,create.end);else if(repeatPreview)save("wl_monitoring_shift_repeat",{...args,p_windows:repeatPreview});else setError(repeatError||"Invalid repeat plan.");}}>
     <label className={styles.field}>Shift label<input required minLength={2} maxLength={80} value={create.label} onChange={e=>setCreate({...create,label:e.target.value})}/></label>
     <div className={styles.formGrid}><label className={styles.field}>Shift starts<input type="datetime-local" required value={create.start} onChange={e=>setCreate({...create,start:e.target.value})}/></label><label className={styles.field}>Shift ends<input type="datetime-local" required value={create.end} onChange={e=>setCreate({...create,end:e.target.value})}/></label><label className={styles.field}>Required operators<input required type="number" min="1" max="20" value={create.required} onChange={e=>setCreate({...create,required:e.target.value})}/></label></div>
-    <label className={styles.field}>Escalation contact / procedure<input required minLength={4} maxLength={240} value={create.escalation} onChange={e=>setCreate({...create,escalation:e.target.value})}/></label><label className={styles.field}>Plan approval reason<input required minLength={4} maxLength={2000} value={create.reason} onChange={e=>setCreate({...create,reason:e.target.value})}/></label><button disabled={busy}>Create shift requirement</button>
+    <label className={styles.field}>Escalation contact / procedure<input required minLength={4} maxLength={240} value={create.escalation} onChange={e=>setCreate({...create,escalation:e.target.value})}/></label><label className={styles.field}>Plan approval reason<input required minLength={4} maxLength={2000} value={create.reason} onChange={e=>setCreate({...create,reason:e.target.value})}/></label><div className={styles.formGrid}><label className={styles.field}>Occurrences (including first)<input type="number" min="1" max="14" required value={repeat.count} onChange={e=>setRepeat({...repeat,count:e.target.value})}/></label><label className={styles.field}>Repeat cadence<select value={repeat.days} onChange={e=>setRepeat({...repeat,days:e.target.value})}><option value="1">Daily</option><option value="7">Weekly</option></select></label></div>
+    {Number(repeat.count)>1&&<><p>All listed requirements are saved together or none are saved. Dates must be within 90 days; overlapping requirements are rejected. Assign operators separately. Load each relevant roster window after saving.</p>{repeatError?<p role="alert">{repeatError}</p>:<div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>Start</th><th>End</th></tr></thead><tbody>{repeatPreview?.map(w=><tr key={w.from}><td>{fmt(w.from)}</td><td>{fmt(w.to)}</td></tr>)}</tbody></table></div>}</>}
+    <button disabled={busy||(Number(repeat.count)!==1&&!repeatPreview)}>{Number(repeat.count)>1?"Create repeated shift requirements":"Create shift requirement"}</button>
    </form></div>}
   </>}
  </section>;
