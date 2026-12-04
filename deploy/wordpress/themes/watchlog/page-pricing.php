@@ -55,6 +55,28 @@ $signup = esc_url(watchlog_signup_url());
   </div>
 </section>
 
+<section class="surface" aria-labelledby="wl-scenario-heading">
+  <div class="wrap">
+    <div class="card" style="max-width:54rem;margin-inline:auto">
+      <h2 id="wl-scenario-heading">Plan a custom deployment</h2>
+      <p>Model your own monthly budget using a hypothetical per-camera rate and an optional per-site analytics allowance. This is not a published plan, quote, discount or payment amount. Current standard plans above remain unchanged; custom pricing requires an approved quote.</p>
+      <form id="wl-pricing-scenario" novalidate>
+        <div class="grid g2" style="gap:1rem">
+          <label>Number of sites <input name="sites" type="number" min="1" max="1000" step="1" value="1" required style="display:block;width:100%"></label>
+          <label>Cameras per site (same for each site) <input name="cameras" type="number" min="1" max="300" step="1" value="8" required style="display:block;width:100%"></label>
+          <label>Hypothetical PKR per camera / month <input name="rate" type="number" min="0.01" max="9999999.99" step="0.01" placeholder="Enter your planning rate" required style="display:block;width:100%"></label>
+          <label>Additional analytics allowance, PKR per site / month <input name="extra" type="number" min="0" max="9999999.99" step="0.01" value="0" required style="display:block;width:100%"></label>
+        </div>
+        <p data-estimate role="status" aria-live="polite" style="margin-top:1rem">Enter your own planning rate to calculate an estimate.</p>
+        <p>Taxes, hardware, setup, usage and negotiated terms are excluded. The camera limit is a calculator input bound, not a supported capacity claim.</p>
+        <button type="submit" class="btn btn-secondary">Calculate estimate</button>
+        <a class="btn btn-primary" href="<?php echo watchlog_url('contact'); ?>">Request a quote</a>
+      </form>
+      <noscript>Enable JavaScript to calculate a scenario, or contact us for a quote.</noscript>
+    </div>
+  </div>
+</section>
+
 <section class="surface-cool">
   <div class="wrap">
     <div class="sec-head center"><span class="eyebrow">Billing &amp; payment</span><h2>What happens before and after payment.</h2></div>
