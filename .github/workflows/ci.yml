@@ -50,7 +50,7 @@ jobs:
       - name: Ticket delivery worker (offline fixtures)
         run: python -m pytest prototype/tests/test_ticket_delivery.py -q
       - name: Warehouse integration contract (offline fixtures)
-        run: python -m pytest prototype/tests/test_warehouse_integration.py -q
+        run: python -m pytest prototype/tests/test_warehouse_integration.py prototype/tests/test_pos_integration.py -q
       - name: WordPress PHP syntax
         run: |
           php -l deploy/wordpress/themes/watchlog/front-page.php
