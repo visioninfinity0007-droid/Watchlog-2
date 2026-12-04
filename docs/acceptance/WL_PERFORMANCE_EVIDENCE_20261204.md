@@ -1,0 +1,5 @@
+﻿# Frozen performance evidence integrity - 4 December 2026
+
+The timing gate now requires the complete eight-phase installer-child lifecycle, finite ordered phase timestamps inside the measured run, and no partial samples from failed runs. It uses monotonic wall duration and preserves each valid phase offset. Artifact sizes and SHA-256 hashes are recorded and verified before/after measurement. Missing or changed artifacts, failed launches and timeouts fail the report. Existing timing budgets are unchanged.
+
+Local regression: 77 passed, one Qt-dependent test skipped in the test environment; separate actual Qt source lifecycle in the unchanged locked UI environment passed all eight phases. That heavily loaded source run took 146.42 seconds (first visible 126.04 seconds); a later machine snapshot had about 0.75 GiB free of 11.9 GiB physical RAM. This is not a frozen performance pass or proof of the cause of earlier timing failures. Final focused gate regression after timeout/missing-artifact handling: 10 passed, one Qt-dependent test skipped. Previous frozen failures retained. No production changes.
