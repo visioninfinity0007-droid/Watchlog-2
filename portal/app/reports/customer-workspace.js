@@ -4,6 +4,7 @@ import RichText from "../rich-text";
 import {withSite} from "../site-context";
 import {supabase,say} from "../../lib/supabase";
 import useReport from "./use-report";
+import {dayObservation,observedCount,observedPeriodSum} from "./report-observation-model.mjs";
 import {frozenBusinessMeasurements} from "./frozen-business-measurements.mjs";
 import UnifiedRestaurantReport from "./unified-restaurant-report";
 import IndustryPeriod from "../owner/industry-period";
@@ -54,23 +55,21 @@ function OfficeDayReport({data,periodLabel,title="Operations",dayNoun="working d
   const office=data.office||{},attn=data.attention||{},bounds=data.day_boundaries||{};
   const neutral=profile&&profile.key!=="office"?siteNeutralDay(data,siteDay):null;
   const byArea=neutral?neutral.byArea:(office.by_area||[]),restricted=data.restricted||[];
-  const activity=neutral?neutral.activity:Number(office?.coverage?.person_events||0);
-  const afterHours=Number(data?.after_hours?.count??(neutral?0:office.after_hours_total)??0);
+  const {coverage:covR,activity,afterHours}=dayObservation(data,neutral);
   const restrictedEpisodes=restricted.reduce((n,x)=>n+Number(x.episodes||0),0);
   const peak=neutral?neutral.peak:(office?.peak_hour?.hour==null?null:{hour:office.peak_hour.hour,count:office.peak_hour.count,unit:"times seen"});
   const verifiedStart=Boolean(siteDay?.opening?.verified);
   // 0191: with business hours, first/last activity and after-hours come from person detections within them.
   const hoursModel=bounds.model==="working_hours_detections";
   // Nothing monitored -> no counts at all: a 0 here would read as "verified quiet day".
-  const covR=num(data?.coverage?.coverage_ratio??office?.monitoring_coverage?.coverage_ratio);
-  const unmonitored=covR!=null&&covR<=0;
-  const afterKnown=!unmonitored&&data?.after_hours?.count!==null;
+  const unmonitored=covR===0;
+  const afterKnown=afterHours!==null;
   return <Section title={title} note={periodLabel+" · "+(neutral?neutral.activityNote:"the same person can be seen many times")}>
-    {unmonitored&&<p className="ow-muted" style={{fontSize:13,margin:"0 0 10px"}}>Not monitored: the WatchLog computer at the site was offline, so no activity could be checked for this {dayNoun}.</p>}
+    {unmonitored&&<p className="ow-muted" style={{fontSize:13,margin:"0 0 10px"}}>Not monitored: no coverage was confirmed for this {dayNoun}.</p>}
     <Metrics items={[
-      {value:unmonitored?null:fmtN(activity),label:neutral?neutral.activityLabel:"Times people were seen",note:neutral?neutral.activityNote:"the same person can be seen many times",primary:true,unknown:"Not monitored"},
+      {value:activity===null?null:fmtN(activity),label:neutral?neutral.activityLabel:"Times people were seen",note:neutral?neutral.activityNote:"the same person can be seen many times",primary:true,unknown:unmonitored?"Not monitored":"Not verified"},
       {value:afterKnown?fmtN(afterHours):null,label:hoursModel?"Seen after hours":"Seen after hours",note:hoursModel?"times people were seen outside working hours":data?.after_hours?.verified===false&&afterKnown?"monitored time only":"outside configured hours",unknown:unmonitored?"Not monitored":"Not verified"},
-      {value:peak?String(peak.hour).padStart(2,"0")+":00":null,label:"Peak activity hour",note:peak&&peak.count!=null?fmtN(peak.count)+" "+peak.unit:undefined,unknown:"Not observed"},
+      {value:covR>0&&peak?String(peak.hour).padStart(2,"0")+":00":null,label:"Peak activity hour",note:covR>0&&peak&&peak.count!=null?fmtN(peak.count)+" "+peak.unit:undefined,unknown:"Not observed"},
       {value:bounds.opening_at||null,label:hoursModel?"First activity in working hours":verifiedStart?"Opening activity":"First observed activity",note:hoursModel?"first person seen after opening":verifiedStart?"earlier part of the day verified":"not proof of the operating start",unknown:"Not observed"},
       {value:bounds.closing_at||null,label:hoursModel?"Last activity in working hours":"Last observed activity",note:hoursModel?"last person seen before closing":undefined,unknown:"Not observed"},
     ]}/>
@@ -90,7 +89,7 @@ function OfficePeriodReport({data,days,profile}){
   const comparable=observed>=minimum&&prevObserved>=minimum;
   const series=daily.map(d=>{const seen=Number(d.coverage_ratio||0)>0;return{label:days===7?dayShort(d.date):shortDate(d.date).replace(/ .*/,""),value:seen&&num(d[m.key])!=null?Number(d[m.key]):null,gap:!seen||num(d[m.key])==null,prev:!d.working_day&&seen,title:d.date+": "+(seen?fmtN(d[m.key])+" · "+m.note:"not observed")}});
   const working=daily.filter(x=>x.working_day),nonWorking=daily.filter(x=>!x.working_day);
-  const sum=(rows,key)=>rows.reduce((n,x)=>n+Number(x[key]||0),0);
+  const sum=observedPeriodSum;
   return <>
     <Section title="What changed" note={(days===7?"Last 7 completed "+dayNoun+"s":"Last 30 completed days")+" vs the previous period"}>
       <div className="ow-grid2">
@@ -111,12 +110,12 @@ function OfficePeriodReport({data,days,profile}){
     </Section>}
     <Section title="Period totals">
       <Metrics items={[
-        {value:fmtN(s.incidents_total),label:"Items to check",note:Number(s.critical_total||0)?fmtN(s.critical_total)+" serious":"none serious"},
-        {value:fmtN(s.after_hours_total),label:"Seen after hours",note:"times people were seen outside working hours"},
-        {value:fmtN(s[m.key]),label:m.label,note:m.note},
-        days===30?{value:fmtN(sum(working,m.key)),label:"On "+dayNoun+"s",note:working.length+" "+dayNoun+"s"}:{value:coverageLabel(s.avg_coverage_ratio),label:"Average coverage"},
+        {value:observed>0&&observedCount(s.incidents_total)!==null?fmtN(s.incidents_total):null,label:"Items to check",note:observedCount(s.critical_total)===null||observed<=0?"Not verified":s.critical_total?fmtN(s.critical_total)+" serious":"none serious"},
+        {value:observed>0&&observedCount(s.after_hours_total)!==null?fmtN(s.after_hours_total):null,label:"Seen after hours",note:"times people were seen outside working hours"},
+        {value:observed>0&&observedCount(s[m.key])!==null?fmtN(s[m.key]):null,label:m.label,note:m.note},
+        days===30?{value:sum(working,m.key)===null?null:fmtN(sum(working,m.key)),label:"On "+dayNoun+"s",note:working.length+" "+dayNoun+"s"}:{value:coverageLabel(s.avg_coverage_ratio),label:"Average coverage"},
         // 0206 audit: on a day the site does not work every sighting is after hours, so show those, not a 0.
-        ...(days===30?[{value:fmtN(sum(nonWorking,"after_hours_count")),label:"Seen on other days",note:nonWorking.length+" days · counted as after hours"}]:[]),
+        ...(days===30?[{value:sum(nonWorking,"after_hours_count")===null?null:fmtN(sum(nonWorking,"after_hours_count")),label:"Seen on other days",note:nonWorking.length+" days · counted as after hours"}]:[]),
       ]}/>
     </Section>
   </>;
