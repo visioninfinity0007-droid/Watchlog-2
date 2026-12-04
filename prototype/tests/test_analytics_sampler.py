@@ -46,6 +46,16 @@ class FairSamplerTests(unittest.TestCase):
         fourth = sampler.choose(plan, 11.5)
         self.assertEqual(["2", "3", "4"], [second[0], third[0], fourth[0]])
 
+    def test_poll_cadence_tracks_budget_without_changing_cap(self):
+        self.assertEqual(FairSampler(4).poll_wait_seconds(), 0.1)
+        for fps in (10, 15, 30):
+            sampler = FairSampler(fps)
+            self.assertLess(sampler.poll_wait_seconds(), 1 / fps)
+            plan = [("1", 0.01), ("2", 0.01)]
+            self.assertIsNotNone(sampler.choose(plan, 10.0))
+            self.assertIsNone(sampler.choose(plan, 10.0 + sampler.poll_wait_seconds()))
+            self.assertIsNotNone(sampler.choose(plan, 10.0 + 1.01 / fps))
+
     def test_capacity_limited_status_is_explicit(self):
         sampler = FairSampler(1.0)
         plan = [(str(i), 1.0) for i in range(8)]
