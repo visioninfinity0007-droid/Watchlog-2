@@ -1,0 +1,3 @@
+﻿# WL14 provisional custom pricing scenario - 4 December 2026
+
+A website planning calculator accepts number of sites, equal cameras per site, user-entered hypothetical PKR/camera/month and optional analytics allowance per site/month. The draft 1,230 example is tested but deliberately not set as a published default. Uses integer minor units and bounded numeric input; no checkout, plan, invoice or billing changes. Existing Starter/Growth prices and contact-only Enterprise unchanged. A real quote, negotiated tiers, tax, hardware and capacity require separate approval. Three calculator tests, PHP syntax, existing pricing alignment and 26 public claims checks passed. No live WordPress deployment or visual browser acceptance performed.
