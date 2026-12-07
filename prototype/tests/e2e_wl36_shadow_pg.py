@@ -276,6 +276,21 @@ assert.equal(frozenBusinessMeasurements({...snapshot,report_date:'2020-01-01'},b
             check(denied("select count(*) from wl36_customer_releases"),"release internals not readable directly")
             snap=one("select wl_my_report_snapshot(%s,%s)",site,day)
             check(snap["report_id"]==release["report_id"] and snap["payload"]["business_measurements"]==bm,"existing customer report RPC serves identical frozen measurements")
+            import sys
+            from pathlib import Path
+            sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"reporter"))
+            from report_metrics import headline_metrics,measurement_lines
+            from intelligence_pdf import render_html,render_pdf_html
+            from intelligence_whatsapp import render_whatsapp
+            payload=snap["payload"]
+            check(headline_metrics(payload)["incidents_total"] is None,"released qualitative concerns never imply a numeric incident total")
+            lines=measurement_lines(payload)
+            check(len(lines)==2,"both frozen measurement rows retained in delivery")
+            for renderer in (render_html,render_pdf_html,render_whatsapp):
+                body=renderer(payload)
+                check(all(x in body for x in lines),"actual published receipt measurement parity: "+renderer.__name__)
+                check("Reception view requires follow-up." in body and "Reception occupancy observed." in body and "No concern recorded" not in body,"actual published receipt preserves concern and operating observation: "+renderer.__name__)
+
             room=one("select wl_my_room_occupancy_v2(%s,%s)",site,day)
             room_hours=list(room["rooms"][0]["hours"].values())
             check(room["source"]=="wl36" and len(room["hour_slots"])==11 and len(room_hours)==1,"existing dashboard reads released hourly source; quarters are not hours")

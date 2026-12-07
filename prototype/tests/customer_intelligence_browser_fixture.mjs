@@ -110,7 +110,27 @@ try{
  let visitRows=[],visitClosed=false;
  const visitFixture=p=>{const d=p.p_date||visitDate,isCurrent=d===visitDate;return {schema:"visit-day-v1",site_id:site,date:d,active_date:visitDate,timezone:"Asia/Karachi",calendar_state:"scheduled",calendar_phase:isCurrent?"partial":"completed",calendar_source:"approved_calendar",status:isCurrent?"provisional":visitClosed?"closed":"awaiting_close",can_register:isCurrent,can_close:!isCurrent&&!visitClosed,records:isCurrent?visitRows:[],recorded_visits:isCurrent?visitRows.length:0,open_visits:isCurrent?visitRows.filter(r=>!r.departed_at).length:0,attendance_status:"not_integrated",completeness:visitClosed?"reviewed":null,closed_at:visitClosed?now:null};};
  fixtures.wl_my_visit_day=visitFixture;
- if(process.env.WL_RATES_ONLY==="1"){
+ if(process.env.WL_REPORT_TRUTH_ONLY==="1"){
+  industry="office";let malformed=false,contradiction=false;
+  fixtures.wl_my_site_context=sc;
+  fixtures.wl_my_report_snapshot=p=>({report_id:report,site_id:site,report_date:p.p_date,payload:{schema:"daily_intelligence.v4",meta:{site_id:site,date:p.p_date},wl36_source:{status:"provisional"},review_completeness:{schema:"review-completeness-v1",status:"provisional"},business_measurements:{schema:"business-measurements-v1",site_id:malformed?"foreign":site,date:p.p_date,measurements:[{key:"peak",label:"Peak people seen at once - Reception",value:0,unit:"people in one view",denominator:2,denominator_unit:"qualified observations"}],coverage:{known:false,coverage_ratio:null}},coverage:{coverage_ratio:null},incidents:[{title:"Recorded concern",body:"Door obstruction observed",severity:"warning"}],site_insights:[{title:"Saved operating observation",body:"Reception activity observed"}],...(contradiction?{attention:{incidents_total:0}}:{})}});
+  const url="/reports/?view=yesterday&date=2026-11-25&site="+site;
+  await nav(url,"Incident total not verified.");
+  check(await until("Door obstruction observed"),"saved concern text");
+  check(await until("Reception activity observed"),"saved observation text");
+  check(await until("0 people in one view"),"qualified zero retained");
+  check(await until("Coverage not verified"),"unknown coverage retained");
+  check(!await ev('document.body.innerText.includes("No concern recorded")'),"no false clear state");
+  await capture("report-unknown-incidents");
+  contradiction=true;await nav(url+"&qa=contradiction","Incident total and recorded concerns differ.");await capture("report-conflicting-count");
+  malformed=true;await nav(url+"&qa=scope","Saved report measurements could not be verified.");
+  check(!await ev('document.body.innerText.includes("Peak people seen at once - Reception")||document.body.innerText.includes("Door obstruction observed")'),"invalid report scope does not expose saved contents or substitute source");
+  await capture("report-invalid-scope");
+  malformed=false;contradiction=false;await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await nav(url+"&qa=mobile","Incident total not verified.");await capture("report-mobile");
+  check(runtimeErrors.length===0,"no runtime exceptions");check(unexpectedRequests.length===0,"all RPCs configured: "+JSON.stringify(unexpectedRequests));check(shots.every(s=>s.width<=s.viewport+1),"no horizontal overflow");
+  await writeFile(join(dir,"audit.json"),JSON.stringify({shots,runtimeErrors,unexpectedRequests},null,2));console.log("REPORT TRUTH ACCEPTANCE",shots.length,dir);
+ }else if(process.env.WL_RATES_ONLY==="1"){
   let cards=[],proposals=[],writes=0;
   const id="77777777-7777-4777-8777-777777777777",qid="88888888-8888-4888-8888-888888888888",camera={...cams[0],channel:"1",configured:true,analytics_enabled:true};
   fixtures.wl_platform_me={role:"platform_owner",email:"fixture@example.invalid"};

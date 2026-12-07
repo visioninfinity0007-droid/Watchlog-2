@@ -6,7 +6,7 @@ import {supabase,say} from "../../lib/supabase";
 import {VisualKpis,VisualBars,VisualPanel} from "../owner/dashboard-visuals";
 import useReport from "./use-report";
 import {dayObservation,observedCount,observedPeriodSum} from "./report-observation-model.mjs";
-import {frozenBusinessMeasurements} from "./frozen-business-measurements.mjs";
+import {frozenBusinessMeasurements,savedConcernStatus,requiresFrozenReport} from "./frozen-business-measurements.mjs";
 import UnifiedRestaurantReport from "./unified-restaurant-report";
 import IndustryPeriod from "../owner/industry-period";
 import {deriveSiteDay,eligible,askQuestions,acceptPeriod,periodMeasure,periodAreas} from "../owner/site-profiles";
@@ -325,7 +325,7 @@ function CustomMetrics({items}){
 }
 
 function FrozenBusinessReport({snapshot,siteId,measurements,windowData}){
- const p=snapshot.payload,incidents=p.incidents||[],actions=p.action_items||[],priority=p.priority_actions||[];
+ const p=snapshot.payload,concerns=savedConcernStatus(p),incidents=concerns.rows,actions=p.action_items||[],priority=p.priority_actions||[];
  const c=measurements.coverage,ratio=c?.known===true&&typeof c.coverage_ratio==="number"?c.coverage_ratio:null;
  return <>
   {p.review_completeness?.schema==="review-completeness-v1"&&p.review_completeness.status==="provisional"&&<div className="notice warn" role="status">Provisional business intelligence: available observations are incomplete; missing periods remain unknown.</div>}
@@ -337,7 +337,7 @@ function FrozenBusinessReport({snapshot,siteId,measurements,windowData}){
   <StaffDay staff={p.staff} siteId={siteId}/>
   <CustomMetrics items={Array.isArray(p.custom_metrics)?p.custom_metrics.filter(x=>x&&!measurements.rows.some(r=>(r.key!=null&&r.key===x.key)||r.label===x.label)):[]}/>
   <Section title="Ask WatchLog about this report" note="Questions use this saved report date only."><div className="ow-ask">{[["Explain this report","Explain the saved report for "],["What should I do first?","What priority action is recorded in the saved report for "],["What could WatchLog not verify?","Explain monitoring coverage in the saved report for "]].map(([label,prompt])=><a key={label} href={withSite("/ai/?prompt="+encodeURIComponent(prompt+measurements.date),siteId)}>{label}</a>)}</div></Section>
-  <Section title="Recorded security concerns">{incidents.length?<InsightCards items={securityCards(incidents)}/>:<Empty title="No concern recorded in the saved report. Unobserved time remains unknown."/>}</Section>
+  <Section title="Recorded security concerns">{concerns.message&&<p role="status">{concerns.message}</p>}{incidents.length?<InsightCards items={securityCards(incidents)}/>:!concerns.message?<Empty title="No individual concern details saved."/>:null}</Section>
   {(actions.length>0||priority.length>0)&&<PriorityActions items={actions} fallback={priority} siteId={siteId} reportId={snapshot.report_id} reportDate={measurements.date}/>}
   <Section title="Saved monitoring detail" note="Original report-window evidence, separate from qualified operating-period coverage."><MonitoringDetail coverage={p.coverage||{}} cameras={p.camera_coverage||[]} restaurant={p.site_type==="restaurant"}/></Section>
   <SavedReportHistory windowData={windowData} siteId={siteId} excludeDate={measurements.date}/>
@@ -519,16 +519,19 @@ export default function CustomerReports(){
 
   const frozen=r.view==="yesterday"?frozenBusinessMeasurements(r.snapshot,r.siteId):null;
   if(frozen)reportBody=<FrozenBusinessReport snapshot={r.snapshot} siteId={r.siteId} measurements={frozen} windowData={r.reportWindow}/>;
-  const lead=r.isRestaurant||frozen?null:reportLead({...r,siteDay});
+  const frozenUnavailable=r.view==="yesterday"&&requiresFrozenReport(r.snapshot)&&!frozen;
+  if(frozenUnavailable)reportBody=<Empty title="Saved report measurements could not be verified.">No figures from another reporting source are substituted.</Empty>;
+  const frozenOnly=!!frozen||frozenUnavailable;
+  const lead=r.isRestaurant||frozenOnly?null:reportLead({...r,siteDay});
   const rr={...r,siteDay,prompt,periodLabel:label};
   const periodView=r.isOffice&&(r.view==="week"||r.view==="monthly");
-  const summaryCov=frozen?num(frozen.coverage?.coverage_ratio):periodView?num(r.officePeriod?.summary?.avg_coverage_ratio):(num(r.snapshot?.payload?.coverage?.coverage_ratio)??num(r.officeDay?.coverage?.coverage_ratio));
+  const summaryCov=frozenOnly?num(frozen?.coverage?.coverage_ratio):periodView?num(r.officePeriod?.summary?.avg_coverage_ratio):(num(r.snapshot?.payload?.coverage?.coverage_ratio)??num(r.officeDay?.coverage?.coverage_ratio));
   return <OwnerPage active="Reports" email={r.email} siteId={r.siteId}
     kicker={["Reports",periodHint]}
     title={r.site?.name||"Management report"}
     actions={<a className="ow-btn quiet" href={withSite("/reports/delivery/",r.siteId)}>Delivery & recipients</a>}
-    rail={r.isRestaurant||r.busy||frozen?null:<ReportRail r={rr} lead={lead}/>}
-    summary={r.isRestaurant||r.busy||frozen?null:<Summary items={[
+    rail={r.isRestaurant||r.busy||frozenOnly?null:<ReportRail r={rr} lead={lead}/>}
+    summary={r.isRestaurant||r.busy||frozenOnly?null:<Summary items={[
       {value:r.periodLabel||label,label:"Period"},
       {value:summaryCov==null?"Not confirmed":Math.round(summaryCov*100)+"%",label:periodView?"Average monitoring coverage":"Monitoring coverage",muted:summaryCov==null,ledger:summaryCov},
     ]}/>}>
@@ -538,7 +541,7 @@ export default function CustomerReports(){
       {lead&&<Lead tone={lead.tone} title={lead.title} body={lead.body} meta={lead.meta?<p className="ow-muted" style={{margin:0}}>{lead.meta}</p>:null} action={(r.snapshot?.payload?.action_items?.length||r.snapshot?.payload?.priority_actions?.length)?<a className="ow-btn quiet" href="#recommended-action">Recommended action</a>:null}/>}
       <VisualKpis items={[
         {label:"Reporting period",value:periodHint,note:"Selected report window"},
-        {label:frozen?"Operating-period coverage":periodView?"Average period coverage":"Report coverage",value:summaryCov==null?null:coverageLabel(summaryCov),note:summaryCov==null?"No confirmed coverage for this window":"Coverage in the selected reporting source",tone:"teal"},
+        {label:frozenOnly?"Operating-period coverage":periodView?"Average period coverage":"Report coverage",value:summaryCov==null?null:coverageLabel(summaryCov),note:summaryCov==null?"No confirmed coverage for this window":"Coverage in the selected reporting source",tone:"teal"},
         {label:"Saved report",value:r.snapshot?.report_date||null,note:r.snapshot?.report_date?"Stored report date":"No saved report date returned",tone:"amber"}
       ]}/>
       {reportBody}
