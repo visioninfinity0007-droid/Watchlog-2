@@ -44,5 +44,5 @@ export function renewalCandidates(quote,quotes,mode="expired"){
   return JSON.stringify([q.camera_ids.slice().sort(),keys.sort()]);
  };
  const wanted=scope(quote);
- return wanted===null?[]:quotes.filter(q=>q.id!==quote.id&&q.site_id===quote.site_id&&q.fulfillment?.quote_id===q.id&&q.fulfillment?.site_id===quote.site_id&&(mode==="advance"?["authorized","scheduled"].includes(q.fulfillment.state):q.fulfillment.state==="expired")&&scope(q)===wanted&&!quotes.some(n=>n.fulfillment?.renewal_of===q.id));
+ return wanted===null?[]:quotes.filter(q=>q.id!==quote.id&&q.site_id===quote.site_id&&q.fulfillment?.quote_id===q.id&&q.fulfillment?.site_id===quote.site_id&&(mode==="advance"?["authorized","scheduled"].includes(q.fulfillment.state):q.fulfillment.state==="expired")&&scope(q)!==null&&(mode==="changed"?q.fulfillment.separate_period===false&&scope(q)!==wanted:scope(q)===wanted)&&!quotes.some(n=>n.fulfillment?.renewal_of===q.id));
 }

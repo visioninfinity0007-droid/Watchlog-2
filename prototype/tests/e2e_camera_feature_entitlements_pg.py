@@ -297,6 +297,38 @@ def main():
             mismatch=propose(ref=uuid.uuid4(),cameras=[b],items=[{"camera_id":str(b),"feature_key":"visitor_flow","rate_minor":0}])
             mismatch=auth(owner,accept,site,mismatch["id"])
             renew_one(quote=mismatch["id"],denied="55000")
+            # Explicit changed-scope reconciliation: newly purchased visitor flow replaces
+            # the expired vehicle flow in the new term only. No unrelated override.
+            c.execute("savepoint changed_scope_fixture")
+            change="select wl_platform_reconcile_changed_quote(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
+            def change_one(actor=admin,quote=mismatch["id"],prev=approved["id"],**kw):
+                return auth(actor,change,tenant,site,quote,prev,contract,ri,rp,start,"verified changed scope","fixture scope approval",**kw)
+            change_one(actor=owner,denied="42501")
+            change_one(actor=support,denied="42501")
+            change_one(quote=renewal["id"],denied="55000")
+            c.execute("savepoint existing_new_grant")
+            grant(b,key="visitor_flow")
+            change_one(denied="55000")
+            c.execute("rollback to savepoint existing_new_grant")
+            c.execute("release savepoint existing_new_grant")
+            changed=change_one()
+            assert changed["scope_changed"] is True and changed["renewal_of"]==approved["id"] and changed["separate_period"] is False
+            assert change_one()==changed
+            assert not one("select wl_camera_feature_allowed(%s,%s,'vehicle_flow',now())",site,b)
+            assert one("select wl_camera_feature_allowed(%s,%s,'visitor_flow',now())",site,b)
+            assert one("select authorization_ref from camera_feature_entitlements where camera_id=%s and feature_key='vehicle_flow'",b)=="quote:"+approved["id"]
+            assert one("select authorization_ref from camera_feature_entitlements where camera_id=%s and feature_key='visitor_flow'",b)=="quote:"+mismatch["id"]
+            renew_one(quote=mismatch["id"],denied="23505")
+            c.execute("update commercial_invoices set status='sent' where id=%s",(invoice,))
+            assert one("select wl_camera_feature_allowed(%s,%s,'visitor_flow',now())",site,b)
+            c.execute("update commercial_invoices set status='sent' where id=%s",(ri,))
+            assert not one("select wl_camera_feature_allowed(%s,%s,'visitor_flow',now())",site,b)
+            assert change_one()["state"]=="cancelled"
+            assert one("select enabled from camera_feature_entitlements where camera_id=%s and feature_key='boundary_monitoring'",a)
+            c.execute("rollback to savepoint changed_scope_fixture")
+            c.execute("release savepoint changed_scope_fixture")
+            print("PASS: explicit expired scope change, new independent settlement, removed grant remains expired, protected existing grants and cancellation isolation")
+
             c.execute("savepoint changed_grant")
             grant(b,key="vehicle_flow")
             renew_one(denied="55000")

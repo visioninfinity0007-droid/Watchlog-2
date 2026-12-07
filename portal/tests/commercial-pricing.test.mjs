@@ -38,3 +38,13 @@ test("expired renewal candidates match exact camera and feature scope, never act
  for(const change of [{site_id:"elsewhere"},{features:q.features.slice(0,1)},{fulfillment:{...old.fulfillment,state:"authorized"}},{fulfillment:{...old.fulfillment,state:"cancelled"}}])assert.deepEqual(renewalCandidates(q,[{...old,...change}]),[]);
  assert.deepEqual(renewalCandidates(q,[old,{...q,id:"successor",fulfillment:{renewal_of:"old"}}]),[]);
 });
+
+
+test("changed scope is separate, expired direct predecessor only",async()=>{
+ const {renewalCandidates}=await import("../app/owner/commercial-pricing.mjs");
+ const q={id:"new",site_id:"site",state:"accepted",camera_ids:["a"],features:[{camera_id:"a",feature_key:"occupancy"}]};
+ const old={...q,id:"old",features:[{camera_id:"a",feature_key:"visitor_flow"}],fulfillment:{quote_id:"old",site_id:"site",state:"expired",separate_period:false}};
+ assert.deepEqual(renewalCandidates(q,[old],"changed"),[old]);
+ assert.deepEqual(renewalCandidates(q,[old]),[]);
+ for(const x of [{...old,features:q.features},{...old,fulfillment:{...old.fulfillment,separate_period:true}},{...old,fulfillment:{...old.fulfillment,state:"authorized"}},{...old,site_id:"foreign"}])assert.deepEqual(renewalCandidates(q,[x],"changed"),[]);
+});
