@@ -100,6 +100,7 @@ try{
  fixtures.wl_my_room_occupancy_period_v2=p=>({schema:"room-occupancy-period-v2",site_id:site,schedule_configured:true,days:Array.from({length:p.p_days},(_,i)=>({date:new Date(Date.UTC(2026,10,25-p.p_days+1+i)).toISOString().slice(0,10),views:empty||i%2===1?[]:[{camera_id:cams[0].id,room:"Configured area",purpose:purposes[industry]||"general",peak:i===0?0:4,confirmed_hours:2}]}))});
  fixtures.wl_my_camera_features={site_id:site,managed:false,features:[]};
  fixtures.wl_my_management_goals={schema:"management-goals-v1",site_id:site,goals:[]};
+ fixtures.wl_my_goal_ticket_status={site_id:site,tickets:[]};
  const visitDate="2026-12-07",visitOld="2026-12-06";
  let visitRows=[],visitClosed=false;
  const visitFixture=p=>{const d=p.p_date||visitDate,isCurrent=d===visitDate;return {schema:"visit-day-v1",site_id:site,date:d,active_date:visitDate,timezone:"Asia/Karachi",calendar_state:"scheduled",calendar_phase:isCurrent?"partial":"completed",calendar_source:"approved_calendar",status:isCurrent?"provisional":visitClosed?"closed":"awaiting_close",can_register:isCurrent,can_close:!isCurrent&&!visitClosed,records:isCurrent?visitRows:[],recorded_visits:isCurrent?visitRows.length:0,open_visits:isCurrent?visitRows.filter(r=>!r.departed_at).length:0,attendance_status:"not_integrated",completeness:visitClosed?"reviewed":null,closed_at:visitClosed?now:null};};
@@ -124,6 +125,13 @@ try{
   check(await until("Below target"),"verified exception visible");
   check(await until("3 of 7 completed business days"),"verified numerator and denominator");
   check(await until("Review register"),"exception has a review action");
+  await send("Page.addScriptToEvaluateOnNewDocument",{source:"window.confirm=()=>true"});
+  await ev("window.confirm=()=>true");
+  fixtures.wl_my_goal_ticket=p=>{check(p.p_site===site&&p.p_goal===baseGoal.id&&p.p_revision===1&&p.p_period_end==="2026-12-14","verified goal ticket request");return {site_id:site,goal_id:baseGoal.id,ticket_id:"12345",created:true,state:"created"};};
+  await click("Request service review");
+  check(await until("Service review requested. Ticket 12345."),"ticket receipt shown");
+  check(!await ev('([...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="Request service review"))'),"duplicate action suppressed");
+  fixtures.wl_my_goal_ticket_status={site_id:site,tickets:[{goal_id:baseGoal.id,ticket_id:"12345",period_end:"2026-12-14",revision:1,state:"open"}]};
   await capture("goals-exception");
   check(await ev('(()=>{const a=document.querySelector("#management-attention"),g=document.querySelector("#management-goals");return !!(a&&g&&(a.compareDocumentPosition(g)&4))})()'),"attention precedes goals");
   fixtures.wl_my_management_goals=()=>({schema:"management-goals-v1",site_id:"foreign",goals});

@@ -59,6 +59,40 @@ def main():
             r=rows()
             assert r["register_closed_days"]["actual"]==0 and r["register_closed_days"]["status"]=="below_target"
             assert r["register_reviewed_days"]["actual"]==0
+            goal=r["register_closed_days"]
+            request="select wl_my_goal_ticket(%s,%s,%s,%s)"
+            status="select wl_my_goal_ticket_status(%s)"
+            def review(actor=owner,revision=goal["revision"],end=goal["period_end"],**kw):
+                return auth(actor,request,site,goal["id"],revision,end,**kw)
+            review(viewer,denied="42501")
+            review(other,denied="42501")
+            review(revision=99,denied="40001")
+            review(end="2000-01-01",denied="40001")
+            review(denied="55000") # no authorized supervisor configured
+            supervisor=one("insert into auth.users(email) values('goal-supervisor@fixture.test') returning id")
+            c.execute("insert into operations_ticket_staff(site_id,user_id,role) values(%s,%s,'supervisor')",(site,supervisor))
+            c.execute("insert into operations_ticket_sla(site_id,severity,ack_minutes,resolution_minutes) values(%s,'attention',20,90)",(site,))
+            created=review()
+            ticket=int(created["ticket_id"])
+            assert created["created"] and created["state"]=="created"
+            assert not review(admin)["created"] and review()["ticket_id"]==str(ticket)
+            assert one("select count(*) from management_goal_ticket_sources where ticket_id=%s",ticket)==1
+            assert one("select source_kind from operations_tickets where id=%s",ticket)=="goal_exception"
+            assert one("select severity from operations_tickets where id=%s",ticket)=="attention"
+            assert one("select incident_id is null from operations_tickets where id=%s",ticket)
+            assert one("select extract(epoch from ack_due_at-created_at)/60 from operations_tickets where id=%s",ticket)==20
+            assert one("select count(*) from operations_ticket_alerts where ticket_id=%s and recipient=%s and kind='goal_exception_created'",ticket,supervisor)==1
+            alerts=auth(supervisor,"select wl_my_ticket_alerts()")
+            assert any(a["ticket_id"]==ticket for a in alerts)
+            assert auth(other,status,outside)["tickets"]==[]
+            auth(viewer,status,site,denied="42501")
+            assert auth(owner,status,site)["tickets"][0]["ticket_id"]==str(ticket)
+            auth(owner,"select count(*) from management_goal_ticket_sources",denied="42501")
+            # Due dates are explicit, and existing SLA scanner routes overdue work once.
+            c.execute("update operations_tickets set ack_due_at=now()-interval '1 minute',resolution_due_at=now()+interval '1 hour' where id=%s",(ticket,))
+            assert one("select wl_ticket_scan_sla()")==1
+            assert one("select wl_ticket_scan_sla()")==0
+            assert one("select count(*) from operations_ticket_alerts where ticket_id=%s and kind='ack_overdue'",ticket)==1
             day=one("select (wl_my_business_dates_v2(%s,1,null)->'days'->0->>'date')::date",site)
             c.execute("insert into people_visit_day_closures(site_id,tenant_id,business_date,completeness) values(%s,%s,%s,'incomplete')",(site,tenant,day))
             r=rows()
@@ -66,6 +100,8 @@ def main():
             c.execute("update people_visit_day_closures set completeness='reviewed' where site_id=%s and business_date=%s",(site,day))
             r=rows()
             assert r["register_reviewed_days"]["actual"]==1 and r["register_reviewed_days"]["status"]=="met"
+            met=r["register_reviewed_days"]
+            auth(owner,request,site,met["id"],met["revision"],met["period_end"],denied="55000")
             setgoal(revision=1,active=False)
             assert rows()["register_closed_days"]["status"]=="paused" and rows()["register_closed_days"]["actual"] is None
             setgoal(revision=2,active=True)
@@ -73,6 +109,6 @@ def main():
             assert one("select count(*) from site_management_goal_history where site_id=%s",site)==4
             auth(owner,"select count(*) from site_management_goal_history",denied="42501")
             assert auth(other,read,outside)["goals"]==[]
-            print("PASS: scoped goal definitions, optimistic revisions, immutable audit history, scheduled completed dates, no retroactive success, closeout vs reviewed records, unknown calendar, below-target and pause/resume")
+            print("PASS: scoped goal definitions, optimistic revisions, immutable audit history, scheduled completed dates, no retroactive success, closeout vs reviewed records, unknown calendar, below-target, pause/resume, verified goal ticket, deduplication, scoped supervisor routing and SLA escalation")
         finally:conn.rollback()
 if __name__=="__main__":main()

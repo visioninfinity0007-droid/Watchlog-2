@@ -9,15 +9,17 @@ const STATES={paused:"Paused",calendar_unconfirmed:"Operating calendar unconfirm
 const scoped=(r,id)=>r?.site_id===id&&r.schema==="management-goals-v1"&&Array.isArray(r.goals)?r:null;
 export default function ManagementGoals({siteId}){
  const [role,setRole]=useState(null),[data,setData]=useState(null),[error,setError]=useState(""),[note,setNote]=useState("");
+ const [tickets,setTickets]=useState(null);
  const [draft,setDraft]=useState(null),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0);
- useEffect(()=>{let dead=false;setData(null);setDraft(null);setError("");setNote("");
+ useEffect(()=>{let dead=false;setData(null);setTickets(null);setDraft(null);setError("");setNote("");
   if(!siteId)return;const sb=supabase();
   (async()=>{try{const me=await sb.rpc("wl_my_role");if(dead)return;
    if(me.error){setRole(null);return;}setRole(me.data);
    if(!["owner","admin"].includes(me.data))return;
-   const r=await sb.rpc("wl_my_management_goals",{p_site:siteId});
+   const [r,t]=await Promise.all([sb.rpc("wl_my_management_goals",{p_site:siteId}),sb.rpc("wl_my_goal_ticket_status",{p_site:siteId})]);
    if(dead)return;const payload=!r.error&&scoped(r.data,siteId);
    if(payload)setData(payload);else setError("Goal information could not be confirmed.");
+   if(!t.error&&t.data?.site_id===siteId&&Array.isArray(t.data.tickets))setTickets(t.data.tickets);
   }catch{if(!dead)setError("Goal information could not be loaded.");}})();
   return()=>{dead=true;};
  },[siteId,refresh]);
@@ -36,6 +38,22 @@ export default function ManagementGoals({siteId}){
    else{setData(r.data);setDraft(null);setNote("Goal saved.");}
   }catch{setError("Goal change could not be confirmed. Refresh before retrying.");setData(null);setDraft(null);}finally{setBusy(false);}
  }
+ async function requestReview(g){
+  if(busy||!scope||!Array.isArray(tickets)||g.status!=="below_target"||!g.period_end)return;
+  if(!confirm("Request service review of this missed target? This creates an operational ticket, not a security incident."))return;
+  setBusy(true);setError("");setNote("");
+  try{const r=await supabase().rpc("wl_my_goal_ticket",{p_site:siteId,p_goal:g.id,p_revision:g.revision,p_period_end:g.period_end});
+   if(r.error||r.data?.site_id!==siteId||r.data?.goal_id!==g.id||!/^\d+$/.test(r.data?.ticket_id||"")){setError("Request could not be confirmed. Refresh goals before retrying.");setTickets(null);return;}
+   const ticket={goal_id:g.id,ticket_id:r.data.ticket_id,period_end:g.period_end,revision:g.revision,state:["closed","cancelled"].includes(r.data.state)?r.data.state:["resolution_submitted","verified"].includes(r.data.state)?"under_review":"open"};
+   setTickets(old=>[...(old||[]).filter(t=>t.goal_id!==g.id),ticket]);setNote(r.data.created?"Service review requested. Ticket "+ticket.ticket_id+".":"Existing service ticket "+ticket.ticket_id+".");
+  }catch{setError("Request could not be confirmed. Refresh goals before retrying.");setTickets(null);}finally{setBusy(false);}
+ }
+ function ticketAction(g){
+  if(!Array.isArray(tickets))return <small>Service review status unavailable</small>;
+  const t=tickets.find(t=>t.goal_id===g.id);
+  if(t&&(!["closed","cancelled"].includes(t.state)||(t.revision===g.revision&&t.period_end===g.period_end)))return <small>Service ticket {t.ticket_id} ? {t.state.replaceAll("_"," ")}</small>;
+  return g.status==="below_target"&&g.period_end?<button type="button" className="ow-btn quiet small" disabled={busy} onClick={()=>requestReview(g)}>Request service review</button>:null;
+ }
  return <Section id="management-goals" title="Management goals" note="Targets for recorded day-close work. Measurements use completed business dates, not camera sightings or employee performance."
   action={<button className="ow-btn quiet small" type="button" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Refresh goals</button>}>
   {error&&<Notice tone="bad">{error}</Notice>}{note&&<Notice>{note}</Notice>}
@@ -44,7 +62,7 @@ export default function ManagementGoals({siteId}){
      tone={g.status==="below_target"?"warn":g.status==="met"?"ok":"unknown"}
      body={(g.actual==null?"Not measured":g.actual+" of "+g.period_days+" completed business days")+" · target "+g.target+" · "+(g.responsibility==="owner"?"Owner":"Administrator")}
      meta={[STATES[g.status]||"Status unavailable",g.period_start&&g.period_end?g.period_start+" to "+g.period_end:"Starts "+g.starts_on]}
-     action={<span style={{display:"flex",gap:8,flexWrap:"wrap"}}>{g.status==="below_target"&&<a href={withSite("/people/",siteId)}>Review register</a>}<button type="button" className="ow-btn quiet small" disabled={busy} onClick={()=>edit(g)}>Edit goal</button></span>}/>)}</div>
+     action={<span style={{display:"flex",gap:8,flexWrap:"wrap"}}>{g.status==="below_target"&&<a href={withSite("/people/",siteId)}>Review register</a>}{ticketAction(g)}<button type="button" className="ow-btn quiet small" disabled={busy} onClick={()=>edit(g)}>Edit goal</button></span>}/>)}</div>
    {!existing.length&&<p className="ow-muted">No measurable goals configured yet.</p>}
    {available.length>0&&!draft&&<button className="ow-btn quiet small" type="button" onClick={()=>edit(null)}>Add management goal</button>}
    {draft&&<form className="ow-form" onSubmit={save}>
