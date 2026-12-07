@@ -156,6 +156,34 @@ def measurement_lines(payload: dict) -> list[str]:
     return [f"{r['label']}: {r['value']} {r['unit']} ({int(r['denominator'])} {r['denominator_unit']})" for r in frozen_measurements(payload)]
 
 
+VISIT_CATEGORIES = {"visitor":"Visitor","temporary_worker":"Temporary worker","contractor":"Contractor","recruitment":"Recruitment","other":"Other"}
+
+
+def visit_register_lines(payload: dict) -> list[str]:
+    """Counts-only frozen reception records; never infer attendance or unique visitors."""
+    p = payload or {}
+    if "visit_register" not in p:
+        return []
+    b = p["visit_register"]
+    meta = p.get("meta") or {}
+    unknown = ["Register closure was not confirmed when this report was saved. Visit counts are unknown."]
+    if not isinstance(b, dict) or b.get("schema") != "visit-register-report-v1" or b.get("date") != meta.get("date") or (meta.get("site_id") is not None and b.get("site_id") != meta["site_id"]):
+        return unknown
+    if b.get("status") not in ("reviewed", "incomplete"):
+        return unknown
+    n, pending = confirmed_count(b.get("recorded_visits")), confirmed_count(b.get("open_visits"))
+    cats = b.get("categories")
+    if n is None or pending is None or pending > n or not isinstance(cats, dict) or set(cats) != set(VISIT_CATEGORIES):
+        return unknown
+    counts = {k: confirmed_count(cats[k]) for k in VISIT_CATEGORIES}
+    if any(v is None for v in counts.values()) or sum(counts.values()) != n or (b["status"] == "reviewed" and pending != 0):
+        return unknown
+    status = "Reviewed register" if b["status"] == "reviewed" else "Incomplete register; recorded entries only"
+    return [status, f"Recorded visits: {n}", f"Open visit records: {pending}",
+            *[f"{label}: {counts[k]}" for k,label in VISIT_CATEGORIES.items()],
+            "Register entries are not unique people, staff attendance or camera measurements."]
+
+
 def review_completeness_line(payload: dict) -> str | None:
     block = (payload or {}).get("review_completeness")
     if not isinstance(block, dict) or block.get("schema") != "review-completeness-v1":

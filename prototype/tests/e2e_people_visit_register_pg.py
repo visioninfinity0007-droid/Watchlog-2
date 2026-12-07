@@ -75,6 +75,28 @@ def main():
             auth(owner,close,site,old,"reviewed",denied="55000")
             assert auth(owner,close,site,old,"incomplete")["closed_at"]==closed["closed_at"]
             assert auth(owner,close,site,old2,"reviewed")["status"]=="closed"
+            def saved(d,partial=False):
+                payload={"schema":"daily_intelligence.v4","meta":{"site_id":str(site),"date":str(d),"partial_day":partial},"business_measurements":{"schema":"business-measurements-v1","site_id":str(site),"date":str(d),"measurements":[]}}
+                return one("insert into report_snapshots(tenant_id,site_id,report_date,payload,payload_schema) values(%s,%s,%s,%s::jsonb,'daily_intelligence.v4') returning payload",t,site,d,json.dumps(payload))
+            incomplete=saved(old)["visit_register"]
+            assert incomplete["status"]=="incomplete" and incomplete["recorded_visits"]==1 and incomplete["open_visits"]==1 and incomplete["categories"]["contractor"]==1
+            assert set(incomplete)=={"schema","site_id","date","status","recorded_visits","open_visits","categories"}
+            zero=saved(old2)["visit_register"]
+            assert zero["status"]=="reviewed" and zero["recorded_visits"]==0 and all(v==0 for v in zero["categories"].values())
+            old3=one("select current_date-5")
+            unknown=saved(old3)["visit_register"]
+            assert unknown["status"]=="not_confirmed" and unknown["recorded_visits"] is None
+            auth(owner,close,site,old3,"reviewed")
+            assert one("update report_snapshots set payload=payload-'visit_register' where site_id=%s and report_date=%s returning payload",site,old3)["visit_register"]==unknown
+            old4=one("select current_date-6")
+            assert saved(old4,True)["visit_register"]["status"]=="not_confirmed"
+            auth(owner,close,site,old4,"reviewed")
+            refreshed=one("update report_snapshots set payload=jsonb_set(payload,'{meta,partial_day}','false'::jsonb),revision=revision+1 where site_id=%s and report_date=%s returning payload",site,old4)["visit_register"]
+            assert refreshed["status"]=="reviewed" and refreshed["recorded_visits"]==0
+            assert auth(owner,"select wl_my_report_snapshot(%s,%s)",site,old)["payload"]["visit_register"]==incomplete
+            auth(other,"select wl_my_report_snapshot(%s,%s)",site,old,denied="42501")
+            auth(owner,"select wl_report_visit_register(%s,%s,%s)",t,site,old,denied="42501")
+            print("PASS: frozen report register: incomplete, reviewed zero, unknown, immutable completed snapshot, partial-to-final refresh, scoped projection and private helper")
             assert auth(other,read,other_site,None)["recorded_visits"]==0
             # Deterministic overnight test: choose a real fixed-offset zone where now is early morning.
             zone=one("select name from pg_timezone_names where name like 'Etc/GMT%%' and extract(hour from now() at time zone name) between 0 and 5 order by name limit 1")

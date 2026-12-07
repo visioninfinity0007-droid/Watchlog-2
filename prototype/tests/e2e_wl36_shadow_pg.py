@@ -260,6 +260,9 @@ assert.equal(frozenBusinessMeasurements({...snapshot,report_date:'2020-01-01'},b
             execute("set local role service_role")
             check(denied(publish_sql,site,day,ds["receipt_id"],""),"explicit acceptance reference required")
             check(one(publish_sql,site,day,h2["receipt_id"],approval)["reason"]=="receipt_changed","wrong receipt refused")
+            execute("reset role")
+            execute("insert into people_visit_day_closures(site_id,tenant_id,business_date,completeness) values(%s,%s,%s,'reviewed')",site,tid,day)
+            execute("set local role service_role")
             release=one(publish_sql,site,day,ds["receipt_id"],approval)
             check(release["ok"] and release["status"]=="provisional","service-only release freezes exact provisional receipt")
             check(one(publish_sql,site,day,ds["receipt_id"],approval)["report_id"]==release["report_id"],"same receipt release is idempotent")
@@ -283,6 +286,9 @@ assert.equal(frozenBusinessMeasurements({...snapshot,report_date:'2020-01-01'},b
             from intelligence_pdf import render_html,render_pdf_html
             from intelligence_whatsapp import render_whatsapp
             payload=snap["payload"]
+            check(payload["visit_register"]["status"]=="reviewed" and payload["visit_register"]["recorded_visits"]==0,"pilot release freezes reviewed register independently of camera observations")
+            check(all("Recorded visits: 0" in render(payload) for render in (render_html,render_pdf_html,render_whatsapp)),"actual released visit register identical across report surfaces")
+
             check(headline_metrics(payload)["incidents_total"] is None,"released qualitative concerns never imply a numeric incident total")
             lines=measurement_lines(payload)
             check(len(lines)==2,"both frozen measurement rows retained in delivery")

@@ -60,3 +60,16 @@ def test_missing_and_malformed_counts_remain_unknown():
     assert headline_metrics({"attention":{"incidents_total":2}})["incidents_total"]==2
     for renderer in (render_html,render_pdf_html,render_whatsapp):
         assert "No concern recorded" not in renderer({})
+
+
+def test_saved_visit_register_surface_parity():
+    from report_metrics import visit_register_lines
+    p={"meta":{"site_id":"site-a","date":"2026-12-07"},"visit_register":{"schema":"visit-register-report-v1","site_id":"site-a","date":"2026-12-07","status":"incomplete","recorded_visits":1,"open_visits":1,"categories":{"visitor":0,"temporary_worker":0,"contractor":1,"recruitment":0,"other":0}}}
+    for renderer in (render_html,render_pdf_html,render_whatsapp):
+        out=renderer(p)
+        assert "Recorded visits: 1" in out and "Contractor: 1" in out and "Incomplete register; recorded entries only" in out
+        assert "not unique people, staff attendance or camera measurements" in out
+    for change in ({"status":"not_confirmed"},{"site_id":"foreign"},{"recorded_visits":0},{"status":"reviewed"}):
+        original=p["visit_register"];p["visit_register"]={**original,**change}
+        assert visit_register_lines(p)==["Register closure was not confirmed when this report was saved. Visit counts are unknown."]
+        p["visit_register"]=original

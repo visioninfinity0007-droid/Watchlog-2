@@ -110,7 +110,19 @@ try{
  let visitRows=[],visitClosed=false;
  const visitFixture=p=>{const d=p.p_date||visitDate,isCurrent=d===visitDate;return {schema:"visit-day-v1",site_id:site,date:d,active_date:visitDate,timezone:"Asia/Karachi",calendar_state:"scheduled",calendar_phase:isCurrent?"partial":"completed",calendar_source:"approved_calendar",status:isCurrent?"provisional":visitClosed?"closed":"awaiting_close",can_register:isCurrent,can_close:!isCurrent&&!visitClosed,records:isCurrent?visitRows:[],recorded_visits:isCurrent?visitRows.length:0,open_visits:isCurrent?visitRows.filter(r=>!r.departed_at).length:0,attendance_status:"not_integrated",completeness:visitClosed?"reviewed":null,closed_at:visitClosed?now:null};};
  fixtures.wl_my_visit_day=visitFixture;
- if(process.env.WL_SAVED_PERIOD_ONLY==="1"){
+ if(process.env.WL_VISIT_REPORT_ONLY==="1"){
+  industry="office";let status="reviewed";
+  fixtures.wl_my_site_context=sc;
+  fixtures.wl_my_report_snapshot=p=>({report_id:report,site_id:site,report_date:p.p_date,payload:{schema:"daily_intelligence.v4",meta:{site_id:site,date:p.p_date},business_measurements:{schema:"business-measurements-v1",site_id:site,date:p.p_date,measurements:[],coverage:{known:false}},visit_register:{schema:"visit-register-report-v1",site_id:status==="foreign"?"foreign":site,date:p.p_date,status:status==="foreign"?"reviewed":status,recorded_visits:status==="incomplete"?1:0,open_visits:status==="incomplete"?1:0,categories:{visitor:0,temporary_worker:0,contractor:status==="incomplete"?1:0,recruitment:0,other:0}}}});
+  const url="/reports/?view=yesterday&date=2026-11-25&site="+site;
+  await nav(url,"Reception visit register");check(await until("Recorded visits: 0"),"reviewed zero retained");await capture("visit-report-reviewed");
+  status="incomplete";await nav(url+"&qa=incomplete","Incomplete register; recorded entries only");check(await until("Contractor: 1"),"recorded category");await capture("visit-report-incomplete");
+  status="not_confirmed";await nav(url+"&qa=unknown","Visit counts are unknown.");check(!await ev('document.body.innerText.includes("Recorded visits: 0")'),"unknown not zero");await capture("visit-report-unknown");
+  status="foreign";await nav(url+"&qa=foreign","Visit counts are unknown.");check(!await ev('document.body.innerText.includes("Recorded visits: 0")'),"foreign summary rejected");await capture("visit-report-foreign");
+  status="reviewed";await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});await nav(url+"&qa=mobile","Recorded visits: 0");await capture("visit-report-mobile");
+  check(runtimeErrors.length===0,"no runtime exceptions");check(unexpectedRequests.length===0,"all RPCs configured: "+JSON.stringify(unexpectedRequests));check(shots.every(s=>s.width<=s.viewport+1),"no horizontal overflow");
+  await writeFile(join(dir,"audit.json"),JSON.stringify({shots,runtimeErrors,unexpectedRequests},null,2));console.log("VISIT REPORT ACCEPTANCE",shots.length,dir);
+ }else if(process.env.WL_SAVED_PERIOD_ONLY==="1"){
   industry="office";let foreign=false;
   fixtures.wl_my_site_context=sc;
   fixtures.wl_my_saved_report_period=p=>{check(p.p_site===site&&[7,30].includes(p.p_days)&&p.p_end===null,"exact saved-period request");return {schema:"saved-report-period-v1",site_id:foreign?"foreign":site,end_date:"2026-11-25",days_requested:p.p_days,saved_days:1,qualified_days:1,completed_scheduled_days:5,days:Array.from({length:p.p_days},(_,i)=>({date:new Date(Date.UTC(2026,10,25-i)).toISOString().slice(0,10),calendar_state:"scheduled",status:i?"missing":"provisional",report_id:i?null:report,revision:i?null:1,measurements:i?[]:[{key:"peak",label:"Saved period peak",value:0,unit:"people in one view",denominator:2,denominator_unit:"qualified observations"}]}))};};
