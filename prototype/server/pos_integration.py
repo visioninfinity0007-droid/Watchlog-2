@@ -127,3 +127,33 @@ def reconcile_fixture(window,adapter,*,max_pages=MAX_PAGES,enabled=False):
             refunds=[r for r in latest.values() if r.status=="completed" and r.kind=="refund"]
             return result("source_complete",n,sale_records=len(sales),refund_records=len(refunds),gross_sales_minor=sum(r.amount_minor for r in sales),refund_minor=sum(r.amount_minor for r in refunds))
     return result("page_limit",max_pages)
+
+def reconcile_and_record(window, adapter, *, approved_revision, business_date, expected_revision, request_id, rpc, enabled=False, max_pages=MAX_PAGES):
+    """Authorized worker boundary: normalize a full window and submit only aggregate results.
+
+    The supplied RPC transport must have service authority. Server revalidates source approval,
+    date and exact operating window. Caller owns request IDs across ambiguous transport retries;
+    no automatic retries or provider connection are created here.
+    """
+    from datetime import date
+    from uuid import UUID
+    if not isinstance(window, PosWindow) or type(enabled) is not bool:
+        raise ContractError("explicit POS configuration required")
+    if not enabled:
+        return {"state":"disabled","receipt":None}
+    if type(approved_revision) is not int or approved_revision<1 or type(expected_revision) is not int or expected_revision<0 or type(business_date) is not str or type(request_id) is not str:
+        raise ContractError("explicit source approval and receipt reference required")
+    try:
+        if date.fromisoformat(business_date).isoformat()!=business_date or str(UUID(request_id))!=request_id:
+            raise ValueError()
+    except ValueError as exc:
+        raise ContractError("invalid date or request reference") from exc
+    result=reconcile_fixture(window,adapter,max_pages=max_pages,enabled=True)
+    tenant,site,source=window.scope.key()
+    result["scope"]=list(result["scope"])
+    receipt=rpc("wl_record_pos_window",{"p_tenant":tenant,"p_site":site,"p_source":source,
+        "p_source_revision":approved_revision,"p_date":business_date,"p_expected":expected_revision,
+        "p_request":request_id,"p_result":result})
+    if not isinstance(receipt,dict) or receipt.get("site_id")!=site or receipt.get("date")!=business_date or receipt.get("state")!=result["state"] or type(receipt.get("revision")) is not int or receipt["revision"]!=expected_revision+1 or type(receipt.get("source_revision")) is not int or receipt["source_revision"]!=approved_revision:
+        raise ContractError("POS persistence receipt unconfirmed; reconcile before retrying")
+    return {"state":result["state"],"receipt":receipt}

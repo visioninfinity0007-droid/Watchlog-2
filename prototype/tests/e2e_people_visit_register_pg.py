@@ -143,6 +143,39 @@ def main():
             assert approval(rev=1,enabled=False)["source_revision"]==2
             entry(rev=2,srev=2,key=uuid.uuid4(),denied="55000")
             assert auth(owner,staff_read,site,d)["attendance"]==second
+            # POS aggregate source approval and source receipt, using the exact completed business window.
+            from psycopg.types.json import Jsonb
+            source=uuid.uuid4()
+            posread="select wl_my_pos_source(%s,%s)"
+            posapprove="select wl_approve_pos_source(%s,%s,%s,%s,%s,%s)"
+            poswrite="select wl_record_pos_window(%s,%s,%s,%s,%s,%s,%s,%s)"
+            window=one("select wl_goal_day_internal(%s,%s,%s)",t,site,d)
+            result={"scope":[str(t),str(site),str(source)],"start":window["from"],"end":window["to"],"currency":"PKR","state":"source_complete","pages":1,"sale_records":2,"refund_records":1,"gross_sales_minor":12345,"refund_minor":500}
+            request=uuid.uuid4()
+            def posentry(rev=1,expected=0,key=request,data=result,**kw):
+                return call("service_role",None,poswrite,t,site,source,rev,d,expected,key,Jsonb(data),**kw)
+            assert auth(owner,posread,site,d)["receipt"] is None
+            auth(viewer,posread,site,d,denied="42501")
+            auth(other,posread,site,d,denied="42501")
+            posentry(denied="55000")
+            auth(admin,posapprove,site,source,"PKR",True,0,"fixture approval",denied="42501")
+            assert auth(owner,posapprove,site,source,"PKR",True,0,"fixture approval")["enabled"]
+            auth(owner,poswrite,t,site,source,1,d,0,request,Jsonb(result),denied="42501")
+            posentry(data={**result,"scope":[str(t),str(other_site),str(source)]},denied="22023")
+            posentry(data={**result,"customer_name":"fixture forbidden"},denied="22023")
+            firstpos=posentry()
+            assert firstpos["state"]=="source_complete" and firstpos==posentry()
+            posentry(data={**result,"gross_sales_minor":999},denied="23505")
+            assert auth(admin,posread,site,d)["receipt"]["gross_sales_minor"]==12345
+            unknown={**result,"state":"incomplete","sale_records":None,"refund_records":None,"gross_sales_minor":None,"refund_minor":None}
+            assert posentry(expected=1,key=uuid.uuid4(),data=unknown)["revision"]==2
+            assert auth(owner,posread,site,d)["receipt"]["gross_sales_minor"] is None
+            posentry(expected=1,key=uuid.uuid4(),denied="40001")
+            auth(owner,posapprove,site,source,"PKR",False,1,"fixture revoke")
+            posentry(rev=2,expected=2,key=uuid.uuid4(),denied="55000")
+            auth(owner,"select count(*) from pos_window_receipts",denied="42501")
+            assert one("select count(*) from pos_source_approval_history where site_id=%s",site)==2
+            print("PASS: POS approved source, exact completed window, aggregate revisions, scope denial, incomplete unknown, idempotent reference, revocation and private history")
             c.execute("rollback to savepoint attendance_fixture")
             c.execute("release savepoint attendance_fixture")
             print("PASS: explicit approved attendance source, completed-date reconciliation, role/scope, count balance, immutable revisions, report snapshot, source revocation and no camera inference")
