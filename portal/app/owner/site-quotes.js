@@ -3,24 +3,25 @@ import {useEffect,useState,useRef} from "react";
 import {supabase} from "../../lib/supabase";
 import {Section,Notice} from "./ui";
 
-const FEATURES={visitor_flow:"Visitor flow",vehicle_flow:"Vehicle flow",boundary_monitoring:"Boundary monitoring",zone_activity:"Area activity",dwell:"Time in area",checkout_activity:"Checkout activity",after_hours:"After-hours activity",line_crossing:"Crossing a line",zone_entry:"Entering an area",zone_exit:"Leaving an area",zone_presence:"Expected activity",zone_absence:"No activity",zone_dwell:"Time spent in area",occupancy:"Occupancy",schedule_activity:"Scheduled activity",vehicle_activity:"Vehicle activity",queue_wait:"Queue / waiting"};
-const minor=v=>/^\d{1,7}(\.\d{1,2})?$/.test(String(v))&&Number(v)<=1000000?Math.round(Number(v)*100):null;
-const money=n=>Number.isSafeInteger(n)&&n>=0?"PKR "+(n/100).toLocaleString("en-PK",{minimumFractionDigits:2,maximumFractionDigits:2}):"Unavailable";
-const fresh=()=>({cameras:[],lines:[],base:"",expires:"",reason:""});
+import {FEATURES,money,rateCards,estimateQuote} from "./commercial-pricing.mjs";
+
+const fresh=()=>({cameras:[],lines:[],base:"",expires:"",reason:"",cardId:"",cardRevision:null});
 const labels={offered:"Awaiting your review",accepted:"Proposal acknowledged",expired:"Expired",withdrawn:"Withdrawn"};
 export default function SiteQuotes({siteId,tenantId=null,role,commercial=null,onFulfilled}){
  const platform=!!tenantId,canOffer=platform&&role==="platform_owner",canAccept=!platform&&role==="owner";
  const [data,setData]=useState(null),[inventory,setInventory]=useState(null),[draft,setDraft]=useState(fresh),[busy,setBusy]=useState(false),[error,setError]=useState(""),[note,setNote]=useState(""),[refresh,setRefresh]=useState(0);
  const request=useRef(null);
+ const [cards,setCards]=useState(null);
  const [fulfill,setFulfill]=useState(null);
- useEffect(()=>{let alive=true;setData(null);setInventory(null);setFulfill(null);setDraft(fresh());setError("");setNote("");request.current=null;
+ useEffect(()=>{let alive=true;setData(null);setInventory(null);setCards(null);setFulfill(null);setDraft(fresh());setError("");setNote("");request.current=null;
  if(!siteId)return;
  const sb=supabase(),args=platform?{p_tenant:tenantId,p_site:siteId}:{p_site:siteId};
  (async()=>{try{
-  const [q,c]=await Promise.all([sb.rpc(platform?"wl_platform_site_quotes":"wl_my_site_quotes",args),canOffer?sb.rpc("wl_platform_camera_features",args):Promise.resolve(null)]);
+  const [q,c,pricing]=await Promise.all([sb.rpc(platform?"wl_platform_site_quotes":"wl_my_site_quotes",args),canOffer?sb.rpc("wl_platform_camera_features",args):Promise.resolve(null),canOffer?sb.rpc("wl_platform_rate_cards"):Promise.resolve(null)]);
   if(!alive)return;
   if(q.error||q.data?.site_id!==siteId||(platform&&q.data?.tenant_id!==tenantId)||!Array.isArray(q.data?.quotes)){setError("Proposals could not be verified.");return;}
   setData(q.data);
+  if(canOffer&&pricing&&!pricing.error)setCards(rateCards(pricing.data));
   if(canOffer&&c&&!c.error&&c.data?.site_id===siteId&&c.data?.tenant_id===tenantId&&Array.isArray(c.data.cameras))setInventory(c.data.cameras);
  }catch{if(alive)setError("Proposals could not be loaded.");}})();
  return()=>{alive=false;};
@@ -29,17 +30,24 @@ export default function SiteQuotes({siteId,tenantId=null,role,commercial=null,on
  const patch=(k,v)=>{request.current=null;setDraft(d=>({...d,[k]:v}));};
  function toggle(id){request.current=null;setDraft(d=>({...d,cameras:d.cameras.includes(id)?d.cameras.filter(x=>x!==id):[...d.cameras,id],lines:d.cameras.includes(id)?d.lines.filter(x=>x.camera_id!==id):d.lines}));}
  function editLine(i,k,v){request.current=null;setDraft(d=>({...d,lines:d.lines.map((x,j)=>i===j?{...x,[k]:v}:x)}));}
- const base=minor(draft.base),lines=draft.lines.map(x=>({camera_id:x.camera_id,feature_key:x.feature_key,rate_minor:minor(x.rate)}));
- const total=base===null||lines.some(x=>x.rate_minor===null)?null:base*draft.cameras.length+lines.reduce((n,x)=>n+x.rate_minor,0);
+ const card=draft.cardId?cards?.find(c=>c.id===draft.cardId&&c.revision===draft.cardRevision&&c.active):null;
+ const estimate=draft.cardId&&!card?null:estimateQuote({...draft,card});
+ const total=estimate?.total??null;
+ function chooseCard(id){
+  request.current=null;const chosen=cards?.find(c=>c.id===id&&c.active);
+  setDraft(d=>({...d,cardId:chosen?.id||"",cardRevision:chosen?.revision??null,base:"",lines:[]}));
+ }
+
  async function offer(e){
   e.preventDefault();if(busy||!scope||!canOffer||!inventory||!draft.cameras.length||total===null||draft.reason.trim().length<4)return;
   const expiry=new Date(draft.expires);
-  if(!Number.isFinite(expiry.getTime())||expiry<=new Date()||lines.some(x=>!draft.cameras.includes(x.camera_id)||!Object.hasOwn(FEATURES,x.feature_key))||new Set(lines.map(x=>x.camera_id+":"+x.feature_key)).size!==lines.length){setError("Check the expiry, camera selections and duplicate feature lines.");return;}
+  if(!Number.isFinite(expiry.getTime())||expiry<=new Date()||!estimate){setError("Check the expiry, camera selections and duplicate feature lines.");return;}
   if(!confirm("Publish this approved monthly proposal for customer review? No invoice, payment or access change will occur."))return;
   request.current ||= crypto.randomUUID();
   setBusy(true);setError("");setNote("");
-  try{const r=await supabase().rpc("wl_platform_offer_site_quote",{p_tenant:tenantId,p_site:siteId,p_request:request.current,p_cameras:draft.cameras,p_features:lines,p_base:base,p_expires:expiry.toISOString(),p_reason:draft.reason.trim()});
-   if(r.error||r.data?.site_id!==siteId||r.data?.monthly_minor!==total){setError("Proposal publication could not be confirmed. Retry the unchanged proposal or refresh.");return;}
+  try{const common={p_tenant:tenantId,p_site:siteId,p_request:request.current,p_cameras:draft.cameras,p_expires:expiry.toISOString(),p_reason:draft.reason.trim()};
+   const r=card?await supabase().rpc("wl_platform_offer_rate_card_quote",{...common,p_card:card.id,p_revision:card.revision,p_selection:estimate.features.map(({camera_id,feature_key})=>({camera_id,feature_key}))}):await supabase().rpc("wl_platform_offer_site_quote",{...common,p_features:estimate.features,p_base:estimate.baseMinor});
+   if(r.error||r.data?.site_id!==siteId||r.data?.monthly_minor!==total||(card&&(r.data?.rate_card_id!==card.id||r.data?.rate_card_revision!==card.revision))){setError("Proposal publication could not be confirmed. Retry the unchanged proposal or refresh.");return;}
    setData(old=>({...old,quotes:[r.data,...old.quotes.filter(q=>q.id!==r.data.id)]}));setDraft(fresh());request.current=null;setNote("Proposal published for review.");
   }catch{setError("Proposal publication could not be confirmed. Retry unchanged or refresh.");}finally{setBusy(false);}
  }
@@ -85,6 +93,7 @@ export default function SiteQuotes({siteId,tenantId=null,role,commercial=null,on
    {!scope.quotes.length&&<p>No service proposals recorded for this site.</p>}
    {scope.quotes.map(q=><details key={q.id} style={{borderBottom:"1px solid var(--ow-line)",padding:"12px 0"}} open={q.state==="offered"||q.state==="accepted"}><summary><strong>{money(q.monthly_minor)} / month</strong> · {labels[q.state]||"Status unavailable"} · {q.camera_ids?.length||0} cameras</summary>
     <p>Valid until {new Date(q.expires_at).toLocaleString()} · Base service {money(q.base_rate_minor)} per camera / month</p>
+    {q.rate_card_revision&&<p>Approved rate card revision {q.rate_card_revision}. The recorded prices are fixed for this proposal.</p>}
     <ul>{(q.camera_ids||[]).map(id=><li key={id}>{q.camera_labels?.[id]||id}<ul>{(q.features||[]).filter(f=>f.camera_id===id).map(f=><li key={f.feature_key}>{FEATURES[f.feature_key]||f.feature_key}: {money(f.rate_minor)} / month</li>)}</ul></li>)}</ul>
     {q.state==="accepted"&&<div><p><strong>{q.fulfillment?({authorized:"First-period features authorized",scheduled:"Feature authorization scheduled",cancelled:"Feature authorization cancelled",expired:"Feature authorization expired"}[q.fulfillment.state]||"Authorization status unavailable"):"Awaiting separate commercial authorization"}</strong></p>
     {q.fulfillment&&<p>Authorized period: {new Date(q.fulfillment.starts_at).toLocaleString()} to {new Date(q.fulfillment.ends_at).toLocaleString()}. Authorization is not evidence of live camera processing.</p>}
@@ -102,10 +111,14 @@ export default function SiteQuotes({siteId,tenantId=null,role,commercial=null,on
     <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button type="submit" className="ow-btn" disabled={busy||!fulfill.contract||!fulfill.invoice||!fulfill.payment}>Authorize quoted features</button><button type="button" className="ow-btn quiet" disabled={busy} onClick={()=>setFulfill(null)}>Cancel</button></div>
    </form>}
    {canOffer&&(inventory?<form className="ow-form" onSubmit={offer}><h3>Publish approved service scope</h3>
-    <p>Choose the exact cameras. Enter approved rates; zero is only for explicitly included service.</p>
+    <p>Choose the exact cameras. Use an approved rate card or enter a separately approved negotiated rate; zero is only for explicitly included service.</p>
+    <label className="ow-field">Pricing source<select value={draft.cardId} disabled={busy} onChange={e=>chooseCard(e.target.value)}><option value="">Negotiated rates (manual approval)</option>{(cards||[]).filter(c=>c.active).map(c=><option key={c.id} value={c.id}>{c.name} - Revision {c.revision}</option>)}</select></label>
+    {cards===null&&<p>Central pricing unavailable. Only explicitly approved negotiated proposals can be entered.</p>}
+    {card&&<p>Approved base service: {money(card.base_rate_minor)} per camera / month. Only features with approved rates are selectable.</p>}
+
     <div style={{display:"flex",flexWrap:"wrap",gap:12}}>{inventory.map(c=><label key={c.id}><input type="checkbox" checked={draft.cameras.includes(c.id)} disabled={busy} onChange={()=>toggle(c.id)}/> {c.name||c.channel}</label>)}</div>
-    <label className="ow-field">Base service per camera / month (PKR)<input type="number" min="0" max="1000000" step="0.01" required value={draft.base} disabled={busy} onChange={e=>patch("base",e.target.value)}/></label>
-    {draft.lines.map((l,i)=><div className="ow-form-row" key={i}><label className="ow-field">Camera<select required value={l.camera_id} onChange={e=>editLine(i,"camera_id",e.target.value)} disabled={busy}>{inventory.filter(c=>draft.cameras.includes(c.id)).map(c=><option key={c.id} value={c.id}>{c.name||c.channel}</option>)}</select></label><label className="ow-field">Feature<select required value={l.feature_key} onChange={e=>editLine(i,"feature_key",e.target.value)} disabled={busy}><option value="">Choose feature</option>{Object.entries(FEATURES).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><label className="ow-field">Monthly rate (PKR)<input required type="number" min="0" max="1000000" step="0.01" value={l.rate} onChange={e=>editLine(i,"rate",e.target.value)} disabled={busy}/></label><button type="button" className="ow-btn quiet small" disabled={busy} onClick={()=>patch("lines",draft.lines.filter((_,j)=>j!==i))}>Remove</button></div>)}
+    {!card&&<label className="ow-field">Base service per camera / month (PKR)<input type="number" min="0" max="1000000" step="0.01" required value={draft.base} disabled={busy} onChange={e=>patch("base",e.target.value)}/></label>}
+    {draft.lines.map((l,i)=><div className="ow-form-row" key={i}><label className="ow-field">Camera<select required value={l.camera_id} onChange={e=>editLine(i,"camera_id",e.target.value)} disabled={busy}>{inventory.filter(c=>draft.cameras.includes(c.id)).map(c=><option key={c.id} value={c.id}>{c.name||c.channel}</option>)}</select></label><label className="ow-field">Feature<select required value={l.feature_key} onChange={e=>editLine(i,"feature_key",e.target.value)} disabled={busy}><option value="">Choose feature</option>{Object.entries(FEATURES).filter(([k])=>!card||Object.hasOwn(card.feature_rates,k)).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>{card?<p>Monthly rate: {money(card.feature_rates[l.feature_key])}</p>:<label className="ow-field">Monthly rate (PKR)<input required type="number" min="0" max="1000000" step="0.01" value={l.rate} onChange={e=>editLine(i,"rate",e.target.value)} disabled={busy}/></label>}<button type="button" className="ow-btn quiet small" disabled={busy} onClick={()=>patch("lines",draft.lines.filter((_,j)=>j!==i))}>Remove</button></div>)}
     <button type="button" className="ow-btn quiet small" disabled={busy||!draft.cameras.length||draft.lines.length>=1200} onClick={()=>patch("lines",[...draft.lines,{camera_id:draft.cameras[0],feature_key:"",rate:""}])}>Add camera feature</button>
     <label className="ow-field">Valid until (local device time)<input type="datetime-local" required value={draft.expires} disabled={busy} onChange={e=>patch("expires",e.target.value)}/></label>
     <label className="ow-field">Commercial approval reason<textarea required minLength={4} maxLength={500} value={draft.reason} disabled={busy} onChange={e=>patch("reason",e.target.value)}/></label>

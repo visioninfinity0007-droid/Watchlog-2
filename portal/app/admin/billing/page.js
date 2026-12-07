@@ -8,6 +8,7 @@ import styles from "../admin.module.css";
 import {useManagement,Figure,cash} from "../management";
 import ui from "../management.module.css";
 import {RecurringRates} from "../business-controls";
+import CommercialRateCards from "../commercial-rate-cards";
 
 const fmt=v=>adminDateTime(v,"Never");
 const money=(n,c="PKR")=>n==null?"-":`${c} ${(Number(n)/100).toLocaleString("en-PK")}`;
@@ -15,7 +16,7 @@ const money=(n,c="PKR")=>n==null?"-":`${c} ${(Number(n)/100).toLocaleString("en-
 export default function CommercialAdmin(){
   const management=useManagement();
   const [admin,setAdmin]=useState(null),[data,setData]=useState(null),[customers,setCustomers]=useState([]),[error,setError]=useState(""),[view,setView]=useState("summary");
-  useEffect(()=>{(async()=>{const guard=await requirePlatformAdmin();if(!guard)return;setAdmin(guard.admin);if(location.hash==="#recurring")setView("rates");void management.load();const[b,t]=await Promise.all([supabase().rpc("wl_platform_billing"),supabase().rpc("wl_platform_tenants",{p_search:null,p_status:null,p_limit:200,p_offset:0})]);if(b.error||t.error){setError(say(b.error||t.error));return;}setData(b.data);setCustomers(t.data?.items||[]);})();},[]);
+  useEffect(()=>{(async()=>{const guard=await requirePlatformAdmin();if(!guard)return;setAdmin(guard.admin);if(location.hash==="#recurring")setView("rates");else if(location.hash==="#rate-cards")setView("cards");void management.load();const[b,t]=await Promise.all([supabase().rpc("wl_platform_billing"),supabase().rpc("wl_platform_tenants",{p_search:null,p_status:null,p_limit:200,p_offset:0})]);if(b.error||t.error){setError(say(b.error||t.error));return;}setData(b.data);setCustomers(t.data?.items||[]);})();},[]);
   const byPlan=Object.fromEntries((data?.by_plan||[]).map(x=>[x.plan,Number(x.tenants)])),byStatus=Object.fromEntries((data?.by_status||[]).map(x=>[x.status,Number(x.tenants)]));
   const followUp=customers.filter(c=>c.subscription_status==="past_due"||c.subscription_status==="trialing"||c.requested_plan).slice(0,20);
   return <div className="ow ow-admin"><AdminNav active="Commercial" admin={admin}/><main id="main" className="ow-main">
@@ -23,8 +24,9 @@ export default function CommercialAdmin(){
     {error&&<div className="err">{error}</div>}
     {management.error&&<p className="muted">Commercial overview unavailable: {management.error}</p>}
     {management.data?.finance&&<div className={ui.figures} style={{marginBottom:22}}><Figure label="Invoiced this month" value={cash(management.data.finance.invoiced_month_minor)} note="PKR invoices excluding drafts and voids" icon="reports"/><Figure label="Provider payments this month" value={cash(management.data.finance.provider_month_minor)} note="Non-mock succeeded transactions" icon="reports"/><Figure label="Manual payments this month" value={cash(management.data.finance.manual_month_minor)} note="Separate ledger; reconcile before adding" icon="reports"/></div>}
-    <div className="admin-subnav" aria-label="Commercial sections">{[["summary","Financial overview"],["rates","Agreed monthly charges"]].map(([k,label])=><button key={k} className="ghost small" aria-pressed={view===k} onClick={()=>{setView(k);history.replaceState({}, "",k==="rates"?"/admin/billing/#recurring":"/admin/billing/")}}>{label}</button>)}</div>
+    <div className="admin-subnav" aria-label="Commercial sections">{[["summary","Financial overview"],["rates","Agreed monthly charges"],["cards","Approved rate cards"]].map(([k,label])=><button key={k} className="ghost small" aria-pressed={view===k} onClick={()=>{setView(k);history.replaceState({}, "",k==="rates"?"/admin/billing/#recurring":k==="cards"?"/admin/billing/#rate-cards":"/admin/billing/")}}>{label}</button>)}</div>
     {view==="rates"&&<RecurringRates admin={admin}/>}
+    {view==="cards"&&<CommercialRateCards admin={admin}/>}
     {view==="summary"&&<>
     {!data?<div className={styles.card}>Loading commercial status…</div>:<>
       <div className={styles.grid4}><div className={styles.metric}><div className={styles.metricLabel}>Starter</div><div className={styles.metricValue}>{byPlan.starter||0}</div><div className={styles.metricHint}>customer accounts</div></div><div className={styles.metric}><div className={styles.metricLabel}>Growth</div><div className={styles.metricValue}>{byPlan.growth||0}</div><div className={styles.metricHint}>customer accounts</div></div><div className={styles.metric}><div className={styles.metricLabel}>Enterprise</div><div className={styles.metricValue}>{byPlan.enterprise||0}</div><div className={styles.metricHint}>customer accounts</div></div><div className={styles.metric}><div className={styles.metricLabel}>Needs follow-up</div><div className={styles.metricValue}>{(byStatus.past_due||0)+(byStatus.trialing||0)}</div><div className={styles.metricHint}>{byStatus.past_due||0} past due · {byStatus.trialing||0} trialing</div></div></div>

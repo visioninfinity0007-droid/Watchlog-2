@@ -1,0 +1,25 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {minor,rateCards,estimateQuote} from "../app/owner/commercial-pricing.mjs";
+const card={id:"77777777-7777-4777-8777-777777777777",revision:1,name:"Fixture rates",active:true,currency:"PKR",base_rate_minor:123000,feature_rates:{visitor_flow:25000,vehicle_flow:0}};
+const line={camera_id:"a",feature_key:"visitor_flow",rate:"99999"};
+test("PKR minor units use decimal parsing and explicit zero",()=>{
+ assert.equal(minor("0"),0);assert.equal(minor("0.29"),29);assert.equal(minor("1000000.00"),100000000);
+ for(const v of ["","-1","1.234","1e2","1000000.01",null])assert.equal(minor(v),null);
+});
+test("rate cards require complete valid data and unique ids",()=>{
+ assert.deepEqual(rateCards({cards:[card]}),[card]);assert.deepEqual(rateCards({cards:[]}),[]);
+ for(const c of [{...card,revision:0},{...card,currency:"USD"},{...card,feature_rates:{unknown:5}},{...card,feature_rates:{visitor_flow:null}},{...card,base_rate_minor:"123"}])assert.equal(rateCards({cards:[c]}),null);
+ assert.equal(rateCards({cards:[card,card]}),null);assert.equal(rateCards({}),null);
+});
+test("approved rate card overrides editable price fields and preserves zero",()=>{
+ const q=estimateQuote({card,cameras:["a","b"],base:"9999",lines:[line,{camera_id:"b",feature_key:"vehicle_flow",rate:"900"}]});
+ assert.equal(q.total,271000);assert.equal(q.baseMinor,123000);assert.equal(q.features[0].rate_minor,25000);assert.equal(q.features[1].rate_minor,0);
+});
+test("quote validates selected feature and camera, duplicates and retired cards",()=>{
+ for(const input of [{lines:[{...line,feature_key:"occupancy"}]},{lines:[{...line,camera_id:"foreign"}]},{lines:[line,line]},{cameras:["a","a"]},{card:{...card,active:false}},{cameras:[]}])assert.equal(estimateQuote({card,cameras:["a"],lines:[line],...input}),null);
+});
+test("negotiated rates remain explicit and no implicit free service",()=>{
+ assert.equal(estimateQuote({cameras:["a"],base:"",lines:[]}),null);
+ assert.equal(estimateQuote({cameras:["a"],base:"1230.15",lines:[{...line,rate:"250.25"}]}).total,148040);
+});
