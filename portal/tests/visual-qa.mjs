@@ -321,6 +321,7 @@ const rpcData = {
   wl_my_last_completed_business_date: "2026-09-30",
   wl_my_report_snapshot: reportSnapshot,
   wl_my_visit_day: {schema:"visit-day-v1",site_id:SITE_ID,date:"2026-09-30",active_date:"2026-09-30",timezone:"Asia/Karachi",status:"provisional",calendar_state:"unknown",can_register:true,can_close:false,records:[],recorded_visits:0,open_visits:0,attendance_status:"not_integrated"},
+  wl_my_management_goals: {schema:"management-goals-v1",site_id:SITE_ID,goals:[]},
   wl_my_camera_features: {site_id:SITE_ID,managed:false,features:[]},
   wl_analytics_studio: {
     can_manage: true,

@@ -9,6 +9,7 @@ import {selectSiteProfile,deriveSiteDay,eligible,askQuestions,acceptPeriod,perio
 import {SiteOperations,SiteRailFacts,operationalLead} from "../owner/site-modules";
 import {VisualKpis} from "../owner/dashboard-visuals";
 import {managementPriorities} from "../owner/dashboard-model.mjs";
+import ManagementGoals from "../owner/management-goals";
 import RoomOccupancy from "../owner/room-occupancy";
 import IndustryPeriod from "../owner/industry-period";
 import WarehouseSourceHealth from "../owner/warehouse-source-health";
@@ -405,6 +406,7 @@ export default function CustomerHome(){
         :<Empty title={!attentionKnown?"Attention information is unavailable":currentCoverage===null||currentCoverage<100?"No reviewed items currently listed":"No items awaiting review"}>An empty list is not confirmation of site safety or complete monitoring. Anything WatchLog cannot verify stays marked as not verified.</Empty>}
       </Section>
 
+      {siteId&&<ManagementGoals key={siteId} siteId={siteId}/>}
       {management.state==="confirmed"&&<Section title="Management priorities" note="Your confirmed business priorities, not measured goal results." action={<a href={withSite("/business-profile/",siteId)}>View profile</a>}>
         <div className="ow-rows" style={{overflowWrap:"anywhere"}}>
           <Row title="What matters to your business" body={management.priorities.length>300?management.priorities.slice(0,297)+"...":management.priorities}/>
