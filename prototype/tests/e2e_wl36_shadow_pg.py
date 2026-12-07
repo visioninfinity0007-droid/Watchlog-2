@@ -291,6 +291,16 @@ assert.equal(frozenBusinessMeasurements({...snapshot,report_date:'2020-01-01'},b
                 check(all(x in body for x in lines),"actual published receipt measurement parity: "+renderer.__name__)
                 check("Reception view requires follow-up." in body and "Reception occupancy observed." in body and "No concern recorded" not in body,"actual published receipt preserves concern and operating observation: "+renderer.__name__)
 
+            period=one("select wl_my_saved_report_period(%s,%s,%s)",site,7,day)
+            check(period["schema"]=="saved-report-period-v1" and period["site_id"]==str(site) and len(period["days"])==7,"saved period exact site and seven dates")
+            check(period["saved_days"]==1 and period["qualified_days"]==1,"saved period distinguishes missing from qualified days")
+            latest=period["days"][0]
+            check(latest["status"]=="provisional" and latest["report_id"]==release["report_id"],"saved period retains provisional receipt lineage")
+            check({r["key"]:r["value"] for r in latest["measurements"]}=={r["key"]:r["value"] for r in bm["measurements"]},"period retains exact daily values without aggregation")
+            check(all(r["status"]=="missing" and r["measurements"]==[] for r in period["days"][1:]),"missing dates never become zero")
+            check(denied("select wl_my_saved_report_period(%s,%s,%s)",site_b,7,day),"foreign period denied")
+            check(denied("select wl_my_saved_report_period(%s,%s,%s)",site,8,day),"unsupported period denied")
+            check(denied("select wl_my_saved_report_period(%s,%s,current_date+2)",site,7),"future period denied")
             room=one("select wl_my_room_occupancy_v2(%s,%s)",site,day)
             room_hours=list(room["rooms"][0]["hours"].values())
             check(room["source"]=="wl36" and len(room["hour_slots"])==11 and len(room_hours)==1,"existing dashboard reads released hourly source; quarters are not hours")

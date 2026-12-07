@@ -5,6 +5,7 @@ import {withSite} from "../site-context";
 import {supabase,say} from "../../lib/supabase";
 import {VisualKpis,VisualBars,VisualPanel} from "../owner/dashboard-visuals";
 import useReport from "./use-report";
+import SavedPeriod from "./saved-period";
 import {dayObservation,observedCount,observedPeriodSum} from "./report-observation-model.mjs";
 import {frozenBusinessMeasurements,savedConcernStatus,requiresFrozenReport} from "./frozen-business-measurements.mjs";
 import UnifiedRestaurantReport from "./unified-restaurant-report";
@@ -544,6 +545,7 @@ export default function CustomerReports(){
         {label:frozenOnly?"Operating-period coverage":periodView?"Average period coverage":"Report coverage",value:summaryCov==null?null:coverageLabel(summaryCov),note:summaryCov==null?"No confirmed coverage for this window":"Coverage in the selected reporting source",tone:"teal"},
         {label:"Saved report",value:r.snapshot?.report_date||null,note:r.snapshot?.report_date?"Stored report date":"No saved report date returned",tone:"amber"}
       ]}/>
+      {(r.view==="week"||r.view==="monthly")&&<SavedPeriod key={r.siteId+":"+r.view} siteId={r.siteId} days={r.view==="week"?7:30}/>}
       {reportBody}
     </>}
   </OwnerPage>;
