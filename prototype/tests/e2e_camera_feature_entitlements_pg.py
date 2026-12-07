@@ -196,6 +196,8 @@ def main():
             assert auth(other,read,other_site)["managed"] is False
             # Fulfillment: synthetic signed agreement and exact manual settlement.
             c.execute("update sites set timezone='UTC' where id=%s",(site,))
+            # Keep synthetic agreement dates and site-local activation date aligned at UTC midnight.
+            c.execute("set local timezone to 'UTC'")
             c.execute("update cameras set is_configured=true,analytics_enabled=true where id=%s",(b,))
             start=one("select current_date")
             c.execute("update tenants set account_status='active' where id=%s",(tenant,))
