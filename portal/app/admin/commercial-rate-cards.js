@@ -3,6 +3,7 @@ import {useEffect,useState} from "react";
 import {supabase} from "../../lib/supabase";
 import {FEATURES,minor,money,rateCards,validRateCard} from "../owner/commercial-pricing.mjs";
 import styles from "./admin.module.css";
+import PublicPricing from "./public-pricing";
 
 const fresh=()=>({id:null,revision:0,name:"",active:true,base:"",rates:{},reason:""});
 const fromCard=c=>({id:c.id,revision:c.revision,name:c.name,active:c.active,base:(c.base_rate_minor/100).toFixed(2),rates:Object.fromEntries(Object.entries(c.feature_rates).map(([k,v])=>[k,(v/100).toFixed(2)])),reason:""});
@@ -39,5 +40,6 @@ export default function CommercialRateCards({admin}){
  <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,240px),1fr))",gap:10}}>{Object.entries(FEATURES).map(([k,label])=><div key={k}><label><input type="checkbox" checked={Object.hasOwn(draft.rates,k)} disabled={busy} onChange={()=>toggle(k)}/> {label}</label>{Object.hasOwn(draft.rates,k)&&<label className="ow-field">Monthly rate (PKR) - {label}<input required type="number" min="0" max="1000000" step="0.01" value={draft.rates[k]} disabled={busy} onChange={e=>patch("rates",{...draft.rates,[k]:e.target.value})}/></label>}</div>)}</div>
  <label className="ow-field">Commercial approval reason<textarea required minLength={4} maxLength={500} value={draft.reason} disabled={busy} onChange={e=>patch("reason",e.target.value)}/></label>
  <div className={styles.actions}><button type="submit" disabled={busy}>Save approved revision</button><button type="button" className="ghost" disabled={busy} onClick={()=>setDraft(null)}>Cancel</button></div></form>}
+ <PublicPricing owner={owner} cards={cards} locked={busy||!!draft}/>
  </section>;
 }

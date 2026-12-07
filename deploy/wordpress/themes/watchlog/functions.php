@@ -10,6 +10,7 @@
 if (!defined('ABSPATH')) { exit; }
 
 require_once get_template_directory() . '/icons.php';
+require_once get_template_directory() . '/public-pricing.php';
 
 function watchlog_setup() {
     add_theme_support('title-tag');
@@ -47,6 +48,7 @@ function watchlog_assets() {
 
     // Tiny progressive-enhancement script: sticky-header state, mobile
     // drawer, mega-menu a11y, reveal-on-scroll, count-up. No dependencies.
+    if (is_page('pricing')) { wp_enqueue_script('watchlog-pricing-approved', get_template_directory_uri() . '/pricing-approved.js', [], (string) filemtime(get_template_directory() . '/pricing-approved.js'), true); }
     wp_enqueue_script('watchlog-pricing-scenario', get_template_directory_uri() . '/pricing-scenario.js', [], (string) filemtime(get_template_directory() . '/pricing-scenario.js'), true);
     wp_enqueue_script('watchlog',
         get_template_directory_uri() . '/theme.js', [],

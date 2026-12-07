@@ -105,6 +105,7 @@ try{
  fixtures.wl_my_site_quotes={site_id:site,quotes:[]};
  fixtures.wl_platform_site_quotes=p=>({tenant_id:p.p_tenant,site_id:p.p_site,quotes:[]});
  fixtures.wl_platform_rate_cards={cards:[]};
+ fixtures.wl_platform_public_pricing={publication:null,pricing:{available:false}};
  const visitDate="2026-12-07",visitOld="2026-12-06";
  let visitRows=[],visitClosed=false;
  const visitFixture=p=>{const d=p.p_date||visitDate,isCurrent=d===visitDate;return {schema:"visit-day-v1",site_id:site,date:d,active_date:visitDate,timezone:"Asia/Karachi",calendar_state:"scheduled",calendar_phase:isCurrent?"partial":"completed",calendar_source:"approved_calendar",status:isCurrent?"provisional":visitClosed?"closed":"awaiting_close",can_register:isCurrent,can_close:!isCurrent&&!visitClosed,records:isCurrent?visitRows:[],recorded_visits:isCurrent?visitRows.length:0,open_visits:isCurrent?visitRows.filter(r=>!r.departed_at).length:0,attendance_status:"not_integrated",completeness:visitClosed?"reviewed":null,closed_at:visitClosed?now:null};};
@@ -124,15 +125,27 @@ try{
   await ev('(()=>{const f=[...document.querySelectorAll("form")].find(f=>f.textContent.includes("Create approved rate card"));const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;const name=f.querySelector("input:not([type])");setter.call(name,"QA approved rates");name.dispatchEvent(new Event("input",{bubbles:true}));const rate=f.querySelector("input[type=number]");setter.call(rate,"1230");rate.dispatchEvent(new Event("input",{bubbles:true}));[...f.querySelectorAll("label")].find(l=>l.textContent.trim()==="Visitor flow").querySelector("input").click();return true})()');
   await ev('(()=>{const f=[...document.querySelectorAll("form")].find(f=>f.textContent.includes("Create approved rate card"));const rate=f.querySelectorAll("input[type=number]")[1];Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(rate,"250");rate.dispatchEvent(new Event("input",{bubbles:true}));const t=f.querySelector("textarea");Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(t,"QA pricing approval");t.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
   await click("Save approved revision");check(await until("Approved rate card revision saved."),"rate card save receipt");await capture("rate-card-created");
+  let published=null;
+  fixtures.wl_platform_public_pricing=()=>published||{publication:null,pricing:{available:false}};
+  fixtures.wl_platform_publish_pricing=p=>{
+   if(p.p_card===null){check(p.p_expected_card===id&&p.p_expected_revision===1,"withdrawal revision fence");published=null;}
+   else{check(p.p_card===id&&p.p_revision===1&&p.p_expected_card===null&&p.p_expected_revision===null&&p.p_label==="Public QA rates","explicit public revision payload");published={publication:{card_id:id,card_revision:1},pricing:{available:true,label:p.p_label,revision:1}};}
+   writes++;return published||{publication:null,pricing:{available:false}};
+  };
+  await ev('(()=>{const f=[...document.querySelectorAll("form")].find(f=>f.textContent.includes("Approved active rate card"));const s=f.querySelector("select");s.value="'+id+'";s.dispatchEvent(new Event("change",{bubbles:true}));const i=f.querySelector("input");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(i,"Public QA rates");i.dispatchEvent(new Event("input",{bubbles:true}));const t=f.querySelector("textarea");Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(t,"QA publication approval");t.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+  await click("Publish approved revision");check(await until("Approved revision published."),"publication receipt");await capture("public-rate-published");
+  await ev('(()=>{const f=[...document.querySelectorAll("form")].find(f=>f.textContent.includes("Approved active rate card"));const t=f.querySelector("textarea");Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(t,"QA withdrawal approval");t.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+  await click("Withdraw public pricing");check(await until("Public pricing withdrawn."),"withdrawal receipt");await capture("public-rate-withdrawn");
+
   fixtures.wl_platform_me={role:"platform_support",email:"fixture@example.invalid"};
-  await nav("/admin/billing/?qa=readonly#rate-cards","Only a Platform Owner can create or change approved pricing.");check(await until("QA approved rates"),"support sees approved rates");check(!await ev('document.body.innerText.includes("New rate card")'),"support cannot create rate cards");await capture("rate-card-support");
+  await nav("/admin/billing/?qa=readonly#rate-cards","Only a Platform Owner can create or change approved pricing.");check(await until("QA approved rates"),"support sees approved rates");check(!await ev('document.body.innerText.includes("New rate card")||document.body.innerText.includes("Publish approved revision")'),"support cannot create or publish rate cards");await capture("rate-card-support");
   fixtures.wl_platform_me={role:"platform_owner",email:"fixture@example.invalid"};
   await nav("/admin/tenants/?tenant="+tenant+"&tab=billing&billing=features","Publish approved service scope");
   await ev('(()=>{const f=[...document.querySelectorAll("form")].find(f=>f.textContent.includes("Publish approved service scope"));const s=f.querySelector("select");s.value="'+id+'";s.dispatchEvent(new Event("change",{bubbles:true}));f.querySelector("input[type=checkbox]").click();return true})()');
   await click("Add camera feature");
   await ev('(()=>{const f=[...document.querySelectorAll("form")].find(f=>f.textContent.includes("Publish approved service scope"));const s=[...f.querySelectorAll("select")].find(s=>[...s.options].some(o=>o.value==="visitor_flow"));if([...s.options].some(o=>o.value==="occupancy"))throw Error("Unpriced feature shown");s.value="visitor_flow";s.dispatchEvent(new Event("change",{bubbles:true}));const d=f.querySelector("input[type=datetime-local]");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(d,"2026-12-20T12:00");d.dispatchEvent(new Event("input",{bubbles:true}));const t=f.querySelector("textarea");Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(t,"QA commercial approval");t.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
   check(await until("Monthly estimate: PKR 1,480.00"),"exact approved rate preview");await capture("rate-card-quote-draft");
-  await click("Publish proposal");check(await until("Approved rate card revision 1."),"rate lineage receipt");check(writes===2,"only explicit rate and proposal writes");await capture("rate-card-quote-published");
+  await click("Publish proposal");check(await until("Approved rate card revision 1."),"rate lineage receipt");check(writes===4,"only explicit rate, publication and proposal writes");await capture("rate-card-quote-published");
   await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await nav("/admin/billing/#rate-cards","QA approved rates");await capture("rate-card-mobile");
   check(runtimeErrors.length===0,"no runtime exceptions");check(unexpectedRequests.length===0,"all RPCs configured: "+JSON.stringify(unexpectedRequests));check(shots.every(s=>s.width<=s.viewport+1),"no horizontal overflow");
