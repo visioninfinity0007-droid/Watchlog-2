@@ -343,6 +343,23 @@ try{
   check(unexpectedRequests.length===0,"all RPCs configured");
   check(shots.every(s=>s.width<=s.viewport+1),"no horizontal overflow");
   await writeFile(join(dir,"audit.json"),JSON.stringify({shots,runtimeErrors,unexpectedRequests},null,2));console.log("GOALS ACCEPTANCE",shots.length,dir);
+ }else if(process.env.WL_PERIOD_DELIVERY_ONLY==="1"){
+  fixtures.wl_recipients=()=>[{id:"fixture-wa",site_id:site,name:"Management",channel:"whatsapp",enabled:true},{id:"fixture-email",site_id:null,name:"Account team",channel:"email",enabled:true}];
+  fixtures.wl_my_delivery_history_v2=p=>({schema:"delivery-history-v2",site_id:p.p_site_id,timezone:"Asia/Karachi",items:[]});
+  let preferences=[],writes=0;
+  fixtures.wl_my_period_delivery=p=>({schema:"period-delivery-v1",site_id:p.p_site,can_edit:fixtures.wl_my_role==="owner",preferences,history:[]});
+  fixtures.wl_set_period_delivery=p=>{check(p.p_site===site&&p.p_recipient==="fixture-wa"&&p.p_cadence==="weekly"&&p.p_expected===writes&&p.p_enabled===(writes===0),"exact scoped period preference");writes++;preferences=[{recipient_id:"fixture-wa",cadence:"weekly",enabled:p.p_enabled,revision:writes}];return fixtures.wl_my_period_delivery(p);};
+  await send("Page.addScriptToEvaluateOnNewDocument",{source:"window.confirm=()=>true"});
+  const url="/reports/delivery/?site="+site;
+  fixtures.wl_my_role="owner";
+  await nav(url,"Weekly and monthly saved-report delivery");
+  check(await until("Weekly: Not enabled"),"default disabled");await capture("period-delivery-disabled");
+  await click("Approve weekly delivery");check(await until("Period delivery preference recorded."),"approval receipt");check(await until("Weekly: Approved"),"approved setting");await capture("period-delivery-approved");
+  await click("Disable weekly delivery");check(await until("Weekly: Not enabled"),"disabled setting");check(writes===2,"only explicit preference writes");
+  fixtures.wl_my_role="admin";await nav(url+"&qa=admin","Weekly and monthly saved-report delivery");check(!await ev('document.body.innerText.includes("Approve weekly delivery")'),"admin read only");await capture("period-delivery-admin");
+  fixtures.wl_my_role="owner";await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});await nav(url+"&qa=mobile","Weekly and monthly saved-report delivery");await capture("period-delivery-mobile");
+  check(runtimeErrors.length===0,"no runtime exceptions");check(unexpectedRequests.length===0,"all RPCs configured: "+JSON.stringify(unexpectedRequests));check(shots.every(s=>s.width<=s.viewport+1),"no horizontal overflow");
+  await writeFile(join(dir,"audit.json"),JSON.stringify({shots,runtimeErrors,unexpectedRequests},null,2));console.log("PERIOD DELIVERY ACCEPTANCE",shots.length,dir);
  }else if(process.env.WL_ATTENDANCE_SOURCE_ONLY==="1"){
   let revision=0,enabled=false,writes=0,attendance=null;
   const ref="77777777-7777-4777-8777-777777777777",entryRef="88888888-8888-4888-8888-888888888888";
@@ -500,6 +517,7 @@ try{
  await capture("calendar-mobile");
  await send("Emulation.clearDeviceMetricsOverride");
  fixtures.wl_recipients=()=>[{id:"fixture-wa",site_id:site,name:"Management",channel:"whatsapp",enabled:true},{id:"fixture-email",site_id:null,name:"Account team",channel:"email",enabled:true},{id:"other-site",site_id:"66666666-6666-4666-8666-666666666666",name:"Other site recipient",channel:"whatsapp",enabled:true}];
+ fixtures.wl_my_period_delivery=p=>({schema:"period-delivery-v1",site_id:p.p_site,can_edit:fixtures.wl_my_role==="owner",preferences:[],history:[]});
  fixtures.wl_my_delivery_history_v2=p=>{
   check(p.p_site_id===site&&p.p_days===90,"delivery history request is site scoped");
   return {schema:"delivery-history-v2",site_id:site,timezone:"Asia/Karachi",items:[

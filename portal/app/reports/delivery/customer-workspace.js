@@ -5,6 +5,7 @@ import useDelivery from "./use-delivery";
 import RecipientForm from "./recipient-form";
 import RecipientList from "./recipient-list";
 import DeliveryHistory,{statusLabel} from "./delivery-history";
+import PeriodPreferences from "./period-preferences";
 
 export default function CustomerDelivery(){
  const d=useDelivery(),active=d.recipients.filter(r=>r.enabled).length,latest=d.history[0];
@@ -19,6 +20,7 @@ export default function CustomerDelivery(){
  <p className="ow-muted">Showing the selected site's recipients, including account-wide recipients. Changes to an all-sites recipient apply to every site. Delivery depends on the configured transport.</p>
  <RecipientList delivery={d}/>
  <RecipientForm key={d.siteId} delivery={d}/>
+ <PeriodPreferences key={"period:"+d.siteId} delivery={d}/>
  <DeliveryHistory items={d.history} timezone={d.timezone} loaded={d.historyLoaded} error={d.historyError}/>
  </>}
  </OwnerPage>;

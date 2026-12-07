@@ -146,6 +146,61 @@ def main():
             c.execute("rollback to savepoint attendance_fixture")
             c.execute("release savepoint attendance_fixture")
             print("PASS: explicit approved attendance source, completed-date reconciliation, role/scope, count balance, immutable revisions, report snapshot, source revocation and no camera inference")
+            # Deterministic prior week/month; only the private DB-owner seam accepts a test clock.
+            c.execute("savepoint period_delivery")
+            c.execute("update sites set timezone='UTC' where id=%s",(site,))
+            c.execute("update tenants set account_status='active' where id=%s",(t,))
+            end=one("select date_trunc('week',current_date-7)::date-1")
+            due=one("select (%s::date+1)::timestamptz+interval '12 hours'",end)
+            rid=one("insert into report_recipients(tenant_id,site_id,channel,destination,email_destination) values(%s,%s,'email','qa@example.invalid','qa@example.invalid') returning id",t,site)
+            read_period="select wl_my_period_delivery(%s)"
+            pref="select wl_set_period_delivery(%s,%s,%s,%s,%s)"
+            stage="select wl_stage_period_delivery(%s,%s)"
+            stage_test="select wl_stage_period_delivery_internal(%s,%s,%s)"
+            claim="select wl_period_delivery_claim(%s,%s)"
+            mark="select wl_period_delivery_mark(%s,%s,%s)"
+            verify="select wl_period_delivery_check(%s,%s)"
+            assert auth(owner,read_period,site)["preferences"]==[]
+            auth(other,read_period,site,denied="42501")
+            auth(admin,pref,site,rid,"weekly",True,0,denied="42501")
+            auth(owner,stage,site,"weekly",denied="42501")
+            call("service_role",None,stage_test,site,"weekly",due,denied="42501")
+            assert one(stage_test,site,"weekly",due)["enqueued"]==0
+            assert auth(owner,pref,site,rid,"weekly",True,0)["preferences"][0]["enabled"]
+            assert one(stage_test,site,"weekly",due)["enqueued"]==0
+            c.execute("update period_report_preferences set approved_at=%s-interval '8 days' where site_id=%s",(due,site))
+            assert one(stage_test,site,"weekly",due)["enqueued"]==1
+            assert one(stage_test,site,"weekly",due)["enqueued"]==0
+            batch=call("service_role",None,claim,site,10)
+            assert len(batch)==1 and batch[0]["payload"]["days_requested"]==7 and batch[0]["payload"]["end_date"]==str(end)
+            assert batch[0]["destination"]=="qa@example.invalid"
+            assert call("service_role",None,verify,batch[0]["id"],batch[0]["claim_token"])
+            assert call("service_role",None,claim,site,10)==[]
+            assert not call("service_role",None,mark,batch[0]["id"],uuid.uuid4(),"wrong")
+            assert call("service_role",None,mark,batch[0]["id"],batch[0]["claim_token"],"fixture-receipt")
+            assert not call("service_role",None,mark,batch[0]["id"],batch[0]["claim_token"],"duplicate")
+            assert auth(owner,read_period,site)["history"][0]["provider_accepted"]==1
+            auth(owner,"select count(*) from period_report_outbox",denied="42501")
+            # Monthly fixture uses leap-year February; no actual sends.
+            month_due=one("select '2024-03-01T12:00:00Z'::timestamptz")
+            auth(owner,pref,site,rid,"monthly",True,0)
+            c.execute("update period_report_preferences set approved_at='2024-01-01T00:00:00Z' where site_id=%s and cadence='monthly'",(site,))
+            assert one(stage_test,site,"monthly",month_due)["enqueued"]==1
+            m=call("service_role",None,claim,site,10)[0]
+            assert m["payload"]["days_requested"]==29 and m["payload"]["end_date"]=="2024-02-29"
+            assert m["payload"]["days"][-1]["date"]=="2024-02-01"
+            auth(owner,pref,site,rid,"monthly",False,1)
+            assert not call("service_role",None,verify,m["id"],m["claim_token"])
+            c.execute("update period_report_outbox set claimed_at=now()-interval '11 minutes' where id=%s",(m["id"],))
+            assert call("service_role",None,claim,site,10)==[]
+            assert any(x["cadence"]=="monthly" and x["unconfirmed"]==1 for x in auth(owner,read_period,site)["history"])
+            c.execute("update period_report_outbox set status='pending',claim_token=null,provider_id=null,completed_at=null where id=%s",(batch[0]["id"],))
+            auth(owner,pref,site,rid,"weekly",False,1)
+            assert call("service_role",None,claim,site,10)==[]
+            assert any(x["cadence"]=="weekly" and x["cancelled"]==1 for x in auth(owner,read_period,site)["history"])
+            c.execute("rollback to savepoint period_delivery")
+            c.execute("release savepoint period_delivery")
+            print("PASS: period delivery opt-in, no retroactive send, frozen week/leap month, dedupe, scoped claims, receipt fencing, revocation and no ambiguous retry")
             # Deterministic overnight test: choose a real fixed-offset zone where now is early morning.
             zone=one("select name from pg_timezone_names where name like 'Etc/GMT%%' and extract(hour from now() at time zone name) between 0 and 5 order by name limit 1")
             assert zone
