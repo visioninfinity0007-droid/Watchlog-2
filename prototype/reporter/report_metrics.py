@@ -217,6 +217,28 @@ def management_goal_lines(payload: dict) -> list[str]:
     return lines+["Targets describe recorded register closeouts, not attendance or staff productivity."] if lines else ["No approved active management goals for this saved date."]
 
 
+def staff_attendance_lines(payload: dict) -> list[str]:
+    p = payload or {}
+    if "staff_attendance" not in p:
+        return []
+    b, meta = p["staff_attendance"], p.get("meta") or {}
+    unknown = ["Staff attendance records were not confirmed when this report was saved."]
+    kinds={"attendance_system":"Approved attendance system","approved_manual_register":"Approved manual attendance register"}
+    if not isinstance(b,dict) or b.get("schema")!="staff-attendance-report-v1" or b.get("date")!=meta.get("date") or (meta.get("site_id") is not None and b.get("site_id")!=meta["site_id"]) or not isinstance(b.get("source_kind"),str) or b["source_kind"] not in kinds:
+        return unknown
+    sr,rev=(confirmed_count(b.get(k)) for k in ("source_revision","revision"))
+    scheduled,present,absent,unresolved=(confirmed_count(b.get(k)) for k in ("scheduled","confirmed_present","confirmed_absent","unresolved"))
+    if not sr or not rev or any(v is None or v>100000 for v in (scheduled,present,absent,unresolved)):
+        return unknown
+    if scheduled!=present+absent+unresolved or b.get("status")!=("reconciled" if unresolved==0 else "incomplete"):
+        return unknown
+    return [kinds[b["source_kind"]]+" - "+("Reconciled" if unresolved==0 else "Incomplete"),
+            f"Scheduled staff records: {scheduled}",f"Source-confirmed present: {present}",
+            f"Source-confirmed absent: {absent}",f"Unresolved staff records: {unresolved}",
+            f"Source revision {sr}; attendance revision {rev}.",
+            "Source-supplied records only, not camera observations, unique visitors or staff productivity."]
+
+
 def review_completeness_line(payload: dict) -> str | None:
     block = (payload or {}).get("review_completeness")
     if not isinstance(block, dict) or block.get("schema") != "review-completeness-v1":

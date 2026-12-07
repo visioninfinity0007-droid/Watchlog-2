@@ -98,6 +98,54 @@ def main():
             auth(owner,"select wl_report_visit_register(%s,%s,%s)",t,site,old,denied="42501")
             print("PASS: frozen report register: incomplete, reviewed zero, unknown, immutable completed snapshot, partial-to-final refresh, scoped projection and private helper")
             assert auth(other,read,other_site,None)["recorded_visits"]==0
+            # Approved aggregate attendance source, unrelated to camera recognition.
+            c.execute("savepoint attendance_fixture")
+            c.execute("update sites set timezone='UTC' where id=%s",(site,))
+            c.execute("""insert into site_business_context(site_id,tenant_id,open_time,close_time,overnight,working_days)
+            values(%s,%s,'00:00','23:59',false,array[1,2,3,4,5,6,7])
+            on conflict(site_id) do update set open_time='00:00',close_time='23:59',overnight=false,working_days=array[1,2,3,4,5,6,7]""",(site,t))
+            d=one("select current_date-7")
+            staff_read="select wl_my_staff_attendance_day(%s,%s)"
+            approve="select wl_approve_staff_attendance_source(%s,%s,%s,%s,%s,%s)"
+            record="select wl_record_staff_attendance_day(%s,%s,%s,%s,%s,%s,%s,%s,%s)"
+            ref=uuid.uuid4()
+            def approval(actor=owner,rev=0,kind="attendance_system",enabled=True,**kw):
+                return auth(actor,approve,site,rev,kind,enabled,d,uuid.uuid4(),**kw)
+            def entry(actor=admin,rev=0,srev=1,key=ref,counts=(10,6,2,2),when=d,**kw):
+                return auth(actor,record,site,when,srev,rev,key,*counts,**kw)
+            assert auth(owner,staff_read,site,d)["attendance"]["status"]=="not_confirmed"
+            assert not auth(owner,staff_read,site,d)["can_record"]
+            auth(other,staff_read,site,d,denied="42501")
+            auth(viewer,staff_read,site,d,denied="42501")
+            entry(denied="55000")
+            approval(actor=admin,denied="42501")
+            approval(kind="camera_recognition",denied="22023")
+            assert approval()["source_revision"]==1
+            approval(denied="40001")
+            assert auth(admin,staff_read,site,d)["can_record"]
+            assert not auth(admin,staff_read,site,d)["can_approve"]
+            entry(counts=(10,6,2,1),denied="22023")
+            entry(when=one("select current_date+1"),denied="55000")
+            entry(actor=viewer,denied="42501")
+            entry(srev=2,denied="40001")
+            first=entry()
+            assert first["status"]=="incomplete" and first["unresolved"]==2
+            assert first==entry()
+            entry(counts=(10,7,2,1),denied="23505")
+            assert saved(d)["staff_attendance"]==first
+            second=entry(rev=1,key=uuid.uuid4(),counts=(10,8,2,0))
+            assert second["status"]=="reconciled" and second["revision"]==2
+            entry(key=uuid.uuid4(),denied="40001")
+            assert one("update report_snapshots set payload=payload-'staff_attendance' where site_id=%s and report_date=%s returning payload",site,d)["staff_attendance"]==first
+            assert auth(owner,"select wl_my_report_snapshot(%s,%s)",site,d)["payload"]["staff_attendance"]==first
+            auth(owner,"select count(*) from staff_attendance_day_history",denied="42501")
+            auth(owner,"select wl_attendance_day_projection(%s,%s,%s)",t,site,d,denied="42501")
+            assert approval(rev=1,enabled=False)["source_revision"]==2
+            entry(rev=2,srev=2,key=uuid.uuid4(),denied="55000")
+            assert auth(owner,staff_read,site,d)["attendance"]==second
+            c.execute("rollback to savepoint attendance_fixture")
+            c.execute("release savepoint attendance_fixture")
+            print("PASS: explicit approved attendance source, completed-date reconciliation, role/scope, count balance, immutable revisions, report snapshot, source revocation and no camera inference")
             # Deterministic overnight test: choose a real fixed-offset zone where now is early morning.
             zone=one("select name from pg_timezone_names where name like 'Etc/GMT%%' and extract(hour from now() at time zone name) between 0 and 5 order by name limit 1")
             assert zone

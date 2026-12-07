@@ -8,6 +8,7 @@ import useReport from "./use-report";
 import SavedPeriod from "./saved-period";
 import {visitReportLines} from "./visit-report-model.mjs";
 import {goalReportLines} from "./goal-report-model.mjs";
+import {attendanceReportLines} from "./attendance-report-model.mjs";
 import {dayObservation,observedCount,observedPeriodSum} from "./report-observation-model.mjs";
 import {frozenBusinessMeasurements,savedConcernStatus,requiresFrozenReport} from "./frozen-business-measurements.mjs";
 import UnifiedRestaurantReport from "./unified-restaurant-report";
@@ -551,6 +552,7 @@ export default function CustomerReports(){
       {reportBody}
       {r.view==="yesterday"&&!frozenUnavailable&&visitReportLines(r.snapshot,r.siteId).length>0&&<Section title="Reception visit register" note="Saved register summary, separate from camera observations."><div className="ow-rows">{visitReportLines(r.snapshot,r.siteId).map((line,i)=><p key={i}>{line}</p>)}</div></Section>}
       {r.view==="yesterday"&&!frozenUnavailable&&goalReportLines(r.snapshot,r.siteId).length>0&&<Section title="Management goals" note="Approved targets and recorded closeouts as saved in this report."><div className="ow-rows">{goalReportLines(r.snapshot,r.siteId).map((line,i)=><p key={i}>{line}</p>)}</div></Section>}
+      {r.view==="yesterday"&&!frozenUnavailable&&attendanceReportLines(r.snapshot,r.siteId).length>0&&<Section title="Source-supplied staff attendance" note="Approved attendance records saved with this report, separate from camera observations."><div className="ow-rows">{attendanceReportLines(r.snapshot,r.siteId).map((line,i)=><p key={i}>{line}</p>)}</div></Section>}
     </>}
   </OwnerPage>;
 }

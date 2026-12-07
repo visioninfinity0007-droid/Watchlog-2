@@ -5,6 +5,7 @@ import {requireTenant} from "../shell";
 import {rememberSite,selectedSiteId} from "../site-context";
 import {OwnerPage,SiteSelect,Section,Summary,Notice,Empty,Loading} from "../owner/ui";
 import {calendarDate,siteDateTime} from "../time";
+import StaffAttendanceRegister from "./staff-attendance-register";
 
 const CATEGORIES={visitor:"Visitor",temporary_worker:"Temporary worker",contractor:"Contractor",recruitment:"Recruitment visitor",other:"Other approved visit"};
 const STATUS={provisional:"Provisional",awaiting_close:"Awaiting day close",not_closed:"Historical day ? not closed",closed:"Closed register"};
@@ -14,6 +15,7 @@ export default function VisitRegister(){
   const [day,setDay]=useState(null),[data,setData]=useState(null),[error,setError]=useState(""),[note,setNote]=useState("");
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0),[category,setCategory]=useState("visitor");
   const request=useRef(null);
+  const [showAttendance,setShowAttendance]=useState(false);
   const site=sites.find(s=>s.id===siteId),manager=role==="owner"||role==="admin";
   useEffect(()=>{let cancelled=false;(async()=>{try{const guard=await requireTenant();if(!guard||cancelled)return;setEmail(guard.session.user.email||"");
     const [me,ss]=await Promise.all([supabase().rpc("wl_my_role"),supabase().rpc("wl_sites")]);
@@ -56,7 +58,7 @@ export default function VisitRegister(){
         <button type="button" className="ow-btn quiet small" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Refresh register</button></div>
         {scope&&<><p><strong>{calendarDate(scope.date)} ? {STATUS[scope.status]||"Status unavailable"}</strong>{scope.status==="closed"?" ? "+(scope.completeness==="reviewed"?"Records reviewed":"Incomplete records"):""}</p>
         {scope.calendar_state!=="scheduled"&&<Notice>Operating hours are not confirmed for this date. Entries are shown by the recorded date; this is not a confirmed operating-day report.</Notice>}
-        <Summary items={[{value:count("recorded_visits"),label:"Recorded visits"},{value:count("open_visits"),label:"Departures not recorded"},{value:"Not integrated",label:"Verified staff attendance"}]}/>
+        <Summary items={[{value:count("recorded_visits"),label:"Recorded visits"},{value:count("open_visits"),label:"Departures not recorded"},{value:"Separate source",label:"Staff attendance"}]}/>
         <p className="ow-muted">These counts describe entries in the register, not unique people, actual occupancy or complete attendance. Camera coverage and staff attendance are separate.</p>
         <div className="ow-rows">{Object.entries(CATEGORIES).map(([key,label])=><div key={key} style={{display:"flex",justifyContent:"space-between",gap:12}}><span>{label}</span><strong>{scope.records.filter(r=>r.category===key).length}</strong></div>)}</div></>}
       </Section>
@@ -69,7 +71,8 @@ export default function VisitRegister(){
       <Section title="Daily closing" note="Closing applies to this register only. It does not certify attendance or camera coverage.">
         {scope.status==="closed"?<p>Closed {siteDateTime(scope.closed_at,scope.timezone)} ? {scope.completeness==="reviewed"?"Records reviewed":"Incomplete records retained"}</p>:scope.can_close?<div className="ow-form-row ow-form-inline"><button className="ow-btn" disabled={busy||scope.open_visits>0} onClick={()=>close("reviewed")}>Close reviewed register</button><button className="ow-btn quiet" disabled={busy} onClick={()=>close("incomplete")}>Close as incomplete</button></div>:<p className="ow-muted">Day closing is available after the operating window has ended, or after the date ends if the schedule is unconfirmed.</p>}
       </Section>
-      <Section title="Staff and area activity"><p>Validated staff attendance requires an authorized attendance source. It is not supplied by this register. For aggregate area observations, open <a href={"/analytics/?site="+encodeURIComponent(siteId)}>Insights</a>.</p></Section>
+      <Section title="Staff and area activity"><p>Validated staff attendance requires an authorized attendance source. It is not supplied by this register. For aggregate area observations, open <a href={"/analytics/?site="+encodeURIComponent(siteId)}>Insights</a>.</p><button type="button" className="ow-btn quiet" onClick={()=>setShowAttendance(v=>!v)}>{showAttendance?"Hide attendance source":"Manage attendance source"}</button></Section>
+      {showAttendance&&manager&&<StaffAttendanceRegister key={siteId+":"+scope.date} siteId={siteId} date={scope.date} role={role}/>}
       </>}
     </>}
   </OwnerPage>;

@@ -86,3 +86,14 @@ def test_saved_management_goal_surface_parity():
     assert "Register closure target: Collecting (2 of 7 scheduled days)" in management_goal_lines(p)
     p["management_goals"]["site_id"]="foreign"
     assert management_goal_lines(p)==["Management goal results are not confirmed for this saved report."]
+
+
+def test_source_attendance_report_surface_parity():
+    from report_metrics import staff_attendance_lines
+    p={"meta":{"site_id":"site-a","date":"2026-12-07"},"staff_attendance":{"schema":"staff-attendance-report-v1","site_id":"site-a","date":"2026-12-07","status":"incomplete","source_kind":"attendance_system","source_revision":1,"revision":2,"scheduled":10,"confirmed_present":6,"confirmed_absent":2,"unresolved":2}}
+    for renderer in (render_html,render_pdf_html,render_whatsapp):
+        out=renderer(p)
+        assert "Source-confirmed present: 6" in out and "Unresolved staff records: 2" in out
+        assert "not camera observations" in out
+    p["staff_attendance"]["confirmed_present"]=7
+    assert staff_attendance_lines(p)==["Staff attendance records were not confirmed when this report was saved."]
