@@ -17,3 +17,46 @@ def test_frozen_provisional_report_surfaces():
     assert "Provisional business intelligence" in render_whatsapp(p)
     assert "Peak people: 4 people in one view (2 confirmed hours)" in measurement_lines(p)
     assert review_completeness_line({"meta":{}}) is None
+
+
+def test_wl36_qualitative_concerns_are_not_incident_counts():
+    from report_metrics import headline_metrics
+    from intelligence_pdf import render_pdf
+    p={"schema":"daily_intelligence.v4","meta":{"site":"Fixture","site_id":"site-a","date":"2026-12-07"},
+       "wl36_source":{"status":"provisional"},"review_completeness":{"schema":"review-completeness-v1","status":"provisional"},
+       "coverage":{"known":False,"coverage_ratio":None},
+       "incidents":[{"title":"Recorded concern","body":"Door obstruction observed <check>","severity":"warning"}],
+       "site_insights":[{"title":"Camera observation","body":"Reception area active","severity":"info"}],
+       "business_measurements":{"schema":"business-measurements-v1","site_id":"site-a","date":"2026-12-07","measurements":[{"label":"Peak people","value":0,"unit":"people in one view","denominator":2,"denominator_unit":"qualified observations"}]}}
+    h=headline_metrics(p)
+    assert h["incidents_total"] is None and h["critical"] is None and h["warning"] is None
+    for renderer in (render_html,render_pdf_html,render_whatsapp):
+        out=renderer(p)
+        assert "Door obstruction observed" in out
+        assert "Reception area active" in out
+        assert "No concern recorded" not in out
+        assert "0 people in one view (2 qualified observations)" in out
+        assert "Provisional business intelligence" in out
+        assert "not verified" in out.lower()
+    assert "&lt;check&gt;" in render_html(p)
+    assert "&lt;check&gt;" in render_pdf_html(p)
+    pdf=render_pdf(p)
+    assert pdf and pdf.startswith(b"%PDF")
+    p["attention"]={"incidents_total":0}
+    for renderer in (render_html,render_pdf_html,render_whatsapp):
+        assert "No concern recorded" not in renderer(p)
+    p["incidents"]=[]
+    for renderer in (render_html,render_pdf_html,render_whatsapp):
+        assert "No concern recorded" in renderer(p)
+    p["business_measurements"]["site_id"]="foreign"
+    assert measurement_lines(p)==[]
+
+
+def test_missing_and_malformed_counts_remain_unknown():
+    from report_metrics import headline_metrics
+    for bad in (None,True,False,-1,2.5,"0",float("nan"),float("inf")):
+        assert headline_metrics({"attention":{"incidents_total":bad}})["incidents_total"] is None
+    assert headline_metrics({"attention":{"incidents_total":0}})["incidents_total"]==0
+    assert headline_metrics({"attention":{"incidents_total":2}})["incidents_total"]==2
+    for renderer in (render_html,render_pdf_html,render_whatsapp):
+        assert "No concern recorded" not in renderer({})

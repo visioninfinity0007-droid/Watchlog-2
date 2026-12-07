@@ -18,25 +18,27 @@ _SEV_ORDER = {"critical": 0, "warning": 1, "info": 2}
 
 
 try:
-    from report_metrics import headline_metrics, measurement_lines, review_completeness_line
+    from report_metrics import headline_metrics, measurement_lines, review_completeness_line, concern_status, recorded_concerns, saved_observations
 except ImportError:                                   # pragma: no cover - path shim
     import sys, pathlib
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-    from report_metrics import headline_metrics, measurement_lines, review_completeness_line
+    from report_metrics import headline_metrics, measurement_lines, review_completeness_line, concern_status, recorded_concerns, saved_observations
 
 
 def _incident_lines(report: dict) -> list[str]:
-    incidents = report.get("incidents") or []
-    total = headline_metrics(report)["incidents_total"]   # shared canonical count
-    if total == 0:
-        return ["*No concern recorded in the available report.* Unobserved time remains unknown."]
-    out = [f"*{total} incident{'s' if total != 1 else ''} need attention:*"]
-    for i in sorted(incidents, key=lambda x: (_SEV_ORDER.get(str(x.get("severity")).lower(), 9),
-                                              str(x.get("time")))):
-        sev = str(i.get("severity", "")).upper()
-        typ = str(i.get("type", "")).replace("_", " ")
-        cam = i.get("camera") or "unassigned"
-        out.append(f"• {sev} — {typ} at {cam} ({i.get('time')})")
+    incidents = recorded_concerns(report)
+    total = headline_metrics(report)["incidents_total"]
+    status = concern_status(report)
+    out = [status] if status else [f"*{total} incident{'s' if total != 1 else ''} need attention:*"]
+    for i in sorted(incidents, key=lambda x: (_SEV_ORDER.get(str(x.get("severity")).lower(), 9), str(x.get("time") or ""))):
+        sev = str(i.get("severity") or "info").upper()
+        if i.get("title") and i.get("body"):
+            out.append(f"- {sev}: {i['title']} - {i['body']}")
+        else:
+            typ = str(i.get("type") or "Recorded concern").replace("_", " ")
+            detail = " at " + str(i["camera"]) if i.get("camera") else ""
+            detail += " (" + str(i["time"]) + ")" if i.get("time") else ""
+            out.append(f"- {sev}: {typ}{detail}")
     return out
 
 
@@ -89,6 +91,9 @@ def render_whatsapp(report: dict) -> str:
     measured = measurement_lines(report)
     if measured:
         lines += ["", "*Business measurements*", *measured[:8], "Represented observations only; not unique people or attendance."]
+    observations = saved_observations(report)
+    if observations:
+        lines += ["", "*Saved operating observations*", *[r["body"] for r in observations[:5]]]
     cov = _coverage_line(report)
     if cov:
         lines.append(cov)

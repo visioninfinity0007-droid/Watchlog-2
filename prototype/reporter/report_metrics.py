@@ -15,6 +15,33 @@ def _num(v, default=0):
         return default
 
 
+def confirmed_count(v):
+    """Explicit finite nonnegative integer only; absence is not zero."""
+    return int(v) if type(v) in (int, float) and 0 <= v <= 9007199254740991 and v == int(v) else None
+
+
+def recorded_concerns(payload):
+    """Saved qualitative concerns, not an independently verified incident count."""
+    rows = (payload or {}).get("incidents")
+    return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+
+
+def concern_status(payload):
+    total = confirmed_count(((payload or {}).get("attention") or {}).get("incidents_total"))
+    if total is None:
+        return "Incident total not verified. Recorded concerns are listed separately; unobserved time remains unknown."
+    if total == 0 and recorded_concerns(payload):
+        return "Incident total and recorded concerns differ. Unobserved time remains unknown."
+    if total == 0:
+        return "No concern recorded in the available report. Unobserved time remains unknown."
+    return None
+
+
+def saved_observations(payload):
+    rows = (payload or {}).get("site_insights")
+    return [r for r in rows if isinstance(r, dict) and isinstance(r.get("body"), str) and r["body"].strip()] if isinstance(rows, list) else []
+
+
 def customer_report_payload(payload: dict) -> dict:
     """Counts-only customer rendering projection; never mutate a stored revision."""
     if not isinstance(payload,dict) or "staff" not in payload:
@@ -74,15 +101,15 @@ def headline_metrics(payload: dict) -> dict:
             "unverified_ratio": classes.get("unverified_ratio"),
             "total_coverage_ratio": classes.get("total_coverage_ratio"),
         } if classes else None),
-        "incidents_total": _num(attn.get("incidents_total")),
-        "critical": _num(attn.get("critical")),
-        "warning": _num(attn.get("warning")),
+        "incidents_total": confirmed_count(attn.get("incidents_total")),
+        "critical": confirmed_count(attn.get("critical")),
+        "warning": confirmed_count(attn.get("warning")),
         "opening": db.get("opening_at"),
         "closing": db.get("closing_at"),
         "coverage_pct": (round(float(ratio) * 100) if ratio is not None else None),
-        "probable_visitor": _num(people.get("probable_visitor")),
-        "probable_regular_staff": _num(people.get("probable_regular_staff")),
-        "unclassified": _num(people.get("unclassified")),
+        "probable_visitor": confirmed_count(people.get("probable_visitor")),
+        "probable_regular_staff": confirmed_count(people.get("probable_regular_staff")),
+        "unclassified": confirmed_count(people.get("unclassified")),
         # Without the People module the movement estimate counts separate stays, not people (HASCO: "39
         # staff" in a small office). The hourly review's most people seen at once is the honest figure.
         "most_at_once": (_num(((payload.get("day_facts") or {}).get("peak_in_hours") or {}).get("count"))
@@ -107,8 +134,13 @@ def frozen_measurements(payload: dict) -> list[dict]:
     block=p.get("business_measurements")
     if not isinstance(block,dict) or block.get("schema")!="business-measurements-v1" or block.get("date")!=(p.get("meta") or {}).get("date"):
         return []
+    if (p.get("meta") or {}).get("site_id") is not None and block.get("site_id") != p["meta"]["site_id"]:
+        return []
+    rows = block.get("measurements")
+    if not isinstance(rows, list):
+        return []
     out=[]
-    for row in block.get("measurements") or []:
+    for row in rows:
         if not isinstance(row,dict):
             continue
         v,n=row.get("value"),row.get("denominator")
