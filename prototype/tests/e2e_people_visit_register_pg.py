@@ -167,9 +167,39 @@ def main():
             assert firstpos["state"]=="source_complete" and firstpos==posentry()
             posentry(data={**result,"gross_sales_minor":999},denied="23505")
             assert auth(admin,posread,site,d)["receipt"]["gross_sales_minor"]==12345
+            # Save a partial report while the first receipt is complete, then confirm
+            # its independent, private financial supplement. No general payload disclosure.
+            supp="select wl_my_pos_report_supplement(%s,%s)"
+            # Attendance already saved a report for d earlier in this fixture.
+            # A completed report saved before POS approval must not be backfilled.
+            assert auth(owner,supp,site,d)["report_revision"] is None
+            c.execute("savepoint pos_report_fixture")
+            c.execute("delete from report_snapshots where site_id=%s and report_date=%s",(site,d))
+            payload=saved(d,True)
+            assert "pos" not in payload and "pos_financials" not in payload
+            frozen=auth(owner,supp,site,d)
+            assert frozen["receipt"]["gross_sales_minor"]==12345 and frozen["report_revision"]==1
+            assert auth(admin,supp,site,d)==frozen
+            auth(viewer,supp,site,d,denied="42501")
+            auth(other,supp,site,d,denied="42501")
+            auth(owner,"select count(*) from pos_report_supplements",denied="42501")
+            assert "12345" not in json.dumps(auth(viewer,"select wl_my_report_snapshot(%s,%s)",site,d)["payload"])
+
             unknown={**result,"state":"incomplete","sale_records":None,"refund_records":None,"gross_sales_minor":None,"refund_minor":None}
             assert posentry(expected=1,key=uuid.uuid4(),data=unknown)["revision"]==2
             assert auth(owner,posread,site,d)["receipt"]["gross_sales_minor"] is None
+            assert auth(owner,supp,site,d)==frozen
+            c.execute("update report_snapshots set payload=jsonb_set(payload,'{meta,partial_day}','false'::jsonb),revision=revision+1 where site_id=%s and report_date=%s",(site,d))
+            final=auth(owner,supp,site,d)
+            assert final["receipt"]["state"]=="incomplete" and final["receipt"]["gross_sales_minor"] is None and final["report_revision"]==2
+            c.execute("update report_snapshots set payload=payload,revision=revision+1 where site_id=%s and report_date=%s",(site,d))
+            assert auth(owner,supp,site,d)==final
+            c.execute("rollback to savepoint pos_report_fixture")
+            c.execute("release savepoint pos_report_fixture")
+            # Reapply the second receipt after rolling back the isolated report fixture.
+            posentry(expected=1,key=uuid.uuid4(),data=unknown)
+            print("PASS: private POS report supplement, no shared financial payload, no backfill, immutable completed report and partial finalization")
+
             posentry(expected=1,key=uuid.uuid4(),denied="40001")
             auth(owner,posapprove,site,source,"PKR",False,1,"fixture revoke")
             posentry(rev=2,expected=2,key=uuid.uuid4(),denied="55000")

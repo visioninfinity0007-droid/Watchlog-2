@@ -360,6 +360,27 @@ try{
   fixtures.wl_my_role="owner";await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});await nav(url+"&qa=mobile","Weekly and monthly saved-report delivery");await capture("period-delivery-mobile");
   check(runtimeErrors.length===0,"no runtime exceptions");check(unexpectedRequests.length===0,"all RPCs configured: "+JSON.stringify(unexpectedRequests));check(shots.every(s=>s.width<=s.viewport+1),"no horizontal overflow");
   await writeFile(join(dir,"audit.json"),JSON.stringify({shots,runtimeErrors,unexpectedRequests},null,2));console.log("PERIOD DELIVERY ACCEPTANCE",shots.length,dir);
+ }else if(process.env.WL_POS_SOURCE_ONLY==="1"){
+  const date="2026-12-07",source="77777777-7777-4777-8777-777777777777";
+  let revision=0,enabled=false,writes=0;
+  const receipt={state:"source_complete",source_revision:1,revision:1,currency:"PKR",pages:1,sale_records:2,refund_records:1,gross_sales_minor:12345,refund_minor:500,window_start:"2026-12-07T00:00:00Z",window_end:"2026-12-07T23:00:00Z"};
+  const state=p=>({schema:"pos-source-v1",site_id:site,date:p.p_date,source_id:revision?source:null,source_revision:revision,currency:revision?"PKR":null,enabled,can_approve:fixtures.wl_my_role==="owner",receipt:revision?receipt:null});
+  fixtures.wl_my_pos_source=state;
+  fixtures.wl_my_pos_report_supplement=p=>({schema:"pos-report-supplement-v1",site_id:site,date:p.p_date,report_revision:revision?1:null,receipt:revision?receipt:null});
+  fixtures.wl_approve_pos_source=p=>{check(p.p_site===site&&p.p_source===source&&p.p_currency==="PKR"&&p.p_expected===revision&&p.p_enabled===(revision===0),"exact source approval");writes++;revision++;enabled=p.p_enabled;return state({p_date:date});};
+  fixtures.wl_my_business_calendar={schema:"business-calendar-v1",site_id:site,timezone:"Asia/Karachi",local_date:"2026-12-08",can_edit:true,revision:0,weekly:{},exceptions:{}};
+  fixtures.wl_my_site_quotes={site_id:site,quotes:[]};
+  await send("Page.addScriptToEvaluateOnNewDocument",{source:"window.confirm=()=>true"});
+  const url="/settings/?site="+site;
+  async function openPos(){await click("Manage POS source");await ev('(()=>{const e=[...document.querySelectorAll("input[type=date]")].find(x=>x.closest("label")?.textContent.includes("Business date"));Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(e,"2026-12-07");e.dispatchEvent(new Event("input",{bubbles:true}));return true})()');}
+  fixtures.wl_my_role="owner";await nav(url,"Manage POS source");await openPos();check(await until("No POS source enabled"),"default unapproved");await capture("pos-unapproved");
+  await ev('(()=>{const f=[...document.querySelectorAll("form")].find(f=>f.textContent.includes("Approve or revoke POS source"));const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;const ins=f.querySelectorAll("input:not([type=checkbox])");set.call(ins[0],'+JSON.stringify(source)+');ins[0].dispatchEvent(new Event("input",{bubbles:true}));set.call(ins[1],"PKR");ins[1].dispatchEvent(new Event("input",{bubbles:true}));const t=f.querySelector("textarea");Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(t,"Fixture approval");t.dispatchEvent(new Event("input",{bubbles:true}));f.querySelector("input[type=checkbox]").click();return true})()');
+  await click("Approve POS source");check(await until("POS source approval recorded."),"approval receipt");check(await until("Gross sales: 12,345 PKR minor units."),"exact source totals");check(await until("Frozen with saved report revision 1"),"private supplement");await capture("pos-approved");
+  fixtures.wl_my_role="admin";await nav(url+"&qa=admin","Manage POS source");await openPos();check(await until("Frozen with saved report revision 1"),"admin read");check(!await ev('document.body.innerText.includes("Approve or revoke POS source")'),"admin cannot approve");await capture("pos-admin");
+  fixtures.wl_my_role="viewer";await nav(url+"&qa=viewer","Account and sites");check(!await ev('document.body.innerText.includes("Manage POS source")'),"viewer cannot inspect");
+  fixtures.wl_my_role="owner";await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});await nav(url+"&qa=mobile","Manage POS source");await openPos();check(await until("Frozen with saved report revision 1"),"mobile private supplement");await capture("pos-mobile");check(writes===1,"only explicit approval write");
+  check(runtimeErrors.length===0,"no runtime exceptions");check(unexpectedRequests.length===0,"all RPCs configured: "+JSON.stringify(unexpectedRequests));check(shots.every(s=>s.width<=s.viewport+1),"no horizontal overflow");
+  await writeFile(join(dir,"audit.json"),JSON.stringify({shots,runtimeErrors,unexpectedRequests},null,2));console.log("POS SOURCE ACCEPTANCE",shots.length,dir);
  }else if(process.env.WL_ATTENDANCE_SOURCE_ONLY==="1"){
   let revision=0,enabled=false,writes=0,attendance=null;
   const ref="77777777-7777-4777-8777-777777777777",entryRef="88888888-8888-4888-8888-888888888888";
