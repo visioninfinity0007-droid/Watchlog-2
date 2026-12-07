@@ -34,7 +34,7 @@ jobs:
       - name: Review budget and CRM sender regression
         run: python -m pytest prototype/tests/test_review_budget.py prototype/tests/test_crm_sync.py -q
       - name: Governed review evidence and customer report surfaces
-        run: python -m pytest prototype/tests/test_review_evidence.py prototype/tests/test_review_report_surfaces.py -q
+        run: python -m pytest prototype/tests/test_review_evidence.py prototype/tests/test_review_report_surfaces.py prototype/tests/test_period_delivery.py -q
       - name: Release version contract (wl_version == NSIS fallback; release recorded in the installer source of truth)
         run: python -m pytest prototype/tests/test_release_version_contract.py -q
       - name: Windows packaging contract (hash-locked build deps, isolated venvs, Setup imports no Agent runtime, selective Qt inventory, size/payload/manifest tools, version + build SHA identity, field update bootstrap)
