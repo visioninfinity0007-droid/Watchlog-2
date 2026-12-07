@@ -252,6 +252,42 @@ def main():
             renew_one(actor=owner,denied="42501")
             renew_one(actor=support,denied="42501")
             renew_one(denied="55000") # active predecessor cannot be preempted
+            # Separate contiguous renewal keeps the current row untouched. Simulate an imminent
+            # expiry in a rollback-only fixture, without changing the actual test clock.
+            c.execute("savepoint advance_fixture")
+            tomorrow=one("select current_date+1")
+            c.execute("update site_quote_fulfillments set ends_at=(current_date+1)::timestamptz where quote_id=%s",(approved["id"],))
+            c.execute("alter table camera_feature_entitlements disable trigger wl_fulfilled_quote_grant_guard")
+            c.execute("update camera_feature_entitlements set ends_at=(current_date+1)::timestamptz where camera_id=%s and feature_key='vehicle_flow'",(b,))
+            c.execute("alter table camera_feature_entitlements enable trigger wl_fulfilled_quote_grant_guard")
+            def advance(**kw):
+                return auth(admin,renew,tenant,site,renewal["id"],approved["id"],contract,ri,rp,tomorrow,"verified renewal scope","fixture renewal approval",**kw)
+            scheduled=advance()
+            assert scheduled["state"]=="scheduled" and scheduled["renewal_of"]==approved["id"]
+            assert advance()==scheduled
+            assert one("select authorization_ref from camera_feature_entitlements where camera_id=%s and feature_key='vehicle_flow'",b)=="quote:"+approved["id"]
+            assert one("select count(*) from wl_camera_feature_periods where camera_id=%s and feature_key='vehicle_flow'",b)==2
+            assert one("select wl_camera_feature_allowed(%s,%s,'vehicle_flow',now())",site,b)
+            assert one("select wl_camera_feature_allowed(%s,%s,'vehicle_flow',(current_date+1)::timestamptz)",site,b)
+            assert not one("select wl_camera_feature_allowed(%s,%s,'vehicle_flow',(current_date+40)::timestamptz)",site,b)
+            grant(b,key="vehicle_flow",denied="55000")
+            auth(owner,"select count(*) from wl_camera_feature_periods",denied="42501")
+            # Reversal of the predecessor must not revoke independently paid successor.
+            c.execute("savepoint old_reversal")
+            c.execute("update commercial_invoices set status='sent' where id=%s",(invoice,))
+            assert not one("select wl_camera_feature_allowed(%s,%s,'vehicle_flow',now())",site,b)
+            assert one("select wl_camera_feature_allowed(%s,%s,'vehicle_flow',(current_date+1)::timestamptz)",site,b)
+            assert advance()["state"]=="scheduled"
+            c.execute("rollback to savepoint old_reversal")
+            c.execute("release savepoint old_reversal")
+            # Reversal of the independently paid future term does not revoke today's grant.
+            c.execute("update commercial_invoices set status='sent' where id=%s",(ri,))
+            assert one("select wl_camera_feature_allowed(%s,%s,'vehicle_flow',now())",site,b)
+            assert not one("select wl_camera_feature_allowed(%s,%s,'vehicle_flow',(current_date+1)::timestamptz)",site,b)
+            assert advance()["state"]=="cancelled"
+            c.execute("rollback to savepoint advance_fixture")
+            c.execute("release savepoint advance_fixture")
+            print("PASS: separately paid advance renewal, exact boundary, current grant preservation, private periods and independent future invoice reversal")
             # Simulate elapsed time solely in this disposable rollback fixture.
             c.execute("update site_quote_fulfillments set starts_at=now()-interval '32 days',ends_at=now()-interval '1 day' where quote_id=%s",(approved["id"],))
             c.execute("alter table camera_feature_entitlements disable trigger wl_fulfilled_quote_grant_guard")

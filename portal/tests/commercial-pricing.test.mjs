@@ -30,6 +30,11 @@ test("expired renewal candidates match exact camera and feature scope, never act
  const q={id:"new",site_id:"site",state:"accepted",camera_ids:["a","b"],features:[{camera_id:"a",feature_key:"visitor_flow"},{camera_id:"b",feature_key:"occupancy"}]};
  const old={...q,id:"old",camera_ids:["b","a"],features:[...q.features].reverse(),fulfillment:{quote_id:"old",site_id:"site",state:"expired"}};
  assert.deepEqual(renewalCandidates(q,[q,old]),[old]);
+ const active={...old,fulfillment:{...old.fulfillment,state:"authorized"}};
+ assert.deepEqual(renewalCandidates(q,[q,active],"advance"),[active]);
+ assert.deepEqual(renewalCandidates(q,[q,old],"advance"),[]);
+ assert.deepEqual(renewalCandidates(q,[active,{...q,id:"successor",fulfillment:{renewal_of:"old"}}],"advance"),[]);
+
  for(const change of [{site_id:"elsewhere"},{features:q.features.slice(0,1)},{fulfillment:{...old.fulfillment,state:"authorized"}},{fulfillment:{...old.fulfillment,state:"cancelled"}}])assert.deepEqual(renewalCandidates(q,[{...old,...change}]),[]);
  assert.deepEqual(renewalCandidates(q,[old,{...q,id:"successor",fulfillment:{renewal_of:"old"}}]),[]);
 });
