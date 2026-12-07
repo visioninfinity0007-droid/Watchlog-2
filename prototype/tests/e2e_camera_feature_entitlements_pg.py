@@ -286,6 +286,31 @@ def main():
             assert one("select count(*) from commercial_rate_card_history where card_id=%s",card["id"])==3
             auth(owner,"select count(*) from commercial_rate_card_history",denied="42501")
             print("PASS: central approved rates, exact server calculation, revision fencing, immutable quote lineage, historical retry, retirement and access controls")
+            public="select wl_public_pricing()"
+            pub_state="select wl_platform_public_pricing()"
+            pub="select wl_platform_publish_pricing(%s,%s,%s,%s,%s,%s)"
+            assert call("anon",None,public)=={"available":False}
+            assert auth(support,pub_state)["publication"] is None
+            auth(owner,pub_state,denied="42501")
+            auth(support,pub,card["id"],3,"Public rate",None,None,"fixture publish",denied="42501")
+            auth(admin,pub,card["id"],3,"Public rate",None,None,"fixture publish",denied="40001")
+            active=save_rate(cid=card["id"],rev=3,active=True)
+            assert active["revision"]==4
+            published=auth(admin,pub,card["id"],4,"Public rate",None,None,"fixture public approval")
+            assert published["pricing"]["available"]
+            public_data=call("anon",None,public)
+            assert public_data["label"]=="Public rate" and public_data["revision"]==4 and public_data["base_rate_minor"]==100000
+            assert set(public_data)=={"available","label","revision","currency","base_rate_minor","feature_rates","published_at"}
+            auth(admin,pub,None,None,None,None,None,"fixture withdrawal",denied="40001")
+            save_rate(cid=card["id"],rev=4,active=True,base=300000)
+            assert call("anon",None,public)=={"available":False}
+            auth(admin,pub,card["id"],5,"Updated rate",card["id"],4,"fixture publish update")
+            assert call("anon",None,public)["base_rate_minor"]==300000
+            auth(admin,pub,None,None,None,card["id"],5,"fixture withdrawal")
+            assert call("anon",None,public)=={"available":False}
+            call("anon",None,"select count(*) from commercial_public_rate_card",denied="42501")
+            print("PASS: private by default, explicit public revision, no private metadata, revision invalidation, stale publication rejection and withdrawal")
+
 
             print("PASS: commercial roles, scope, enrollment reconciliation, direct/RPC activation, customer view, dated cache token, expiry, revocation, independent features, ingestion and deduplication")
         finally:
