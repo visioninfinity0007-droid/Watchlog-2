@@ -125,3 +125,16 @@ test("staff facts reach the rail and the shared responsive content without a red
   assert.match(component, /<Section title="Staff today"/);
   assert.match(component, /note=\{staffLead\(s\)/);
 });
+
+test("customer Home places urgent work and confirmed management priorities ahead of analytics", () => {
+  const src=read("home/customer-workspace.js");
+  const lead=src.indexOf("<Lead tone={leadTone}");
+  const attention=src.indexOf('title="Needs attention"',lead);
+  const priorities=src.indexOf('title="Management priorities"',lead);
+  const kpi=src.indexOf("<VisualKpis",lead);
+  const occupancy=src.indexOf("<RoomOccupancy",lead);
+  assert.ok(lead>=0&&lead<attention&&attention<priorities&&priorities<kpi&&kpi<occupancy);
+  assert.match(src,/management\.state==="confirmed"&&<Section title="Management priorities"/);
+  assert.match(src,/not measured goal results/);
+  assert.match(src,/management\.state==="unconfirmed"&&<Notice/);
+});

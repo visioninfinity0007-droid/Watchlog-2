@@ -8,6 +8,7 @@ import {rememberSite,selectedSiteId,withSite} from "../site-context";
 import {selectSiteProfile,deriveSiteDay,eligible,askQuestions,acceptPeriod,periodMeasure} from "../owner/site-profiles";
 import {SiteOperations,SiteRailFacts,operationalLead} from "../owner/site-modules";
 import {VisualKpis} from "../owner/dashboard-visuals";
+import {managementPriorities} from "../owner/dashboard-model.mjs";
 import RoomOccupancy from "../owner/room-occupancy";
 import IndustryPeriod from "../owner/industry-period";
 import WarehouseSourceHealth from "../owner/warehouse-source-health";
@@ -351,6 +352,7 @@ export default function CustomerHome(){
   const coverageStatus=connected||seen?<Status tone={currentCoverage===null?"unknown":currentCoverage<100?"warn":"ok"}>{currentCoverage===null?"Today’s monitoring not verified yet":"Today’s monitoring "+currentCoverage+"% verified"}</Status>:null;
   const now=new Date();
   const bh=(ctx&&ctx.business_context)||{};
+  const management=managementPriorities(ctx,siteId);
   const describe=item=>{const s=String(item.body||"");return item.kind==="health"&&!/\.\s*$/.test(s)?faultLabel({reason:s.trim().toLowerCase().replace(/\s+/g,"_")}):s};
 
   const reportHref=withSite("/reports/?view=yesterday"+(latestReportDate?"&date="+encodeURIComponent(latestReportDate):""),siteId);
@@ -393,8 +395,23 @@ export default function CustomerHome(){
     {error&&<Notice tone="bad">{error}</Notice>}
     {partial&&<Notice>Some parts of this overview could not be refreshed. Available information is shown.</Notice>}
     {busy?<Loading label="Loading WatchLog overview"/>:<>
-      {!bh.business_discovery?.approved_at&&<Notice>Tell WatchLog about your business so setup reflects your priorities. <a href={withSite("/business-profile/",siteId)}>Complete business profile</a>.</Notice>}
       <Lead tone={leadTone} title={title} body={body} action={cta} meta={coverageStatus}/>
+      <Section first id="management-attention" title="Needs attention" count={attention.length||null} action={<a href={withSite("/notifications/",siteId)}>View all</a>}>
+        {attention.length?<AttentionPanel items={attention} now={now} tz={tz}
+          hours={{open:bh.open_time,close:bh.close_time,days:bh.working_days}} describe={describe}
+          actionFor={item=>item.kind==="health"?"Check monitoring":item.kind==="report"?"Open report":"Review"}
+          hrefFor={item=>item.href||withSite("/notifications/",siteId)} viewAllHref={withSite("/notifications/",siteId)}/>
+        :faults.length?<div className="ow-rows">{faults.slice(0,3).map(function(f,i){return <Row key={f.id||i} tone="warn" title={f.camera||"Site monitoring"} body={faultLabel(f)} action={<a href={withSite("/site-health/",siteId)}>Check monitoring</a>}/>})}</div>
+        :<Empty title={!attentionKnown?"Attention information is unavailable":currentCoverage===null||currentCoverage<100?"No reviewed items currently listed":"No items awaiting review"}>An empty list is not confirmation of site safety or complete monitoring. Anything WatchLog cannot verify stays marked as not verified.</Empty>}
+      </Section>
+
+      {management.state==="confirmed"&&<Section title="Management priorities" note="Your confirmed business priorities, not measured goal results." action={<a href={withSite("/business-profile/",siteId)}>View profile</a>}>
+        <div className="ow-rows" style={{overflowWrap:"anywhere"}}>
+          <Row title="What matters to your business" body={management.priorities.length>300?management.priorities.slice(0,297)+"...":management.priorities}/>
+          {management.success&&<Row title="How you define success" body={management.success.length>300?management.success.slice(0,297)+"...":management.success}/>}
+        </div>
+      </Section>}
+      {management.state==="unconfirmed"&&<Notice>Tell WatchLog about your business so setup reflects your priorities. <a href={withSite("/business-profile/",siteId)}>Complete business profile</a>.</Notice>}
       <VisualKpis items={[
         {label:"Monitoring coverage",value:coverage===null?null:coverage+"%",note:coverage===null?"No verified coverage record yet":coverageScope,tone:"teal",href:withSite("/site-health/",siteId)},
         {label:"Cameras working",value:connected?camRatio:null,note:!connected?"Site connection not confirmed":camUnconfirmed?"Camera status not confirmed":"Confirmed configured views",href:withSite("/site-health/",siteId)},
@@ -403,15 +420,6 @@ export default function CustomerHome(){
       ]}/>
       {restaurantComposer&&siteId&&<RestaurantSessions siteId={siteId}/>}
       <RoomOccupancy key={"occupancy:"+siteId} siteId={siteId} profile={profile.key} trim first/>
-
-      <Section first title="Needs attention" count={attention.length||null} action={<a href={withSite("/notifications/",siteId)}>View all</a>}>
-        {attention.length?<AttentionPanel items={attention} now={now} tz={tz}
-          hours={{open:bh.open_time,close:bh.close_time,days:bh.working_days}} describe={describe}
-          actionFor={item=>item.kind==="health"?"Check monitoring":item.kind==="report"?"Open report":"Review"}
-          hrefFor={item=>item.href||withSite("/notifications/",siteId)} viewAllHref={withSite("/notifications/",siteId)}/>
-        :faults.length?<div className="ow-rows">{faults.slice(0,3).map(function(f,i){return <Row key={f.id||i} tone="warn" title={f.camera||"Site monitoring"} body={faultLabel(f)} action={<a href={withSite("/site-health/",siteId)}>Check monitoring</a>}/>})}</div>
-        :<Empty title={!attentionKnown?"Attention information is unavailable":currentCoverage===null||currentCoverage<100?"No reviewed items currently listed":"No items awaiting review"}>An empty list is not confirmation of site safety or complete monitoring. Anything WatchLog cannot verify stays marked as not verified.</Empty>}
-      </Section>
 
       {staff&&<StaffToday attendance={staff.attendance} headcount={staff.headcount} coverage={currentCoverage} siteId={siteId}/>}
 
