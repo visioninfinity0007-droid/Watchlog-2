@@ -246,6 +246,47 @@ def main():
             assert auth(admin,cancel,tenant,site,approved["id"],"fixture cancellation")["state"]=="cancelled"
             auth(owner,"select count(*) from site_quote_fulfillments",denied="42501")
             print("PASS: exact settlement fulfillment, no duplicate allocation, protected grants, signed/paid gates, cancellation and unrelated feature preservation")
+            # Revisioned rates: no customer-supplied price, no stale revision, and historical retry.
+            save_card="select wl_platform_save_rate_card(%s,%s,%s,%s,%s,%s,%s)"
+            list_cards="select wl_platform_rate_cards()"
+            card_quote="select wl_platform_offer_rate_card_quote(%s,%s,%s,%s,%s,%s,%s,%s,%s)"
+            def save_rate(actor=admin,cid=None,rev=0,active=True,base=100000,rates=None,**kw):
+                return auth(actor,save_card,cid,rev,"Synthetic approved package",active,base,Jsonb({"visitor_flow":12500,"vehicle_flow":0} if rates is None else rates),"fixture rate approval",**kw)
+            assert auth(admin,list_cards)["cards"]==[]
+            auth(owner,list_cards,denied="42501")
+            save_rate(actor=support,denied="42501")
+            save_rate(rates={"visitor_flow":1.2},denied="22023")
+            save_rate(rates={"invalid":1},denied="22023")
+            card=save_rate()
+            assert card["revision"]==1
+            assert auth(support,list_cards)["cards"][0]["id"]==card["id"]
+            ref=uuid.uuid4()
+            selected=[{"camera_id":str(a),"feature_key":"visitor_flow"}]
+            def card_offer(actor=admin,request=ref,rev=1,items=None,cameras=None,**kw):
+                return auth(actor,card_quote,tenant,site,request,card["id"],rev,[a,b] if cameras is None else cameras,Jsonb(selected if items is None else items),expiry,"fixture quote approval",**kw)
+            card_offer(actor=owner,denied="42501")
+            card_offer(items=[{**selected[0],"rate_minor":0}],denied="22023")
+            card_offer(items=[{"camera_id":str(a),"feature_key":"occupancy"}],denied="22023")
+            card_offer(cameras=[a,foreign_cam],denied="42501")
+            card_offer(request=request,denied="23505")
+            cq=card_offer()
+            assert cq["monthly_minor"]==212500 and cq["rate_card_revision"]==1
+            assert cq["features"][0]["rate_minor"]==12500
+            assert card_offer()["id"]==cq["id"]
+            assert next(x for x in auth(owner,mine,site)["quotes"] if x["id"]==cq["id"])["rate_card_revision"]==1
+            updated=save_rate(cid=card["id"],rev=1,base=200000)
+            assert updated["revision"]==2
+            save_rate(cid=card["id"],rev=1,denied="40001")
+            card_offer(request=uuid.uuid4(),denied="40001")
+            assert card_offer()["monthly_minor"]==212500
+            newer=card_offer(request=uuid.uuid4(),rev=2)
+            assert newer["monthly_minor"]==412500
+            save_rate(cid=card["id"],rev=2,active=False)
+            card_offer(request=uuid.uuid4(),rev=3,denied="40001")
+            assert one("select count(*) from commercial_rate_card_history where card_id=%s",card["id"])==3
+            auth(owner,"select count(*) from commercial_rate_card_history",denied="42501")
+            print("PASS: central approved rates, exact server calculation, revision fencing, immutable quote lineage, historical retry, retirement and access controls")
+
             print("PASS: commercial roles, scope, enrollment reconciliation, direct/RPC activation, customer view, dated cache token, expiry, revocation, independent features, ingestion and deduplication")
         finally:
             conn.rollback()
