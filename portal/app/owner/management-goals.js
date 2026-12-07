@@ -9,17 +9,18 @@ const STATES={paused:"Paused",calendar_unconfirmed:"Operating calendar unconfirm
 const scoped=(r,id)=>r?.site_id===id&&r.schema==="management-goals-v1"&&Array.isArray(r.goals)?r:null;
 export default function ManagementGoals({siteId}){
  const [role,setRole]=useState(null),[data,setData]=useState(null),[error,setError]=useState(""),[note,setNote]=useState("");
- const [tickets,setTickets]=useState(null);
+ const [tickets,setTickets]=useState(null),[policies,setPolicies]=useState(null),[automationDraft,setAutomationDraft]=useState(null);
  const [draft,setDraft]=useState(null),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0);
- useEffect(()=>{let dead=false;setData(null);setTickets(null);setDraft(null);setError("");setNote("");
+ useEffect(()=>{let dead=false;setData(null);setTickets(null);setPolicies(null);setAutomationDraft(null);setDraft(null);setError("");setNote("");
   if(!siteId)return;const sb=supabase();
   (async()=>{try{const me=await sb.rpc("wl_my_role");if(dead)return;
    if(me.error){setRole(null);return;}setRole(me.data);
    if(!["owner","admin"].includes(me.data))return;
-   const [r,t]=await Promise.all([sb.rpc("wl_my_management_goals",{p_site:siteId}),sb.rpc("wl_my_goal_ticket_status",{p_site:siteId})]);
+   const [r,t,a]=await Promise.all([sb.rpc("wl_my_management_goals",{p_site:siteId}),sb.rpc("wl_my_goal_ticket_status",{p_site:siteId}),sb.rpc("wl_my_goal_automation",{p_site:siteId})]);
    if(dead)return;const payload=!r.error&&scoped(r.data,siteId);
    if(payload)setData(payload);else setError("Goal information could not be confirmed.");
    if(!t.error&&t.data?.site_id===siteId&&Array.isArray(t.data.tickets))setTickets(t.data.tickets);
+   if(!a.error&&a.data?.site_id===siteId&&Array.isArray(a.data.policies))setPolicies(a.data.policies);
   }catch{if(!dead)setError("Goal information could not be loaded.");}})();
   return()=>{dead=true;};
  },[siteId,refresh]);
@@ -27,7 +28,7 @@ export default function ManagementGoals({siteId}){
  if(!["owner","admin"].includes(role))return null;
  const existing=scope?.goals||[];
  const available=Object.keys(METRICS).filter(k=>!existing.some(g=>g.metric===k));
- function edit(g){setError("");setNote("");setDraft(g?{...g,reason:""}:{metric:available[0],period_days:7,target:7,responsibility:"owner",active:true,revision:0,reason:""});}
+ function edit(g){setAutomationDraft(null);setError("");setNote("");setDraft(g?{...g,reason:""}:{metric:available[0],period_days:7,target:7,responsibility:"owner",active:true,revision:0,reason:""});}
  const patch=(k,v)=>setDraft(d=>({...d,[k]:v}));
  async function save(e){e.preventDefault();if(!scope||!draft||busy)return;
   const target=Number(draft.target),period=Number(draft.period_days);
@@ -35,7 +36,7 @@ export default function ManagementGoals({siteId}){
   setBusy(true);setError("");setNote("");
   try{const r=await supabase().rpc("wl_save_management_goal",{p_site:siteId,p_metric:draft.metric,p_expected_revision:draft.revision,p_period:period,p_target:target,p_responsibility:draft.responsibility,p_active:draft.active,p_reason:draft.reason.trim()});
    if(r.error||!scoped(r.data,siteId)){setError(r.error?.code==="40001"?"This goal changed elsewhere. Refresh before editing.":"Goal change could not be confirmed. Refresh before retrying.");setData(null);setDraft(null);}
-   else{setData(r.data);setDraft(null);setNote("Goal saved.");}
+   else{setData(r.data);setDraft(null);setNote("Goal saved. Any automatic review approval for a changed goal must be renewed.");setPolicies(null);const a=await supabase().rpc("wl_my_goal_automation",{p_site:siteId});if(!a.error&&a.data?.site_id===siteId&&Array.isArray(a.data.policies))setPolicies(a.data.policies);}
   }catch{setError("Goal change could not be confirmed. Refresh before retrying.");setData(null);setDraft(null);}finally{setBusy(false);}
  }
  async function requestReview(g){
@@ -47,6 +48,23 @@ export default function ManagementGoals({siteId}){
    const ticket={goal_id:g.id,ticket_id:r.data.ticket_id,period_end:g.period_end,revision:g.revision,state:["closed","cancelled"].includes(r.data.state)?r.data.state:["resolution_submitted","verified"].includes(r.data.state)?"under_review":"open"};
    setTickets(old=>[...(old||[]).filter(t=>t.goal_id!==g.id),ticket]);setNote(r.data.created?"Service review requested. Ticket "+ticket.ticket_id+".":"Existing service ticket "+ticket.ticket_id+".");
   }catch{setError("Request could not be confirmed. Refresh goals before retrying.");setTickets(null);}finally{setBusy(false);}
+ }
+ function automationAction(g){
+  if(!Array.isArray(policies))return <small>Automatic review settings unavailable</small>;
+  const p=policies.find(x=>x.goal_id===g.id);
+  if(!p)return <small>Automatic review settings unavailable</small>;
+  return <span style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}><small>{p.current?"Automatic review authorized":p.enabled?"Approval needs renewal":"Automatic review off"}</small><button className="ow-btn quiet small" type="button" disabled={busy} onClick={()=>{setDraft(null);setAutomationDraft({goal:g,policy:p,enabled:p.current,grace:p.grace_minutes,reason:""});}}>Automatic review settings</button></span>;
+ }
+ async function saveAutomation(e){
+  e.preventDefault();const a=automationDraft;if(!a||busy||!scope||!Array.isArray(policies))return;
+  const grace=Number(a.grace);
+  if(!Number.isInteger(grace)||grace<15||grace>1440||a.reason.trim().length<4||a.enabled&&!a.goal.active)return;
+  if(a.enabled&&!confirm("Authorize automatic service tickets for future verified missed targets after the grace period?"))return;
+  setBusy(true);setError("");setNote("");
+  try{const r=await supabase().rpc("wl_set_goal_automation",{p_site:siteId,p_goal:a.goal.id,p_goal_revision:a.goal.revision,p_expected_revision:a.policy.revision,p_enabled:a.enabled,p_grace:grace,p_reason:a.reason.trim()});
+   if(r.error||r.data?.site_id!==siteId||!Array.isArray(r.data.policies)){setError("Automatic review settings could not be confirmed. Refresh before retrying.");setPolicies(null);}
+   else{setPolicies(r.data.policies);setNote(a.enabled?"Automatic review authorization saved.":"Automatic review disabled.");}
+  }catch{setError("Automatic review settings could not be confirmed. Refresh before retrying.");setPolicies(null);}finally{setAutomationDraft(null);setBusy(false);}
  }
  function ticketAction(g){
   if(!Array.isArray(tickets))return <small>Service review status unavailable</small>;
@@ -62,9 +80,17 @@ export default function ManagementGoals({siteId}){
      tone={g.status==="below_target"?"warn":g.status==="met"?"ok":"unknown"}
      body={(g.actual==null?"Not measured":g.actual+" of "+g.period_days+" completed business days")+" · target "+g.target+" · "+(g.responsibility==="owner"?"Owner":"Administrator")}
      meta={[STATES[g.status]||"Status unavailable",g.period_start&&g.period_end?g.period_start+" to "+g.period_end:"Starts "+g.starts_on]}
-     action={<span style={{display:"flex",gap:8,flexWrap:"wrap"}}>{g.status==="below_target"&&<a href={withSite("/people/",siteId)}>Review register</a>}{ticketAction(g)}<button type="button" className="ow-btn quiet small" disabled={busy} onClick={()=>edit(g)}>Edit goal</button></span>}/>)}</div>
+     action={<span style={{display:"flex",gap:8,flexWrap:"wrap"}}>{g.status==="below_target"&&<a href={withSite("/people/",siteId)}>Review register</a>}{ticketAction(g)}{automationAction(g)}<button type="button" className="ow-btn quiet small" disabled={busy} onClick={()=>edit(g)}>Edit goal</button></span>}/>)}</div>
    {!existing.length&&<p className="ow-muted">No measurable goals configured yet.</p>}
    {available.length>0&&!draft&&<button className="ow-btn quiet small" type="button" onClick={()=>edit(null)}>Add management goal</button>}
+   {automationDraft&&<form className="ow-form" onSubmit={saveAutomation}>
+    <strong>Automatic service review: {METRICS[automationDraft.goal.metric]}</strong>
+    <label><input type="checkbox" checked={automationDraft.enabled} disabled={busy||!automationDraft.goal.active} onChange={e=>setAutomationDraft(a=>({...a,enabled:e.target.checked}))}/> Authorize future verified missed-target tickets</label>
+    <label className="ow-field">Grace period after closing (minutes)<input type="number" min={15} max={1440} required value={automationDraft.grace} disabled={busy} onChange={e=>setAutomationDraft(a=>({...a,grace:e.target.value}))}/></label>
+    <label className="ow-field">Approval reason<textarea required minLength={4} maxLength={500} disabled={busy} value={automationDraft.reason} onChange={e=>setAutomationDraft(a=>({...a,reason:e.target.value}))}/></label>
+    <p className="ow-muted">Only future completed periods are eligible. Changing the goal requires renewed approval. An authorized service supervisor must be available. Authorization does not confirm a ticket has been created.</p>
+    <div style={{display:"flex",gap:8}}><button className="ow-btn" type="submit" disabled={busy}>Save automatic review</button><button className="ow-btn quiet" type="button" disabled={busy} onClick={()=>setAutomationDraft(null)}>Cancel</button></div>
+   </form>}
    {draft&&<form className="ow-form" onSubmit={save}>
      <label className="ow-field">Measure<select disabled={busy||draft.revision>0} value={draft.metric} onChange={e=>patch("metric",e.target.value)}>{(draft.revision>0?[draft.metric]:available).map(k=><option key={k} value={k}>{METRICS[k]}</option>)}</select></label>
      <div className="ow-form-row"><label className="ow-field">Completed business days<select value={draft.period_days} disabled={busy} onChange={e=>setDraft(d=>({...d,period_days:Number(e.target.value),target:Math.min(Number(d.target),Number(e.target.value))}))}>{[1,7,30].map(n=><option key={n} value={n}>{n}</option>)}</select></label>

@@ -109,6 +109,62 @@ def main():
             assert one("select count(*) from site_management_goal_history where site_id=%s",site)==4
             auth(owner,"select count(*) from site_management_goal_history",denied="42501")
             assert auth(other,read,outside)["goals"]==[]
+            # Automatic routing defaults off, uses the same verification and ticket source,
+            # and cannot act for a revoked approver or an obsolete goal revision.
+            policy="select wl_set_goal_automation(%s,%s,%s,%s,%s,%s,%s)"
+            get_policy="select wl_my_goal_automation(%s)"
+            scan="select wl_scan_goal_automation(%s)"
+            def run_scan():return call("service_role",None,scan,25)
+            def getp():return next(p for p in auth(owner,get_policy,site)["policies"] if p["goal_id"]==met["id"])
+            def opt(rev=0,enabled=True,grace=60,actor=owner,**kw):
+                return auth(actor,policy,site,met["id"],met["revision"],rev,enabled,grace,"fixture approval",**kw)
+            assert not getp()["enabled"] and getp()["revision"]==0
+            assert run_scan()=={"checked":0,"created":0}
+            auth(owner,scan,25,denied="42501")
+            call("anon",None,scan,25,denied="42501")
+            opt(actor=viewer,denied="42501")
+            opt(actor=other,denied="42501")
+            opt(grace=0,denied="22023")
+            opt()
+            assert getp()["current"] and getp()["revision"]==1
+            opt(denied="40001")
+            # Fixture a missed latest completed date, and an approval that preceded it.
+            c.execute("update site_business_context set close_time='12:00' where site_id=%s",(site,))
+            c.execute("delete from people_visit_day_closures where site_id=%s",(site,))
+            assert rows()["register_reviewed_days"]["status"]=="below_target"
+            assert run_scan()=={"checked":1,"created":0} # cannot create for pre-approval period
+            c.execute("update management_goal_automation set authorized_at=now()-interval '3 days',last_checked_at=null,grace_minutes=1440 where goal_id=%s",(met["id"],))
+            assert run_scan()["created"]==0 # latest completed period is within 24h
+            # Force a clock-independent eligible date: use a 15-minute grace and a
+            # schedule ending two hours before current UTC time (or previous date).
+            c.execute("update site_business_context set open_time='00:00',close_time=((now() at time zone 'UTC')::time-interval '2 hours')::time where site_id=%s",(site,))
+            c.execute("update management_goal_automation set last_checked_at=null,grace_minutes=15 where goal_id=%s",(met["id"],))
+            c.execute("delete from operations_ticket_staff where site_id=%s",(site,))
+            assert run_scan()["created"]==0 and getp()["last_outcome"]=="routing_unavailable"
+            c.execute("insert into operations_ticket_staff(site_id,user_id,role) values(%s,%s,'supervisor')",(site,supervisor))
+            c.execute("update management_goal_automation set last_checked_at=null where goal_id=%s",(met["id"],))
+            assert run_scan()=={"checked":1,"created":1}
+            auto_ticket=one("select ticket_id from management_goal_ticket_sources where goal_id=%s and automatic",met["id"])
+            assert one("select requested_by from management_goal_ticket_sources where ticket_id=%s",auto_ticket)==owner
+            assert one("select count(*) from operations_ticket_alerts where ticket_id=%s and recipient=%s and kind='goal_exception_created'",auto_ticket,supervisor)==1
+            assert run_scan()=={"checked":0,"created":0}
+            c.execute("update management_goal_automation set last_checked_at=null where goal_id=%s",(met["id"],))
+            assert run_scan()=={"checked":1,"created":0}
+            latest=rows()["register_reviewed_days"]
+            assert auth(owner,request,site,met["id"],latest["revision"],latest["period_end"])["ticket_id"]==str(auto_ticket)
+            assert one("select count(*) from management_goal_ticket_sources where goal_id=%s",met["id"])==1
+            c.execute("update memberships set role='viewer' where user_id=%s and tenant_id=%s",(owner,tenant))
+            c.execute("update management_goal_automation set last_checked_at=null where goal_id=%s",(met["id"],))
+            assert run_scan()["created"]==0
+            assert one("select last_outcome from management_goal_automation where goal_id=%s",met["id"])=="authorization_unavailable"
+            c.execute("update memberships set role='owner' where user_id=%s and tenant_id=%s",(owner,tenant))
+            setgoal(metric="register_reviewed_days",revision=met["revision"],period=1,target=1,active=False)
+            c.execute("update management_goal_automation set last_checked_at=null where goal_id=%s",(met["id"],))
+            assert run_scan()["created"]==0 and not getp()["current"]
+            assert getp()["last_outcome"]=="reauthorization_required"
+            assert one("select count(*) from management_goal_automation_history where goal_id=%s",met["id"])==1
+            auth(owner,"select count(*) from management_goal_automation_history",denied="42501")
+            print("PASS: automation default off, prospective approval, grace, bounded scans, unavailable routing, automatic audit, manual dedupe, membership revocation, stale revision")
             print("PASS: scoped goal definitions, optimistic revisions, immutable audit history, scheduled completed dates, no retroactive success, closeout vs reviewed records, unknown calendar, below-target, pause/resume, verified goal ticket, deduplication, scoped supervisor routing and SLA escalation")
         finally:conn.rollback()
 if __name__=="__main__":main()

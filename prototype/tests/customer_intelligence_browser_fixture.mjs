@@ -101,6 +101,7 @@ try{
  fixtures.wl_my_camera_features={site_id:site,managed:false,features:[]};
  fixtures.wl_my_management_goals={schema:"management-goals-v1",site_id:site,goals:[]};
  fixtures.wl_my_goal_ticket_status={site_id:site,tickets:[]};
+ fixtures.wl_my_goal_automation={site_id:site,policies:[]};
  const visitDate="2026-12-07",visitOld="2026-12-06";
  let visitRows=[],visitClosed=false;
  const visitFixture=p=>{const d=p.p_date||visitDate,isCurrent=d===visitDate;return {schema:"visit-day-v1",site_id:site,date:d,active_date:visitDate,timezone:"Asia/Karachi",calendar_state:"scheduled",calendar_phase:isCurrent?"partial":"completed",calendar_source:"approved_calendar",status:isCurrent?"provisional":visitClosed?"closed":"awaiting_close",can_register:isCurrent,can_close:!isCurrent&&!visitClosed,records:isCurrent?visitRows:[],recorded_visits:isCurrent?visitRows.length:0,open_visits:isCurrent?visitRows.filter(r=>!r.departed_at).length:0,attendance_status:"not_integrated",completeness:visitClosed?"reviewed":null,closed_at:visitClosed?now:null};};
@@ -119,6 +120,21 @@ try{
   check(await until("Goal saved."),"goal saved");
   check(writes===1,"single scoped save");
   check(await until("Not measured"),"incomplete period never shown as zero");
+  fixtures.wl_my_goal_automation={site_id:site,policies:[{goal_id:baseGoal.id,revision:0,grace_minutes:60,enabled:false,current:false}]};
+  await click("Refresh goals");
+  check(await until("Automatic review off"),"default automation off");
+  await ev("window.confirm=()=>true");
+  let autoWrites=0;
+  fixtures.wl_set_goal_automation=p=>{check(p.p_site===site&&p.p_goal===baseGoal.id&&p.p_goal_revision===1&&p.p_expected_revision===autoWrites&&p.p_enabled===(autoWrites===0)&&p.p_grace===60&&p.p_reason==="QA automation approval","scoped automation policy save");autoWrites++;const result={site_id:site,policies:[{goal_id:baseGoal.id,revision:autoWrites,grace_minutes:60,enabled:p.p_enabled,current:p.p_enabled}]};fixtures.wl_my_goal_automation=result;return result;};
+  for(const enabled of [true,false]){
+   await click("Automatic review settings");
+   await ev('(()=>{const f=[...document.querySelectorAll("form")].find(f=>f.textContent.includes("Automatic service review:"));f.querySelector("input[type=checkbox]").click();const t=f.querySelector("textarea");Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(t,"QA automation approval");t.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+   await click("Save automatic review");
+   check(await until(enabled?"Automatic review authorization saved.":"Automatic review disabled."),"automation policy receipt");
+   check(await until(enabled?"Automatic review authorized":"Automatic review off"),"automation policy status");
+  }
+  check(autoWrites===2,"explicit approval and disable only");
+
   await capture("goals-collecting");
   goals=[{...baseGoal,status:"below_target",actual:3,observed_days:7,period_start:"2026-12-08",period_end:"2026-12-14"}];
   await click("Refresh goals");
