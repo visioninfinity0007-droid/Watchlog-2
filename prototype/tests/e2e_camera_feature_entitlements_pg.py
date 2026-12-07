@@ -61,9 +61,21 @@ def main():
             auth(owner,enroll,tenant,site,"fixture enrollment",denied="42501")
             auth(admin,enroll,foreign,site,"fixture enrollment",denied="42501")
             auth(admin,enroll,tenant,site,"fixture enrollment",denied="55000")
+            inventory="select wl_platform_camera_features(%s,%s)"
+            auth(owner,inventory,tenant,site,denied="42501")
+            call("anon",None,inventory,tenant,site,denied="42501")
+            call("service_role",None,inventory,tenant,site,denied="42501")
+            auth(admin,inventory,tenant,other_site,denied="42501")
+            pending=auth(support,inventory,tenant,site)
+            assert pending["managed"] is False and len(pending["cameras"])==2
+            assert pending["features"]==[] and pending["unreconciled"][0]["rule_id"]==str(rule)
             assert grant(a)["enabled"] is True
+            staged=auth(admin,inventory,tenant,site)
+            assert not staged["managed"] and staged["unreconciled"]==[]
+            assert staged["features"][0]["authorization_ref"]=="fixture-order-1"
             assert auth(admin,enroll,tenant,site,"fixture enrollment")["changed"]
             assert not auth(admin,enroll,tenant,site,"fixture enrollment")["changed"]
+            assert auth(admin,inventory,tenant,site)["managed"]
             features=auth(owner,read,site)
             assert features["managed"] and features["features"][0]["effective"]
             assert "authorization_ref" not in features["features"][0]

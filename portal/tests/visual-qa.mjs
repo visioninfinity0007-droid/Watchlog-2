@@ -320,6 +320,7 @@ const rpcData = {
   },
   wl_my_last_completed_business_date: "2026-09-30",
   wl_my_report_snapshot: reportSnapshot,
+  wl_my_camera_features: {site_id:SITE_ID,managed:false,features:[]},
   wl_analytics_studio: {
     can_manage: true,
     sites: [

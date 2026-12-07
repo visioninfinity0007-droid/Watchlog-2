@@ -98,7 +98,43 @@ try{
  fixtures.wl_set_my_crm_share=p=>{check(p.p_expected_revision===share.revision&&fixtures.wl_my_role==="owner","contact approval owner and revision");check(p.p_site_id===null&&p.p_approved_requirements===null,"no unapproved business context sent");share={...share,revision:share.revision+1,sharing:p.p_share,status:p.p_share?"pending":"disabled"};return share;};
  fixtures.wl_my_room_occupancy_v2=p=>({schema:"room-occupancy-v2",site_id:site,date:p.p_date||"2026-11-25",timezone:"Asia/Karachi",window:{schedule_configured:true,complete:true},hour_slots:hours,rooms:empty?[]:[{camera_id:cams[0].id,room:"Configured area",purpose:purposes[industry]||"general",hours:{[hours[0].key]:{max:0,avg:0},[hours[2].key]:{max:4,avg:2}}}],metrics:industry==="school"&&!empty?[{key:"people_entered",label:"Gate entries",total:7,confirmed_hours:2,hours:{[hours[0].key]:0,[hours[2].key]:7}},{key:"people_left",label:"Gate exits",total:3,confirmed_hours:1,hours:{[hours[2].key]:3}}]:[]});
  fixtures.wl_my_room_occupancy_period_v2=p=>({schema:"room-occupancy-period-v2",site_id:site,schedule_configured:true,days:Array.from({length:p.p_days},(_,i)=>({date:new Date(Date.UTC(2026,10,25-p.p_days+1+i)).toISOString().slice(0,10),views:empty||i%2===1?[]:[{camera_id:cams[0].id,room:"Configured area",purpose:purposes[industry]||"general",peak:i===0?0:4,confirmed_hours:2}]}))});
- if(process.env.WL_PRIORITIES_ONLY==="1"){
+ fixtures.wl_my_camera_features={site_id:site,managed:false,features:[]};
+ if(process.env.WL_FEATURES_ONLY==="1"){
+  const a={...cams[0],channel:"1",analytics_enabled:true,rules:[{id:"rule-a",name:"Visitor flow configured",analytic_key:"visitor_flow",rule_type:"line_crossing",enabled:true,object_classes:["person"]}]};
+  const b={...a,id:"66666666-6666-4666-8666-666666666666",name:"Second camera",channel:"2",rules:[]};
+  const visitor={key:"visitor_flow",label:"Visitor flow",rule_type:"line_crossing",classes:["person"]}, vehicle={key:"vehicle_flow",label:"Vehicle flow",rule_type:"line_crossing",classes:["car"]};
+  fixtures.wl_analytics_catalog={analytics:[visitor,vehicle],packs:{office:["visitor_flow","vehicle_flow"]}};
+  fixtures.wl_analytics_studio={can_manage:true,sites:[{id:site,name:"QA Main",site_type:"office",timezone:"Asia/Karachi",cameras:[a,b],schedules:[],runtime_capabilities:[]}]};
+  const grant={camera_id:a.id,feature_key:"visitor_flow",starts_at:"2020-01-01T00:00:00Z",ends_at:"2099-01-01T00:00:00Z",enabled:true,effective:true};
+  let response={site_id:site,managed:true,features:[grant]};
+  fixtures.wl_my_camera_features=()=>response;
+  const buttons=()=>ev('([...document.querySelectorAll("button")].filter(b=>b.textContent.trim()==="Add").map(b=>b.disabled))');
+  await nav("/analytics/studio/?site="+site,"Included in service");
+  check(JSON.stringify(await buttons())==="[false,true]","only purchased feature can be added");
+  await capture("customer-included");
+  await ev('(()=>{const s=[...document.querySelectorAll("select")].find(s=>[...s.options].some(o=>o.textContent==="Second camera"));s.value="'+b.id+'";s.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
+  check(await until("No activity rules have been set up"),"second camera selected");
+  check(JSON.stringify(await buttons())==="[true,true]","grant cannot cross camera");
+  await capture("customer-second-camera");
+  response={...response,site_id:"foreign"};
+  await click("Refresh availability");
+  check(await until("Feature availability could not be confirmed"),"foreign-site response fails closed");
+  check(JSON.stringify(await buttons())==="[true,true]","unverified scope cannot add rules");
+  await capture("customer-unverified");
+  fixtures.wl_platform_me={role:"platform_owner",email:"fixture@example.invalid"};
+  fixtures.wl_platform_camera_features={tenant_id:tenant,site_id:site,managed:false,cameras:[a,b],features:[{...grant,source:"purchase",authorization_ref:"QA approval"}],unreconciled:[]};
+  await nav("/admin/tenants/?tenant="+tenant+"&tab=billing&billing=features","QA approval");
+  check(await until("Enroll reconciled site"),"platform owner enrollment control");
+  await capture("admin-authorizations");
+  fixtures.wl_platform_me={role:"platform_support",email:"fixture@example.invalid"};
+  await nav("/admin/tenants/?tenant="+tenant+"&tab=billing&billing=features","Only the Platform Owner can change commercial authorizations.");
+  check(!await ev('([...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="Record authorization"))'),"support cannot change authorizations");
+  await capture("admin-support");
+  check(runtimeErrors.length===0,"no runtime exceptions");
+  check(unexpectedRequests.length===0,"all RPCs configured");
+  check(shots.every(s=>s.width<=s.viewport+1),"no horizontal overflow");
+  await writeFile(join(dir,"audit.json"),JSON.stringify({shots,runtimeErrors,unexpectedRequests},null,2));console.log("FEATURE ACCEPTANCE",shots.length,dir);
+ }else if(process.env.WL_PRIORITIES_ONLY==="1"){
   const order='(()=>{const a=document.querySelector("#management-attention"),p=[...document.querySelectorAll("section")].find(x=>x.getAttribute("aria-label")==="Management priorities"),c=[...document.querySelectorAll("[aria-label]")].find(x=>x.getAttribute("aria-label")==="Hourly activity heatmap");return !!(a&&p&&c&&(a.compareDocumentPosition(p)&4)&&(p.compareDocumentPosition(c)&4))})()';
   fixtures.wl_notifications=[{id:1,kind:"health",severity:"critical",title:"Fixture urgent monitoring issue",body:"Check this location",created_at:now,read:false}];
   for(industry of Object.keys(purposes)){
