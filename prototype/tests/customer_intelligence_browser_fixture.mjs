@@ -142,10 +142,22 @@ try{
   await nav(url,"Saved daily report comparison");await click("Compare saved reports");check(await until("1 of 7 dates have saved reports"),"weekly date count");check(await until("Saved period peak"),"exact daily value displayed");check(await until("0 people in one view"),"qualified zero");await capture("saved-week");
   await ev('(()=>{const s=[...document.querySelectorAll("select")].find(s=>s.textContent.includes("2026-11-24"));s.value="2026-11-24";s.dispatchEvent(new Event("change",{bubbles:true}));return true})()');check(await until("No qualified measurements for this date."),"missing date remains unknown");await capture("saved-missing");
   await nav("/reports/?view=monthly&site="+site,"Saved daily report comparison");await click("Compare saved reports");check(await until("1 of 30 dates have saved reports"),"monthly exact date count");await capture("saved-month");
+  const printUrl=await ev('Array.from(document.querySelectorAll("a")).find(x=>x.textContent.includes("Open printable report"))?.href');
+  check(typeof printUrl==="string"&&printUrl.startsWith("blob:"),"printable report uses locally generated document");
+  const printable=await ev('fetch('+JSON.stringify(printUrl)+').then(r=>r.text())');
+  check(printable.includes("1 of 30 dates have saved reports")&&printable.includes("Saved period peak")&&printable.includes("0 people in one view")&&printable.includes("2 qualified observations")&&printable.split("No qualified measurements for this date.").length===30,"print export contains exact monthly values and every missing date");
+  await writeFile(join(dir,"saved-period-month.html"),printable);
   foreign=true;await click("Refresh saved reports");check(await until("Saved report comparison is unavailable."),"foreign scope rejected");check(!await ev('document.body.innerText.includes("Saved period peak")'),"stale saved figures removed");await capture("saved-scope-denied");
   foreign=false;await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});await nav(url+"&qa=mobile","Saved daily report comparison");await click("Compare saved reports");check(await until("1 of 7 dates have saved reports"),"mobile comparison");await capture("saved-period-mobile");
   check(runtimeErrors.length===0,"no runtime exceptions");check(unexpectedRequests.length===0,"all RPCs configured: "+JSON.stringify(unexpectedRequests));check(shots.every(s=>s.width<=s.viewport+1),"no horizontal overflow");
-  await writeFile(join(dir,"audit.json"),JSON.stringify({shots,runtimeErrors,unexpectedRequests},null,2));console.log("SAVED PERIOD ACCEPTANCE",shots.length,dir);
+  await send("Emulation.clearDeviceMetricsOverride");
+  const printHtml=await readFile(join(dir,"saved-period-month.html"),"utf8");
+  await send("Page.navigate",{url:"data:text/html;base64,"+Buffer.from(printHtml).toString("base64")});
+  check(await until("WatchLog | Saved daily report comparison"),"print document renders independently");
+  const pdf=Buffer.from((await send("Page.printToPDF",{preferCSSPageSize:true,printBackground:true})).data,"base64");
+  check(pdf.subarray(0,4).toString()==="%PDF"&&pdf.length>1000,"actual browser PDF bytes");
+  await writeFile(join(dir,"saved-period-month.pdf"),pdf);
+  await writeFile(join(dir,"audit.json"),JSON.stringify({shots,runtimeErrors,unexpectedRequests,pdfBytes:pdf.length},null,2));console.log("SAVED PERIOD ACCEPTANCE",shots.length,dir);
  }else if(process.env.WL_REPORT_TRUTH_ONLY==="1"){
   industry="office";let malformed=false,contradiction=false;
   fixtures.wl_my_site_context=sc;

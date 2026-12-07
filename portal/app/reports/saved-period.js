@@ -1,12 +1,21 @@
 "use client";
-import {useState} from "react";
+import {useEffect,useState} from "react";
 import {supabase} from "../../lib/supabase";
 import {withSite} from "../site-context";
 import {Section,Row,Empty,Notice} from "../owner/ui";
 import {validSavedPeriod} from "./saved-period-model.mjs";
-const labels={missing:"No saved report",provisional:"Provisional",unqualified:"No qualified measurements",reviewed:"Reviewed observations"};
-export default function SavedPeriod({siteId,days}){
+import {savedPeriodPrint,periodStatus as labels,scheduleStatus} from "./saved-period-print.mjs";
+export default function SavedPeriod({siteId,days,siteName}){
  const [data,setData]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(false),[selected,setSelected]=useState("");
+ const [print,setPrint]=useState(null);
+ useEffect(()=>{
+  if(!data){setPrint(null);return;}
+  const html=savedPeriodPrint(data,siteId,days,siteName);
+  if(!html){setPrint(null);return;}
+  const url=URL.createObjectURL(new Blob([html],{type:"text/html;charset=utf-8"}));
+  setPrint({data,url});
+  return ()=>URL.revokeObjectURL(url);
+ },[data,siteId,days,siteName]);
  async function load(){
   if(busy||!siteId)return;setBusy(true);setError(false);setData(null);setSelected("");
   try{
@@ -19,9 +28,9 @@ export default function SavedPeriod({siteId,days}){
  return <Section title="Saved daily report comparison" note={`Compare the last ${days} calendar dates, excluding today. This uses saved reports only, not live activity totals. Peaks and averages are not added across days.`}>
   <button type="button" className="ow-btn quiet" disabled={busy} onClick={load}>{busy?"Loading saved reports":data?"Refresh saved reports":"Compare saved reports"}</button>
   {error&&<Notice tone="warn">Saved report comparison is unavailable. No substitute figures are used.</Notice>}
-  {data&&<><p>{data.saved_days} of {days} dates have saved reports. {data.qualified_days} dates contain qualified measurements; {data.completed_scheduled_days} dates have confirmed completed operating schedules. These are report counts, not monitoring coverage.</p>
+  {data&&<>{print?.data===data&&<p><a className="ow-btn quiet" href={print.url} target="_blank" rel="noopener noreferrer">Open printable report (Save as PDF)</a></p>}<p>{data.saved_days} of {days} dates have saved reports. {data.qualified_days} dates contain qualified measurements; {data.completed_scheduled_days} dates have confirmed completed operating schedules. These are report counts, not monitoring coverage.</p>
    <label className="ow-field">Select report date<select value={selected} onChange={e=>setSelected(e.target.value)}>{data.days.map(d=><option key={d.date} value={d.date}>{d.date} - {labels[d.status]}</option>)}</select></label>
-   {day&&<><p>{labels[day.status]} · {day.calendar_state==="scheduled"?"Scheduled operating date":day.calendar_state==="closed"?"Scheduled closed":"Operating schedule not confirmed"}</p>
+   {day&&<><p>{labels[day.status]} · {scheduleStatus(day.calendar_state)}</p>
     {day.measurements.length?<div className="ow-rows">{day.measurements.map((r,i)=><Row key={r.key+"-"+i} title={r.label} body={r.value+" "+r.unit} meta={[r.denominator+" "+r.denominator_unit]}/>)}</div>:<Empty title="No qualified measurements for this date."/>}
     {day.report_id&&<a href={withSite("/reports/?view=yesterday&date="+encodeURIComponent(day.date),siteId)}>Open saved daily report</a>}
    </>}
