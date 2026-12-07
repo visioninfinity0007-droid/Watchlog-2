@@ -652,6 +652,8 @@ jobs:
         run: python prototype/tests/e2e_warehouse_integration_pg.py
       - name: Per-camera commercial entitlement and activation contract
         run: python prototype/tests/e2e_camera_feature_entitlements_pg.py
+      - name: Daily non-biometric visit register and closeout contract
+        run: python prototype/tests/e2e_people_visit_register_pg.py
       - name: Extended industry configuration and scoped period facts
         run: python prototype/tests/e2e_industry_profiles_pg.py
       - name: Monitoring roster and handover authorization

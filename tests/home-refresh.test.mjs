@@ -58,6 +58,9 @@ test("staff today: who was seen, earliest first; nobody is called absent", async
   ] };
   const s = staffToday(attendance, { staff_on_site_now: 1, visitors_today: 2 });
   assert.equal(s.total, 3, "regular visitors are not staff");
+  assert.equal(staffToday(attendance, null).onSiteNow, null, "missing recent count is unknown");
+  assert.equal(staffToday(attendance, null).visitors, null, "missing unidentified-sighting count is unknown");
+  assert.equal(staffToday(attendance, {staff_on_site_now:0}).onSiteNow, 0, "verified zero is preserved");
   assert.deepEqual(s.seen.map((p) => p.name), ["Kashif", "Haris"]);
   assert.deepEqual(s.unseen, ["Ramzan"]);
   assert.equal(staffLead(s), "2 of 3 staff recognised today · 1 recognised in the last hour");

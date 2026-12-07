@@ -369,7 +369,7 @@ export default function CustomerHome(){
     </RailSection>
     {staffFacts&&staffFacts.total>0&&<RailSection label="Staff today" action={<a href={withSite("/people/",siteId)}>People</a>}>
       <Stat label="Seen today" value={staffFacts.seen.length+" of "+staffFacts.total}/>
-      <Stat label="Recognised in the last hour" value={String(staffFacts.onSiteNow)}/>
+      <Stat label="Recognised in the last hour" value={staffFacts.onSiteNow==null?"Not available":String(staffFacts.onSiteNow)}/>
     </RailSection>}
     <RailSection label="Attention" action={<a href={withSite("/notifications/",siteId)}>Open</a>}>
       <Stat label="Needs review" value={!attentionKnown?null:String(attention.length)}/>

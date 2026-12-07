@@ -99,7 +99,42 @@ try{
  fixtures.wl_my_room_occupancy_v2=p=>({schema:"room-occupancy-v2",site_id:site,date:p.p_date||"2026-11-25",timezone:"Asia/Karachi",window:{schedule_configured:true,complete:true},hour_slots:hours,rooms:empty?[]:[{camera_id:cams[0].id,room:"Configured area",purpose:purposes[industry]||"general",hours:{[hours[0].key]:{max:0,avg:0},[hours[2].key]:{max:4,avg:2}}}],metrics:industry==="school"&&!empty?[{key:"people_entered",label:"Gate entries",total:7,confirmed_hours:2,hours:{[hours[0].key]:0,[hours[2].key]:7}},{key:"people_left",label:"Gate exits",total:3,confirmed_hours:1,hours:{[hours[2].key]:3}}]:[]});
  fixtures.wl_my_room_occupancy_period_v2=p=>({schema:"room-occupancy-period-v2",site_id:site,schedule_configured:true,days:Array.from({length:p.p_days},(_,i)=>({date:new Date(Date.UTC(2026,10,25-p.p_days+1+i)).toISOString().slice(0,10),views:empty||i%2===1?[]:[{camera_id:cams[0].id,room:"Configured area",purpose:purposes[industry]||"general",peak:i===0?0:4,confirmed_hours:2}]}))});
  fixtures.wl_my_camera_features={site_id:site,managed:false,features:[]};
- if(process.env.WL_FEATURES_ONLY==="1"){
+ const visitDate="2026-12-07",visitOld="2026-12-06";
+ let visitRows=[],visitClosed=false;
+ const visitFixture=p=>{const d=p.p_date||visitDate,isCurrent=d===visitDate;return {schema:"visit-day-v1",site_id:site,date:d,active_date:visitDate,timezone:"Asia/Karachi",calendar_state:"scheduled",calendar_phase:isCurrent?"partial":"completed",calendar_source:"approved_calendar",status:isCurrent?"provisional":visitClosed?"closed":"awaiting_close",can_register:isCurrent,can_close:!isCurrent&&!visitClosed,records:isCurrent?visitRows:[],recorded_visits:isCurrent?visitRows.length:0,open_visits:isCurrent?visitRows.filter(r=>!r.departed_at).length:0,attendance_status:"not_integrated",completeness:visitClosed?"reviewed":null,closed_at:visitClosed?now:null};};
+ fixtures.wl_my_visit_day=visitFixture;
+ if(process.env.WL_VISITS_ONLY==="1"){
+  const visits=[];
+  fixtures.wl_register_visit=p=>{check(p.p_site===site&&p.p_category==="recruitment"&&p.p_expected_date===visitDate&&typeof p.p_request==="string","scoped non-biometric arrival");visits.push(p);const id="77777777-7777-4777-8777-777777777777";visitRows=[{id,category:p.p_category,arrived_at:now,departed_at:null}];return{id,date:visitDate};};
+  fixtures.wl_depart_visit=p=>{check(p.p_site===site&&p.p_visit===visitRows[0].id,"scoped departure");visitRows=visitRows.map(r=>({...r,departed_at:now}));return{id:p.p_visit,changed:true};};
+  fixtures.wl_close_visit_day=p=>{check(p.p_site===site&&p.p_date===visitOld&&p.p_completeness==="reviewed","scoped historical closure");visitClosed=true;return visitFixture(p);};
+  await send("Page.addScriptToEvaluateOnNewDocument",{source:"window.confirm=()=>true"});
+  await nav("/people/?site="+site,"Daily People register");
+  check(await until("No visit records for this date."),"empty record state is not zero actual activity");
+  check(await until("Validated staff attendance requires an authorized attendance source"),"attendance is not inferred");
+  await capture("daily-empty");
+  await ev('(()=>{const s=[...document.querySelectorAll("select")].find(s=>[...s.options].some(o=>o.value==="recruitment"));s.value="recruitment";s.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
+  await click("Record arrival");check(await until("Record departure"),"arrival visible after refresh");
+  check(visits.length===1,"one arrival request");
+  await capture("daily-recruitment");
+  await click("Record departure");check(await until("Departure recorded."),"departure result");
+  await capture("daily-departure");
+  await nav("/people/?site="+site+"&date="+visitOld,"Awaiting day close");
+  await click("Close reviewed register");check(await until("Closed register"),"historical close state");
+  await capture("historical-closed");
+  fixtures.wl_my_role="viewer";
+  await nav("/people/?site="+site,"Only an owner or administrator can view and manage the visit register.");
+  check(!await ev('([...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="Record arrival"))'),"viewer cannot register");
+  await capture("viewer-denied");
+  fixtures.wl_my_role="owner";
+  await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await nav("/people/?site="+site,"Daily People register");
+  await capture("daily-mobile");
+  check(runtimeErrors.length===0,"no runtime exceptions");
+  check(unexpectedRequests.length===0,"all RPCs configured");
+  check(shots.every(s=>s.width<=s.viewport+1),"no horizontal overflow");
+  await writeFile(join(dir,"audit.json"),JSON.stringify({shots,runtimeErrors,unexpectedRequests},null,2));console.log("VISIT ACCEPTANCE",shots.length,dir);
+ }else if(process.env.WL_FEATURES_ONLY==="1"){
   const a={...cams[0],channel:"1",analytics_enabled:true,rules:[{id:"rule-a",name:"Visitor flow configured",analytic_key:"visitor_flow",rule_type:"line_crossing",enabled:true,object_classes:["person"]}]};
   const b={...a,id:"66666666-6666-4666-8666-666666666666",name:"Second camera",channel:"2",rules:[]};
   const visitor={key:"visitor_flow",label:"Visitor flow",rule_type:"line_crossing",classes:["person"]}, vehicle={key:"vehicle_flow",label:"Vehicle flow",rule_type:"line_crossing",classes:["car"]};

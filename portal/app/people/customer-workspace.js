@@ -345,8 +345,10 @@ export default function CustomerPeople(){
 
   return <OwnerPage active="People" email={email} siteId={siteId}
     kicker={["People",site?.name]} title={"People at "+(site?.name||"this site")}
-    actions={<SiteSelect sites={sites} value={siteId} onChange={id=>{setSiteId(id);history.replaceState(null,"","/people/?site="+encodeURIComponent(id))}}/>}
+    actions={<SiteSelect sites={sites} value={siteId} onChange={id=>{setSiteId(id);history.replaceState(null,"","/people/?site="+encodeURIComponent(id)+"&tab="+encodeURIComponent(tab))}}/>}
     summary={summary}>
+    <nav className="ow-tabs" aria-label="People workspace"><a className="ow-tab" href={"/people/?site="+encodeURIComponent(siteId)}>Daily register</a><span className="ow-tab active">Camera observations and approved recognition</span></nav>
+    <Notice>Camera observations are not validated attendance, hours worked or unique visitor records.</Notice>
     {error&&<Notice tone="bad">{error}</Notice>}
     {note&&<Notice>{note}</Notice>}
     {!canManage&&<Notice>Only an owner or admin can see and manage people.</Notice>}
@@ -455,7 +457,7 @@ export default function CustomerPeople(){
           {day===localDate(tz)&&!(attendance.people||[]).some(p=>p.present)&&dayRec?.last_named_day&&dayRec.last_named_day<day&&
             <Notice>Nobody has been recognised yet today. <button type="button" className="ow-link" onClick={()=>setDay(dayRec.last_named_day)}>Show {calendarDate(dayRec.last_named_day)}</button>, the last day someone was recognised.</Notice>}
           <Summary items={[
-            {value:String(headcount?.staff_today??0)+" of "+staff.length,label:"Staff recognised"},
+            {value:headcount?.staff_today==null?"Not available":String(headcount.staff_today)+" of "+staff.length,label:"Staff recognised"},
             {value:headcount?.visitors_today==null?"—":String(headcount.visitors_today),label:"Unidentified sightings",note:"Not a unique visitor count"},
             {value:attendance.open&&attendance.close?clock12(attendance.open)+"–"+clock12(attendance.close):"Not set",label:"Working hours"},
           ]}/>
@@ -464,7 +466,7 @@ export default function CustomerPeople(){
               body="See each camera view and confirm or correct. WatchLog learns the face."
               action={<button type="button" className="ow-btn small" onClick={()=>setTab("checks")}>Check names</button>}/></div>
           </Section>}
-          <Section first={!possible.length} title={"Attendance · "+calendarDate(day)} note={(attendance.working_day?"Working day":"Not a working day")+" · site time · from the moments WatchLog recognised each face"}>
+          <Section first={!possible.length} title={"Staff observations · "+calendarDate(day)} note={(attendance.working_day?"Working day":"Not a working day")+" · site time · from the moments WatchLog recognised each face"}>
             {!(attendance.people||[]).length?<Empty title="No staff on the list yet.">Add staff on the People tab.</Empty>
             :<div className="ow-scroll-x" role="region" aria-label="Staff observations" tabIndex={0}><table className="ow-table">
               <thead><tr><th>Name</th><th>First recognised</th><th>Last recognised</th><th>First-to-last sighting span</th><th>After closing</th><th>Times recognised</th><th>Days recognised this month</th><th>Status</th></tr></thead>
