@@ -1,0 +1,78 @@
+"use client";
+import {useEffect,useState,useRef} from "react";
+import {supabase} from "../../lib/supabase";
+import {Section,Notice} from "./ui";
+
+const FEATURES={visitor_flow:"Visitor flow",vehicle_flow:"Vehicle flow",boundary_monitoring:"Boundary monitoring",zone_activity:"Area activity",dwell:"Time in area",checkout_activity:"Checkout activity",after_hours:"After-hours activity",line_crossing:"Crossing a line",zone_entry:"Entering an area",zone_exit:"Leaving an area",zone_presence:"Expected activity",zone_absence:"No activity",zone_dwell:"Time spent in area",occupancy:"Occupancy",schedule_activity:"Scheduled activity",vehicle_activity:"Vehicle activity",queue_wait:"Queue / waiting"};
+const minor=v=>/^\d{1,7}(\.\d{1,2})?$/.test(String(v))&&Number(v)<=1000000?Math.round(Number(v)*100):null;
+const money=n=>Number.isSafeInteger(n)&&n>=0?"PKR "+(n/100).toLocaleString("en-PK",{minimumFractionDigits:2,maximumFractionDigits:2}):"Unavailable";
+const fresh=()=>({cameras:[],lines:[],base:"",expires:"",reason:""});
+const labels={offered:"Awaiting your review",accepted:"Proposal acknowledged",expired:"Expired",withdrawn:"Withdrawn"};
+export default function SiteQuotes({siteId,tenantId=null,role}){
+ const platform=!!tenantId,canOffer=platform&&role==="platform_owner",canAccept=!platform&&role==="owner";
+ const [data,setData]=useState(null),[inventory,setInventory]=useState(null),[draft,setDraft]=useState(fresh),[busy,setBusy]=useState(false),[error,setError]=useState(""),[note,setNote]=useState(""),[refresh,setRefresh]=useState(0);
+ const request=useRef(null);
+ useEffect(()=>{let alive=true;setData(null);setInventory(null);setDraft(fresh());setError("");setNote("");request.current=null;
+ if(!siteId)return;
+ const sb=supabase(),args=platform?{p_tenant:tenantId,p_site:siteId}:{p_site:siteId};
+ (async()=>{try{
+  const [q,c]=await Promise.all([sb.rpc(platform?"wl_platform_site_quotes":"wl_my_site_quotes",args),canOffer?sb.rpc("wl_platform_camera_features",args):Promise.resolve(null)]);
+  if(!alive)return;
+  if(q.error||q.data?.site_id!==siteId||(platform&&q.data?.tenant_id!==tenantId)||!Array.isArray(q.data?.quotes)){setError("Proposals could not be verified.");return;}
+  setData(q.data);
+  if(canOffer&&c&&!c.error&&c.data?.site_id===siteId&&c.data?.tenant_id===tenantId&&Array.isArray(c.data.cameras))setInventory(c.data.cameras);
+ }catch{if(alive)setError("Proposals could not be loaded.");}})();
+ return()=>{alive=false;};
+ },[siteId,tenantId,platform,canOffer,refresh]);
+ const scope=data?.site_id===siteId&&(!platform||data.tenant_id===tenantId)?data:null;
+ const patch=(k,v)=>{request.current=null;setDraft(d=>({...d,[k]:v}));};
+ function toggle(id){request.current=null;setDraft(d=>({...d,cameras:d.cameras.includes(id)?d.cameras.filter(x=>x!==id):[...d.cameras,id],lines:d.cameras.includes(id)?d.lines.filter(x=>x.camera_id!==id):d.lines}));}
+ function editLine(i,k,v){request.current=null;setDraft(d=>({...d,lines:d.lines.map((x,j)=>i===j?{...x,[k]:v}:x)}));}
+ const base=minor(draft.base),lines=draft.lines.map(x=>({camera_id:x.camera_id,feature_key:x.feature_key,rate_minor:minor(x.rate)}));
+ const total=base===null||lines.some(x=>x.rate_minor===null)?null:base*draft.cameras.length+lines.reduce((n,x)=>n+x.rate_minor,0);
+ async function offer(e){
+  e.preventDefault();if(busy||!scope||!canOffer||!inventory||!draft.cameras.length||total===null||draft.reason.trim().length<4)return;
+  const expiry=new Date(draft.expires);
+  if(!Number.isFinite(expiry.getTime())||expiry<=new Date()||lines.some(x=>!draft.cameras.includes(x.camera_id)||!Object.hasOwn(FEATURES,x.feature_key))||new Set(lines.map(x=>x.camera_id+":"+x.feature_key)).size!==lines.length){setError("Check the expiry, camera selections and duplicate feature lines.");return;}
+  if(!confirm("Publish this approved monthly proposal for customer review? No invoice, payment or access change will occur."))return;
+  request.current ||= crypto.randomUUID();
+  setBusy(true);setError("");setNote("");
+  try{const r=await supabase().rpc("wl_platform_offer_site_quote",{p_tenant:tenantId,p_site:siteId,p_request:request.current,p_cameras:draft.cameras,p_features:lines,p_base:base,p_expires:expiry.toISOString(),p_reason:draft.reason.trim()});
+   if(r.error||r.data?.site_id!==siteId||r.data?.monthly_minor!==total){setError("Proposal publication could not be confirmed. Retry the unchanged proposal or refresh.");return;}
+   setData(old=>({...old,quotes:[r.data,...old.quotes.filter(q=>q.id!==r.data.id)]}));setDraft(fresh());request.current=null;setNote("Proposal published for review.");
+  }catch{setError("Proposal publication could not be confirmed. Retry unchanged or refresh.");}finally{setBusy(false);}
+ }
+ async function decide(q,withdraw){
+  if(busy||!scope||q.state!=="offered"||!(withdraw?canOffer:canAccept))return;
+  let reason;
+  if(withdraw){reason=prompt("Reason for withdrawal");if(!reason||reason.trim().length<4)return;}
+  else if(!confirm("Acknowledge this exact monthly service proposal? This does not sign a contract, pay an invoice or activate service."))return;
+  setBusy(true);setError("");setNote("");
+  try{const r=await supabase().rpc(withdraw?"wl_platform_withdraw_site_quote":"wl_my_accept_site_quote",withdraw?{p_tenant:tenantId,p_site:siteId,p_quote:q.id,p_reason:reason.trim()}:{p_site:siteId,p_quote:q.id});
+   if(r.error||r.data?.site_id!==siteId||r.data?.id!==q.id||r.data?.state!==(withdraw?"withdrawn":"accepted")){setError("Proposal change could not be confirmed. Refresh before retrying.");return;}
+   setData(old=>({...old,quotes:old.quotes.map(x=>x.id===q.id?r.data:x)}));setNote(withdraw?"Proposal withdrawn.":"Proposal acknowledged. Payment and activation are separate.");
+  }catch{setError("Proposal change could not be confirmed.");}finally{setBusy(false);}
+ }
+ return <Section title="Service proposals" note="Monthly service scope and individually approved rates. Tax, setup and hardware are not included. These proposals do not change payment or access." action={<button className="ow-btn quiet small" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Refresh proposals</button>}>
+  {error&&<Notice tone="bad">{error}</Notice>}{note&&<Notice>{note}</Notice>}
+  {!scope?<p>Awaiting verified proposals.</p>:<>
+   {!scope.quotes.length&&<p>No service proposals recorded for this site.</p>}
+   {scope.quotes.map(q=><details key={q.id} style={{borderBottom:"1px solid var(--ow-line)",padding:"12px 0"}} open={q.state==="offered"}><summary><strong>{money(q.monthly_minor)} / month</strong> · {labels[q.state]||"Status unavailable"} · {q.camera_ids?.length||0} cameras</summary>
+    <p>Valid until {new Date(q.expires_at).toLocaleString()} · Base service {money(q.base_rate_minor)} per camera / month</p>
+    <ul>{(q.camera_ids||[]).map(id=><li key={id}>{q.camera_labels?.[id]||id}<ul>{(q.features||[]).filter(f=>f.camera_id===id).map(f=><li key={f.feature_key}>{FEATURES[f.feature_key]||f.feature_key}: {money(f.rate_minor)} / month</li>)}</ul></li>)}</ul>
+    {q.state==="offered"&&(canAccept||canOffer)&&<button className="ow-btn quiet" disabled={busy} onClick={()=>decide(q,canOffer)}>{canOffer?"Withdraw proposal":"Acknowledge proposal"}</button>}
+   </details>)}
+   {canOffer&&(inventory?<form className="ow-form" onSubmit={offer}><h3>Publish approved service scope</h3>
+    <p>Choose the exact cameras. Enter approved rates; zero is only for explicitly included service.</p>
+    <div style={{display:"flex",flexWrap:"wrap",gap:12}}>{inventory.map(c=><label key={c.id}><input type="checkbox" checked={draft.cameras.includes(c.id)} disabled={busy} onChange={()=>toggle(c.id)}/> {c.name||c.channel}</label>)}</div>
+    <label className="ow-field">Base service per camera / month (PKR)<input type="number" min="0" max="1000000" step="0.01" required value={draft.base} disabled={busy} onChange={e=>patch("base",e.target.value)}/></label>
+    {draft.lines.map((l,i)=><div className="ow-form-row" key={i}><label className="ow-field">Camera<select required value={l.camera_id} onChange={e=>editLine(i,"camera_id",e.target.value)} disabled={busy}>{inventory.filter(c=>draft.cameras.includes(c.id)).map(c=><option key={c.id} value={c.id}>{c.name||c.channel}</option>)}</select></label><label className="ow-field">Feature<select required value={l.feature_key} onChange={e=>editLine(i,"feature_key",e.target.value)} disabled={busy}><option value="">Choose feature</option>{Object.entries(FEATURES).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><label className="ow-field">Monthly rate (PKR)<input required type="number" min="0" max="1000000" step="0.01" value={l.rate} onChange={e=>editLine(i,"rate",e.target.value)} disabled={busy}/></label><button type="button" className="ow-btn quiet small" disabled={busy} onClick={()=>patch("lines",draft.lines.filter((_,j)=>j!==i))}>Remove</button></div>)}
+    <button type="button" className="ow-btn quiet small" disabled={busy||!draft.cameras.length||draft.lines.length>=1200} onClick={()=>patch("lines",[...draft.lines,{camera_id:draft.cameras[0],feature_key:"",rate:""}])}>Add camera feature</button>
+    <label className="ow-field">Valid until (local device time)<input type="datetime-local" required value={draft.expires} disabled={busy} onChange={e=>patch("expires",e.target.value)}/></label>
+    <label className="ow-field">Commercial approval reason<textarea required minLength={4} maxLength={500} value={draft.reason} disabled={busy} onChange={e=>patch("reason",e.target.value)}/></label>
+    <p><strong>Monthly estimate: {money(total)}</strong> · {draft.cameras.length} cameras</p>
+    <button className="ow-btn" type="submit" disabled={busy||total===null||!draft.cameras.length}>Publish proposal</button>
+   </form>:<p>Camera inventory is unavailable. Publication is disabled.</p>)}
+  </>}
+ </Section>;
+}

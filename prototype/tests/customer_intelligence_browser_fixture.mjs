@@ -102,11 +102,43 @@ try{
  fixtures.wl_my_management_goals={schema:"management-goals-v1",site_id:site,goals:[]};
  fixtures.wl_my_goal_ticket_status={site_id:site,tickets:[]};
  fixtures.wl_my_goal_automation={site_id:site,policies:[]};
+ fixtures.wl_my_site_quotes={site_id:site,quotes:[]};
+ fixtures.wl_platform_site_quotes=p=>({tenant_id:p.p_tenant,site_id:p.p_site,quotes:[]});
  const visitDate="2026-12-07",visitOld="2026-12-06";
  let visitRows=[],visitClosed=false;
  const visitFixture=p=>{const d=p.p_date||visitDate,isCurrent=d===visitDate;return {schema:"visit-day-v1",site_id:site,date:d,active_date:visitDate,timezone:"Asia/Karachi",calendar_state:"scheduled",calendar_phase:isCurrent?"partial":"completed",calendar_source:"approved_calendar",status:isCurrent?"provisional":visitClosed?"closed":"awaiting_close",can_register:isCurrent,can_close:!isCurrent&&!visitClosed,records:isCurrent?visitRows:[],recorded_visits:isCurrent?visitRows.length:0,open_visits:isCurrent?visitRows.filter(r=>!r.departed_at).length:0,attendance_status:"not_integrated",completeness:visitClosed?"reviewed":null,closed_at:visitClosed?now:null};};
  fixtures.wl_my_visit_day=visitFixture;
- if(process.env.WL_GOALS_ONLY==="1"){
+ if(process.env.WL_QUOTES_ONLY==="1"){
+  let proposals=[],writes=0;
+  const id="77777777-7777-4777-8777-777777777777",camera={...cams[0],channel:"1",configured:true,analytics_enabled:true};
+  fixtures.wl_platform_me={role:"platform_owner",email:"fixture@example.invalid"};
+  fixtures.wl_platform_camera_features={tenant_id:tenant,site_id:site,managed:false,cameras:[camera],features:[],unreconciled:[]};
+  fixtures.wl_platform_site_quotes=p=>({tenant_id:p.p_tenant,site_id:p.p_site,quotes:proposals});
+  fixtures.wl_my_site_quotes=p=>({site_id:p.p_site,quotes:proposals});
+  fixtures.wl_my_business_calendar={schema:"business-calendar-v1",site_id:site,timezone:"Asia/Karachi",local_date:"2026-12-07",can_edit:true,revision:0,weekly:{},exceptions:{}};
+  fixtures.wl_platform_offer_site_quote=p=>{check(p.p_tenant===tenant&&p.p_site===site&&p.p_cameras.length===1&&p.p_cameras[0]===camera.id&&p.p_base===123000&&p.p_features.length===1&&p.p_features[0].rate_minor===25000&&p.p_features[0].feature_key==="visitor_flow","scoped exact quote publication");writes++;const q={id,site_id:site,camera_ids:[camera.id],camera_labels:{[camera.id]:"Reception"},features:p.p_features,base_rate_minor:p.p_base,monthly_minor:148000,currency:"PKR",state:"offered",expires_at:p.p_expires,created_at:now};proposals=[q];return q;};
+  fixtures.wl_my_accept_site_quote=p=>{check(p.p_site===site&&p.p_quote===id&&fixtures.wl_my_role==="owner","scoped owner acknowledgment");writes++;proposals=[{...proposals[0],state:"accepted",resolved_at:now}];return proposals[0];};
+  await send("Page.addScriptToEvaluateOnNewDocument",{source:"window.confirm=()=>true"});
+  await nav("/admin/tenants/?tenant="+tenant+"&tab=billing&billing=features","Publish approved service scope");
+  await ev('(()=>{const f=[...document.querySelectorAll("form")].find(f=>f.textContent.includes("Publish approved service scope"));f.querySelector("input[type=checkbox]").click();const n=f.querySelector("input[type=number]");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(n,"1230");n.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+  await click("Add camera feature");
+  await ev('(()=>{const f=[...document.querySelectorAll("form")].find(f=>f.textContent.includes("Publish approved service scope"));const sel=[...f.querySelectorAll("select")].find(s=>[...s.options].some(o=>o.value==="visitor_flow"));sel.value="visitor_flow";sel.dispatchEvent(new Event("change",{bubbles:true}));const fields=[...f.querySelectorAll("input[type=number]")];const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;setter.call(fields[1],"250");fields[1].dispatchEvent(new Event("input",{bubbles:true}));const d=f.querySelector("input[type=datetime-local]");setter.call(d,"2026-12-20T12:00");d.dispatchEvent(new Event("input",{bubbles:true}));const t=f.querySelector("textarea");Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(t,"QA approved price");t.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+  await click("Publish proposal");check(await until("Proposal published for review."),"offer receipt");check(await until("PKR 1,480.00"),"exact monthly total");await capture("quote-admin-offered");
+  fixtures.wl_platform_me={role:"platform_support",email:"fixture@example.invalid"};
+  await nav("/admin/tenants/?tenant="+tenant+"&tab=billing&billing=features","PKR 1,480.00");
+  check(!await ev('document.body.innerText.includes("Publish approved service scope")'),"support cannot publish");await capture("quote-support-readonly");
+  delete fixtures.wl_platform_me;fixtures.wl_my_role="admin";
+  await nav("/settings/?site="+site,"PKR 1,480.00");
+  check(!await ev('document.body.innerText.includes("Acknowledge proposal")'),"customer administrator cannot acknowledge");await capture("quote-customer-admin");
+  fixtures.wl_my_role="owner";
+  await nav("/settings/?site="+site,"Acknowledge proposal");await click("Acknowledge proposal");check(await until("Proposal acknowledged. Payment and activation are separate."),"owner acknowledgment receipt");check(writes===2,"only explicit proposal writes");await capture("quote-owner-accepted");
+  await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await nav("/settings/?site="+site,"Proposal acknowledged");await capture("quote-mobile");
+  check(runtimeErrors.length===0,"no runtime exceptions");
+  check(unexpectedRequests.length===0,"all RPCs configured: "+JSON.stringify(unexpectedRequests));
+  check(shots.every(s=>s.width<=s.viewport+1),"no horizontal overflow");
+  await writeFile(join(dir,"audit.json"),JSON.stringify({shots,runtimeErrors,unexpectedRequests},null,2));console.log("QUOTE ACCEPTANCE",shots.length,dir);
+ }else if(process.env.WL_GOALS_ONLY==="1"){
   let goals=[],writes=0;
   const baseGoal={id:"77777777-7777-4777-8777-777777777777",metric:"register_closed_days",period_days:7,target:7,responsibility:"owner",starts_on:"2026-12-08",active:true,revision:1,status:"collecting",actual:null,observed_days:0,source:"operator_visit_register"};
   fixtures.wl_my_management_goals=p=>({schema:"management-goals-v1",site_id:p.p_site,goals});

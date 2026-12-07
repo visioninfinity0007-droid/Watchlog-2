@@ -40,6 +40,63 @@ def main():
             def cam(t,s,ch):
                 return one("insert into cameras(tenant_id,site_id,channel,name,analytics_enabled) values(%s,%s,%s,'fixture',true) returning id",t,s,ch)
             a,b,foreign_cam=cam(tenant,site,"1"),cam(tenant,site,"2"),cam(foreign,other_site,"1")
+            # Site quote is a proposal, not a payment, invoice, contract or feature grant.
+            import uuid
+            offer="select wl_platform_offer_site_quote(%s,%s,%s,%s,%s,%s,%s,%s)"
+            accept="select wl_my_accept_site_quote(%s,%s)"
+            withdraw="select wl_platform_withdraw_site_quote(%s,%s,%s,%s)"
+            mine="select wl_my_site_quotes(%s)"
+            platform="select wl_platform_site_quotes(%s,%s)"
+            expiry=one("select now()+interval '7 days'")
+            request=uuid.uuid4()
+            features=[{"camera_id":str(a),"feature_key":"visitor_flow","rate_minor":25000},{"camera_id":str(b),"feature_key":"vehicle_flow","rate_minor":0}]
+            def propose(actor=admin,ref=request,cameras=None,items=None,base=123000,until=expiry,**kw):
+                return auth(actor,offer,tenant,site,ref,cameras if cameras is not None else [a,b],Jsonb(features if items is None else items),base,until,"fixture approved price",**kw)
+            assert auth(owner,mine,site)["quotes"]==[]
+            propose(actor=owner,denied="42501")
+            propose(actor=support,denied="42501")
+            propose(cameras=[a,foreign_cam],denied="42501")
+            propose(cameras=[a,a],denied="22023")
+            propose(items=[features[0],features[0]],denied="22023")
+            propose(items=[{**features[0],"rate_minor":1.5}],denied="22023")
+            propose(base=-1,denied="22023")
+            propose(items=[{**features[0],"feature_key":"unapproved"}],denied="22023")
+            propose(until=one("select now()-interval '1 day'"),denied="22023")
+            tables=("subscriptions","payment_transactions","camera_feature_entitlements","camera_feature_entitlement_sites")
+            baseline={t:one("select count(*) from "+t) for t in tables}
+            q=propose()
+            assert q["monthly_minor"]==271000 and q["currency"]=="PKR" and q["state"]=="offered"
+            assert len(q["camera_labels"])==2 and "offered_by" not in q
+            assert propose(cameras=[b,a],items=list(reversed(features)))["id"]==q["id"]
+            propose(base=123001,denied="23505")
+            auth(other,mine,site,denied="42501")
+            call("anon",None,mine,site,denied="42501")
+            call("service_role",None,mine,site,denied="42501")
+            auth(owner,platform,tenant,site,denied="42501")
+            auth(admin,platform,tenant,other_site,denied="42501")
+            assert auth(support,platform,tenant,site)["quotes"][0]["id"]==q["id"]
+            auth(other,accept,site,q["id"],denied="42501")
+            auth(owner,accept,other_site,q["id"],denied="42501")
+            customer_admin=one("insert into auth.users(email) values('quote-customer-admin@fixture.test') returning id")
+            c.execute("insert into memberships(user_id,tenant_id,role) values(%s,%s,'admin')",(customer_admin,tenant))
+            assert auth(customer_admin,mine,site)["quotes"][0]["id"]==q["id"]
+            auth(customer_admin,accept,site,q["id"],denied="42501")
+            accepted=auth(owner,accept,site,q["id"])
+            assert accepted["state"]=="accepted" and accepted["monthly_minor"]==q["monthly_minor"]
+            assert auth(owner,accept,site,q["id"])["resolved_at"]==accepted["resolved_at"]
+            auth(admin,withdraw,tenant,site,q["id"],"fixture withdrawal",denied="55000")
+            q2=propose(ref=uuid.uuid4(),items=[])
+            auth(support,withdraw,tenant,site,q2["id"],"fixture withdrawal",denied="42501")
+            assert auth(admin,withdraw,tenant,site,q2["id"],"fixture withdrawal")["state"]=="withdrawn"
+            auth(owner,accept,site,q2["id"],denied="55000")
+            q3=propose(ref=uuid.uuid4(),items=[])
+            c.execute("update site_service_quotes set expires_at=now()-interval '1 second' where id=%s",(q3["id"],))
+            assert any(x["id"]==q3["id"] and x["state"]=="expired" for x in auth(owner,mine,site)["quotes"])
+            auth(owner,accept,site,q3["id"],denied="55000")
+            assert baseline=={t:one("select count(*) from "+t) for t in tables}
+            auth(owner,"select count(*) from site_service_quotes",denied="42501")
+            print("PASS: approved scoped proposal, exact minor units, duplicate-safe publication, owner acknowledgment, withdrawal, expiry, role isolation, no billing or feature activation")
+
             rule_sql="""insert into monitoring_rules(tenant_id,site_id,camera_id,name,rule_type,analytic_key,object_classes,enabled)
                          values(%s,%s,%s,'fixture','line_crossing',%s,array['person'],%s) returning id"""
             rule=one(rule_sql,tenant,site,a,"visitor_flow",True)

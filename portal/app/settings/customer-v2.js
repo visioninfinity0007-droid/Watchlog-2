@@ -3,6 +3,7 @@ import AddSite from "./add-site";
 import BusinessCalendar from "./business-calendar";
 import AccountContactSharing from "./account-contact-sharing";
 import SiteList from "./site-list";
+import SiteQuotes from "../owner/site-quotes";
 import useCustomerSettings from "./use-customer-settings";
 import {OwnerPage,Section,Row,Notice,Loading} from "../owner/ui";
 
@@ -21,6 +22,7 @@ export default function CustomerSettingsV2(){
       </Section>
 
       <BusinessCalendar key={s.siteId} siteId={s.siteId}/>
+      {s.siteId&&["owner","admin"].includes(s.role)&&<SiteQuotes key={"quotes:"+s.siteId} siteId={s.siteId} role={s.role}/>}
       <AccountContactSharing key={"contact:"+s.siteId} siteId={s.siteId} role={s.role}/>
       <Section title="Account and team" note="These settings apply to every site on this account.">
         <div className="ow-rows">

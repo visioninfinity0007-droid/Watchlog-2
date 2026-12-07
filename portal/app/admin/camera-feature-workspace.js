@@ -2,6 +2,7 @@
 import {useEffect,useState} from "react";
 import {supabase,say} from "../../lib/supabase";
 import {isOwner} from "./admin-shell";
+import SiteQuotes from "../owner/site-quotes";
 import styles from "./admin.module.css";
 
 const FEATURES={visitor_flow:"Visitor flow",vehicle_flow:"Vehicle flow",boundary_monitoring:"Boundary monitoring",zone_activity:"Area activity",dwell:"Time in area",checkout_activity:"Checkout activity",after_hours:"After-hours activity",line_crossing:"Crossing a line",zone_entry:"Entering an area",zone_exit:"Leaving an area",zone_presence:"Expected activity",zone_absence:"No activity",zone_dwell:"Time spent in area",occupancy:"Occupancy",schedule_activity:"Scheduled activity",vehicle_activity:"Vehicle activity",queue_wait:"Queue / waiting"};
@@ -54,5 +55,6 @@ export default function CameraFeatureWorkspace({tenantId,sites,admin,initialSite
       <label className={styles.field}><span>Audit reason</span><textarea required minLength={4} maxLength={500} value={draft.reason} onChange={e=>patch("reason",e.target.value)}/></label><button disabled={busy}>Record authorization</button></form>
       {!scope.managed&&<div className={styles.dangerBox}><h3>Enroll site</h3><p>Only after the signed service scope is reconciled. This will enforce the recorded camera features.</p><label className={styles.field}><span>Enrollment approval reason</span><textarea maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></label><button disabled={busy||missing.length>0||reason.trim().length<4} onClick={enroll}>Enroll reconciled site</button></div>}</>:<p className="muted">Only the Platform Owner can change commercial authorizations.</p>}
     </>}
+    {selected&&<SiteQuotes key={tenantId+":"+selected} siteId={selected} tenantId={tenantId} role={admin?.role}/>}
   </section>;
 }
