@@ -33,3 +33,16 @@ export function estimateQuote({cameras,lines,base,card=null}){
  }
  return total<=100000000000?{baseMinor,features,total}:null;
 }
+
+
+export function renewalCandidates(quote,quotes){
+ if(!quote||quote.state!=="accepted"||quote.fulfillment||!Array.isArray(quotes)||!quote.features?.length)return [];
+ const scope=q=>{
+  if(!Array.isArray(q.camera_ids)||!Array.isArray(q.features)||new Set(q.camera_ids).size!==q.camera_ids.length)return null;
+  const keys=q.features.map(f=>f&&q.camera_ids.includes(f.camera_id)&&Object.hasOwn(FEATURES,f.feature_key)?f.camera_id+":"+f.feature_key:null);
+  if(keys.includes(null)||new Set(keys).size!==keys.length)return null;
+  return JSON.stringify([q.camera_ids.slice().sort(),keys.sort()]);
+ };
+ const wanted=scope(quote);
+ return wanted===null?[]:quotes.filter(q=>q.id!==quote.id&&q.site_id===quote.site_id&&q.fulfillment?.quote_id===q.id&&q.fulfillment?.site_id===quote.site_id&&q.fulfillment.state==="expired"&&scope(q)===wanted&&!quotes.some(n=>n.fulfillment?.renewal_of===q.id));
+}

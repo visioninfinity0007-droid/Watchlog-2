@@ -240,6 +240,56 @@ def main():
                 assert exc.sqlstate=="23505"
                 c.execute("rollback to savepoint duplicate_after")
             c.execute("release savepoint duplicate_after")
+            # Renewal tests use a savepoint so first-period reversal coverage below is unchanged.
+            c.execute("savepoint renewal_fixture")
+            renewal=propose(ref=uuid.uuid4(),cameras=[b],items=[{"camera_id":str(b),"feature_key":"vehicle_flow","rate_minor":0}])
+            renewal=auth(owner,accept,site,renewal["id"])
+            ri=one("insert into commercial_invoices(tenant_id,invoice_number,status,due_date,currency,subtotal_minor,total_minor,paid_at) values(%s,'WL-FIXTURE-0304','paid',current_date,'PKR',%s,%s,now()) returning id",tenant,renewal["monthly_minor"],renewal["monthly_minor"])
+            rp=one("insert into commercial_manual_payments(tenant_id,invoice_id,amount_minor,currency,method,reference) values(%s,%s,%s,'PKR','Fixture bank','fixture-unique-0304') returning id",tenant,ri,renewal["monthly_minor"])
+            renew="select wl_platform_renew_site_quote(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
+            def renew_one(actor=admin,quote=renewal["id"],prev=approved["id"],iid=ri,pid=rp,**kw):
+                return auth(actor,renew,tenant,site,quote,prev,contract,iid,pid,start,"verified renewal scope","fixture renewal approval",**kw)
+            renew_one(actor=owner,denied="42501")
+            renew_one(actor=support,denied="42501")
+            renew_one(denied="55000") # active predecessor cannot be preempted
+            # Simulate elapsed time solely in this disposable rollback fixture.
+            c.execute("update site_quote_fulfillments set starts_at=now()-interval '32 days',ends_at=now()-interval '1 day' where quote_id=%s",(approved["id"],))
+            c.execute("alter table camera_feature_entitlements disable trigger wl_fulfilled_quote_grant_guard")
+            c.execute("update camera_feature_entitlements e set starts_at=f.starts_at,ends_at=f.ends_at from site_quote_fulfillments f where f.quote_id=%s and e.camera_id=%s and e.feature_key='vehicle_flow'",(approved["id"],b))
+            c.execute("alter table camera_feature_entitlements enable trigger wl_fulfilled_quote_grant_guard")
+            renew_one(prev=uuid.uuid4(),denied="55000")
+            mismatch=propose(ref=uuid.uuid4(),cameras=[b],items=[{"camera_id":str(b),"feature_key":"visitor_flow","rate_minor":0}])
+            mismatch=auth(owner,accept,site,mismatch["id"])
+            renew_one(quote=mismatch["id"],denied="55000")
+            c.execute("savepoint changed_grant")
+            grant(b,key="vehicle_flow")
+            renew_one(denied="55000")
+            c.execute("rollback to savepoint changed_grant")
+            c.execute("release savepoint changed_grant")
+            fulfill_one(quote=renewal["id"],iid=ri,pid=rp,denied="55000")
+            renew_one(iid=invoice,pid=payment,denied="23505") # exact settlement already allocated
+            renew_one(pid=999999,denied="55000")
+            c.execute("update commercial_invoices set status='sent' where id=%s",(ri,))
+            renew_one(denied="55000")
+            c.execute("update commercial_invoices set status='paid' where id=%s",(ri,))
+            renewed=renew_one()
+            assert renewed["state"]=="authorized" and renewed["renewal_of"]==approved["id"]
+            assert renew_one()==renewed
+            assert one("select authorization_ref from camera_feature_entitlements where camera_id=%s and feature_key='vehicle_flow'",b)=="quote:"+renewal["id"]
+            assert one("select count(*) from site_quote_fulfillments where renewal_of=%s",approved["id"])==1
+            another=propose(ref=uuid.uuid4(),cameras=[b],items=[{"camera_id":str(b),"feature_key":"vehicle_flow","rate_minor":0}])
+            another=auth(owner,accept,site,another["id"])
+            renew_one(quote=another["id"],denied="23505")
+
+            c.execute("update commercial_invoices set status='sent' where id=%s",(invoice,))
+            assert one("select enabled from camera_feature_entitlements where camera_id=%s and feature_key='vehicle_flow'",b)
+            c.execute("update commercial_invoices set status='sent' where id=%s",(ri,))
+            assert not one("select enabled from camera_feature_entitlements where camera_id=%s and feature_key='vehicle_flow'",b)
+            assert renew_one()["state"]=="cancelled"
+            assert one("select enabled from camera_feature_entitlements where camera_id=%s and feature_key='boundary_monitoring'",a)
+            c.execute("rollback to savepoint renewal_fixture")
+            c.execute("release savepoint renewal_fixture")
+            print("PASS: expired paid renewal, exact new settlement, protected active grants, immutable lineage, idempotent retry and old/new evidence reversal isolation")
             # Evidence reversal automatically disables only the linked feature.
             c.execute("update commercial_contracts set status='terminated' where id=%s",(contract,))
             assert not one("select enabled from camera_feature_entitlements where camera_id=%s and feature_key='vehicle_flow'",b)

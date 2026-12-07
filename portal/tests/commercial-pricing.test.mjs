@@ -23,3 +23,13 @@ test("negotiated rates remain explicit and no implicit free service",()=>{
  assert.equal(estimateQuote({cameras:["a"],base:"",lines:[]}),null);
  assert.equal(estimateQuote({cameras:["a"],base:"1230.15",lines:[{...line,rate:"250.25"}]}).total,148040);
 });
+
+
+test("expired renewal candidates match exact camera and feature scope, never active, cancelled or used",async()=>{
+ const {renewalCandidates}=await import("../app/owner/commercial-pricing.mjs");
+ const q={id:"new",site_id:"site",state:"accepted",camera_ids:["a","b"],features:[{camera_id:"a",feature_key:"visitor_flow"},{camera_id:"b",feature_key:"occupancy"}]};
+ const old={...q,id:"old",camera_ids:["b","a"],features:[...q.features].reverse(),fulfillment:{quote_id:"old",site_id:"site",state:"expired"}};
+ assert.deepEqual(renewalCandidates(q,[q,old]),[old]);
+ for(const change of [{site_id:"elsewhere"},{features:q.features.slice(0,1)},{fulfillment:{...old.fulfillment,state:"authorized"}},{fulfillment:{...old.fulfillment,state:"cancelled"}}])assert.deepEqual(renewalCandidates(q,[{...old,...change}]),[]);
+ assert.deepEqual(renewalCandidates(q,[old,{...q,id:"successor",fulfillment:{renewal_of:"old"}}]),[]);
+});
