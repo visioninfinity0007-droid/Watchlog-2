@@ -100,6 +100,23 @@ def main():
             c.execute("update people_visit_day_closures set completeness='reviewed' where site_id=%s and business_date=%s",(site,day))
             r=rows()
             assert r["register_reviewed_days"]["actual"]==1 and r["register_reviewed_days"]["status"]=="met"
+            # Historical definition fixtures use an approval time preceding the completed date.
+            c.execute("update site_management_goal_history h set recorded_at=now()-interval '11 days',definition=to_jsonb(g) from site_management_goals g where h.goal_id=g.id and h.revision=g.revision and h.site_id=%s",(site,))
+            payload={"schema":"daily_intelligence.v4","meta":{"site_id":str(site),"date":str(day),"partial_day":False},"business_measurements":{"schema":"business-measurements-v1","site_id":str(site),"date":str(day),"measurements":[]}}
+            frozen=one("insert into report_snapshots(tenant_id,site_id,report_date,payload,payload_schema) values(%s,%s,%s,%s::jsonb,'daily_intelligence.v4') returning payload",tenant,site,day,json.dumps(payload))["management_goals"]
+            assert frozen["status"]=="saved"
+            goals={g["metric"]:g for g in frozen["goals"]}
+            assert goals["register_closed_days"]["actual"]==1 and goals["register_closed_days"]["target"]==7 and goals["register_closed_days"]["status"]=="below_target"
+            assert goals["register_reviewed_days"]["actual"]==1 and goals["register_reviewed_days"]["status"]=="met"
+            assert all(g["period_end"]==str(day) and g["revision"]==1 for g in goals.values())
+            assert all(set(g)=={"metric","revision","target","period_days","actual","status","observed_days","period_start","period_end"} for g in goals.values())
+            auth(owner,"select wl_report_management_goals(%s,%s,%s)",tenant,site,day,denied="42501")
+            assert auth(owner,"select wl_my_report_snapshot(%s,%s)",site,day)["payload"]["management_goals"]==frozen
+            auth(other,"select wl_my_report_snapshot(%s,%s)",site,day,denied="42501")
+            c.execute("update people_visit_day_closures set completeness='incomplete' where site_id=%s and business_date=%s",(site,day))
+            assert one("update report_snapshots set payload=payload-'management_goals' where site_id=%s and report_date=%s returning payload",site,day)["management_goals"]==frozen
+            c.execute("update people_visit_day_closures set completeness='reviewed' where site_id=%s and business_date=%s",(site,day))
+            print("PASS: frozen goal reports preserve approved revision, exact date and closeout measurement; no private goal metadata; historical payload cannot silently change")
             met=r["register_reviewed_days"]
             auth(owner,request,site,met["id"],met["revision"],met["period_end"],denied="55000")
             setgoal(revision=1,active=False)

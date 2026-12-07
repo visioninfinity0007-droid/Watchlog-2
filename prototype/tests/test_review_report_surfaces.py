@@ -73,3 +73,16 @@ def test_saved_visit_register_surface_parity():
         original=p["visit_register"];p["visit_register"]={**original,**change}
         assert visit_register_lines(p)==["Register closure was not confirmed when this report was saved. Visit counts are unknown."]
         p["visit_register"]=original
+
+
+def test_saved_management_goal_surface_parity():
+    from report_metrics import management_goal_lines
+    p={"meta":{"site_id":"site-a","date":"2026-12-07"},"management_goals":{"schema":"management-goal-report-v1","site_id":"site-a","date":"2026-12-07","status":"saved","goals":[{"metric":"register_closed_days","revision":1,"target":7,"period_days":7,"actual":0,"observed_days":7,"period_end":"2026-12-07","status":"below_target"}]}}
+    for renderer in (render_html,render_pdf_html,render_whatsapp):
+        out=renderer(p)
+        assert "Register closure target: 0 of 7 target days (7 scheduled days) - Below target" in out
+        assert "not attendance or staff productivity" in out
+    p["management_goals"]["goals"][0].update(status="collecting",actual=None,observed_days=2)
+    assert "Register closure target: Collecting (2 of 7 scheduled days)" in management_goal_lines(p)
+    p["management_goals"]["site_id"]="foreign"
+    assert management_goal_lines(p)==["Management goal results are not confirmed for this saved report."]

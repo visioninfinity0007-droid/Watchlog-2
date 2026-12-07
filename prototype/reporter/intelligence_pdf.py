@@ -15,11 +15,11 @@ from __future__ import annotations
 import html as _html
 
 try:
-    from report_metrics import headline_metrics, measurement_lines, review_completeness_line, concern_status, recorded_concerns, saved_observations, confirmed_count, visit_register_lines
+    from report_metrics import headline_metrics, measurement_lines, review_completeness_line, concern_status, recorded_concerns, saved_observations, confirmed_count, visit_register_lines, management_goal_lines
 except ImportError:                                   # pragma: no cover - path shim
     import sys, pathlib
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-    from report_metrics import headline_metrics, measurement_lines, review_completeness_line, concern_status, recorded_concerns, saved_observations, confirmed_count, visit_register_lines
+    from report_metrics import headline_metrics, measurement_lines, review_completeness_line, concern_status, recorded_concerns, saved_observations, confirmed_count, visit_register_lines, management_goal_lines
 
 # Brand palette — identical to office_reporting so the PDF matches the WhatsApp/email surfaces.
 VIOLET = "#5B21FF"
@@ -246,6 +246,11 @@ def _visit_register_block(report: dict) -> str:
     return '<h2>Reception visit register</h2><ul>' + ''.join('<li>'+_esc(r)+'</li>' for r in rows) + '</ul>' if rows else ""
 
 
+def _management_goal_block(report: dict) -> str:
+    rows=management_goal_lines(report)
+    return '<h2>Management goals</h2><ul>' + ''.join('<li>'+_esc(r)+'</li>' for r in rows) + '</ul>' if rows else ""
+
+
 def render_html(report: dict) -> str:
     """Complete standalone print-ready A4 HTML document for the daily intelligence report."""
     meta = report.get("meta") or {}
@@ -257,6 +262,7 @@ def render_html(report: dict) -> str:
         + _incidents_table(recorded_concerns(report))
         + _saved_observations_block(report)
         + _visit_register_block(report)
+        + _management_goal_block(report)
         + _access_table(report.get("access_windows") or [])
         + _office_block(report.get("office") or {})
         + _frozen_business_block(report)
@@ -363,7 +369,7 @@ def render_pdf_html(report: dict) -> str:
         f'<td>After-hours</td><td><b>{_esc(m["after_hours"] if m["after_hours_verified"] else "not verified")}</b></td>'
         f'<td>People</td><td class="sub">{people_cell}</td></tr>'
         f'</table></div>'
-        f'{completeness_html}{_frozen_business_block(report)}{cov_warn}{cov_classes}{inc_block}{_saved_observations_block(report)}{_visit_register_block(report)}{restr_block}'
+        f'{completeness_html}{_frozen_business_block(report)}{cov_warn}{cov_classes}{inc_block}{_saved_observations_block(report)}{_visit_register_block(report)}{_management_goal_block(report)}{restr_block}'
         f'<ul class="honesty">{honesty_html}</ul>'
         f'<div class="sub">Generated {_esc(meta.get("generated_at"))} &middot; {_esc(m["schema"])} &middot; Repeated observations are not a count of unique people.</div>'
         '</body></html>')

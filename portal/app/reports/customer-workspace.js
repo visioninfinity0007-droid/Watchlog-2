@@ -7,6 +7,7 @@ import {VisualKpis,VisualBars,VisualPanel} from "../owner/dashboard-visuals";
 import useReport from "./use-report";
 import SavedPeriod from "./saved-period";
 import {visitReportLines} from "./visit-report-model.mjs";
+import {goalReportLines} from "./goal-report-model.mjs";
 import {dayObservation,observedCount,observedPeriodSum} from "./report-observation-model.mjs";
 import {frozenBusinessMeasurements,savedConcernStatus,requiresFrozenReport} from "./frozen-business-measurements.mjs";
 import UnifiedRestaurantReport from "./unified-restaurant-report";
@@ -549,6 +550,7 @@ export default function CustomerReports(){
       {(r.view==="week"||r.view==="monthly")&&<SavedPeriod key={r.siteId+":"+r.view} siteId={r.siteId} days={r.view==="week"?7:30}/>}
       {reportBody}
       {r.view==="yesterday"&&!frozenUnavailable&&visitReportLines(r.snapshot,r.siteId).length>0&&<Section title="Reception visit register" note="Saved register summary, separate from camera observations."><div className="ow-rows">{visitReportLines(r.snapshot,r.siteId).map((line,i)=><p key={i}>{line}</p>)}</div></Section>}
+      {r.view==="yesterday"&&!frozenUnavailable&&goalReportLines(r.snapshot,r.siteId).length>0&&<Section title="Management goals" note="Approved targets and recorded closeouts as saved in this report."><div className="ow-rows">{goalReportLines(r.snapshot,r.siteId).map((line,i)=><p key={i}>{line}</p>)}</div></Section>}
     </>}
   </OwnerPage>;
 }

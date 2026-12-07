@@ -184,6 +184,39 @@ def visit_register_lines(payload: dict) -> list[str]:
             "Register entries are not unique people, staff attendance or camera measurements."]
 
 
+GOAL_NAMES = {"register_closed_days":"Register closure target","register_reviewed_days":"Reviewed register target"}
+
+
+def management_goal_lines(payload: dict) -> list[str]:
+    p = payload or {}
+    if "management_goals" not in p:
+        return []
+    b, meta = p["management_goals"], p.get("meta") or {}
+    unknown = ["Management goal results are not confirmed for this saved report."]
+    if not isinstance(b, dict) or b.get("schema") != "management-goal-report-v1" or b.get("date") != meta.get("date") or (meta.get("site_id") is not None and b.get("site_id") != meta["site_id"]) or b.get("status") != "saved":
+        return unknown
+    goals = b.get("goals")
+    if not isinstance(goals, list) or len(goals)>2:
+        return unknown
+    seen, lines = set(), []
+    for g in goals:
+        if not isinstance(g,dict) or not isinstance(g.get("metric"),str) or g["metric"] not in GOAL_NAMES or g["metric"] in seen:
+            return unknown
+        metric=g["metric"]
+        period,rev,target,observed=(confirmed_count(g.get(k)) for k in ("period_days","revision","target","observed_days"))
+        if period not in (1,7,30) or not rev or not target or target>period or observed is None or observed>period:
+            return unknown
+        seen.add(metric)
+        if g.get("status")=="collecting" and g.get("actual") is None:
+            lines.append(f"{GOAL_NAMES[metric]}: Collecting ({observed} of {period} scheduled days)")
+            continue
+        actual=confirmed_count(g.get("actual"))
+        if actual is None or actual>period or observed!=period or g.get("period_end")!=b["date"] or g.get("status")!=("met" if actual>=target else "below_target"):
+            return unknown
+        lines.append(f"{GOAL_NAMES[metric]}: {actual} of {target} target days ({period} scheduled days) - "+("Met" if g["status"]=="met" else "Below target"))
+    return lines+["Targets describe recorded register closeouts, not attendance or staff productivity."] if lines else ["No approved active management goals for this saved date."]
+
+
 def review_completeness_line(payload: dict) -> str | None:
     block = (payload or {}).get("review_completeness")
     if not isinstance(block, dict) or block.get("schema") != "review-completeness-v1":

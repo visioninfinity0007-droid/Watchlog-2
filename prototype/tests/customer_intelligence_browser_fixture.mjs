@@ -110,7 +110,19 @@ try{
  let visitRows=[],visitClosed=false;
  const visitFixture=p=>{const d=p.p_date||visitDate,isCurrent=d===visitDate;return {schema:"visit-day-v1",site_id:site,date:d,active_date:visitDate,timezone:"Asia/Karachi",calendar_state:"scheduled",calendar_phase:isCurrent?"partial":"completed",calendar_source:"approved_calendar",status:isCurrent?"provisional":visitClosed?"closed":"awaiting_close",can_register:isCurrent,can_close:!isCurrent&&!visitClosed,records:isCurrent?visitRows:[],recorded_visits:isCurrent?visitRows.length:0,open_visits:isCurrent?visitRows.filter(r=>!r.departed_at).length:0,attendance_status:"not_integrated",completeness:visitClosed?"reviewed":null,closed_at:visitClosed?now:null};};
  fixtures.wl_my_visit_day=visitFixture;
- if(process.env.WL_VISIT_REPORT_ONLY==="1"){
+ if(process.env.WL_GOAL_REPORT_ONLY==="1"){
+  industry="office";let mode="below";
+  fixtures.wl_my_site_context=sc;
+  fixtures.wl_my_report_snapshot=p=>({report_id:report,site_id:site,report_date:p.p_date,payload:{schema:"daily_intelligence.v4",meta:{site_id:site,date:p.p_date},business_measurements:{schema:"business-measurements-v1",site_id:site,date:p.p_date,measurements:[],coverage:{known:false}},management_goals:{schema:"management-goal-report-v1",site_id:mode==="foreign"?"foreign":site,date:p.p_date,status:"saved",goals:[{metric:"register_closed_days",revision:1,target:7,period_days:7,actual:mode==="collecting"?null:mode==="met"?7:0,observed_days:mode==="collecting"?2:7,period_end:p.p_date,status:mode==="collecting"?"collecting":mode==="met"?"met":"below_target"}]}}});
+  const url="/reports/?view=yesterday&date=2026-11-25&site="+site;
+  await nav(url,"Register closure target: 0 of 7 target days");await capture("goal-report-below");
+  mode="met";await nav(url+"&qa=met","Register closure target: 7 of 7 target days");await capture("goal-report-met");
+  mode="collecting";await nav(url+"&qa=collecting","Collecting (2 of 7 scheduled days)");check(!await ev('document.body.innerText.includes("0 of 7 target days")'),"unmeasured goal not zero");await capture("goal-report-collecting");
+  mode="foreign";await nav(url+"&qa=foreign","Management goal results are not confirmed");check(!await ev('document.body.innerText.includes("0 of 7 target days")'),"foreign scope denied");await capture("goal-report-foreign");
+  mode="below";await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});await nav(url+"&qa=mobile","Register closure target: 0 of 7 target days");await capture("goal-report-mobile");
+  check(runtimeErrors.length===0,"no runtime exceptions");check(unexpectedRequests.length===0,"all RPCs configured: "+JSON.stringify(unexpectedRequests));check(shots.every(s=>s.width<=s.viewport+1),"no horizontal overflow");
+  await writeFile(join(dir,"audit.json"),JSON.stringify({shots,runtimeErrors,unexpectedRequests},null,2));console.log("GOAL REPORT ACCEPTANCE",shots.length,dir);
+ }else if(process.env.WL_VISIT_REPORT_ONLY==="1"){
   industry="office";let status="reviewed";
   fixtures.wl_my_site_context=sc;
   fixtures.wl_my_report_snapshot=p=>({report_id:report,site_id:site,report_date:p.p_date,payload:{schema:"daily_intelligence.v4",meta:{site_id:site,date:p.p_date},business_measurements:{schema:"business-measurements-v1",site_id:site,date:p.p_date,measurements:[],coverage:{known:false}},visit_register:{schema:"visit-register-report-v1",site_id:status==="foreign"?"foreign":site,date:p.p_date,status:status==="foreign"?"reviewed":status,recorded_visits:status==="incomplete"?1:0,open_visits:status==="incomplete"?1:0,categories:{visitor:0,temporary_worker:0,contractor:status==="incomplete"?1:0,recruitment:0,other:0}}}});
