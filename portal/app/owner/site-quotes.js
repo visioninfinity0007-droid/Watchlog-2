@@ -8,11 +8,12 @@ const minor=v=>/^\d{1,7}(\.\d{1,2})?$/.test(String(v))&&Number(v)<=1000000?Math.
 const money=n=>Number.isSafeInteger(n)&&n>=0?"PKR "+(n/100).toLocaleString("en-PK",{minimumFractionDigits:2,maximumFractionDigits:2}):"Unavailable";
 const fresh=()=>({cameras:[],lines:[],base:"",expires:"",reason:""});
 const labels={offered:"Awaiting your review",accepted:"Proposal acknowledged",expired:"Expired",withdrawn:"Withdrawn"};
-export default function SiteQuotes({siteId,tenantId=null,role}){
+export default function SiteQuotes({siteId,tenantId=null,role,commercial=null,onFulfilled}){
  const platform=!!tenantId,canOffer=platform&&role==="platform_owner",canAccept=!platform&&role==="owner";
  const [data,setData]=useState(null),[inventory,setInventory]=useState(null),[draft,setDraft]=useState(fresh),[busy,setBusy]=useState(false),[error,setError]=useState(""),[note,setNote]=useState(""),[refresh,setRefresh]=useState(0);
  const request=useRef(null);
- useEffect(()=>{let alive=true;setData(null);setInventory(null);setDraft(fresh());setError("");setNote("");request.current=null;
+ const [fulfill,setFulfill]=useState(null);
+ useEffect(()=>{let alive=true;setData(null);setInventory(null);setFulfill(null);setDraft(fresh());setError("");setNote("");request.current=null;
  if(!siteId)return;
  const sb=supabase(),args=platform?{p_tenant:tenantId,p_site:siteId}:{p_site:siteId};
  (async()=>{try{
@@ -53,15 +54,53 @@ export default function SiteQuotes({siteId,tenantId=null,role}){
    setData(old=>({...old,quotes:old.quotes.map(x=>x.id===q.id?r.data:x)}));setNote(withdraw?"Proposal withdrawn.":"Proposal acknowledged. Payment and activation are separate.");
   }catch{setError("Proposal change could not be confirmed.");}finally{setBusy(false);}
  }
+ const validId=v=>typeof v==="string"?/^[1-9][0-9]*$/.test(v):Number.isSafeInteger(v)&&v>0;
+ const invoice=fulfill&&commercial?.invoices?.find(i=>validId(i.id)&&String(i.id)===fulfill.invoice);
+ const contracts=fulfill?(commercial?.contracts||[]).filter(c=>validId(c.id)&&c.status==="signed"&&c.currency==="PKR"&&c.signed_at&&c.starts_on&&c.ends_on&&c.value_minor>=fulfill.quote.monthly_minor):[];
+ const invoices=fulfill?(commercial?.invoices||[]).filter(i=>validId(i.id)&&i.status==="paid"&&i.paid_at&&i.currency==="PKR"&&i.subtotal_minor===fulfill.quote.monthly_minor):[];
+ const payments=invoice?(commercial?.payments||[]).filter(p=>validId(p.id)&&String(p.invoice_id)===fulfill.invoice&&p.currency==="PKR"&&p.amount_minor===invoice.total_minor&&String(p.reference||"").trim().length>=4):[];
+ const changeFulfill=(k,v)=>setFulfill(f=>({...f,[k]:v,...(k==="invoice"?{payment:""}:{})}));
+ async function authorize(e){
+  e.preventDefault();const f=fulfill;
+  if(busy||!canOffer||!scope||!f||!contracts.some(c=>String(c.id)===f.contract)||!invoice||!invoices.some(i=>String(i.id)===f.invoice)||!payments.some(p=>String(p.id)===f.payment)||!f.start||f.ref.trim().length<4||f.reason.trim().length<4)return;
+  if(!confirm("Authorize only the quoted camera features for the first paid month? Confirm the signed scope, settled bank reference and technical readiness. This does not charge the customer."))return;
+  setBusy(true);setError("");setNote("");
+  try{const r=await supabase().rpc("wl_platform_fulfill_site_quote",{p_tenant:tenantId,p_site:siteId,p_quote:f.quote.id,p_contract:f.contract,p_invoice:f.invoice,p_payment:f.payment,p_start:f.start,p_ref:f.ref.trim(),p_reason:f.reason.trim()});
+   if(r.error||r.data?.site_id!==siteId||r.data?.quote_id!==f.quote.id||!["authorized","scheduled"].includes(r.data.state)){setError("Authorization could not be confirmed. Check signed agreement, exact settlement, site enrollment and existing feature grants. Refresh before retrying.");return;}
+   setData(old=>({...old,quotes:old.quotes.map(q=>q.id===f.quote.id?{...q,fulfillment:r.data}:q)}));setFulfill(null);setNote("First-period feature authorization recorded.");onFulfilled?.();
+  }catch{setError("Authorization could not be confirmed. Refresh before retrying.");}finally{setBusy(false);}
+ }
+ async function cancelFulfillment(q){
+  if(busy||!scope||!canOffer||!q.fulfillment||!["authorized","scheduled"].includes(q.fulfillment.state))return;
+  const reason=prompt("Reason for cancelling this feature authorization");if(!reason||reason.trim().length<4||!confirm("Disable only features authorized by this proposal? No refund or subscription change will occur."))return;
+  setBusy(true);setError("");setNote("");
+  try{const r=await supabase().rpc("wl_platform_cancel_site_fulfillment",{p_tenant:tenantId,p_site:siteId,p_quote:q.id,p_reason:reason.trim()});
+   if(r.error||r.data?.site_id!==siteId||r.data?.quote_id!==q.id||r.data.state!=="cancelled"){setError("Cancellation could not be confirmed. Refresh before retrying.");return;}
+   setData(old=>({...old,quotes:old.quotes.map(x=>x.id===q.id?{...x,fulfillment:r.data}:x)}));setNote("Proposal feature authorization cancelled.");onFulfilled?.();
+  }catch{setError("Cancellation could not be confirmed.");}finally{setBusy(false);}
+ }
  return <Section title="Service proposals" note="Monthly service scope and individually approved rates. Tax, setup and hardware are not included. These proposals do not change payment or access." action={<button className="ow-btn quiet small" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Refresh proposals</button>}>
   {error&&<Notice tone="bad">{error}</Notice>}{note&&<Notice>{note}</Notice>}
   {!scope?<p>Awaiting verified proposals.</p>:<>
    {!scope.quotes.length&&<p>No service proposals recorded for this site.</p>}
-   {scope.quotes.map(q=><details key={q.id} style={{borderBottom:"1px solid var(--ow-line)",padding:"12px 0"}} open={q.state==="offered"}><summary><strong>{money(q.monthly_minor)} / month</strong> · {labels[q.state]||"Status unavailable"} · {q.camera_ids?.length||0} cameras</summary>
+   {scope.quotes.map(q=><details key={q.id} style={{borderBottom:"1px solid var(--ow-line)",padding:"12px 0"}} open={q.state==="offered"||q.state==="accepted"}><summary><strong>{money(q.monthly_minor)} / month</strong> · {labels[q.state]||"Status unavailable"} · {q.camera_ids?.length||0} cameras</summary>
     <p>Valid until {new Date(q.expires_at).toLocaleString()} · Base service {money(q.base_rate_minor)} per camera / month</p>
     <ul>{(q.camera_ids||[]).map(id=><li key={id}>{q.camera_labels?.[id]||id}<ul>{(q.features||[]).filter(f=>f.camera_id===id).map(f=><li key={f.feature_key}>{FEATURES[f.feature_key]||f.feature_key}: {money(f.rate_minor)} / month</li>)}</ul></li>)}</ul>
+    {q.state==="accepted"&&<div><p><strong>{q.fulfillment?({authorized:"First-period features authorized",scheduled:"Feature authorization scheduled",cancelled:"Feature authorization cancelled",expired:"Feature authorization expired"}[q.fulfillment.state]||"Authorization status unavailable"):"Awaiting separate commercial authorization"}</strong></p>
+    {q.fulfillment&&<p>Authorized period: {new Date(q.fulfillment.starts_at).toLocaleString()} to {new Date(q.fulfillment.ends_at).toLocaleString()}. Authorization is not evidence of live camera processing.</p>}
+    {canOffer&&!q.fulfillment&&q.monthly_minor>0&&q.features?.length>0&&<button type="button" className="ow-btn quiet" disabled={busy||!commercial} onClick={()=>setFulfill({quote:q,contract:"",invoice:"",payment:"",start:"",ref:"",reason:""})}>Reconcile and authorize</button>}
+    {canOffer&&["authorized","scheduled"].includes(q.fulfillment?.state)&&<button type="button" className="ow-btn quiet" disabled={busy} onClick={()=>cancelFulfillment(q)}>Cancel feature authorization</button>}</div>}
     {q.state==="offered"&&(canAccept||canOffer)&&<button className="ow-btn quiet" disabled={busy} onClick={()=>decide(q,canOffer)}>{canOffer?"Withdraw proposal":"Acknowledge proposal"}</button>}
    </details>)}
+   {fulfill&&<form className="ow-form" onSubmit={authorize}><h3>Authorize first paid period</h3><p>{money(fulfill.quote.monthly_minor)} / month before tax. Only an already reconciled site with configured analytics cameras is eligible. Select the verified agreement and exact settlement. Renewals, refunds and subscription changes are separate.</p>
+    <label className="ow-field">Signed agreement<select required value={fulfill.contract} disabled={busy} onChange={e=>changeFulfill("contract",e.target.value)}><option value="">Select signed agreement</option>{contracts.map(c=><option key={c.id} value={String(c.id)}>{c.contract_number} - {c.title}</option>)}</select></label>
+    <label className="ow-field">Matching paid invoice<select required value={fulfill.invoice} disabled={busy} onChange={e=>changeFulfill("invoice",e.target.value)}><option value="">Select paid invoice</option>{invoices.map(i=><option key={i.id} value={String(i.id)}>{i.invoice_number} - {money(i.total_minor)}</option>)}</select></label>
+    <label className="ow-field">Exact recorded settlement<select required value={fulfill.payment} disabled={busy} onChange={e=>changeFulfill("payment",e.target.value)}><option value="">Select settlement</option>{payments.map(p=><option key={p.id} value={String(p.id)}>{p.reference} - {money(p.amount_minor)}</option>)}</select></label>
+    <label className="ow-field">First service date (site local date)<input type="date" required value={fulfill.start} disabled={busy} onChange={e=>changeFulfill("start",e.target.value)}/></label>
+    <label className="ow-field">Verified agreement and settlement reference<input required minLength={4} maxLength={200} value={fulfill.ref} disabled={busy} onChange={e=>changeFulfill("ref",e.target.value)}/></label>
+    <label className="ow-field">Approval and technical readiness reason<textarea required minLength={4} maxLength={500} value={fulfill.reason} disabled={busy} onChange={e=>changeFulfill("reason",e.target.value)}/></label>
+    <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button type="submit" className="ow-btn" disabled={busy||!fulfill.contract||!fulfill.invoice||!fulfill.payment}>Authorize quoted features</button><button type="button" className="ow-btn quiet" disabled={busy} onClick={()=>setFulfill(null)}>Cancel</button></div>
+   </form>}
    {canOffer&&(inventory?<form className="ow-form" onSubmit={offer}><h3>Publish approved service scope</h3>
     <p>Choose the exact cameras. Enter approved rates; zero is only for explicitly included service.</p>
     <div style={{display:"flex",flexWrap:"wrap",gap:12}}>{inventory.map(c=><label key={c.id}><input type="checkbox" checked={draft.cameras.includes(c.id)} disabled={busy} onChange={()=>toggle(c.id)}/> {c.name||c.channel}</label>)}</div>

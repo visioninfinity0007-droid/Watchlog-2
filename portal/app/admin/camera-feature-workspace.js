@@ -9,7 +9,7 @@ const FEATURES={visitor_flow:"Visitor flow",vehicle_flow:"Vehicle flow",boundary
 const fresh=()=>({camera:"",feature:"",start:"",end:"",enabled:true,source:"purchase",ref:"",reason:""});
 const localInput=v=>{if(!v)return "";const d=new Date(v);return Number.isFinite(d.getTime())?new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16):"";};
 const pretty=v=>v?new Date(v).toLocaleString():"No end date";
-export default function CameraFeatureWorkspace({tenantId,sites,admin,initialSite}){
+export default function CameraFeatureWorkspace({tenantId,sites,admin,initialSite,commercial}){
   const [siteId,setSiteId]=useState(()=>sites.some(s=>s.id===initialSite)?initialSite:sites[0]?.id||"");
   const [data,setData]=useState(null),[error,setError]=useState(""),[note,setNote]=useState(""),[busy,setBusy]=useState(false);
   const [draft,setDraft]=useState(fresh),[reason,setReason]=useState(""),[revision,setRevision]=useState(0);
@@ -55,6 +55,6 @@ export default function CameraFeatureWorkspace({tenantId,sites,admin,initialSite
       <label className={styles.field}><span>Audit reason</span><textarea required minLength={4} maxLength={500} value={draft.reason} onChange={e=>patch("reason",e.target.value)}/></label><button disabled={busy}>Record authorization</button></form>
       {!scope.managed&&<div className={styles.dangerBox}><h3>Enroll site</h3><p>Only after the signed service scope is reconciled. This will enforce the recorded camera features.</p><label className={styles.field}><span>Enrollment approval reason</span><textarea maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></label><button disabled={busy||missing.length>0||reason.trim().length<4} onClick={enroll}>Enroll reconciled site</button></div>}</>:<p className="muted">Only the Platform Owner can change commercial authorizations.</p>}
     </>}
-    {selected&&<SiteQuotes key={tenantId+":"+selected} siteId={selected} tenantId={tenantId} role={admin?.role}/>}
+    {selected&&<SiteQuotes key={tenantId+":"+selected} siteId={selected} tenantId={tenantId} role={admin?.role} commercial={commercial} onFulfilled={()=>setRevision(n=>n+1)}/>}
   </section>;
 }

@@ -194,6 +194,58 @@ def main():
             grant(a,key="boundary_monitoring")
             assert auth(owner,upsert,a,"boundary_monitoring",geometry,True)["id"]
             assert auth(other,read,other_site)["managed"] is False
+            # Fulfillment: synthetic signed agreement and exact manual settlement.
+            c.execute("update sites set timezone='UTC' where id=%s",(site,))
+            c.execute("update cameras set is_configured=true,analytics_enabled=true where id=%s",(b,))
+            start=one("select current_date")
+            c.execute("update tenants set account_status='active' where id=%s",(tenant,))
+            fulfill="select wl_platform_fulfill_site_quote(%s,%s,%s,%s,%s,%s,%s,%s,%s)"
+            cancel="select wl_platform_cancel_site_fulfillment(%s,%s,%s,%s)"
+            approved=propose(ref=uuid.uuid4(),cameras=[b],items=[{"camera_id":str(b),"feature_key":"vehicle_flow","rate_minor":0}])
+            approved=auth(owner,accept,site,approved["id"])
+            contract=one("insert into commercial_contracts(tenant_id,contract_number,title,status,starts_on,ends_on,value_minor,currency,signed_at) values(%s,'WL-FIXTURE-0297','Fixture agreement','signed',current_date,current_date+60,%s,'PKR',now()) returning id",tenant,approved["monthly_minor"])
+            invoice=one("insert into commercial_invoices(tenant_id,invoice_number,status,due_date,currency,subtotal_minor,total_minor,paid_at) values(%s,'WL-FIXTURE-0297','paid',current_date,'PKR',%s,%s,now()) returning id",tenant,approved["monthly_minor"],approved["monthly_minor"])
+            payment=one("insert into commercial_manual_payments(tenant_id,invoice_id,amount_minor,currency,method,reference) values(%s,%s,%s,'PKR','Fixture bank','fixture-unique-0297') returning id",tenant,invoice,approved["monthly_minor"])
+            def fulfill_one(actor=admin,quote=approved["id"],cid=contract,iid=invoice,pid=payment,**kw):
+                return auth(actor,fulfill,tenant,site,quote,cid,iid,pid,start,"verified fixture scope","fixture approval",**kw)
+            fulfill_one(actor=owner,denied="42501")
+            fulfill_one(actor=support,denied="42501")
+            fulfill_one(pid=999999,denied="55000")
+            fulfill_one(quote=q2["id"],denied="55000")
+            c.execute("update commercial_invoices set status='sent' where id=%s",(invoice,))
+            fulfill_one(denied="55000")
+            c.execute("update commercial_invoices set status='paid' where id=%s",(invoice,))
+            c.execute("update commercial_contracts set status='draft' where id=%s",(contract,))
+            fulfill_one(denied="55000")
+            c.execute("update commercial_contracts set status='signed' where id=%s",(contract,))
+            duplicate=one("insert into commercial_manual_payments(tenant_id,invoice_id,amount_minor,currency,method,reference) values(%s,%s,1,'PKR','Fixture bank','fixture-unique-0297') returning id",tenant,invoice)
+            fulfill_one(denied="55000")
+            c.execute("delete from commercial_manual_payments where id=%s",(duplicate,))
+            receipt=fulfill_one()
+            assert receipt["state"]=="authorized"
+            assert fulfill_one()==receipt
+            assert one("select count(*) from site_quote_fulfillments where quote_id=%s",approved["id"])==1
+            assert one("select count(*) from camera_feature_entitlements where camera_id=%s and feature_key='vehicle_flow' and enabled",b)==1
+            assert one("select authorization_ref from camera_feature_entitlements where camera_id=%s and feature_key='vehicle_flow'",b)=="quote:"+approved["id"]
+            assert next(x for x in auth(owner,mine,site)["quotes"] if x["id"]==approved["id"])["fulfillment"]==receipt
+            grant(b,key="vehicle_flow",denied="55000")
+            auth(owner,cancel,tenant,site,approved["id"],"fixture cancellation",denied="42501")
+            c.execute("savepoint duplicate_after")
+            try:
+                c.execute("insert into commercial_manual_payments(tenant_id,invoice_id,amount_minor,currency,method,reference) values(%s,%s,1,'PKR','Fixture bank','another-reference')",(tenant,invoice))
+                raise AssertionError("duplicate settlement accepted")
+            except psycopg.Error as exc:
+                assert exc.sqlstate=="23505"
+                c.execute("rollback to savepoint duplicate_after")
+            c.execute("release savepoint duplicate_after")
+            # Evidence reversal automatically disables only the linked feature.
+            c.execute("update commercial_contracts set status='terminated' where id=%s",(contract,))
+            assert not one("select enabled from camera_feature_entitlements where camera_id=%s and feature_key='vehicle_flow'",b)
+            assert one("select enabled from camera_feature_entitlements where camera_id=%s and feature_key='boundary_monitoring'",a)
+            assert fulfill_one()["state"]=="cancelled"
+            assert auth(admin,cancel,tenant,site,approved["id"],"fixture cancellation")["state"]=="cancelled"
+            auth(owner,"select count(*) from site_quote_fulfillments",denied="42501")
+            print("PASS: exact settlement fulfillment, no duplicate allocation, protected grants, signed/paid gates, cancellation and unrelated feature preservation")
             print("PASS: commercial roles, scope, enrollment reconciliation, direct/RPC activation, customer view, dated cache token, expiry, revocation, independent features, ingestion and deduplication")
         finally:
             conn.rollback()
