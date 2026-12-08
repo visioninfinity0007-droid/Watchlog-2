@@ -237,9 +237,13 @@ if "No unverified period today" in health:
 if "could not be verified today" not in health or "Exact times are not available" not in health:
     problems.append("partial coverage without gap windows must state the unverified amount without inventing times")
 
-for phrase in ('rpc("wl_my_report_window"', "What changed", "A reliable comparison is not ready yet", "Missing periods are not treated as zero activity"):
+for phrase in ('rpc("wl_my_saved_report_period"', 'rpc("wl_my_report_snapshot"', "What changed", "Change versus the preceding operating day is not verified.", "Missing periods are not treated as zero activity"):
     if phrase not in home:
         problems.append(f"owner Home governed-comparison contract missing: {phrase}")
+brief = (APP / "home" / "saved-home-brief.mjs").read_text(encoding="utf-8")
+for phrase in ("frozenBusinessMeasurements(snapshot,site)", "validSavedPeriod(period,site,7)", "current.revision!==snapshot.revision", 'current.status!=="reviewed"', 'previous?.status!=="reviewed"', "a.denominator===b.denominator", "a.denominator_unit===b.denominator_unit", "No verified saved business measurements are available."):
+    if phrase not in brief:
+        problems.append(f"owner Home saved-report comparison guard missing: {phrase}")
 # 2026-11-11: Attention formats through the shared site-time helper (portal/app/time.js), which defaults
 # to the site zone (Asia/Karachi); Home keeps its own formatter. Both must say "· site time".
 time_helper = (APP / "time.js").read_text(encoding="utf-8")

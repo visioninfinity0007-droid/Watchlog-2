@@ -369,7 +369,8 @@ def main():
         "What changed",
         "Monitoring coverage",
         "Nothing needs your attention right now.",
-        "Business activity insights are not ready yet.",
+        "No verified completed report is available yet.",
+        "Change versus the preceding operating day is not verified.",
         "Ask WatchLog",
     ):
         if phrase not in owner_home:

@@ -119,3 +119,11 @@ def test_real_ffmpeg_tests_cannot_skip_silently_in_ci():
     blind = [name for name in skipping
              if "WATCHLOG_REQUIRE_FFMPEG" not in (TESTS / name).read_text(encoding="utf-8")]
     assert not blind, f"these FFmpeg tests still skip in CI: {blind}"
+
+
+def test_wl36_ci_runs_pc_runner_and_rollup_tests():
+    import yaml
+    workflow = yaml.safe_load(WL36_CI.read_text(encoding="utf-8"))
+    for job in workflow["jobs"].values():
+        commands = [step.get("run", "") for step in job["steps"]]
+        assert "node --test prototype/wl36/*.test.mjs" in commands, "All WL36 runner and rollup tests must run on both database matrix versions"

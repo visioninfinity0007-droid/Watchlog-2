@@ -49,6 +49,6 @@ jobs:
       - run: python prototype/tests/e2e_wl36_shadow_pg.py
       - run: python prototype/tests/e2e_wl36_connector_pg.py
       - run: python prototype/tests/test_wl36_dispatch_http.py
-      - run: node prototype/wl36/interval-rollup.test.mjs
-      - run: node prototype/wl36/business-day-rollup.test.mjs
+      - name: All deterministic WL36 rollup and PC runner tests
+        run: node --test prototype/wl36/*.test.mjs
       - run: python prototype/tests/e2e_review_interval_pg.py
