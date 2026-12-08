@@ -130,8 +130,8 @@ try{
   fixtures.wl_my_site_context=sc;
   fixtures.wl_notifications=[{id:1,kind:"health",severity:"critical",title:"Fixture urgent monitoring issue",body:"Check this location",created_at:now,read:false}];
   const date="2026-11-25",metric={key:"peak",label:"Reception peak",value:4,unit:"people in one view",denominator:2,denominator_unit:"confirmed hours"};
-  let reviewed=false;
-  fixtures.wl_my_report_snapshot=p=>({report_id:report,revision:2,site_id:site,report_date:p.p_date,payload:{schema:"daily_intelligence.v4",meta:{site_id:site,date:p.p_date},review_completeness:{schema:"review-completeness-v1",status:reviewed?"reviewed":"provisional",expected_hours:11,saved_hours:reviewed?11:0,qualified_hours:reviewed?11:0,expected_quarter_hours:44,complete_quarter_hours:reviewed?44:0},business_measurements:{schema:"business-measurements-v1",site_id:site,date:p.p_date,measurements:reviewed?[metric]:[],coverage:{known:true,coverage_basis:"wall_time",coverage_ratio:1}},incidents:[],site_insights:[],coverage:{coverage_ratio:1},custom_metrics:[{label:"Unqualified count",value:999}]}});
+  let reviewed=false,strict=false;
+  fixtures.wl_my_report_snapshot=p=>({report_id:report,revision:2,site_id:site,report_date:p.p_date,payload:{schema:"daily_intelligence.v4",meta:{site_id:site,date:p.p_date},review_completeness:{schema:"review-completeness-v1",status:reviewed?"reviewed":"provisional",expected_hours:11,saved_hours:strict?1:reviewed?11:0,qualified_hours:reviewed?11:0,expected_quarter_hours:44,complete_quarter_hours:reviewed?44:0,...(strict?{source_basis:"saved_interval_hours",source_available:true,saved_quarter_hours:4,other_saved_hours_excluded:1,configured_metrics:[{key:"people_entered",label:"Entry movements",status:"not_confirmed"},{key:"people_left",label:"Exit movements",status:"not_confirmed"}]}:{})},business_measurements:{schema:"business-measurements-v1",site_id:site,date:p.p_date,measurements:strict||reviewed?[metric]:[],coverage:{known:true,coverage_basis:"wall_time",coverage_ratio:1}},incidents:[],site_insights:[],coverage:{coverage_ratio:1},custom_metrics:[{label:"Unqualified count",value:999}]}});
   fixtures.wl_my_saved_report_period=p=>({schema:"saved-report-period-v1",site_id:site,end_date:date,days_requested:7,saved_days:reviewed?2:1,qualified_days:reviewed?2:0,completed_scheduled_days:7,days:Array.from({length:7},(_,i)=>({date:new Date(Date.parse(date)-86400000*i).toISOString().slice(0,10),calendar_state:"scheduled",status:i===0?(reviewed?"reviewed":"provisional"):reviewed&&i===1?"reviewed":"missing",report_id:i===0?report:reviewed&&i===1?"earlier":null,revision:i===0?2:reviewed&&i===1?1:null,measurements:reviewed&&i<2?[{...metric,value:i?2:4}]:[]}))});
   fixtures.wl_my_saved_interval_views=p=>({schema:"saved-interval-views-v1",site_id:site,date:p.p_date,status:"available",expected_intervals:12,saved_intervals:0,complete_intervals:0,views:[]});
   fixtures.wl_my_room_occupancy_v2=p=>({schema:"room-occupancy-v2",site_id:site,date:date,timezone:"Asia/Karachi",window:{state:"scheduled",schedule_configured:true},hour_slots:hours,rooms:[],metrics:[],availability:{schema:"room-review-availability-v1",expected_hours:3,saved_hours:0,qualified_room_hours:0,eligible_cameras:5,generic_role_cameras:5,configured_metrics:[{key:"people_entered",label:"People entered the office"},{key:"people_left",label:"People left the office"}]}});
@@ -151,7 +151,13 @@ try{
   await nav("/home/?site="+site+"&qa=reviewed","Reception peak ? saved comparison");
   check(await until("4 people in one view on 2026-11-25; 2 people in one view on 2026-11-24"),"comparable saved pair");
   await capture("home-reviewed-comparison");
-  reviewed=false;
+  reviewed=false;strict=true;
+  await nav("/home/?site="+site+"&qa=strict","Business measurements use saved hourly results only");
+  check(await until("Configured measures not confirmed: Entry movements; Exit movements"),"Home configured gap");
+  check(await until("4 of 44 operating quarter-hours are represented"),"Home frozen quarter lineage");await capture("home-strict-hour-receipts");
+  await nav(url+"&qa=strict","Business measurements use saved hourly results only");
+  check(await until("1 independently saved hours were excluded"),"report mixed-source exclusion");await capture("report-strict-hour-receipts");
+  strict=false;
   await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await nav("/home/?site="+site+"&qa=mobile","0 of 11 operating hours");await capture("home-mobile");
   await nav(url+"&qa=mobile","0 of 44 operating quarter-hours");await capture("report-mobile");

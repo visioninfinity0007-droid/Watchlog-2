@@ -250,7 +250,22 @@ def review_completeness_line(payload: dict) -> str | None:
         if h is not None and saved is not None and qualified is not None and 0<=qualified<=saved<=h and h>0:
             parts.append(f"{saved} of {h} operating hours have saved observations; {qualified} fully qualify.")
         if q is not None and complete is not None and 0<=complete<=q and q>0:
-            parts.append(f"{complete} of {q} operating quarter-hours have complete saved observations.")
+            parts.append(f"{complete} of {q} operating quarter-hours have complete offered observations.")
+        if block.get("source_basis") == "saved_interval_hours":
+            parts.append("Business measurements use saved hourly results only; later quarter-hour changes are not included.")
+            if block.get("source_available") is False:
+                parts.append("The saved hourly source is no longer authorized for new reporting.")
+            represented=confirmed_count(block.get("saved_quarter_hours"))
+            excluded=confirmed_count(block.get("other_saved_hours_excluded"))
+            if h is not None and saved is not None and qualified is not None and 0<=qualified<=saved<=h and q is not None and complete is not None and represented is not None and represented==4*saved and complete<=represented<=q:
+                parts.append(f"{represented} of {q} operating quarter-hours are represented in saved hourly results.")
+            if h is not None and saved is not None and 0<=saved<=h and excluded is not None and 0<excluded<=h-saved:
+                parts.append(f"{excluded} independently saved hours were excluded to avoid mixing reporting sources.")
+            configured=block.get("configured_metrics")
+            if isinstance(configured,list):
+                labels=[m["label"].strip() for m in configured if isinstance(m,dict) and m.get("status")=="not_confirmed" and isinstance(m.get("label"),str) and m["label"].strip() and len(m["label"])<=200][:20]
+                if labels:
+                    parts.append("Configured measures not confirmed: "+"; ".join(labels)+".")
         parts.append("Monitoring coverage measures time covered, not whether business observations were completed.")
         return " ".join(parts)
     if block.get("status") == "reviewed":

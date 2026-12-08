@@ -281,6 +281,33 @@ def run() -> int:
             derived_day=one("select wl_review_day_v2(%s,%s)",site,date)[0]["report"]
             step(derived_day["review_completeness"]["saved_hours"]==1 and derived_day["review_completeness"]["qualified_hours"]==0,"daily compiler consumes saved hour without false qualification")
             step(any(x["key"].startswith("view_peak:") and x["value"]==6 for x in derived_day["business_measurements"]["measurements"]),"derived hour contributes to daily peak")
+            # The daily projection must never recompute or mix mutable interval rows.
+            projection="select wl_interval_receipt_day(%s,%s)"
+            original=one(projection,site,date)[0]
+            assert original["review_completeness"]["source_basis"]=="saved_interval_hours"
+            step(original["review_completeness"]["saved_hours"]==1 and original["review_completeness"]["saved_quarter_hours"]==4 and original["review_completeness"]["configured_metrics"][0]["status"]=="not_confirmed","daily receipt lineage and unknown configured metrics")
+            step(any(x["key"].startswith("view_sample_avg:") and x["value"]==3.5 and x["denominator"]==4 for x in original["business_measurements"]["measurements"]),"daily weighted average comes from frozen hour")
+            cur.execute("update review_intervals set observations=jsonb_set(observations,'{0,people_max}','99'::jsonb) where site_id=%s and interval_start=%s",(site,daystart))
+            step(one(projection,site,date)[0]==original,"late quarter correction cannot alter daily receipt figures")
+            second_hour=one("select %s::timestamptz+interval '1 hour'",daystart)[0]
+            cur.execute("insert into chatgpt_hourly_reviews(tenant_id,site_id,hour_start,summary) values(%s,%s,%s,'Independent recording review.')",(tenant,site,second_hour))
+            mixed=one(projection,site,date)[0]
+            step(mixed["review_completeness"]["other_saved_hours_excluded"]==1 and mixed["business_measurements"]==original["business_measurements"],"independent legacy hour disclosed but not mixed")
+            step(derived_day["business_measurements"]==original["business_measurements"] and derived_day["review_completeness"]==original["review_completeness"],"saved snapshot freezes exact receipt projection")
+            cur.execute("savepoint strict_exclusion")
+            cur.execute("update cameras set image_review_excluded=true where id=%s",(cams["1"],))
+            step(one(projection,site,date)[0]["business_measurements"]["measurements"]==[],"new strict projection respects current camera exclusion")
+            cur.execute("rollback to savepoint strict_exclusion")
+            cur.execute("release savepoint strict_exclusion")
+            cur.execute("savepoint strict_managed")
+            cur.execute("insert into camera_feature_entitlement_sites(site_id) values(%s)",(site,))
+            restricted=one(projection,site,date)[0]
+            step(not restricted["review_completeness"]["source_available"] and restricted["business_measurements"]["measurements"]==[],"managed site cannot fall back to legacy interval totals")
+            cur.execute("rollback to savepoint strict_managed")
+            cur.execute("release savepoint strict_managed")
+            _,denied=as_auth(owner,projection,site,date)
+            step("permission denied" in denied,"private receipt projection unavailable to customer RPC")
+            cur.execute("select set_config('request.jwt.claims',%s,true)",(json.dumps({'role':'service_role'}),))
             cur.execute("rollback to savepoint derived_hour")
             cur.execute("release savepoint derived_hour")
             daily=one("select wl_review_day_v2(%s,%s)",site,date)[0]

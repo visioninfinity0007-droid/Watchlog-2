@@ -15,3 +15,12 @@ test("room diagnosis distinguishes no elapsed hour, no camera, no review and no 
  d.availability.expected_hours=0;d.availability.saved_hours=0;assert.match(roomReviewExplanation(d),/No full operating hour/);
  d.availability.expected_hours=2;d.availability.eligible_cameras=0;d.availability.generic_role_cameras=0;assert.match(roomReviewExplanation(d),/No configured camera/);
 });
+
+
+test("strict hourly source explains frozen lineage, excluded hours and configured gaps",()=>{
+ const p={business_measurements:{measurements:[]},review_completeness:{schema:"review-completeness-v1",status:"provisional",source_basis:"saved_interval_hours",source_available:true,expected_hours:11,saved_hours:1,qualified_hours:0,expected_quarter_hours:44,complete_quarter_hours:0,saved_quarter_hours:4,other_saved_hours_excluded:1,configured_metrics:[{key:"people_entered",label:"Entry movements",status:"not_confirmed"},{key:"people_left",label:"Exit movements",status:"not_confirmed"}]}};
+ let text=savedReviewExplanation(p).join(" ");
+ assert.match(text,/saved hourly results only/);assert.match(text,/4 of 44 operating quarter-hours are represented/);assert.match(text,/1 independently saved hours were excluded/);assert.match(text,/Entry movements; Exit movements/);
+ p.review_completeness.saved_quarter_hours=99;p.review_completeness.other_saved_hours_excluded=100;
+ text=savedReviewExplanation(p).join(" ");assert.doesNotMatch(text,/99 of 44|100 independently/);
+});

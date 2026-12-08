@@ -7,9 +7,19 @@ export function savedReviewExplanation(payload){
  const empty=Array.isArray(b?.measurements)&&b.measurements.length===0;
  const lines=[];
  if(validHours&&r.expected_hours>0)lines.push(r.saved_hours+" of "+r.expected_hours+" operating hours have saved observations; "+r.qualified_hours+" fully qualify.");
- if(validQuarters&&r.expected_quarter_hours>0)lines.push(r.complete_quarter_hours+" of "+r.expected_quarter_hours+" operating quarter-hours have complete saved observations.");
+ if(validQuarters&&r.expected_quarter_hours>0)lines.push(r.complete_quarter_hours+" of "+r.expected_quarter_hours+" operating quarter-hours have complete offered observations.");
  if(empty&&validHours&&r.expected_hours>0&&r.saved_hours===0&&validQuarters&&r.complete_quarter_hours===0)lines.push("No saved hourly observations or completed quarter-hour observations were available. Business measurements could not be confirmed.");
  else if(empty)lines.push("No qualified business measurements were saved for this period.");
+ if(r.source_basis==="saved_interval_hours"){
+  lines.push("Business measurements use saved hourly results only; later quarter-hour changes are not included.");
+  if(r.source_available===false)lines.push("The saved hourly source is no longer authorized for new reporting.");
+  if(validHours&&validQuarters&&count(r.saved_quarter_hours)&&r.saved_quarter_hours===4*r.saved_hours&&r.saved_quarter_hours<=r.expected_quarter_hours&&r.complete_quarter_hours<=r.saved_quarter_hours)
+   lines.push(r.saved_quarter_hours+" of "+r.expected_quarter_hours+" operating quarter-hours are represented in saved hourly results.");
+  if(validHours&&count(r.other_saved_hours_excluded)&&r.other_saved_hours_excluded<=r.expected_hours-r.saved_hours&&r.other_saved_hours_excluded>0)
+   lines.push(r.other_saved_hours_excluded+" independently saved hours were excluded to avoid mixing reporting sources.");
+  const labels=Array.isArray(r.configured_metrics)?r.configured_metrics.filter(m=>m?.status==="not_confirmed"&&typeof m.label==="string"&&m.label.trim()&&m.label.length<=200).slice(0,20).map(m=>m.label.trim()):[];
+  if(labels.length)lines.push("Configured measures not confirmed: "+labels.join("; ")+".");
+ }
  lines.push("Monitoring coverage measures time covered, not whether business observations were completed. Missing observations remain unknown.");
  return lines;
 }

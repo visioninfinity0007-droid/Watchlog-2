@@ -104,3 +104,10 @@ def test_full_monitoring_no_interpretation_is_explicit_in_all_deliveries():
     for renderer in (render_html,render_pdf_html,render_whatsapp):
         out=renderer(p)
         assert "0 of 11 operating hours" in out and "0 of 44 operating quarter-hours" in out and "not whether business observations were completed" in out
+
+
+def test_saved_hour_source_and_configured_metric_gap_are_visible_in_all_deliveries():
+    p={"meta":{"site":"Fixture","date":"2026-12-07"},"business_measurements":{"schema":"business-measurements-v1","date":"2026-12-07","measurements":[],"coverage":{"known":True,"coverage_ratio":1}},"review_completeness":{"schema":"review-completeness-v1","status":"provisional","source_basis":"saved_interval_hours","source_available":True,"expected_hours":11,"saved_hours":1,"qualified_hours":0,"expected_quarter_hours":44,"complete_quarter_hours":0,"saved_quarter_hours":4,"other_saved_hours_excluded":1,"configured_metrics":[{"key":"people_entered","label":"Entry movements","status":"not_confirmed"}]}}
+    for renderer in (render_html,render_pdf_html,render_whatsapp):
+        out=renderer(p)
+        assert "saved hourly results only" in out and "4 of 44 operating quarter-hours are represented" in out and "1 independently saved hours were excluded" in out and "Configured measures not confirmed: Entry movements" in out
