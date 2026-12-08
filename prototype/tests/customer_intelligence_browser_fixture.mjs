@@ -360,6 +360,21 @@ try{
   fixtures.wl_my_role="owner";await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});await nav(url+"&qa=mobile","Weekly and monthly saved-report delivery");await capture("period-delivery-mobile");
   check(runtimeErrors.length===0,"no runtime exceptions");check(unexpectedRequests.length===0,"all RPCs configured: "+JSON.stringify(unexpectedRequests));check(shots.every(s=>s.width<=s.viewport+1),"no horizontal overflow");
   await writeFile(join(dir,"audit.json"),JSON.stringify({shots,runtimeErrors,unexpectedRequests},null,2));console.log("PERIOD DELIVERY ACCEPTANCE",shots.length,dir);
+ }else if(process.env.WL_WAREHOUSE_RECORD_ONLY==="1"){
+  const date="2026-12-07",id="77777777-7777-4777-8777-777777777777";
+  let mode="normal",reads=0;
+  fixtures.wl_my_warehouse_record_day=p=>{check(p.p_site===site&&p.p_date===date,"exact warehouse date scope");reads++;return {schema:"warehouse-record-day-v1",site_id:site,date,status:mode==="limit"?"limit_exceeded":"stored_records_only",source_window_completeness:"unknown",window_start:date+"T08:00:00Z",window_end:date+"T18:00:00Z",sources:mode==="limit"?[]:[{id,enabled:true,state:"recorded",record_count:2,kinds:{stock_movement:0,goods_received:1,dispatch:1,loading_schedule:0,inventory_adjustment:0,transaction:0,order_status:0,exception:0}},{id:"88888888-8888-4888-8888-888888888888",enabled:false,state:"no_records",record_count:null,kinds:null}]};};
+  fixtures.wl_my_business_calendar={schema:"business-calendar-v1",site_id:site,timezone:"Asia/Karachi",local_date:"2026-12-08",can_edit:true,revision:0,weekly:{},exceptions:{}};
+  fixtures.wl_my_site_quotes={site_id:site,quotes:[]};
+  const url="/settings/?site="+site;
+  async function openWarehouse(){await click("Inspect warehouse records");await ev('(()=>{const e=[...document.querySelectorAll("input[type=date]")].find(x=>x.closest("label")?.textContent.includes("Warehouse business date"));Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(e,"2026-12-07");e.dispatchEvent(new Event("input",{bubbles:true}));return true})()');}
+  fixtures.wl_my_role="owner";await nav(url,"Inspect warehouse records");await openWarehouse();check(await until("Latest stored record revisions in this window: 2"),"exact stored count");check(await until("No stored records for this window; business activity unknown."),"empty not zero");await capture("warehouse-record-owner");
+  mode="limit";await click("Refresh warehouse records");check(await until("Record limit exceeded; no partial count shown."),"bounded fail closed");await capture("warehouse-record-limit");
+  mode="normal";fixtures.wl_my_role="admin";await nav(url+"&qa=admin","Inspect warehouse records");await openWarehouse();check(await until("Goods received records: 1"),"admin scoped count");await capture("warehouse-record-admin");
+  fixtures.wl_my_role="viewer";await nav(url+"&qa=viewer","Account and sites");check(!await ev('document.body.innerText.includes("Inspect warehouse records")'),"viewer denied");
+  fixtures.wl_my_role="owner";await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});await nav(url+"&qa=mobile","Inspect warehouse records");await openWarehouse();check(await until("Dispatch records: 1"),"mobile count");await capture("warehouse-record-mobile");check(reads===4,"only explicit scoped reads");
+  check(runtimeErrors.length===0,"no runtime exceptions");check(unexpectedRequests.length===0,"all RPCs configured: "+JSON.stringify(unexpectedRequests));check(shots.every(s=>s.width<=s.viewport+1),"no horizontal overflow");
+  await writeFile(join(dir,"audit.json"),JSON.stringify({shots,runtimeErrors,unexpectedRequests},null,2));console.log("WAREHOUSE RECORD ACCEPTANCE",shots.length,dir);
  }else if(process.env.WL_ASSOCIATION_PILOT_ONLY==="1"){
   const inventory=Array.from({length:8},(_,i)=>({id:"77777777-7777-4777-8777-77777777777"+i,name:"Pilot view "+(i+1),purpose:["common_area","waste_collection","access_road"][i%3],configured:true}));
   const ref="88888888-8888-4888-8888-888888888888";let revision=0,mapping={},checks={},writes=0,drift=false;
