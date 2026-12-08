@@ -360,6 +360,24 @@ try{
   fixtures.wl_my_role="owner";await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});await nav(url+"&qa=mobile","Weekly and monthly saved-report delivery");await capture("period-delivery-mobile");
   check(runtimeErrors.length===0,"no runtime exceptions");check(unexpectedRequests.length===0,"all RPCs configured: "+JSON.stringify(unexpectedRequests));check(shots.every(s=>s.width<=s.viewport+1),"no horizontal overflow");
   await writeFile(join(dir,"audit.json"),JSON.stringify({shots,runtimeErrors,unexpectedRequests},null,2));console.log("PERIOD DELIVERY ACCEPTANCE",shots.length,dir);
+ }else if(process.env.WL_ASSOCIATION_PILOT_ONLY==="1"){
+  const inventory=Array.from({length:8},(_,i)=>({id:"77777777-7777-4777-8777-77777777777"+i,name:"Pilot view "+(i+1),purpose:["common_area","waste_collection","access_road"][i%3],configured:true}));
+  const ref="88888888-8888-4888-8888-888888888888";let revision=0,mapping={},checks={},writes=0,drift=false;
+  const state=()=>({schema:"association-pilot-v1",site_id:site,applicable:true,can_edit:fixtures.wl_my_role==="owner",inventory:drift?inventory.slice(1):inventory,revision,mapping,checks,evidence_ref:revision?ref:null,status:drift?"mapping_changed":revision?"preparation_incomplete":"not_prepared",activation:"not_performed"});
+  fixtures.wl_my_association_pilot=state;
+  fixtures.wl_save_association_pilot=p=>{check(p.p_site===site&&p.p_expected===0&&Object.keys(p.p_mapping).length===8&&p.p_ref===ref&&Object.keys(p.p_checks).length===6&&p.p_checks.permission===true&&p.p_checks.field_acceptance===false,"exact scoped pilot preparation");revision++;writes++;mapping=p.p_mapping;checks=p.p_checks;return state();};
+  fixtures.wl_my_business_calendar={schema:"business-calendar-v1",site_id:site,timezone:"Asia/Karachi",local_date:"2026-12-08",can_edit:true,revision:0,weekly:{},exceptions:{}};
+  fixtures.wl_my_site_quotes={site_id:site,quotes:[]};
+  await send("Page.addScriptToEvaluateOnNewDocument",{source:"window.confirm=()=>true"});
+  const url="/settings/?site="+site;
+  fixtures.wl_my_role="owner";await nav(url,"Prepare association pilot");await click("Prepare association pilot");check(await until("Not prepared"),"default unprepared");await capture("association-unprepared");
+  await ev('(()=>{const f=[...document.querySelectorAll("form")].find(f=>f.textContent.includes("Eight-camera scope"));const cb=f.querySelectorAll("input[type=checkbox]");for(let i=0;i<8;i++)cb[i].click();cb[8].click();const r=f.querySelector("input:not([type=checkbox])");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(r,'+JSON.stringify(ref)+');r.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+  await click("Save pilot preparation");check(await until("Pilot preparation revision recorded."),"saved revision");check(await until("Preparation incomplete"),"not falsely ready");await capture("association-saved");
+  fixtures.wl_my_role="admin";await nav(url+"&qa=admin","Prepare association pilot");await click("Prepare association pilot");check(await until("Preparation incomplete"),"admin scoped read");check(!await ev('document.body.innerText.includes("Save pilot preparation")'),"admin read only");await capture("association-admin");
+  fixtures.wl_my_role="viewer";await nav(url+"&qa=viewer","Account and sites");check(!await ev('document.body.innerText.includes("Prepare association pilot")'),"viewer cannot inspect");
+  drift=true;fixtures.wl_my_role="owner";await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});await nav(url+"&qa=mobile","Prepare association pilot");await click("Prepare association pilot");check(await until("Camera mapping changed"),"mobile drift warning");await capture("association-mobile-drift");check(writes===1,"only explicit preparation write");
+  check(runtimeErrors.length===0,"no runtime exceptions");check(unexpectedRequests.length===0,"all RPCs configured: "+JSON.stringify(unexpectedRequests));check(shots.every(s=>s.width<=s.viewport+1),"no horizontal overflow");
+  await writeFile(join(dir,"audit.json"),JSON.stringify({shots,runtimeErrors,unexpectedRequests},null,2));console.log("ASSOCIATION PILOT ACCEPTANCE",shots.length,dir);
  }else if(process.env.WL_POS_SOURCE_ONLY==="1"){
   const date="2026-12-07",source="77777777-7777-4777-8777-777777777777";
   let revision=0,enabled=false,writes=0;

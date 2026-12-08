@@ -61,6 +61,41 @@ def main():
             assert one("select wl_analytics_valid_purpose(%s)","unapproved-role") is False
             auth(a,ctx,site,"invalid_industry",denied=True)
             assert one("select count(*) from monitoring_rules where site_id=%s",site)==0
+            # Explicit eight-camera pilot; attestations never enable monitoring.
+            import uuid
+            viewer,manager=[one("insert into auth.users(email) values(%s) returning id",x+"@industry.test") for x in ("viewer","manager")]
+            c.execute("insert into memberships(user_id,tenant_id,role) values(%s,%s,'viewer'),(%s,%s,'admin')",(viewer,t,manager,t))
+            read="select wl_my_association_pilot(%s)"
+            save="select wl_save_association_pilot(%s,%s,%s,%s,%s)"
+            mapping={}
+            for i in range(8):
+                purpose=("common_area","waste_collection","access_road")[i%3]
+                cid=one("insert into cameras(tenant_id,site_id,channel,name,purpose,is_configured,analytics_enabled) values(%s,%s,%s,'fixture',%s,true,false) returning id",t,site,i+1,purpose)
+                mapping[str(cid)]=purpose
+            checks=dict(permission=True,network=True,reporting=True,alerts=True,privacy=True,field_acceptance=False)
+            ref=uuid.uuid4()
+            def submit(actor=a,rev=0,m=mapping,ch=checks,**kw):return auth(actor,save,site,rev,Jsonb(m),Jsonb(ch),ref,**kw)
+            assert auth(a,read,site)["status"]=="not_prepared"
+            auth(b,read,site,denied=True)
+            auth(viewer,read,site,denied=True)
+            submit(actor=manager,denied=True)
+            submit(m=dict(list(mapping.items())[:7]),denied=True)
+            submit(m={**mapping,str(uuid.uuid4()):"common_area"},denied=True)
+            bad=dict(mapping);bad.pop(next(iter(bad)));bad[str(uuid.uuid4())]="common_area"
+            submit(m=bad,denied=True)
+            submit(ch={**checks,"network":"true"},denied=True)
+            first=submit()
+            assert first["revision"]==1 and first["status"]=="preparation_incomplete" and first["activation"]=="not_performed"
+            submit(denied=True)
+            second=submit(rev=1,ch={**checks,"field_acceptance":True})
+            assert second["status"]=="attested_ready" and second["revision"]==2
+            assert auth(manager,read,site)["can_edit"] is False
+            c.execute("update cameras set is_configured=false where id=%s",(next(iter(mapping)),))
+            assert auth(a,read,site)["status"]=="mapping_changed"
+            assert one("select count(*) from cameras where site_id=%s and analytics_enabled",site)==0
+            assert one("select count(*) from monitoring_rules where site_id=%s",site)==0
+            auth(a,"select count(*) from association_pilot_revisions",denied=True)
+            print("PASS: eight-camera association pilot, exact purpose scope, readiness attestations, immutable revisions, stale/foreign/role denial, mapping drift and no activation")
             print("PASS: three industry profiles, customer and platform configuration, discovery revisions, tenant isolation, period schema, camera-purpose allowlist, no automatic monitoring enablement")
         finally:
             conn.rollback()
