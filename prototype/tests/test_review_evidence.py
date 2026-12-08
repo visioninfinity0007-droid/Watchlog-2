@@ -179,3 +179,13 @@ def test_legacy_closing_context_is_explicitly_not_frozen():
     result = asyncio.run(load("get_day", call)("site", "2026-12-07"))
     assert result["closing_check_basis"] == "current_saved_observations_not_frozen"
     assert result["closing_check"] == {"note": "Saved observation"}
+
+
+def test_pipeline_diagnostic_calls_only_read_only_scoped_rpc():
+    calls=[]
+    async def call(sql,*args):
+        calls.append((sql,args))
+        return {"status":"available","saved_report":{"status":"missing"}}
+    result=asyncio.run(load("get_pipeline_diagnostic",call)("site","2026-12-07"))
+    assert calls==[("select public.wl_review_pipeline_diagnostic(%s::uuid,%s::date)",("site","2026-12-07"))]
+    assert result["saved_report"]["status"]=="missing"

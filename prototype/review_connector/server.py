@@ -880,6 +880,17 @@ async def save_hour_review(site_id: str, hour_start_utc: str, summary: str, obse
 
 
 @mcp.tool(annotations=READ)
+async def get_pipeline_diagnostic(site_id: str, business_date: str) -> dict:
+    """Read-only reporting diagnosis for one authorized site and explicit date
+    within the last 30 days. Counts retained capture records, saved/claimed
+    intervals, hourly receipts, shadow versus customer release, and the
+    existing report's frozen completeness. Does not generate reports, claim
+    work, retrieve images, expose personal details or publish anything.
+    Record counts are not business activity or camera coverage."""
+    return await _call("select public.wl_review_pipeline_diagnostic(%s::uuid,%s::date)", site_id, business_date)
+
+
+@mcp.tool(annotations=READ)
 async def get_day(site_id: str, business_date: str) -> dict:
     """Compile the site's local business date. The report revision owns daily
     completeness and numerical business measurements. Current monitoring,

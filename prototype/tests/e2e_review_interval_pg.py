@@ -201,6 +201,13 @@ def run() -> int:
             cur.execute("insert into site_business_context(site_id,tenant_id,site_type,open_time,close_time,working_days) values(%s,%s,'office','08:00','10:00',ARRAY[1,2,3,4,5,6,7]) on conflict(site_id) do update set site_type='office',open_time='08:00',close_time='10:00',working_days=ARRAY[1,2,3,4,5,6,7]",(site,tenant))
             cal=one("select wl_review_calendar(%s)",site)[0]
             step(cal["schedule_configured"] and cal["last_completed"] is not None,"completed business date resolved")
+            diagnostic="select wl_review_pipeline_diagnostic(%s,%s)"
+            initial=one(diagnostic,site,date)[0]
+            step(initial["status"]=="available" and initial["legacy_current"]["expected_completed_quarters"]==8 and initial["saved_report"]["status"]=="missing","diagnostic missing report without generating one")
+            step(one("select count(*) from report_snapshots where site_id=%s and report_date=%s",site,date)[0]==0,"diagnostic has no report side effect")
+            _,denied=as_auth(owner,diagnostic,site,date)
+            step("permission denied" in denied,"customer cannot call internal pipeline diagnostic")
+            step("within last 30 days" in err(diagnostic,site,"2000-01-01"),"diagnostic bounded date")
             # Use two disjoint persisted quarter-hour samples with different sample counts.
             daystart=one("select (%s::date+time '08:00') at time zone (select timezone from sites where id=%s)",date,site)[0]
             for offset,peak,avg,count in [(0,2,2,1),(15,6,4,3)]:
@@ -214,6 +221,9 @@ def run() -> int:
                 rows=[{"camera_id":str(cams["1"]),"event_ids":ids,"sample_count":count,"people_max":peak,"people_avg":avg}]
                 cur.execute("insert into review_intervals(site_id,tenant_id,interval_start,business_date,status,evidence_ids,observations,reviewed_at) values(%s,%s,%s,%s,'partial',%s,%s::jsonb,now())",(site,tenant,st,date,ids,json.dumps(rows)))
             cur.execute("select set_config('request.jwt.claims',%s,true)",(json.dumps({'role':'service_role'}),))
+            trace=one(diagnostic,site,date)[0]
+            step(trace["retained_capture_rows"]==4 and trace["legacy_current"]["saved_quarters"]==2 and trace["legacy_current"]["complete_quarters"]==0 and trace["saved_report"]["status"]=="missing","capture records separated from saved partial interpretation")
+            step(trace["governed_shadow_current"]["finalized_quarters"]==0 and not trace["governed_shadow_current"]["customer_release"],"shadow and release state separate")
             avg=one("select wl_review_interval_business_measurements(%s,%s)",site,date)[0]
             step(avg[0]["peak"]==6 and avg[0]["sample_average"]==3.5 and avg[0]["sample_count"]==4,"non-overlapping interval weighted average and peak",json.dumps(avg))
             # Same persisted samples must reach the current tenant room view without rescanning.
@@ -301,6 +311,15 @@ def run() -> int:
             step(frozen_compile["report"]["business_measurements"]==derived_day["business_measurements"],"frozen report figures unchanged on compile replay")
 
             step(derived_day["business_measurements"]==original["business_measurements"] and derived_day["review_completeness"]==original["review_completeness"],"saved snapshot freezes exact receipt projection")
+            trace=one(diagnostic,site,date)[0]
+            step(trace["legacy_current"]["saved_hours"]==2 and trace["legacy_current"]["derived_hour_receipts"]==1 and trace["saved_report"]["saved_hours"]==1 and trace["saved_report"]["qualified_hours"]==0 and trace["saved_report"]["measurement_entries"]==2,"current receipts and frozen report independently reconciled")
+            step(trace["saved_report"]["revision"]==compile_day["report_revision"],"diagnostic preserves report revision")
+            cur.execute("savepoint diagnostic_egress")
+            cur.execute("update ai_site_egress_policy set external_egress_allowed=false where site_id=%s",(site,))
+            step("not allowed" in err(diagnostic,site,date),"revoked site permission denies diagnostic")
+            cur.execute("rollback to savepoint diagnostic_egress")
+            cur.execute("release savepoint diagnostic_egress")
+
             cur.execute("savepoint strict_exclusion")
             cur.execute("update cameras set image_review_excluded=true where id=%s",(cams["1"],))
             step(one(projection,site,date)[0]["business_measurements"]["measurements"]==[],"new strict projection respects current camera exclusion")
