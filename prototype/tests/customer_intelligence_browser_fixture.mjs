@@ -1,19 +1,32 @@
 // Isolated static-export browser test. All auth/RPC responses are test fixtures, never sent to production.
 import {createServer} from 'node:http';
 import {readFile,stat,mkdtemp,rm,writeFile,mkdir} from 'node:fs/promises';
-import {resolve,join,extname} from 'node:path';
+import {resolve,join,extname,relative,isAbsolute} from 'node:path';
 import {tmpdir} from 'node:os';
 import {spawn} from 'node:child_process';
-const root=resolve('portal/out'),port=4193,debug=9263,base='http://127.0.0.1:'+port;
+const root=resolve('portal/out');
+const fixtureRef=process.env.WL_QA_SUPABASE_REF||"example";
+if(!["example","visual-qa"].includes(fixtureRef))throw Error("Only synthetic Supabase references are allowed");
+const fixtureOrigin="https://"+fixtureRef+".supabase.co";
+const chromePath=process.env.WL_QA_CHROME||(process.platform==="win32"?"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe":"");
+if(!chromePath||!isAbsolute(chromePath))throw Error("Provide an absolute WL_QA_CHROME path to the isolated test browser");
+await stat(chromePath);await stat(join(root,"index.html"));
+let base;
 const mime={'.js':'application/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.svg':'image/svg+xml','.woff2':'font/woff2'};
-const server=createServer(async(req,res)=>{try{let p=resolve(root,'.'+decodeURIComponent(new URL(req.url,base).pathname));if(!p.startsWith(root))throw Error();if((await stat(p)).isDirectory())p=join(p,'index.html');const data=await readFile(p);res.setHeader('Content-Type',mime[extname(p)]||'application/octet-stream');res.end(data)}catch{res.statusCode=404;res.end('Not found')}});
-await new Promise(ok=>server.listen(port,'127.0.0.1',ok));
+const server=createServer(async(req,res)=>{try{let p=resolve(root,'.'+decodeURIComponent(new URL(req.url,base).pathname));const rel=relative(root,p);if(rel==='..'||rel.startsWith('..'+(process.platform==='win32'?'\\':'/'))||isAbsolute(rel))throw Error();if((await stat(p)).isDirectory())p=join(p,'index.html');const data=await readFile(p);res.setHeader('Content-Type',mime[extname(p)]||'application/octet-stream');res.end(data)}catch{res.statusCode=404;res.end('Not found')}});
+await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok)});
+base='http://127.0.0.1:'+server.address().port;
 const profile=await mkdtemp(join(tmpdir(),'wl-admin-fixture-'));
-const chrome=spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--remote-debugging-port='+debug,'--user-data-dir='+profile,'--window-size=1440,1000','about:blank'],{stdio:'ignore'});
+const chrome=spawn(chromePath,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--disable-background-networking','--remote-debugging-port=0','--user-data-dir='+profile,'--window-size=1440,1000',...(process.platform==="linux"?['--no-sandbox']:[]),'about:blank'],{stdio:'ignore'});
+let launchError;chrome.once('error',e=>{launchError=e});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let ws;
 try{
- let tab;for(let i=0;i<40&&!tab;i++){try{tab=(await(await fetch('http://127.0.0.1:'+debug+'/json/list')).json()).find(x=>x.type==='page')}catch{}if(!tab)await wait(250)}
+ let tab;for(let i=0;i<60&&!tab;i++){if(launchError)throw launchError;try{
+  const [port]= (await readFile(join(profile,"DevToolsActivePort"),"utf8")).split(/\r?\n/);
+  if(!/^\d+$/.test(port))throw Error("Invalid private browser port");
+  tab=(await(await fetch("http://127.0.0.1:"+port+"/json/list")).json()).find(x=>x.type==="page");
+ }catch{}if(!tab)await wait(250)}
  if(!tab)throw Error('Browser did not start');
  ws=new WebSocket(tab.webSocketDebuggerUrl);await new Promise((ok,fail)=>{ws.addEventListener('open',ok,{once:true});ws.addEventListener('error',fail,{once:true})});
  let id=0;const pending=new Map();
@@ -42,6 +55,8 @@ try{
  if(v.method==='Runtime.exceptionThrown')runtimeErrors.push(v.params.exceptionDetails?.text||'exception');
  if(v.method==='Fetch.requestPaused'){
  const q=v.params.request,u=new URL(q.url),key=u.pathname.split('/').pop();let payload=null,status=200;
+ if(u.origin===base){await send('Fetch.continueRequest',{requestId:v.params.requestId});return}
+ if(u.origin!==fixtureOrigin){await send('Fetch.failRequest',{requestId:v.params.requestId,errorReason:'BlockedByClient'});return}
  if(q.method==='OPTIONS')payload={};
  else if(key==="wl_my_warehouse_health"&&warehouseFailure){status=503;payload={message:"Synthetic unavailable source"};}
  else if(u.pathname.includes('/rest/v1/rpc/')){const f=fixtures[key];if(f===undefined&&key==='wl_platform_me'){status=403;payload={code:'42501',message:'Synthetic platform access denied'}}else if(f===undefined){unexpectedRequests.push({route:auditRoute,key});status=400;payload={message:'Fixture not configured: '+key}}else payload=typeof f==='function'?f(JSON.parse(q.postData||'{}')):f}
@@ -55,12 +70,12 @@ try{
  }
  });
  await send('Runtime.enable');await send('Page.enable');
- await send('Fetch.enable',{patterns:[{urlPattern:'https://example.supabase.co/*'}]});
+ await send('Fetch.enable',{patterns:[{urlPattern:'http://*'},{urlPattern:'https://*'}]});
  const user={id:actor,email:'fixture@example.invalid',aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{},created_at:now};
  const b64=o=>Buffer.from(JSON.stringify(o)).toString('base64url');
  const token=b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:actor,exp:Math.floor(Date.now()/1000)+3600,aud:'authenticated',role:'authenticated'})+'.fixture';
  const session={access_token:token,refresh_token:'fixture-only',expires_at:Math.floor(Date.now()/1000)+3600,expires_in:3600,token_type:'bearer',user};
- await send('Page.addScriptToEvaluateOnNewDocument',{source:'if(location.origin==='+JSON.stringify(base)+'){localStorage.setItem("sb-example-auth-token",'+JSON.stringify(JSON.stringify(session))+');}'});
+ await send('Page.addScriptToEvaluateOnNewDocument',{source:'if(location.origin==='+JSON.stringify(base)+'){localStorage.setItem('+JSON.stringify("sb-"+fixtureRef+"-auth-token")+','+JSON.stringify(JSON.stringify(session))+');}'});
  const ev=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value};
  const until=async s=>{for(let i=0;i<65;i++){try{if((await ev('document.body?.innerText||""')).includes(s))return true}catch{}await wait(200)}return false};
  const check=(x,label)=>{if(!x)throw Error('FAIL '+label);console.log('PASS '+label)};
