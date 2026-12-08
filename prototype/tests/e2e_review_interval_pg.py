@@ -278,7 +278,10 @@ def run() -> int:
             cur.execute("rollback to savepoint input_change")
             cur.execute("release savepoint input_change")
             cur.execute("select set_config('request.jwt.claims',%s,true)",(json.dumps({'role':'service_role'}),))
-            derived_day=one("select wl_review_day_v2(%s,%s)",site,date)[0]["report"]
+            compile_day=one("select wl_review_day_v2(%s,%s)",site,date)[0]
+            derived_day=compile_day["report"]
+            step(compile_day["status"]=="partial" and compile_day["hours_reviewed"]==1 and compile_day["qualified_hours"]==0,"top-level daily completeness matches frozen receipt; partial hour not qualified")
+            step(compile_day["hourly_reviews"]==[] and compile_day["hourly_reviews_basis"]=="frozen_business_measurements_only","strict compile supplies frozen business measurements only")
             step(derived_day["review_completeness"]["saved_hours"]==1 and derived_day["review_completeness"]["qualified_hours"]==0,"daily compiler consumes saved hour without false qualification")
             step(any(x["key"].startswith("view_peak:") and x["value"]==6 for x in derived_day["business_measurements"]["measurements"]),"derived hour contributes to daily peak")
             # The daily projection must never recompute or mix mutable interval rows.
@@ -293,6 +296,10 @@ def run() -> int:
             cur.execute("insert into chatgpt_hourly_reviews(tenant_id,site_id,hour_start,summary) values(%s,%s,%s,'Independent recording review.')",(tenant,site,second_hour))
             mixed=one(projection,site,date)[0]
             step(mixed["review_completeness"]["other_saved_hours_excluded"]==1 and mixed["business_measurements"]==original["business_measurements"],"independent legacy hour disclosed but not mixed")
+            frozen_compile=one("select wl_review_day_v2(%s,%s)",site,date)[0]
+            step(frozen_compile["report_frozen"] and frozen_compile["report_revision"]==compile_day["report_revision"] and frozen_compile["hours_reviewed"]==1 and frozen_compile["qualified_hours"]==0 and frozen_compile["hourly_reviews"]==[],"frozen compile cannot mix later independent hour")
+            step(frozen_compile["report"]["business_measurements"]==derived_day["business_measurements"],"frozen report figures unchanged on compile replay")
+
             step(derived_day["business_measurements"]==original["business_measurements"] and derived_day["review_completeness"]==original["review_completeness"],"saved snapshot freezes exact receipt projection")
             cur.execute("savepoint strict_exclusion")
             cur.execute("update cameras set image_review_excluded=true where id=%s",(cams["1"],))
@@ -315,6 +322,9 @@ def run() -> int:
             step(any(x["key"].startswith("view_sample_avg:") and x["value"]==3.5 and x["denominator"]==4 for x in frozen["measurements"]),"interval measurement frozen in canonical report")
             status=daily["report"]["review_completeness"]
             step(status["status"]=="provisional" and status["expected_hours"]==2,"missing eligible hours freeze as provisional",json.dumps(status))
+            step(daily["status"]=="partial" and daily["hours_in_window"]==status["expected_hours"] and daily["hours_reviewed"]==status["saved_hours"] and daily["qualified_hours"]==status["qualified_hours"],"legacy top-level status also matches frozen completeness")
+            step(daily["hourly_reviews_basis"]=="current_saved_hours_not_frozen" and daily["monitoring_basis"]=="current_monitoring_not_frozen","legacy current observations distinguished from frozen report")
+
             args=(site,date,daily["report_id"],daily["report_revision"],"Available recordings are incomplete. Operating activity could not be fully confirmed.",json.dumps([]),json.dumps([]))
             sql="select wl_review_publish_day_v2(%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb)"
             stale=list(args);stale[3]+=1

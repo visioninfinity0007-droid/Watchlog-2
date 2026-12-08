@@ -881,13 +881,24 @@ async def save_hour_review(site_id: str, hour_start_utc: str, summary: str, obse
 
 @mcp.tool(annotations=READ)
 async def get_day(site_id: str, business_date: str) -> dict:
-    """Compile the site's local business date from verified coverage, metrics, saved hourly
-    reviews and closing observations. Use aggregate counts only in shared reports; never name
-    or identify staff or infer attendance. Missing evidence is unknown."""
+    """Compile the site's local business date. The report revision owns daily
+    completeness and numerical business measurements. Current monitoring,
+    legacy hourly details and closing observations are separately labelled context;
+    never combine them with frozen figures. For frozen_business_measurements_only
+    use only the saved report's business measurements and completeness, not other
+    hourly data. Use aggregate counts only; never identify staff or infer attendance.
+    Missing evidence is unknown. May create the daily report snapshot if absent."""
     day = await _call("select public.wl_review_day_v2(%s::uuid, %s::date)", site_id, business_date)
     if day.get("status") == "not_eligible":
         return day
-    day["closing_check"] = await _call("select public.wl_review_closing_check(%s::uuid, %s::date)", site_id, business_date)
+    if day.get("hourly_reviews_basis") in ("frozen_business_measurements_only", "unqualified_frozen_report"):
+        # Do not attach independently assembled closing or hourly context to a
+        # strict frozen compile, even if an older server returned those fields.
+        day["hourly_reviews"] = []
+        day["closing_check"] = None
+    else:
+        day["closing_check"] = await _call("select public.wl_review_closing_check(%s::uuid, %s::date)", site_id, business_date)
+        day["closing_check_basis"] = "current_saved_observations_not_frozen"
     day.pop("staff_recognised", None)
     projected = []
     for hour in day.get("hourly_reviews") or []:

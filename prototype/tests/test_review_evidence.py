@@ -150,3 +150,32 @@ def test_pending_events_rejects_unknown_queue_and_malformed_moments():
     exec(compile(ast.Module(body=[helper, node], type_ignores=[]), "queue_test", "exec"), ns)
     result = asyncio.run(ns["get_pending_events"]("site"))
     assert result["moments"] == [] and result["left_for_later"] == 0
+
+
+def test_strict_daily_compile_does_not_attach_current_hour_or_closing_context():
+    for basis in ("frozen_business_measurements_only", "unqualified_frozen_report"):
+        calls = []
+        async def call(sql, *args):
+            calls.append(sql)
+            assert "wl_review_day_v2(" in sql
+            return {"status": "partial", "hours_reviewed": 1, "qualified_hours": 0,
+                    "hourly_reviews_basis": basis,
+                    "hourly_reviews": [{"summary": "Independent legacy review"}],
+                    "closing_check": {"note": "Unfrozen context"},
+                    "report": {"business_measurements": {"measurements": []}}}
+        result = asyncio.run(load("get_day", call)("site", "2026-12-07"))
+        assert result["hourly_reviews"] == []
+        assert result["closing_check"] is None
+        assert result["status"] == "partial" and result["qualified_hours"] == 0
+        assert len(calls) == 1
+        assert result["report"]["business_measurements"]["measurements"] == []
+
+
+def test_legacy_closing_context_is_explicitly_not_frozen():
+    async def call(sql, *args):
+        if "wl_review_day_v2(" in sql:
+            return {"hourly_reviews_basis": "current_saved_hours_not_frozen", "hourly_reviews": []}
+        return {"note": "Saved observation"}
+    result = asyncio.run(load("get_day", call)("site", "2026-12-07"))
+    assert result["closing_check_basis"] == "current_saved_observations_not_frozen"
+    assert result["closing_check"] == {"note": "Saved observation"}
