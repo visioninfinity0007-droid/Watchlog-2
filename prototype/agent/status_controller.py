@@ -166,7 +166,7 @@ class StatusController:
             if line.startswith("support bundle written:"):
                 src = line.split(":", 1)[1].strip()
                 break
-        if rc != 0 or not src:
+        if rc != 0 or not src or not Path(src).is_file():
             return {"ok": False, "path": None, "detail": "Support bundle could not be created."}
         final = src
         if dest_path:

@@ -150,6 +150,12 @@ class SupportAndRestart(unittest.TestCase):
             self.assertEqual(r["path"], str(dest))
             self.assertTrue(dest.exists())
 
+    def test_support_bundle_missing_reported_file_is_not_success(self):
+        with tempfile.TemporaryDirectory() as d:
+            missing = Path(d) / "not-created.zip"
+            c = controller({"--support-bundle": (0, f"support bundle written: {missing}\n")})
+            self.assertFalse(c.export_support_bundle()["ok"])
+
     def test_support_bundle_failure(self):
         c = controller({"--support-bundle": (1, "error")})
         self.assertFalse(c.export_support_bundle()["ok"])

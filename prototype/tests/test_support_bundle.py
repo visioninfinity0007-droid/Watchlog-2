@@ -14,6 +14,8 @@ import tempfile
 import unittest
 import zipfile
 from contextlib import redirect_stdout
+from unittest.mock import patch
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -104,6 +106,64 @@ class WriteZip(unittest.TestCase):
 
 
 class CmdSupportBundle(unittest.TestCase):
+    def test_cli_exports_after_failed_setup_without_reading_credentials(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            # A broken config and a public identity without a usable machine key
+            # must not prevent this diagnostic command.
+            ini = root / "watchlog.ini"
+            ini.write_text("broken config", encoding="utf-8")
+            (root / "agent_state.json").write_text(json.dumps(STATE), encoding="utf-8")
+            out = root / "writable"
+            buf = io.StringIO()
+            with patch.object(wa, "Config", side_effect=AssertionError("must not load Config")), \
+                 patch.object(wa, "load_state", side_effect=AssertionError("must not decrypt key")), \
+                 patch.object(wa, "default_state_dir", return_value=root), \
+                 patch("setup_backend.programdata_dir", return_value=root), \
+                 patch("tempfile.mkdtemp", return_value=str(out)), \
+                 patch.object(sys, "argv", ["watchlog-agent", "--support-bundle", "--config", str(ini)]), \
+                 redirect_stdout(buf):
+                with self.assertRaises(SystemExit) as done:
+                    wa.main()
+            self.assertEqual(done.exception.code, 0)
+            path = next(out.glob("*.zip"))
+            with zipfile.ZipFile(path) as z:
+                identity = json.loads(z.read("identity.json"))
+                blob = "\n".join(z.read(n).decode() for n in z.namelist())
+            self.assertEqual(identity["site_id"], STATE["site_id"])
+            self.assertFalse(identity["credential_verified"])
+            self.assertNotIn(KEY, blob)
+            self.assertIn("support bundle written:", buf.getvalue())
+
+    def test_malformed_state_and_missing_config_remain_exportable(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "agent_state.json").write_text("{invalid", encoding="utf-8")
+            with patch.object(wa, "default_state_dir", return_value=root), \
+                 patch("setup_backend.programdata_dir", return_value=root), \
+                 redirect_stdout(io.StringIO()):
+                self.assertEqual(wa.cmd_support_bundle(dest_dir=root, config_path=root / "missing.ini"), 0)
+            with zipfile.ZipFile(next(root.glob("*.zip"))) as z:
+                identity = json.loads(z.read("identity.json"))
+                self.assertFalse(identity["enrolled"])
+                self.assertFalse(identity["credential_verified"])
+
+    def test_write_error_returns_failure_without_raw_exception(self):
+        with patch("support_bundle.write_zip", side_effect=PermissionError("sensitive detail")), \
+             redirect_stdout(io.StringIO()) as output:
+            rc = wa.cmd_support_bundle(dest_dir="unused", _section={}, _state={}, _setup_log="", _spool_count=0)
+        self.assertEqual(rc, 1)
+        self.assertNotIn("sensitive detail", output.getvalue())
+
+    def test_embedded_credentials_are_not_exported(self):
+        files = sb.collect({"nvr_url": "http://user:inline-pass@10.0.0.7",
+                            "supabase_url": "https://example.invalid/?key=inline-query"},
+                           setup_log="sync failed 401 code=28000\nprobe http://user:inline-pass@10.0.0.7")
+        blob = "\n".join(files.values())
+        self.assertNotIn("inline-pass", blob)
+        self.assertNotIn("inline-query", blob)
+        self.assertIn("sync failed 401 code=28000", files["setup_log.txt"])
+
     def test_end_to_end_writes_secret_free_zip(self):
         cfg = SimpleNamespace(state_path=Path("/nonexistent/s.json"),
                               spool_path=Path("/nonexistent/spool.db"), spool_max_rows=0)

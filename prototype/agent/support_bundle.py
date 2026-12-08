@@ -44,8 +44,19 @@ def redact_config(section: dict) -> dict:
     """Return only allowlisted, non-secret operational settings, and defensively drop any that
     still look secret-shaped (belt and braces against an allowlist mistake)."""
     section = section or {}
-    return {k: section[k] for k in SAFE_CONFIG_KEYS
+    from urllib.parse import urlsplit
+    safe = {k: section[k] for k in SAFE_CONFIG_KEYS
             if k in section and not _looks_secret(k)}
+    for k in ("supabase_url", "nvr_url"):
+        if k not in safe:
+            continue
+        try:
+            url = urlsplit(str(safe[k]))
+            if url.username is not None or url.password is not None or url.query or url.fragment:
+                safe.pop(k)
+        except ValueError:
+            safe.pop(k)
+    return safe
 
 
 def collect(config_section: dict, *, state: dict = None, setup_log: str = "",
@@ -67,6 +78,7 @@ def collect(config_section: dict, *, state: dict = None, setup_log: str = "",
 
     identity = {k: state[k] for k in SAFE_STATE_KEYS if state.get(k) is not None}
     identity["enrolled"] = bool(state.get("agent_id"))
+    identity["credential_verified"] = False  # local public identity is not cloud authentication
     files["identity.json"] = json.dumps(identity, indent=2, sort_keys=True)
 
     files["local_state.json"] = json.dumps({"spool_queued": spool_count},
@@ -74,7 +86,8 @@ def collect(config_section: dict, *, state: dict = None, setup_log: str = "",
 
     # setup.log is written without secrets by design; still drop any secret-shaped line and bound
     # the tail so a huge log never bloats the bundle.
-    safe_lines = [ln for ln in (setup_log or "").splitlines() if not _looks_secret(ln)]
+    safe_lines = [_redact_line(ln)[:LOG_LINE_MAX_CHARS]
+                  for ln in (setup_log or "").splitlines() if not _looks_secret(ln)]
     files["setup_log.txt"] = "\n".join(safe_lines[-500:])
 
     return files
