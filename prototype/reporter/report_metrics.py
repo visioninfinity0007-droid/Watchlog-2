@@ -244,7 +244,15 @@ def review_completeness_line(payload: dict) -> str | None:
     if not isinstance(block, dict) or block.get("schema") != "review-completeness-v1":
         return None
     if block.get("status") == "provisional":
-        return "Provisional business intelligence: available observations are incomplete; missing periods remain unknown."
+        parts=["Provisional business intelligence: available observations are incomplete; missing periods remain unknown."]
+        h, saved, qualified=(confirmed_count(block.get(k)) for k in ("expected_hours","saved_hours","qualified_hours"))
+        q, complete=(confirmed_count(block.get(k)) for k in ("expected_quarter_hours","complete_quarter_hours"))
+        if h is not None and saved is not None and qualified is not None and 0<=qualified<=saved<=h and h>0:
+            parts.append(f"{saved} of {h} operating hours have saved observations; {qualified} fully qualify.")
+        if q is not None and complete is not None and 0<=complete<=q and q>0:
+            parts.append(f"{complete} of {q} operating quarter-hours have complete saved observations.")
+        parts.append("Monitoring coverage measures time covered, not whether business observations were completed.")
+        return " ".join(parts)
     if block.get("status") == "reviewed":
         return "Business observations compiled for the operating period; sampled figures are not continuous counts."
     if block.get("status") == "not_eligible":

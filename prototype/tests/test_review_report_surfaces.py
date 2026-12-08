@@ -97,3 +97,10 @@ def test_source_attendance_report_surface_parity():
         assert "not camera observations" in out
     p["staff_attendance"]["confirmed_present"]=7
     assert staff_attendance_lines(p)==["Staff attendance records were not confirmed when this report was saved."]
+
+
+def test_full_monitoring_no_interpretation_is_explicit_in_all_deliveries():
+    p={"meta":{"site":"Fixture","date":"2026-12-07"},"business_measurements":{"schema":"business-measurements-v1","date":"2026-12-07","measurements":[],"coverage":{"known":True,"coverage_ratio":1}},"review_completeness":{"schema":"review-completeness-v1","status":"provisional","expected_hours":11,"saved_hours":0,"qualified_hours":0,"expected_quarter_hours":44,"complete_quarter_hours":0}}
+    for renderer in (render_html,render_pdf_html,render_whatsapp):
+        out=renderer(p)
+        assert "0 of 11 operating hours" in out and "0 of 44 operating quarter-hours" in out and "not whether business observations were completed" in out

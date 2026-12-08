@@ -1,4 +1,5 @@
 "use client";
+import {savedReviewExplanation} from "../owner/review-availability.mjs";
 import {useEffect,useState} from "react";
 import RichText from "../rich-text";
 import {withSite} from "../site-context";
@@ -328,23 +329,23 @@ function CustomMetrics({items}){
   </Section>;
 }
 
+
 function FrozenBusinessReport({snapshot,siteId,measurements,windowData}){
  const p=snapshot.payload,concerns=savedConcernStatus(p),incidents=concerns.rows,actions=p.action_items||[],priority=p.priority_actions||[];
+ const explanation=savedReviewExplanation(p);
  const c=measurements.coverage,ratio=c?.known===true&&typeof c.coverage_ratio==="number"?c.coverage_ratio:null;
  return <>
-  {p.review_completeness?.schema==="review-completeness-v1"&&p.review_completeness.status==="provisional"&&<div className="notice warn" role="status">Provisional business intelligence: available observations are incomplete; missing periods remain unknown.</div>}
-  <Section title="Business measurements" note={"Saved report for "+dateLabel(measurements.date)+". Figures describe represented observations, not unique people, attendance or complete site totals."}>
+  {(actions.length>0||priority.length>0)&&<PriorityActions items={actions} fallback={priority} siteId={siteId} reportId={snapshot.report_id} reportDate={measurements.date}/>}
+  <Section title="Recorded security concerns">{concerns.message&&<p role="status">{concerns.message}</p>}{incidents.length?<InsightCards items={securityCards(incidents)}/>:!concerns.message?<Empty title="No individual concern details saved."/>:null}</Section>
+  {explanation&&<Section title="What could not be verified"><div className="notice warn" role="status"><b>Provisional business intelligence</b>{explanation.map((line,i)=><p key={i}>{line}</p>)}</div></Section>}
+  <Section title="What was observed ? business measurements" note={"Saved report for "+dateLabel(measurements.date)+". Figures describe represented observations, not unique people, attendance or complete site totals."}>
    {measurements.rows.length?<div className="ow-rows">{measurements.rows.map(r=><Row key={r.key} title={r.label} body={r.value+" "+r.unit} meta={[r.denominator+" "+r.denominator_unit]}/>)}</div>:<Empty title="No qualified measurements were available when this report was saved."/>}
   </Section>
-  <Section title="Operating-period monitoring"><p>{ratio===null?"Coverage not verified":Math.round(ratio*10000)/100+"% of "+(c.coverage_basis==="camera_time"?"camera time":"scheduled operating time")+" verified"}. Missing time remains unknown.</p><Ledger ratio={ratio}/></Section>
+  <Section title="Monitoring availability"><p>{ratio===null?"Coverage not verified":Math.round(ratio*10000)/100+"% of "+(c.coverage_basis==="camera_time"?"camera time":"scheduled operating time")+" verified"}. This measures time covered, not completed business observations. Missing time remains unknown.</p><Ledger ratio={ratio}/></Section>
   <Section title="Saved operating observations" note="Recorded in this report revision; not recomputed from current activity.">{Array.isArray(p.site_insights)&&p.site_insights.length?<InsightCards items={p.site_insights}/>:<Empty title="No operating observations were saved."/>}</Section>
-  <StaffDay staff={p.staff} siteId={siteId}/>
-  <CustomMetrics items={Array.isArray(p.custom_metrics)?p.custom_metrics.filter(x=>x&&!measurements.rows.some(r=>(r.key!=null&&r.key===x.key)||r.label===x.label)):[]}/>
   <Section title="Ask WatchLog about this report" note="Questions use this saved report date only."><div className="ow-ask">{[["Explain this report","Explain the saved report for "],["What should I do first?","What priority action is recorded in the saved report for "],["What could WatchLog not verify?","Explain monitoring coverage in the saved report for "]].map(([label,prompt])=><a key={label} href={withSite("/ai/?prompt="+encodeURIComponent(prompt+measurements.date),siteId)}>{label}</a>)}</div></Section>
-  <Section title="Recorded security concerns">{concerns.message&&<p role="status">{concerns.message}</p>}{incidents.length?<InsightCards items={securityCards(incidents)}/>:!concerns.message?<Empty title="No individual concern details saved."/>:null}</Section>
-  {(actions.length>0||priority.length>0)&&<PriorityActions items={actions} fallback={priority} siteId={siteId} reportId={snapshot.report_id} reportDate={measurements.date}/>}
-  <Section title="Saved monitoring detail" note="Original report-window evidence, separate from qualified operating-period coverage."><MonitoringDetail coverage={p.coverage||{}} cameras={p.camera_coverage||[]} restaurant={p.site_type==="restaurant"}/></Section>
-  <SavedReportHistory windowData={windowData} siteId={siteId} excludeDate={measurements.date}/>
+  <details><summary>More monitoring detail and saved reports</summary><Section title="Saved monitoring detail" note="Original report-window evidence, separate from qualified operating-period coverage."><MonitoringDetail coverage={p.coverage||{}} cameras={p.camera_coverage||[]} restaurant={p.site_type==="restaurant"}/></Section>
+  <SavedReportHistory windowData={windowData} siteId={siteId} excludeDate={measurements.date}/></details>
  </>;
 }
 
@@ -545,7 +546,7 @@ export default function CustomerReports(){
       {lead&&<Lead tone={lead.tone} title={lead.title} body={lead.body} meta={lead.meta?<p className="ow-muted" style={{margin:0}}>{lead.meta}</p>:null} action={(r.snapshot?.payload?.action_items?.length||r.snapshot?.payload?.priority_actions?.length)?<a className="ow-btn quiet" href="#recommended-action">Recommended action</a>:null}/>}
       <VisualKpis items={[
         {label:"Reporting period",value:periodHint,note:"Selected report window"},
-        {label:frozenOnly?"Operating-period coverage":periodView?"Average period coverage":"Report coverage",value:summaryCov==null?null:coverageLabel(summaryCov),note:summaryCov==null?"No confirmed coverage for this window":"Coverage in the selected reporting source",tone:"teal"},
+        {label:frozenOnly?"Monitoring availability":periodView?"Average period coverage":"Report coverage",value:summaryCov==null?null:coverageLabel(summaryCov),note:summaryCov==null?"No confirmed coverage for this window":frozenOnly?"Time covered, not completed business observations":"Coverage in the selected reporting source",tone:"teal"},
         {label:"Saved report",value:r.snapshot?.report_date||null,note:r.snapshot?.report_date?"Stored report date":"No saved report date returned",tone:"amber"}
       ]}/>
       {(r.view==="week"||r.view==="monthly")&&<SavedPeriod key={r.siteId+":"+r.view} siteId={r.siteId} siteName={r.site?.name} days={r.view==="week"?7:30}/>}

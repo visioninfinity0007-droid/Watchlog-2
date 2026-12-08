@@ -76,12 +76,10 @@ test("staff today: who was seen, earliest first; nobody is called absent", async
   assert.doesNotMatch(src, /absent/i, "not recognised is never reported as absent");
 });
 
-test("Home shows staff today only for a site with the People module on", () => {
-  const src = read("home/customer-workspace.js");
-  assert.match(src, /sb\.rpc\("wl_my_people_settings",\{p_site_id:id\}\)/);
-  assert.match(src, /ps\.data\.enabled!==true\)return;/);
-  assert.match(src, /sb\.rpc\("wl_my_attendance",\{p_site_id:id,p_date:null\}\)/);
-  assert.match(src, /\{staff&&<StaffToday attendance=\{staff\.attendance\}/);
+test("Home uses approved attendance records without fetching recognition-derived attendance", () => {
+  const src=read("home/customer-workspace.js");
+  assert.doesNotMatch(src,/wl_my_attendance|wl_my_headcount|<StaffToday/);
+  assert.match(src,/Use approved attendance records, not camera sightings/);
 });
 
 test("compact Home: room table starts at the first counted hour; one hour of highlights", async () => {
@@ -94,7 +92,7 @@ test("compact Home: room table starts at the first counted hour; one hour of hig
   assert.match(mod, /trim=\{compact\}/);
   assert.match(mod, /shown=\{compact \? 1 : undefined\}/);
   const home = read("home/customer-workspace.js");
-  assert.match(home, /<RoomOccupancy key=\{"occupancy:"\+siteId\} siteId=\{siteId\} profile=\{profile.key\} trim first\/>/);
+  assert.match(home, /<RoomOccupancy key=\{"occupancy:"\+siteId\} siteId=\{siteId\} profile=\{profile.key\} trim\/>/);
   assert.equal((home.match(/<RoomOccupancy\b/g)||[]).length,1,"one occupancy section");
   assert.match(read("owner/hour-highlights.js"), /const limit = shownCount \|\| SHOWN;/);
 });
@@ -118,25 +116,20 @@ test("Home asks the owner to name cameras that still have the recorder's name", 
   assert.match(read("analytics/studio/page.js"), /cams\.some\(\(x\)=>x\.id===wantCam\)\?wantCam/);
 });
 
-test("staff facts reach the rail and the shared responsive content without a redundant mobile summary", () => {
-  const src = read("home/customer-workspace.js");
-  assert.match(src, /staffFacts&&staffFacts.total>0&&<RailSection label="Staff today"/);
-  assert.match(src, /<Stat label="Seen today" value=\{staffFacts.seen.length\+" of "\+staffFacts.total\}/);
-  assert.match(src, /\{staff&&<StaffToday attendance=\{staff.attendance\} headcount=\{staff.headcount\} coverage=\{currentCoverage\} siteId=\{siteId\}\/>\}/);
-  assert.equal((src.match(/<StaffToday\b/g)||[]).length,1);
-  const component=read("owner/staff-today.js");
-  assert.match(component, /<Section title="Staff today"/);
-  assert.match(component, /note=\{staffLead\(s\)/);
+test("Home does not repeat camera-derived staff attendance in its rail or body", () => {
+  const src=read("home/customer-workspace.js");
+  assert.doesNotMatch(src,/staffFacts|<StaffToday|label="Seen today"/);
+  assert.match(src,/withSite\("\/people\/",siteId\)/);
 });
 
-test("customer Home places urgent work and confirmed management priorities ahead of analytics", () => {
+test("customer Home places urgent work and saved observations ahead of supporting analytics", () => {
   const src=read("home/customer-workspace.js");
   const lead=src.indexOf("<Lead tone={leadTone}");
   const attention=src.indexOf('title="Needs attention"',lead);
   const priorities=src.indexOf('title="Management priorities"',lead);
   const kpi=src.indexOf("<VisualKpis",lead);
   const occupancy=src.indexOf("<RoomOccupancy",lead);
-  assert.ok(lead>=0&&lead<attention&&attention<priorities&&priorities<kpi&&kpi<occupancy);
+  assert.ok(lead>=0&&lead<attention&&attention<src.indexOf('title="What changed"',lead)&&src.indexOf('title="What changed"',lead)<occupancy&&occupancy<priorities&&priorities<kpi);
   assert.match(src,/management\.state==="confirmed"&&<Section title="Management priorities"/);
   assert.match(src,/not measured goal results/);
   assert.match(src,/management\.state==="unconfirmed"&&<Notice/);

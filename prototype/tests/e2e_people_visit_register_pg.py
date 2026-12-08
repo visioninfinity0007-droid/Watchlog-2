@@ -264,6 +264,26 @@ def main():
             c.execute("rollback to savepoint period_delivery")
             c.execute("release savepoint period_delivery")
             print("PASS: period delivery opt-in, no retroactive send, frozen week/leap month, dedupe, scoped claims, receipt fencing, revocation and no ambiguous retry")
+            # Availability is a separate scoped diagnostic, not a substitute for counts.
+            c.execute("savepoint room_availability")
+            c.execute("update sites set timezone='UTC' where id=%s",(site,))
+            c.execute("""insert into site_business_context(site_id,tenant_id,open_time,close_time,overnight,working_days)
+            values(%s,%s,'08:00','19:00',false,array[1,2,3,4,5,6,7])
+            on conflict(site_id) do update set open_time='08:00',close_time='19:00',overnight=false,working_days=array[1,2,3,4,5,6,7]""",(site,t))
+            d=one("select current_date-7")
+            room="select wl_my_room_occupancy_v2(%s,%s)"
+            data=auth(owner,room,site,d)
+            av=data["availability"]
+            assert av["expected_hours"]==11 and av["saved_hours"]==0 and av["qualified_room_hours"]==0
+            assert data["rooms"]==[]
+            auth(other,room,site,d,denied="42501")
+            cid=one("insert into cameras(tenant_id,site_id,channel,name,purpose,is_configured) values(%s,%s,'71','Fixture office','custom',true) returning id",t,site)
+            c.execute("insert into site_review_metrics(tenant_id,site_id,key,label,instruction,camera_ids) values(%s,%s,'people_entered','Entry movements','Only confirmed direction',%s)",(t,site,[cid]))
+            av=auth(owner,room,site,d)["availability"]
+            assert av["eligible_cameras"]>=1 and av["generic_role_cameras"]>=1 and any(m["key"]=="people_entered" for m in av["configured_metrics"])
+            c.execute("rollback to savepoint room_availability")
+            c.execute("release savepoint room_availability")
+            print("PASS: exact scoped room availability, no saved counts, generic camera role and configured metric visibility")
             # Deterministic overnight test: choose a real fixed-offset zone where now is early morning.
             zone=one("select name from pg_timezone_names where name like 'Etc/GMT%%' and extract(hour from now() at time zone name) between 0 and 5 order by name limit 1")
             assert zone

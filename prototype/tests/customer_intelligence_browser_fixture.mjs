@@ -106,11 +106,43 @@ try{
  fixtures.wl_platform_site_quotes=p=>({tenant_id:p.p_tenant,site_id:p.p_site,quotes:[]});
  fixtures.wl_platform_rate_cards={cards:[]};
  fixtures.wl_platform_public_pricing={publication:null,pricing:{available:false}};
+ fixtures.wl_my_saved_report_period=p=>({schema:"saved-report-period-v1",site_id:site,end_date:p.p_end||"2026-11-25",days_requested:p.p_days,saved_days:0,qualified_days:0,completed_scheduled_days:0,days:Array.from({length:p.p_days},(_,i)=>({date:new Date(Date.parse(p.p_end||"2026-11-25")-86400000*i).toISOString().slice(0,10),calendar_state:"unknown",status:"missing",report_id:null,revision:null,measurements:[]}))});
  const visitDate="2026-12-07",visitOld="2026-12-06";
  let visitRows=[],visitClosed=false;
  const visitFixture=p=>{const d=p.p_date||visitDate,isCurrent=d===visitDate;return {schema:"visit-day-v1",site_id:site,date:d,active_date:visitDate,timezone:"Asia/Karachi",calendar_state:"scheduled",calendar_phase:isCurrent?"partial":"completed",calendar_source:"approved_calendar",status:isCurrent?"provisional":visitClosed?"closed":"awaiting_close",can_register:isCurrent,can_close:!isCurrent&&!visitClosed,records:isCurrent?visitRows:[],recorded_visits:isCurrent?visitRows.length:0,open_visits:isCurrent?visitRows.filter(r=>!r.departed_at).length:0,attendance_status:"not_integrated",completeness:visitClosed?"reviewed":null,closed_at:visitClosed?now:null};};
  fixtures.wl_my_visit_day=visitFixture;
- if(process.env.WL_GOAL_REPORT_ONLY==="1"){
+ if(process.env.WL_REPORT_PRIORITY_ONLY==="1"){
+  industry="office";
+  fixtures.wl_my_site_context=sc;
+  fixtures.wl_notifications=[{id:1,kind:"health",severity:"critical",title:"Fixture urgent monitoring issue",body:"Check this location",created_at:now,read:false}];
+  const date="2026-11-25",metric={key:"peak",label:"Reception peak",value:4,unit:"people in one view",denominator:2,denominator_unit:"confirmed hours"};
+  let reviewed=false;
+  fixtures.wl_my_report_snapshot=p=>({report_id:report,revision:2,site_id:site,report_date:p.p_date,payload:{schema:"daily_intelligence.v4",meta:{site_id:site,date:p.p_date},review_completeness:{schema:"review-completeness-v1",status:reviewed?"reviewed":"provisional",expected_hours:11,saved_hours:reviewed?11:0,qualified_hours:reviewed?11:0,expected_quarter_hours:44,complete_quarter_hours:reviewed?44:0},business_measurements:{schema:"business-measurements-v1",site_id:site,date:p.p_date,measurements:reviewed?[metric]:[],coverage:{known:true,coverage_basis:"wall_time",coverage_ratio:1}},incidents:[],site_insights:[],coverage:{coverage_ratio:1},custom_metrics:[{label:"Unqualified count",value:999}]}});
+  fixtures.wl_my_saved_report_period=p=>({schema:"saved-report-period-v1",site_id:site,end_date:date,days_requested:7,saved_days:reviewed?2:1,qualified_days:reviewed?2:0,completed_scheduled_days:7,days:Array.from({length:7},(_,i)=>({date:new Date(Date.parse(date)-86400000*i).toISOString().slice(0,10),calendar_state:"scheduled",status:i===0?(reviewed?"reviewed":"provisional"):reviewed&&i===1?"reviewed":"missing",report_id:i===0?report:reviewed&&i===1?"earlier":null,revision:i===0?2:reviewed&&i===1?1:null,measurements:reviewed&&i<2?[{...metric,value:i?2:4}]:[]}))});
+  fixtures.wl_my_room_occupancy_v2=p=>({schema:"room-occupancy-v2",site_id:site,date:date,timezone:"Asia/Karachi",window:{state:"scheduled",schedule_configured:true},hour_slots:hours,rooms:[],metrics:[],availability:{schema:"room-review-availability-v1",expected_hours:3,saved_hours:0,qualified_room_hours:0,eligible_cameras:5,generic_role_cameras:5,configured_metrics:[{key:"people_entered",label:"People entered the office"},{key:"people_left",label:"People left the office"}]}});
+  await nav("/home/?site="+site,"0 of 11 operating hours");
+  check(await until("0 of 44 operating quarter-hours"),"saved quarter gap");
+  check(await until("No saved hourly observations"),"room reason");
+  check(await until("People entered the office: Not confirmed"),"configured metric not measured");
+  check(await ev('(()=>{const a=document.querySelector("#management-attention"),b=document.querySelector(\'section[aria-label="What changed"]\');return !!(a&&b&&(a.compareDocumentPosition(b)&4))})()'),"urgent precedes saved brief");
+  await capture("home-missing-interpretation");
+  const url="/reports/?view=yesterday&date="+date+"&site="+site;
+  await nav(url,"0 of 11 operating hours");
+  check(await until("100% of scheduled operating time verified"),"monitoring not interpretation");
+  check(await until("0 of 44 operating quarter-hours"),"report precise completeness");
+  check(!await ev('document.body.innerText.includes("Unqualified count")'),"unqualified metric hidden");
+  await capture("report-missing-interpretation");
+  reviewed=true;
+  await nav("/home/?site="+site+"&qa=reviewed","Reception peak ? saved comparison");
+  check(await until("4 people in one view on 2026-11-25; 2 people in one view on 2026-11-24"),"comparable saved pair");
+  await capture("home-reviewed-comparison");
+  reviewed=false;
+  await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await nav("/home/?site="+site+"&qa=mobile","0 of 11 operating hours");await capture("home-mobile");
+  await nav(url+"&qa=mobile","0 of 44 operating quarter-hours");await capture("report-mobile");
+  check(runtimeErrors.length===0,"no runtime exceptions");check(unexpectedRequests.length===0,"all RPCs configured: "+JSON.stringify(unexpectedRequests));check(shots.every(s=>s.width<=s.viewport+1),"no horizontal overflow");
+  await writeFile(join(dir,"audit.json"),JSON.stringify({shots,runtimeErrors,unexpectedRequests},null,2));console.log("REPORT PRIORITY ACCEPTANCE",shots.length,dir);
+ }else if(process.env.WL_GOAL_REPORT_ONLY==="1"){
   industry="office";let mode="below";
   fixtures.wl_my_site_context=sc;
   fixtures.wl_my_report_snapshot=p=>({report_id:report,site_id:site,report_date:p.p_date,payload:{schema:"daily_intelligence.v4",meta:{site_id:site,date:p.p_date},business_measurements:{schema:"business-measurements-v1",site_id:site,date:p.p_date,measurements:[],coverage:{known:false}},management_goals:{schema:"management-goal-report-v1",site_id:mode==="foreign"?"foreign":site,date:p.p_date,status:"saved",goals:[{metric:"register_closed_days",revision:1,target:7,period_days:7,actual:mode==="collecting"?null:mode==="met"?7:0,observed_days:mode==="collecting"?2:7,period_end:p.p_date,status:mode==="collecting"?"collecting":mode==="met"?"met":"below_target"}]}}});
@@ -500,7 +532,7 @@ try{
   check(shots.every(s=>s.width<=s.viewport+1),"no horizontal overflow");
   await writeFile(join(dir,"audit.json"),JSON.stringify({shots,runtimeErrors,unexpectedRequests},null,2));console.log("FEATURE ACCEPTANCE",shots.length,dir);
  }else if(process.env.WL_PRIORITIES_ONLY==="1"){
-  const order='(()=>{const a=document.querySelector("#management-attention"),p=[...document.querySelectorAll("section")].find(x=>x.getAttribute("aria-label")==="Management priorities"),c=[...document.querySelectorAll("[aria-label]")].find(x=>x.getAttribute("aria-label")==="Hourly activity heatmap");return !!(a&&p&&c&&(a.compareDocumentPosition(p)&4)&&(p.compareDocumentPosition(c)&4))})()';
+  const order='(()=>{const a=document.querySelector("#management-attention"),p=[...document.querySelectorAll("section")].find(x=>x.getAttribute("aria-label")==="Management priorities"),c=[...document.querySelectorAll("[aria-label]")].find(x=>x.getAttribute("aria-label")==="Hourly activity heatmap");return !!(a&&p&&c&&(a.compareDocumentPosition(c)&4)&&(c.compareDocumentPosition(p)&4))})()';
   fixtures.wl_notifications=[{id:1,kind:"health",severity:"critical",title:"Fixture urgent monitoring issue",body:"Check this location",created_at:now,read:false}];
   for(industry of Object.keys(purposes)){
     cams[0].purpose=purposes[industry];
@@ -508,7 +540,7 @@ try{
     check(await until("Fixture urgent monitoring issue"),industry+" urgent item visible");
     check(await until("Understand business activity"),industry+" confirmed priorities visible");
     check(await until("Useful daily reports"),industry+" confirmed success criteria visible");
-    check(await ev(order),industry+" attention and priorities precede analytics");
+    check(await ev(order),industry+" attention and observations precede supporting priorities");
     await capture("priority-"+industry+"-desktop");
   }
   industry="office";cams[0].purpose=purposes.office;
@@ -599,7 +631,7 @@ try{
    cams[0].purpose=purposes[industry];
    await nav("/home/?site="+site,labels[industry]);
    check(await until("Understand business activity"),industry+" confirmed management priorities visible");
-   check(await ev('(()=>{const a=document.querySelector("#management-attention"),p=[...document.querySelectorAll("section")].find(x=>x.getAttribute("aria-label")==="Management priorities"),c=[...document.querySelectorAll("[aria-label]")].find(x=>x.getAttribute("aria-label")==="Hourly activity heatmap");return !!(a&&p&&c&&(a.compareDocumentPosition(p)&4)&&(p.compareDocumentPosition(c)&4))})()'),industry+" attention and priorities precede analytics");
+   check(await ev('(()=>{const a=document.querySelector("#management-attention"),p=[...document.querySelectorAll("section")].find(x=>x.getAttribute("aria-label")==="Management priorities"),c=[...document.querySelectorAll("[aria-label]")].find(x=>x.getAttribute("aria-label")==="Hourly activity heatmap");return !!(a&&p&&c&&(a.compareDocumentPosition(c)&4)&&(c.compareDocumentPosition(p)&4))})()'),industry+" attention and observations precede supporting priorities");
 
    if(industry==="restaurant")check(await until("Estimated dining covers"),"restaurant qualified covers");
    if(industry==="school")check(await until("Gate movements during confirmed hours"),"school directional movements");
@@ -627,9 +659,9 @@ try{
  check(await until("0 people in one view"),"saved report preserves confirmed zero");
  check(await until("15 movements"),"saved report preserves frozen value");
  check(await until("75% of scheduled operating time verified"),"calendar coverage shown separately from legacy report window");
- check(await until("Staff observations"),"saved staff aggregate retained");
+ check(!await ev('document.body.innerText.includes("Staff observations")'),"legacy staff observations excluded");
  check(await until("Saved operating observation"),"saved observations retained");
- check(await until("Saved custom count"),"non-duplicate custom metric retained");
+ check(!await ev('document.body.innerText.includes("Saved custom count")'),"unqualified custom count excluded");
  check(await ev('Array.from(document.querySelectorAll("a")).some(a=>a.textContent.includes("Explain this report")&&new URL(a.href).searchParams.get("prompt").includes("2026-11-25")&&new URL(a.href).searchParams.get("site")==="'+site+'")'),"saved report link carries site and exact date");
  await capture("saved-business-measurements");
  fixtures.wl_my_report_snapshot=null;
