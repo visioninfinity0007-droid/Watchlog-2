@@ -240,6 +240,49 @@ def run() -> int:
             cur.execute("release savepoint interval_view_governed")
 
             cur.execute("select set_config('request.jwt.claims',%s,true)",(json.dumps({'role':'service_role'}),))
+            # Fenced interval-only hour, with no image reads and no legacy overwrite.
+            cur.execute("savepoint derived_hour")
+            ip="select wl_interval_hour_inputs(%s,%s)"
+            sp="select wl_save_interval_hour(%s,%s,%s)"
+            assert one(ip,site,daystart)[0]["reason"]=="awaiting_four_saved_intervals"
+            for offset in (30,45):
+                st=one("select %s::timestamptz+make_interval(mins=>%s)",daystart,offset)[0]
+                cur.execute("insert into review_intervals(site_id,tenant_id,interval_start,business_date,status,reviewed_at) values(%s,%s,%s,%s,'unavailable',now())",(site,tenant,st,date))
+            inp=one(ip,site,daystart)[0]
+            step(inp["ok"] and inp["saved_intervals"]==4 and inp["complete_intervals"]==0 and inp["status"]=="partial","four saved interval partitions required; unavailable quarters stay unknown",json.dumps(inp))
+            step(inp["occupancy"][0]["people_max"]==6 and inp["occupancy"][0]["people_avg"]==3.5 and inp["occupancy"][0]["sample_count"]==4 and inp["metrics"][0]["value"] is None,"deterministic weighted occupancy, direction unknown")
+            step(one(sp,site,daystart,"0"*32)[0]["reason"]=="inputs_changed","stale source fence denied")
+            _,denied=as_auth(owner,ip,site,daystart)
+            step("permission denied" in denied,"customer cannot call internal hour inputs")
+            _,denied=as_auth(owner,sp,site,daystart,inp["source_hash"])
+            step("permission denied" in denied,"customer cannot save interval hour")
+            cur.execute("savepoint conflict_hour")
+            assert one("select wl_review_claim_hour(%s,%s)",site,daystart)[0]["ok"]
+            step(one(sp,site,daystart,inp["source_hash"])[0]["reason"]=="existing_hour_claim","existing claim prevents competing writer")
+            cur.execute("rollback to savepoint conflict_hour")
+            cur.execute("release savepoint conflict_hour")
+            cur.execute("savepoint conflict_legacy")
+            cur.execute("insert into chatgpt_hourly_reviews(tenant_id,site_id,hour_start,summary) values(%s,%s,%s,'Existing recording review.')",(tenant,site,daystart))
+            step(one(sp,site,daystart,inp["source_hash"])[0]["reason"]=="existing_hour_review","existing legacy review preserved")
+            cur.execute("rollback to savepoint conflict_legacy")
+            cur.execute("release savepoint conflict_legacy")
+            saved=one(sp,site,daystart,inp["source_hash"])[0]
+            replay=one(sp,site,daystart,inp["source_hash"])[0]
+            step(saved["ok"] and replay["already_saved"] and saved["id"]==replay["id"],"interval-derived hourly receipt persisted exactly once")
+            step(not one("select wl_review_claim_hour(%s,%s)",site,daystart)[0]["ok"],"ordinary hourly claim cannot overwrite interval-derived hour")
+            step("immutable" in err("update chatgpt_hourly_reviews set summary='Changed' where id=%s",saved["id"]),"legacy update path cannot replace derived receipt")
+            cur.execute("savepoint input_change")
+            cur.execute("update review_intervals set reviewed_at=reviewed_at+interval '1 second' where site_id=%s and interval_start=%s",(site,daystart))
+            changed=one(ip,site,daystart)[0]
+            step(changed["source_hash"]!=inp["source_hash"] and one(sp,site,daystart,changed["source_hash"])[0]["reason"]=="existing_receipt_changed_inputs","late revision cannot silently replace frozen hour")
+            cur.execute("rollback to savepoint input_change")
+            cur.execute("release savepoint input_change")
+            cur.execute("select set_config('request.jwt.claims',%s,true)",(json.dumps({'role':'service_role'}),))
+            derived_day=one("select wl_review_day_v2(%s,%s)",site,date)[0]["report"]
+            step(derived_day["review_completeness"]["saved_hours"]==1 and derived_day["review_completeness"]["qualified_hours"]==0,"daily compiler consumes saved hour without false qualification")
+            step(any(x["key"].startswith("view_peak:") and x["value"]==6 for x in derived_day["business_measurements"]["measurements"]),"derived hour contributes to daily peak")
+            cur.execute("rollback to savepoint derived_hour")
+            cur.execute("release savepoint derived_hour")
             daily=one("select wl_review_day_v2(%s,%s)",site,date)[0]
             frozen=daily["report"]["business_measurements"]
             step(any(x["key"].startswith("view_sample_avg:") and x["value"]==3.5 and x["denominator"]==4 for x in frozen["measurements"]),"interval measurement frozen in canonical report")

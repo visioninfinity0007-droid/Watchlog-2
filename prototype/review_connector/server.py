@@ -345,6 +345,42 @@ async def get_intervals(site_id: str, from_utc: str, to_utc: str) -> list:
     return await _call("select public.wl_review_interval_status(%s::uuid,%s::timestamptz,%s::timestamptz)",site_id,from_utc,to_utc)
 
 
+# Opt-in legacy compatibility bridge. The operator must explicitly confirm
+# competing writers are paused before any save. No scheduler is installed here.
+def _interval_hour_enabled(site_id: str, write: bool = False):
+    allowed = {v.strip() for v in os.environ.get("WL_INTERVAL_HOUR_SITE_IDS", "").split(",") if v.strip()}
+    wl36_sites = {v.strip() for v in os.environ.get("WL36_PILOT_SITE_IDS", "").split(",") if v.strip()}
+    if os.environ.get("WL_INTERVAL_HOUR_ENABLED") != "1" or site_id not in allowed:
+        raise ValueError("Interval hour bridge disabled for this site")
+    if os.environ.get("WL36_SHADOW_ENABLED") == "1" and site_id in wl36_sites:
+        raise ValueError("Use the governed WL36 pilot instead")
+    if write and os.environ.get("WL_INTERVAL_HOUR_WRITER_PAUSED") != "1":
+        raise ValueError("Competing hourly writer pause not confirmed")
+
+
+@mcp.tool(annotations=READ)
+async def get_interval_hour_inputs(site_id: str, hour_start_utc: str) -> dict:
+    """Opt-in pilot only. Compute a provisional hour from four saved quarter-hour
+    records, not footage. Returns an exact source fence, qualified sample counts
+    and unknown configured metrics. Do not claim or retrieve hourly images."""
+    _interval_hour_enabled(site_id)
+    result = await _call("select public.wl_interval_hour_inputs(%s::uuid,%s::timestamptz)", site_id, hour_start_utc)
+    if not isinstance(result, dict):
+        raise ValueError("Interval inputs unavailable")
+    # The server uses evidence IDs internally; callers only need the source fence.
+    return {k: ([{a:b for a,b in o.items() if a != "event_ids"} for o in v] if k in ("occupancy","metrics") else v)
+            for k,v in result.items() if k != "stills_reviewed"}
+
+
+@mcp.tool(annotations=WRITE)
+async def save_interval_hour(site_id: str, hour_start_utc: str, source_hash: str) -> dict:
+    """Opt-in pilot only; save the exact server-derived provisional hour once.
+    Requires a fresh matching source fence and no conflicting legacy review or
+    claim. No model-supplied counts, image retrieval, or publication."""
+    _interval_hour_enabled(site_id, write=True)
+    return await _call("select public.wl_save_interval_hour(%s::uuid,%s::timestamptz,%s)", site_id, hour_start_utc, source_hash)
+
+
 @mcp.tool(annotations=READ)
 async def get_hour(site_id: str, hour_start_utc: str, max_stills_per_camera: int = 4,
                    cameras: list[str] | None = None, camera_ids: list[str] | None = None) -> dict:
