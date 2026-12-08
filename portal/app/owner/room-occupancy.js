@@ -10,6 +10,7 @@ import { ActivityVisual } from "./dashboard-visuals";
 import {withSite} from "../site-context";
 import { industryMetrics } from "./industry-measurements.mjs";
 import {roomReviewExplanation,configuredMetricStatus} from "./review-availability.mjs";
+import SavedIntervalPanel from "./saved-interval-panel";
 
 function hourLabel(h) {
   const n = ((Number(h) % 24) + 24) % 24;
@@ -110,9 +111,11 @@ export default function RoomOccupancy({ siteId, date, title, first, trim, profil
   const explanation=roomReviewExplanation(data), configured=configuredMetricStatus(data);
   const availability=<>{explanation&&<p>{explanation}</p>}{data?.availability?.generic_role_cameras>0&&<p>Some camera areas do not yet have a specific business role. <a href={withSite("/analytics/studio/",siteId)}>Review camera roles</a>.</p>}{configured.some(m=>!m.confirmed)&&<div className="ow-rows"><b>Configured measures not confirmed</b>{configured.filter(m=>!m.confirmed).map(m=><p key={m.key}>{m.label}: Not confirmed</p>)}</div>}</>;
 
+  const intervalPanel=data?.availability?.schema==="room-review-availability-v1"&&data?.window?.state==="scheduled"&&!rooms.length
+    ? <SavedIntervalPanel key={siteId+":"+data.date} siteId={siteId} date={data.date}/> : null;
   if (!data || (!rooms.length && !metrics.length) || !cols.length) {
     return <Section first={first} title={heading}>
-      <Empty title={data ? "Room counts are not available for this day." : "Room counts could not be loaded."}>A missing count does not mean the room was empty. {explanation?null:"The reason could not be verified from the returned data."} <a href={withSite("/site-health/",siteId)}>Check monitoring</a>.</Empty>{availability}
+      <Empty title={data ? "Room counts are not available for this day." : "Room counts could not be loaded."}>A missing count does not mean the room was empty. {explanation?null:"The reason could not be verified from the returned data."} <a href={withSite("/site-health/",siteId)}>Check monitoring</a>.</Empty>{availability}{intervalPanel}
     </Section>;
   }
   // 0182: an hour counts as counted only when its review recorded rooms (older reviews did not),
@@ -122,7 +125,7 @@ export default function RoomOccupancy({ siteId, date, title, first, trim, profil
   const cell = { padding: "6px 4px", textAlign: "center", fontVariantNumeric: "tabular-nums", minWidth: 34, borderRadius: 4 };
   return <Section first={first} title={heading}
     note={(data.date||"")+" · "+(data.window?.schedule_configured?"business-day hours":"calendar-day hours (schedule not configured)")+" · "+(data.timezone||"site time")+". Peak people seen in each camera view, not unique people or combined room totals. A dash means the count is not confirmed."}>
-    {availability}
+    {availability}{intervalPanel}
     <ActivityVisual key={requestKey} data={data} profile={profile}/>
     {profile&&<Metrics items={industryMetrics(profile, data)}/>}
     {["school","retail"].includes(profile)&&metrics.some(m=>["people_entered","people_left"].includes(m.key))&&<div style={{marginTop:16,marginBottom:16}}>

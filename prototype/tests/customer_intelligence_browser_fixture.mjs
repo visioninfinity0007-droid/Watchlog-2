@@ -111,7 +111,21 @@ try{
  let visitRows=[],visitClosed=false;
  const visitFixture=p=>{const d=p.p_date||visitDate,isCurrent=d===visitDate;return {schema:"visit-day-v1",site_id:site,date:d,active_date:visitDate,timezone:"Asia/Karachi",calendar_state:"scheduled",calendar_phase:isCurrent?"partial":"completed",calendar_source:"approved_calendar",status:isCurrent?"provisional":visitClosed?"closed":"awaiting_close",can_register:isCurrent,can_close:!isCurrent&&!visitClosed,records:isCurrent?visitRows:[],recorded_visits:isCurrent?visitRows.length:0,open_visits:isCurrent?visitRows.filter(r=>!r.departed_at).length:0,attendance_status:"not_integrated",completeness:visitClosed?"reviewed":null,closed_at:visitClosed?now:null};};
  fixtures.wl_my_visit_day=visitFixture;
- if(process.env.WL_REPORT_PRIORITY_ONLY==="1"){
+ if(process.env.WL_INTERVAL_VIEWS_ONLY==="1"){
+  industry="office";let mode="missing";
+  const date="2026-11-25";
+  fixtures.wl_my_site_context=sc;
+  fixtures.wl_my_room_occupancy_v2=p=>({schema:"room-occupancy-v2",site_id:site,date,timezone:"Asia/Karachi",window:{state:"scheduled",schedule_configured:true},hour_slots:hours,rooms:[],metrics:[],availability:{schema:"room-review-availability-v1",expected_hours:3,saved_hours:0,qualified_room_hours:0,eligible_cameras:5,generic_role_cameras:5,configured_metrics:[{key:"people_entered",label:"Entry movements"}]}});
+  fixtures.wl_my_saved_interval_views=p=>{check(p.p_site===site&&p.p_date===date,"exact scoped interval read");return {schema:"saved-interval-views-v1",site_id:mode==="foreign"?"foreign":site,date,status:mode==="governed"?"governed_source_required":"available",expected_intervals:12,saved_intervals:mode==="missing"?0:2,complete_intervals:0,views:mode==="missing"||mode==="governed"?[]:[{camera_id:"77777777-7777-4777-8777-777777777777",label:"Fixture office area",peak:6,sample_average:3.5,sample_count:4,represented_intervals:2}]};};
+  const url="/home/?site="+site;
+  await nav(url,"No qualified camera observations were saved");await capture("interval-missing");
+  mode="saved";await nav(url+"&qa=saved","Peak seen at once: 6");check(await until("4 qualified observations across 2 quarter-hours"),"actual sample denominator");check(await until("2 of 12 completed operating quarter-hours"),"partial coverage");check(await until("Entry movements: Not confirmed"),"directional metric remains unknown");await capture("interval-saved");
+  mode="foreign";await nav(url+"&qa=foreign","Saved interval observations could not be verified");check(!await ev('document.body.innerText.includes("Peak seen at once: 6")'),"foreign suppressed");await capture("interval-foreign");
+  mode="governed";await nav(url+"&qa=governed","Requires an approved governed reporting source");await capture("interval-governed");
+  mode="saved";await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});await nav(url+"&qa=mobile","4 qualified observations across 2 quarter-hours");await capture("interval-mobile");
+  check(runtimeErrors.length===0,"no runtime exceptions");check(unexpectedRequests.length===0,"all RPCs configured: "+JSON.stringify(unexpectedRequests));check(shots.every(s=>s.width<=s.viewport+1),"no horizontal overflow");
+  await writeFile(join(dir,"audit.json"),JSON.stringify({shots,runtimeErrors,unexpectedRequests},null,2));console.log("INTERVAL VIEW ACCEPTANCE",shots.length,dir);
+ }else if(process.env.WL_REPORT_PRIORITY_ONLY==="1"){
   industry="office";
   fixtures.wl_my_site_context=sc;
   fixtures.wl_notifications=[{id:1,kind:"health",severity:"critical",title:"Fixture urgent monitoring issue",body:"Check this location",created_at:now,read:false}];
@@ -119,6 +133,7 @@ try{
   let reviewed=false;
   fixtures.wl_my_report_snapshot=p=>({report_id:report,revision:2,site_id:site,report_date:p.p_date,payload:{schema:"daily_intelligence.v4",meta:{site_id:site,date:p.p_date},review_completeness:{schema:"review-completeness-v1",status:reviewed?"reviewed":"provisional",expected_hours:11,saved_hours:reviewed?11:0,qualified_hours:reviewed?11:0,expected_quarter_hours:44,complete_quarter_hours:reviewed?44:0},business_measurements:{schema:"business-measurements-v1",site_id:site,date:p.p_date,measurements:reviewed?[metric]:[],coverage:{known:true,coverage_basis:"wall_time",coverage_ratio:1}},incidents:[],site_insights:[],coverage:{coverage_ratio:1},custom_metrics:[{label:"Unqualified count",value:999}]}});
   fixtures.wl_my_saved_report_period=p=>({schema:"saved-report-period-v1",site_id:site,end_date:date,days_requested:7,saved_days:reviewed?2:1,qualified_days:reviewed?2:0,completed_scheduled_days:7,days:Array.from({length:7},(_,i)=>({date:new Date(Date.parse(date)-86400000*i).toISOString().slice(0,10),calendar_state:"scheduled",status:i===0?(reviewed?"reviewed":"provisional"):reviewed&&i===1?"reviewed":"missing",report_id:i===0?report:reviewed&&i===1?"earlier":null,revision:i===0?2:reviewed&&i===1?1:null,measurements:reviewed&&i<2?[{...metric,value:i?2:4}]:[]}))});
+  fixtures.wl_my_saved_interval_views=p=>({schema:"saved-interval-views-v1",site_id:site,date:p.p_date,status:"available",expected_intervals:12,saved_intervals:0,complete_intervals:0,views:[]});
   fixtures.wl_my_room_occupancy_v2=p=>({schema:"room-occupancy-v2",site_id:site,date:date,timezone:"Asia/Karachi",window:{state:"scheduled",schedule_configured:true},hour_slots:hours,rooms:[],metrics:[],availability:{schema:"room-review-availability-v1",expected_hours:3,saved_hours:0,qualified_room_hours:0,eligible_cameras:5,generic_role_cameras:5,configured_metrics:[{key:"people_entered",label:"People entered the office"},{key:"people_left",label:"People left the office"}]}});
   await nav("/home/?site="+site,"0 of 11 operating hours");
   check(await until("0 of 44 operating quarter-hours"),"saved quarter gap");

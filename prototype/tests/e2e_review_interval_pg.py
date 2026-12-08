@@ -216,6 +216,30 @@ def run() -> int:
             cur.execute("select set_config('request.jwt.claims',%s,true)",(json.dumps({'role':'service_role'}),))
             avg=one("select wl_review_interval_business_measurements(%s,%s)",site,date)[0]
             step(avg[0]["peak"]==6 and avg[0]["sample_average"]==3.5 and avg[0]["sample_count"]==4,"non-overlapping interval weighted average and peak",json.dumps(avg))
+            # Same persisted samples must reach the current tenant room view without rescanning.
+            read="select wl_my_saved_interval_views(%s,%s)"
+            row,msg=as_auth(owner,read,site,date)
+            assert row,msg
+            view=row[0]
+            step(view["status"]=="available" and view["expected_intervals"]==8 and view["saved_intervals"]==2 and view["complete_intervals"]==0,"interval view distinguishes saved partial samples from complete quarters",json.dumps(view))
+            step(len(view["views"])==1 and view["views"][0]["peak"]==6 and view["views"][0]["sample_average"]==3.5 and view["views"][0]["sample_count"]==4 and view["views"][0]["represented_intervals"]==2,"same scoped sample peak, average and denominator reach Home")
+            step("event_ids" not in json.dumps(view),"no evidence identifiers exposed to tenant")
+            _,denied=as_auth(owner,read,"11111111-1111-4111-8111-111111111111",date)
+            step("not authorized" in denied.lower() or "permission" in denied.lower(),"foreign site rejected",denied)
+            cur.execute("savepoint interval_view_exclusion")
+            cur.execute("update cameras set image_review_excluded=true where id=%s",(cams["1"],))
+            excluded,msg=as_auth(owner,read,site,date)
+            step(excluded[0]["views"]==[],"excluded camera cannot appear in new projection")
+            cur.execute("rollback to savepoint interval_view_exclusion")
+            cur.execute("release savepoint interval_view_exclusion")
+            cur.execute("savepoint interval_view_governed")
+            cur.execute("insert into camera_feature_entitlement_sites(site_id) values(%s)",(site,))
+            blocked,msg=as_auth(owner,read,site,date)
+            step(blocked[0]["status"]=="governed_source_required" and blocked[0]["views"]==[],"managed site cannot bypass governed release through legacy interval view")
+            cur.execute("rollback to savepoint interval_view_governed")
+            cur.execute("release savepoint interval_view_governed")
+
+            cur.execute("select set_config('request.jwt.claims',%s,true)",(json.dumps({'role':'service_role'}),))
             daily=one("select wl_review_day_v2(%s,%s)",site,date)[0]
             frozen=daily["report"]["business_measurements"]
             step(any(x["key"].startswith("view_sample_avg:") and x["value"]==3.5 and x["denominator"]==4 for x in frozen["measurements"]),"interval measurement frozen in canonical report")
