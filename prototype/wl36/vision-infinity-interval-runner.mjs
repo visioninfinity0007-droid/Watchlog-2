@@ -52,15 +52,22 @@ export function createDispatchClient({baseUrl,bearer,fetchImpl=fetch}){
 }
 export async function tick({now=new Date().toISOString(),stage="interval",allow=[],stateDir,mode="disabled",nativeWriterPaused=false,operatorApproved=false,adapter}){
  if(mode==="disabled")return {status:"disabled",results:[]};
- if(!["interval","hour","day"].includes(stage)||!["synthetic","approved_pilot"].includes(mode))throw Error("Unknown mode or stage");
+ if(!["interval","hour","day"].includes(stage)||!["synthetic","approved_pilot","operator_handoff"].includes(mode))throw Error("Unknown mode or stage");
  if(mode==="approved_pilot"&&(!nativeWriterPaused||!operatorApproved||adapter?.kind!=="authorized_regular_chat"))return {status:"blocked_dual_writer_or_approval",results:[]};
  if(mode==="synthetic"&&adapter?.kind!=="synthetic")throw Error("Synthetic adapter required");
+ if(mode==="operator_handoff"&&(!nativeWriterPaused||!operatorApproved||adapter?.kind!=="operator_prompt_handoff"))return {status:"blocked_dual_writer_or_approval",results:[]};
  if(!Array.isArray(allow)||allow.length<1||allow.length>5||!allow.every(x=>id(x.siteId)&&id(x.tenantId))||new Set(allow.map(x=>x.siteId)).size!==allow.length)throw Error("Explicit tenant/site allowlist required");
  await mkdir(stateDir,{recursive:true});
  let lock;const lockPath=join(stateDir,"runner.lock");
  try{lock=await open(lockPath,"wx")}catch(e){if(e.code==="EEXIST")return {status:"busy",results:[]};throw e}
  const results=[];
  try{
+  if(mode==="operator_handoff"){
+   const pending=await adapter.pending();
+   if(pending&&!allow.some(x=>x.siteId===pending.job.siteId&&x.tenantId===pending.job.tenantId))return {status:"pending_scope_unverified",results:[]};
+   const result=await adapter.reconcile();
+   if(result.status==="awaiting_receipt")return {status:"awaiting_operator_receipt",results:[]};
+  }
   const plan=await adapter.plan(stage);
   if(plan?.ok!==true||plan.shadow!==true||plan.promptVersion!==VERSION||!Array.isArray(plan.jobs)||plan.jobs.length>allow.length+2||!plan.jobs.every(j=>validJob(j,stage,now,allow))||new Set(plan.jobs.map(key)).size!==plan.jobs.length)return {status:"invalid_or_out_of_scope_plan",results};
   // Server orders fresh jobs first, then at most two oldest recovery jobs.
@@ -81,6 +88,7 @@ export async function tick({now=new Date().toISOString(),stage="interval",allow=
    try{
     const result=await adapter.submit({job:j,prompt:jobPrompt(j)});
     if(result?.status==="not_sent"){await saveState(file,{job,status:"not_sent",attempts});results.push({...job,status:"not_sent"});continue}
+    if(result?.status==="awaiting_operator"){results.push({...job,status:"awaiting_operator"});break;}
     const receipt=await adapter.readSaved(j);
     if(receiptState(receipt,j)==="saved"){await saveState(file,{job,status:"saved",receiptId:receipt.receiptId,revision:receipt.revision,reviewStatus:receipt.reviewStatus,attempts});results.push({...job,status:"saved",receiptId:receipt.receiptId});}
     else results.push({...job,status:"awaiting_authoritative_receipt"});
