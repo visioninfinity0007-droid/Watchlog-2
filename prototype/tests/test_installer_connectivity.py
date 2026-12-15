@@ -127,14 +127,14 @@ class ConnectBeforeVerifyTests(unittest.TestCase):
                          "blocking the GUI thread freezes the window; finalize_install "
                          "already starts the agent on the worker thread")
 
-    def test_it_runs_after_the_heartbeat_proves_the_site_but_before_optional_work(self):
+    def test_it_runs_after_the_final_heartbeat_without_recorder_push(self):
         body = self._finalize_body()
-        beat = body.find("core.heartbeat(")
+        beat = body.rfind("core.heartbeat(")
         start = body.find("ensure_background_agent(")
         push = body.find("provision_recorder_push(")
         self.assertNotEqual(-1, beat)
         self.assertLess(beat, start, "start the agent only once the site is proven reachable")
-        self.assertLess(start, push, "start the agent before any optional recorder work")
+        self.assertEqual(push, -1, "recorder push must stay outside first-run setup")
 
     def test_the_outcome_is_logged(self):
         """A silent fail-open layer is one nobody can debug — 0.4.7 shipped exactly that."""
@@ -199,30 +199,27 @@ class ReadyScreenTellsTheTruthTests(unittest.TestCase):
         self.assertIn("_background_line", self.GUI,
                       "the green screen must say whether the BACKGROUND agent is reporting")
 
-    def test_an_agent_that_is_not_running_is_not_presented_as_fine(self):
-        body = self.GUI[self.GUI.find("def _background_line"):][:1200]
-        self.assertIn("NOT running", body)
-        self.assertIn("will not", body)
+    def test_unconfirmed_start_never_claims_a_connection(self):
+        self.assertIn("backend.background_status_line(", self.GUI)
+        for proof in ({}, {"proven": False}, {"proven": "false"}, {"proven": None}):
+            line = sb.background_status_line({"started": True, **proof})
+            self.assertIn("not yet confirmed", line)
+            self.assertNotIn("reached WatchLog", line)
 
-    def test_it_does_not_claim_reporting_it_cannot_verify(self):
-        """0.4.8 claimed/denied "reporting" from a local log the PowerShell redirection
-        does not write promptly, and wrongly failed a healthy agent. Only claim what
-        register-service.ps1 actually verified: the service is running."""
-        body = self.GUI[self.GUI.find("def _background_line"):][:1200]
-        ok = body[body.find("if info.get(\"started\")"):][:220]
-        self.assertNotIn("reporting", ok,
-                         "the success line must not assert reporting; it is not verified here")
+    def test_failed_start_gives_a_recovery_action(self):
+        for info in ({}, {"started": False, "proven": True}, {"started": "false"}):
+            line = sb.background_status_line(info)
+            self.assertIn("retry setup", line)
+            self.assertNotIn("reached WatchLog", line)
+
+    def test_explicit_readiness_confirms_connection_only(self):
+        line = sb.background_status_line({"started": True, "proven": True})
+        self.assertIn("reached WatchLog", line)
+        self.assertNotIn("reporting", line)
+
 
 class PostConnectPhaseIsBoundedTests(unittest.TestCase):
-    """The structural guarantee, and the reason it exists.
-
-    Four separate hangs shipped in the stretch of setup that runs AFTER the site is
-    connected: the acceptance suite (0.4.5), a pipe deadlock (0.4.7), a blocked GUI
-    thread (0.4.7), and an ini lock (0.4.9). Fixing them one at a time kept failing
-    because the defect is the SHAPE -- optional work was allowed to pin the wizard
-    forever. A total budget makes "setup always reaches a final screen" a property of
-    the design instead of something that has to be got right in four places.
-    """
+    """After the final heartbeat only bounded startup belongs on the critical path."""
 
     BACKEND = (ROOT / "agent" / "setup_backend.py").read_text(encoding="utf-8")
 
@@ -231,22 +228,20 @@ class PostConnectPhaseIsBoundedTests(unittest.TestCase):
         cut = body.find(chr(10) + "def ", 1)
         return body[:cut] if cut != -1 else body
 
-    def test_there_is_a_total_budget_for_optional_work(self):
-        self.assertIn("POST_CONNECT_BUDGET_SECONDS", self.BACKEND)
-        self.assertIn("optional_deadline", self._finalize_body())
+    def test_readiness_wait_is_bounded(self):
+        self.assertGreaterEqual(sb.BACKGROUND_READY_TIMEOUT_SECONDS, 60)
+        self.assertLessEqual(sb.BACKGROUND_READY_TIMEOUT_SECONDS, 300)
+        self.assertRegex(self._finalize_body(),
+                         r"ensure_background_agent\(timeout=BACKGROUND_READY_TIMEOUT_SECONDS,\s*require_readiness=True\)")
 
-    def test_the_budget_is_generous_but_finite(self):
-        import setup_backend as backend
-        self.assertGreaterEqual(backend.POST_CONNECT_BUDGET_SECONDS, 60,
-                                "too tight: normal slow sites would be cut short")
-        self.assertLessEqual(backend.POST_CONNECT_BUDGET_SECONDS, 300,
-                             "too loose: a customer stares at a spinner that long")
-
-    def test_every_optional_step_draws_from_the_shared_deadline(self):
-        body = self._finalize_body()
-        after = body[body.find("optional_deadline"):]
-        self.assertIn("_remaining(", after,
-                      "optional steps must be capped by the remaining budget, not their own")
+    def test_no_optional_network_or_acceptance_work_after_final_heartbeat(self):
+        import ast
+        calls = [n for n in ast.walk(ast.parse(self._finalize_body())) if isinstance(n, ast.Call)]
+        last_beat = max(n.lineno for n in calls if ast.unparse(n.func) == "core.heartbeat")
+        later = {ast.unparse(n.func) for n in calls if n.lineno > last_beat}
+        self.assertIn("ensure_background_agent", later)
+        self.assertFalse(later & {"provision_recorder_push", "cloud.call", "run_acceptance",
+                                 "confirm_background_agent", "subprocess.run", "time.sleep"})
 
     def test_clearing_the_enrollment_code_cannot_fail_the_install(self):
         """The background agent now holds watchlog.ini open, so the atomic rewrite can
