@@ -85,3 +85,24 @@ test("unsettled, duplicated, malformed and oversized plans fail closed",()=>fixt
   assert.equal((await tick(opts(dir,f.adapter))).status,"invalid_or_out_of_scope_plan");assert.equal(f.calls.submit,0);
  }
 }));
+
+test("dispatcher aliases and conflicting revisions cannot submit a period twice",()=>fixture(async dir=>{
+ for(const duplicate of [
+  {...job,startUtc:start.replace(".000Z","Z")},
+  {...job,afterReceiptId:receiptId},
+  {...job,configVersion:"4"}
+ ]){
+  const f=fake({plan:async()=>({ok:true,shadow:true,promptVersion:version,jobs:[job,duplicate]})});
+  assert.equal((await tick(opts(dir,f.adapter))).status,"invalid_or_out_of_scope_plan");
+  assert.equal(f.calls.read,0);
+  assert.equal(f.calls.submit,0);
+ }
+}));
+test("a timestamp alias cannot bypass an unresolved submission on a later tick",()=>fixture(async dir=>{
+ const f=fake({readSaved:async()=>({found:false})});
+ await tick(opts(dir,f.adapter));
+ assert.equal(f.calls.submit,1);
+ f.adapter.plan=async()=>({ok:true,shadow:true,promptVersion:version,jobs:[{...job,endUtc:job.endUtc.replace(".000Z","Z")}]});
+ assert.equal((await tick(opts(dir,f.adapter))).status,"invalid_or_out_of_scope_plan");
+ assert.equal(f.calls.submit,1);
+}));

@@ -5,7 +5,12 @@ import {mkdir,open,readFile,rename,unlink,writeFile} from "node:fs/promises";
 import {join} from "node:path";
 const SLOT=900000,HOUR=3600000,VERSION="wl36-v1-candidate",MAX_ATTEMPTS=2;
 const id=v=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
-const utc=v=>typeof v==="string"&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(v)&&Number.isFinite(Date.parse(v));
+// Match the connector's _wl36_utc exactly. Alternate spellings must never
+// create a second on-disk submission key for an unresolved period.
+const utc=v=>typeof v==="string"&&v.length===24&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString()===v;
+// A plan may request a revision instead of the fresh job, never both.
+// Keep the persistent key revision-specific for subsequent plans.
+const periodKey=j=>JSON.stringify([j.tenantId,j.siteId,j.stage,j.stage==="day"?j.businessDate:j.startUtc]);
 const date=v=>typeof v==="string"&&/^\d{4}-\d\d-\d\d$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v+"T00:00:00Z").toISOString().slice(0,10)===v;
 const token=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v);
 export function lastCompletedInterval(now,settleMinutes=5){
@@ -69,7 +74,7 @@ export async function tick({now=new Date().toISOString(),stage="interval",allow=
    if(result.status==="awaiting_receipt")return {status:"awaiting_operator_receipt",results:[]};
   }
   const plan=await adapter.plan(stage);
-  if(plan?.ok!==true||plan.shadow!==true||plan.promptVersion!==VERSION||!Array.isArray(plan.jobs)||plan.jobs.length>allow.length+2||!plan.jobs.every(j=>validJob(j,stage,now,allow))||new Set(plan.jobs.map(key)).size!==plan.jobs.length)return {status:"invalid_or_out_of_scope_plan",results};
+  if(plan?.ok!==true||plan.shadow!==true||plan.promptVersion!==VERSION||!Array.isArray(plan.jobs)||plan.jobs.length>allow.length+2||!plan.jobs.every(j=>validJob(j,stage,now,allow))||new Set(plan.jobs.map(periodKey)).size!==plan.jobs.length)return {status:"invalid_or_out_of_scope_plan",results};
   // Server orders fresh jobs first, then at most two oldest recovery jobs.
   for(const j of plan.jobs){
    const job={siteId:j.siteId,stage:j.stage,startUtc:j.startUtc,businessDate:j.businessDate};
