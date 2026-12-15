@@ -1,4 +1,5 @@
 "use client";
+import {reportGroupKey} from "./report-notice.mjs";
 
 // Home "Needs attention": one 24-hour strip and the list under it, linked both ways.
 // - Working hours are a shaded band, so anything outside them stands out.
@@ -238,7 +239,7 @@ export function AttentionStrip({items,now,tz,hours,pinnedKey,onPick}){
 export function groupRepeats(list){
   const map=new Map(),out=[];
   for(const x of list||[]){
-    const k=String(x.kind)+"|"+String(x.title||"").trim().toLowerCase()+"|"+levelOf(x);
+    const k=reportGroupKey(x)||String(x.kind)+"|"+String(x.title||"").trim().toLowerCase()+"|"+levelOf(x);
     let g=map.get(k);
     if(!g){g={key:k,items:[]};map.set(k,g);out.push(g)}
     g.items.push(x);
