@@ -59,13 +59,13 @@ jobs:
           python prototype/supabase/apply_migrations.py
           python prototype/supabase/apply_migrations.py --status
           psql -h 127.0.0.1 -p 55439 -U wl36_test -d wl36_combined -v ON_ERROR_STOP=1 <<'SQL'
-          DO $
+          DO $verify$
           BEGIN
             IF NOT EXISTS (SELECT 1 FROM public.schema_migrations WHERE filename='0319_review_site_window.sql')
               OR has_function_privilege('authenticated','public.wl_review_sites()','execute')
               OR NOT has_function_privilege('watchlog_reviewer','public.wl_review_sites()','execute')
             THEN RAISE EXCEPTION 'Review upgrade or role boundary missing'; END IF;
-          END $;
+          END $verify$;
           SET ROLE watchlog_reviewer;
           SELECT jsonb_array_length(public.wl_review_sites());
           SQL
