@@ -397,7 +397,7 @@ export default function CustomerHome(){
         <Row title="Latest saved business-day report" body={brief.date?reportDayLabel(brief.date):"No verified completed report is available yet."}/>
         {brief.explanation.map((line,i)=><p key={i}>{line}</p>)}
         {brief.rows.map((r,i)=><Row key={i} title={r.label} body={r.value+" "+r.unit+" ("+r.denominator+" "+r.denominator_unit+")"}/>)}
-        {brief.pairs.map((r,i)=><Row key={"pair"+i} title={r.label+" ? saved comparison"} body={r.current+" "+r.unit+" on "+brief.date+"; "+r.previous+" "+r.unit+" on "+brief.previousDate+" ("+r.denominator+" "+r.denominator_unit+" each)."}/>)}
+        {brief.pairs.map((r,i)=><Row key={"pair"+i} title={r.label+" — saved comparison"} body={r.current+" "+r.unit+" on "+brief.date+"; "+r.previous+" "+r.unit+" on "+brief.previousDate+" ("+r.denominator+" "+r.denominator_unit+" each)."}/>)}
         {!brief.pairs.length&&<p>Change versus the preceding operating day is not verified.</p>}
       </Section>
       <RoomOccupancy key={"occupancy:"+siteId} siteId={siteId} profile={profile.key} trim/>
@@ -409,6 +409,7 @@ export default function CustomerHome(){
         </div>
       </Section>}
       {management.state==="unconfirmed"&&<Notice>Tell WatchLog about your business so setup reflects your priorities. <a href={withSite("/business-profile/",siteId)}>Complete business profile</a>.</Notice>}
+      {restaurantComposer&&siteId&&<RestaurantSessions key={siteId} siteId={siteId}/>}
       <details><summary>Monitoring and supporting analytics</summary>
       <VisualKpis items={[
         {label:"Monitoring coverage",value:coverage===null?null:coverage+"%",note:coverage===null?"No verified coverage record yet":coverageScope,tone:"teal",href:withSite("/site-health/",siteId)},
@@ -416,9 +417,6 @@ export default function CustomerHome(){
         {label:"Items awaiting review",value:attentionKnown?attention.length:null,note:attentionKnown?urgent.length+" urgent in the current list":"Attention list unavailable",tone:"amber",href:withSite("/notifications/",siteId)},
         {label:"Latest completed report",value:latestReportDate?reportDayLabel(latestReportDate):null,note:latestReportDate?"Open the stored business-day report":"No published report date returned",href:reportHref}
       ]}/>
-      {restaurantComposer&&siteId&&<RestaurantSessions siteId={siteId}/>}
-
-
       <Row title="Staff attendance" body="Use approved attendance records, not camera sightings." action={<a href={withSite("/people/",siteId)}>People</a>}/>
 
       <WarehouseSourceHealth key={"warehouse:"+siteId} siteId={siteId} profile={profile.key} timezone={site?.timezone}/>
