@@ -40,7 +40,11 @@ def check() -> None:
     assert 'rpc("wl_upsert_monitoring_rule_v2"' in STUDIO
     assert "p_analytic_key:rule.analyticKey" in STUDIO or "p_analytic_key: rule.analyticKey" in STUDIO
     assert "purpose_recommendations" in STUDIO
-    assert "studio?.can_manage!==false" in STUDIO or "studio?.can_manage !== false" in STUDIO
+    # A missing or null capability must leave the user read-only.
+    studio_compact = "".join(STUDIO.split())
+    assert "canManage=studio?.can_manage===true" in studio_compact
+    assert "studio?.can_manage!==false" not in studio_compact
+    assert "if(!rule||!camera||!canManage||" in studio_compact
 
     # Geometry remains anchored to a fresh camera image even though the UI now
     # uses customer-facing words such as image, line and area instead of
