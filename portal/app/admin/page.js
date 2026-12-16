@@ -18,7 +18,7 @@ export default function PlatformOverview(){
     try{
       const guard=await requirePlatformAdmin();if(!guard)return;
       setAdmin(guard.admin);
-      void management.load();
+      if(await management.load()){setData(null);return}
       const result=await supabase().rpc("wl_platform_overview");
       if(result.error||!result.data)throw result.error||new Error("Overview unavailable");
       setData(result.data);

@@ -618,7 +618,7 @@ const retailOverrides = siteTypeOverrides({
   ],
 });
 
-async function installFixture(page, overrides = {}) {
+async function installFixture(page, overrides = {}, discovery) {
   const fixture = { ...rpcData, ...overrides };
   await page.addInitScript(({ session, siteId, siteName }) => {
     localStorage.setItem("sb-visual-qa-auth-token", JSON.stringify(session));
@@ -635,6 +635,17 @@ async function installFixture(page, overrides = {}) {
 
     if (url.pathname.startsWith("/rest/v1/rpc/")) {
       const name = rpcName(url);
+      if(discovery&&req.method()==="POST"){
+        if(name==="wl_platform_overview")discovery.fallback++;
+        if(name==="wl_sites"){
+          discovery.calls++;
+          if(discovery.mode==="timeout"){
+            await discovery.gate;
+            await route.fulfill({status:500,contentType:"application/json",headers:{"access-control-allow-origin":"*"},body:JSON.stringify({code:"57014",message:"canceling statement due to statement timeout"})});
+            return;
+          }
+        }
+      }
       const data = Object.prototype.hasOwnProperty.call(fixture, name) ? fixture[name] : null;
       await route.fulfill({
         status: 200,
@@ -862,6 +873,9 @@ const warehouseRoutes = siteTypeRoutes("warehouse", "Loading-dock peak", "workin
 const factoryRoutes = siteTypeRoutes("factory", "Production-area peak", "shift day");
 const retailRoutes = siteTypeRoutes("retail", "Checkout-area peak", "trading day");
 const scenarios = [
+  { name:"site-timeout", overrides:{}, routes:[{slug:"timeout",path:"/home/",ready:"WatchLog could not load your sites.",forbid:["Set up your first site"]}] },
+  { name:"site-empty", overrides:{wl_sites:[]}, routes:[{slug:"empty",path:"/home/",ready:"Set up your first site",forbid:["Retry overview"]}] },
+  { name:"admin-health", overrides:{wl_platform_me:{role:"platform_admin"},wl_platform_management_overview:{sites:[],finance:null}}, routes:[{slug:"admin-health",path:"/admin/",ready:"Customer health",expect:["No established sites yet."]}] },
   { name: "office", overrides: {}, routes },
   { name: "warehouse", overrides: warehouseOverrides, routes: warehouseRoutes },
   { name: "factory", overrides: factoryOverrides, routes: factoryRoutes },
@@ -895,11 +909,17 @@ try {
     await page.clock.setFixedTime(new Date(now));
     const pageErrors = [];
     page.on("pageerror", error => pageErrors.push(String(error.message || error)));
-    await installFixture(page, scenario.overrides);
+    let release;
+    const discovery={mode:scenario.routes[0].slug,calls:0,fallback:0,gate:new Promise(resolve=>{release=resolve})};
+    await installFixture(page, scenario.overrides,discovery);
 
     for (const route of scenario.routes) {
       const target = BASE + route.path;
       await page.goto(target, { waitUntil: "domcontentloaded" });
+      if(route.slug==="timeout"){
+        try{await page.getByText("Loading your sites…",{exact:true}).first().waitFor({timeout:10000})}
+        finally{release()}
+      }
       try {
         const ready=route.slug==="home"?page.locator("#management-attention h2").filter({hasText:route.ready}):page.getByText(route.ready, { exact: false }).first();
         await ready.waitFor({ state: "visible", timeout: 15000 });
@@ -929,6 +949,12 @@ try {
         const url=new URL(await link.getAttribute("href",{timeout:5000}),BASE);
         if(url.searchParams.get("site")!==SITE_ID)pageErrors.push("Lost site context on "+route.slug);
       }
+      if(route.slug==="admin-health"){
+        await page.getByRole("button",{name:"Refresh data"}).click({timeout:5000});
+        await page.getByText("Customer health",{exact:true}).first().waitFor({timeout:5000});
+        if(discovery.fallback)pageErrors.push("Unexpected platform fallback");
+      }
+      if(["timeout","empty"].includes(route.slug)&&discovery.calls!==1)pageErrors.push("Expected one site request, saw "+discovery.calls);
       // Truth guard: a page must never claim no unverified period while also reporting unverified time.
       const bodyText = await page.locator("body").innerText();
       // An unverified AMOUNT ("58 min / 1h 05m / 4% of today could not be verified"), not the section heading.
@@ -951,6 +977,12 @@ try {
         screenshot: filename,
         pageErrors: [...pageErrors],
       });
+      if(route.slug==="timeout"){
+        discovery.mode="success";
+        await page.getByRole("button",{name:"Retry overview"}).click({timeout:5000});
+        await page.locator("#management-attention h2").waitFor({timeout:15000});
+        if(discovery.calls!==2||await page.getByText("Sites unavailable",{exact:true}).count())throw Error("Site retry did not recover cleanly");
+      }
       pageErrors.length = 0;
     }
 

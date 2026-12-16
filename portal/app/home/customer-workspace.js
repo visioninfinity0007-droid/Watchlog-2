@@ -240,7 +240,7 @@ export default function CustomerHome(){
     setEmail(guard.session.user.email||"");
     const r=await supabase().rpc("wl_sites");
     if(!live)return;
-    if(r.error){setError("WatchLog could not load your sites. Refresh and try again.");setBusy(false);return}
+    if(r.error||!Array.isArray(r.data)){setError("WatchLog could not load your sites. Refresh and try again.");setBusy(false);return}
     const list=r.data||[];
     setSites(list);
     const requested=new URLSearchParams(location.search).get("site")||selectedSiteId()||(list[0]&&list[0].id)||"";
@@ -377,12 +377,12 @@ export default function CustomerHome(){
   const restaurantView=restaurantComposer;
 
 
-  return <OwnerPage active="Home" email={email} siteId={siteId}
+  return <OwnerPage active="Home" discovery={{sites,pending:busy&&!siteId,failed:!!error&&!siteId}} email={email} siteId={siteId}
     kicker={["Home",site?.timezone?"Site time "+site.timezone.replace(/^.*\//,"").replace(/_/g," "):null]}
-    title={(site&&site.name)||"Your site"}
-    actions={<><AskBar siteId={siteId} placeholder={"Ask WatchLog about "+((site&&site.name)||"this site")+"…"}/><SiteSelect sites={sites} value={siteId} onChange={choose}/></>}
-    rail={busy?null:rail}>
-    {error&&<Notice tone="bad">{error}</Notice>}
+    title={site?.name||(busy?"Loading your sites…":error?"Sites unavailable":"Your sites")}
+    actions={siteId&&<><AskBar siteId={siteId} placeholder={"Ask WatchLog about "+((site&&site.name)||"this site")+"…"}/><SiteSelect sites={sites} value={siteId} onChange={choose}/></>}
+    rail={busy||!siteId?null:rail}>
+    {error&&<div role="alert"><Notice tone="bad">{error}</Notice></div>}
     {partial&&<Notice>Some parts of this overview could not be refreshed. Available information is shown.</Notice>}
     {(partial||error)&&<button className="ow-btn quiet" onClick={()=>location.reload()}>Retry overview</button>}
     {busy?<Loading label="Loading WatchLog overview"/>:!siteId?error?null:<Section title="Set up your first site"><a className="ow-btn" href="/setup/">Start setup</a></Section>:<>
