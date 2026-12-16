@@ -901,7 +901,8 @@ try {
       const target = BASE + route.path;
       await page.goto(target, { waitUntil: "domcontentloaded" });
       try {
-        await page.getByText(route.ready, { exact: false }).first().waitFor({ state: "visible", timeout: 15000 });
+        const ready=route.slug==="home"?page.locator("#management-attention h2").filter({hasText:route.ready}):page.getByText(route.ready, { exact: false }).first();
+        await ready.waitFor({ state: "visible", timeout: 15000 });
       } catch (error) {
         // Preserve the failure AND capture diagnostics for the remaining routes.
         pageErrors.push("Required content not visible: " + route.ready);
@@ -911,6 +912,7 @@ try {
       await page.waitForTimeout(500);
       if(route.slug==="home"&&viewport.name==="mobile"){
         const trigger=page.locator('[aria-controls="site-navigation"]');
+        if(await page.locator("#site-navigation").isVisible())pageErrors.push("Closed navigation visible on mobile");
         await trigger.click({timeout:5000});
         await page.locator(".ow-nav.open").waitFor({timeout:5000});
         await page.keyboard.press("Escape");
