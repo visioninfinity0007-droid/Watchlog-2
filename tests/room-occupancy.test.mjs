@@ -8,7 +8,7 @@ const read = (p) => readFileSync(new URL(`../portal/app/${p}`, import.meta.url),
 test("the hour-by-hour view is people in each room, read from the owner function", () => {
   const src = read("owner/room-occupancy.js");
   assert.match(src, /rpc\("wl_my_room_occupancy_v2"/);
-  assert.match(src, /People in each room/);
+  assert.match(src, /const heading = title \|\| "People seen by area"/);
   assert.match(src, /Peak people seen in each camera view, not unique people or combined room totals/);
   assert.doesNotMatch(src, /episode|detection|still|snapshot|image/i);
 });

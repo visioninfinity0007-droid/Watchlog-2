@@ -108,6 +108,7 @@ test("restaurant Home is selected by governed site profile, not pilot name or qu
   const home=read("home/customer-workspace.js");
   assert.match(home,/const restaurantComposer=profile.composer==="restaurant"/);
   assert.match(home,/\{restaurantComposer&&siteId&&<RestaurantSessions siteId=\{siteId\}\/>\}/);
-  assert.match(home,/<RoomOccupancy key=\{siteId\} siteId=\{siteId\} profile=\{profile.key\} trim first\/>/);
+  assert.match(home,/<RoomOccupancy key=\{"occupancy:"\+siteId\} siteId=\{siteId\} profile=\{profile.key\} trim first\/>/);
+  assert.equal((home.match(/<RoomOccupancy\b/g)||[]).length,1,"one occupancy section");
   assert.doesNotMatch(home,/Chai Wala|[?&]view=restaurant|\.get\("view"\)==="restaurant"/i);
 });

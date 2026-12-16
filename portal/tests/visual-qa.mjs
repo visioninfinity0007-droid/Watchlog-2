@@ -669,7 +669,7 @@ async function installFixture(page, overrides = {}) {
 const routes = [
   { slug: "home", path: `/home/?site=${SITE_ID}`, ready: "Needs attention" },
   { slug: "attention", path: `/notifications/?site=${SITE_ID}`, ready: "What needs your attention" },
-  { slug: "insights", path: `/analytics/?site=${SITE_ID}`, ready: "Business measurements", expect: ["7 completed business days","Reception peak","Peak people seen at once in one view","Not verified","Meeting room peak","No confirmed count for this area during these business days."] },
+  { slug: "insights", path: `/analytics/?site=${SITE_ID}`, ready: "Business measurements", expect: ["7 completed business days","Reception peak","Peak counts describe individual views, not site-wide totals.","Daily peak in one view; missing days are not zero.","Striped columns are unverified.","Meeting room peak","No confirmed count for this area during these business days."] },
   { slug: "reports", path: `/reports/?view=yesterday&site=${SITE_ID}`, ready: "Recommended action" },
   { slug: "ask", path: `/ai/?site=${SITE_ID}`, ready: "Ask WatchLog about Harbour Branch" },
   { slug: "cameras", path: `/control-room/?site=${SITE_ID}`, ready: "Cameras & evidence at Harbour Branch" },
