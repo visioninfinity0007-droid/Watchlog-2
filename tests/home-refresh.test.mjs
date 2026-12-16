@@ -90,7 +90,9 @@ test("compact Home: room table starts at the first counted hour; one hour of hig
   const mod = read("owner/site-modules.js");
   assert.match(mod, /trim=\{compact\}/);
   assert.match(mod, /shown=\{compact \? 1 : undefined\}/);
-  assert.match(read("home/customer-workspace.js"), /<RoomOccupancy key=\{siteId\} siteId=\{siteId\} profile=\{profile.key\} trim first\/>/);
+  const home = read("home/customer-workspace.js");
+  assert.match(home, /<RoomOccupancy key=\{"occupancy:"\+siteId\} siteId=\{siteId\} profile=\{profile.key\} trim first\/>/);
+  assert.equal((home.match(/<RoomOccupancy\b/g)||[]).length,1,"one occupancy section");
   assert.match(read("owner/hour-highlights.js"), /const limit = shownCount \|\| SHOWN;/);
 });
 
@@ -113,8 +115,13 @@ test("Home asks the owner to name cameras that still have the recorder's name", 
   assert.match(read("analytics/studio/page.js"), /cams\.some\(\(x\)=>x\.id===wantCam\)\?wantCam/);
 });
 
-test("staff facts also reach the rail and the phone summary", () => {
+test("staff facts reach the rail and the shared responsive content without a redundant mobile summary", () => {
   const src = read("home/customer-workspace.js");
-  assert.match(src, /<RailSection label="Staff today"/);
-  assert.match(src, /label:"Staff seen today"/);
+  assert.match(src, /staffFacts&&staffFacts.total>0&&<RailSection label="Staff today"/);
+  assert.match(src, /<Stat label="Seen today" value=\{staffFacts.seen.length\+" of "\+staffFacts.total\}/);
+  assert.match(src, /\{staff&&<StaffToday attendance=\{staff.attendance\} headcount=\{staff.headcount\} coverage=\{currentCoverage\} siteId=\{siteId\}\/>\}/);
+  assert.equal((src.match(/<StaffToday\b/g)||[]).length,1);
+  const component=read("owner/staff-today.js");
+  assert.match(component, /<Section title="Staff today"/);
+  assert.match(component, /note=\{staffLead\(s\)/);
 });
