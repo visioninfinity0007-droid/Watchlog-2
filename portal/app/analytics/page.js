@@ -187,9 +187,9 @@ export default function Analytics(){
     setSites(list);
     const requested=new URLSearchParams(location.search).get("site")||selectedSiteId()||list[0]?.id||"";
     const id=list.some(x=>String(x.id)===String(requested))?requested:(list[0]?.id||"");
-    setSiteId(id);
+    setSiteId(id);if(!id)setBusy(false);
     if(id)rememberSite(id,list.find(x=>String(x.id)===String(id))?.name||"");
-  })();return()=>{live=false}},[]);
+  })().catch(()=>{if(live){setBusy(false);setError("Insights could not be loaded.")}});return()=>{live=false}},[]);
 
   useEffect(()=>{if(!siteId)return;let live=true;(async()=>{
     setBusy(true);setError("");setLoadFailed(false);setData(null);setOfficePeriod(null);setSiteCtx(null);setSiteDaily(null);setSiteDayDate("");setRestaurantConfig(null);setRestaurantDay(null);setSnapshot(null);setWindowData(null);setReportDate("");
@@ -200,6 +200,7 @@ export default function Analytics(){
       sb.rpc("wl_ai_context",{p_site_id:siteId})
     ]);
     if(!live)return;
+    if(overview.error||cfg.error||ctx.error)setLoadFailed(true);
     if(!overview.error)setData(overview.data||{summary:{},by_rule:[]});
     const isRestaurant=!cfg.error&&cfg.data?.enabled===true;
     setRestaurantConfig(isRestaurant?cfg.data:null);
@@ -234,16 +235,17 @@ export default function Analytics(){
       if(!live)return;
       if(!op.error&&op.data?.enabled)setOfficePeriod(op.data);
       // 0201: a failed or slow load says so; it is never shown as "not configured".
-      setLoadFailed(Boolean(op.error));
+      if(op.error||resolved.error)setLoadFailed(true);
       const dayDate=!resolved.error&&resolved.data?String(resolved.data):"";
       if(dayDate){
         const di=await sb.rpc("wl_my_daily_intelligence",{p_site_id:siteId,p_date:dayDate});
         if(!live)return;
+        if(di.error)setLoadFailed(true);
         if(!di.error){setSiteDaily(di.data||null);setSiteDayDate(dayDate)}
       }
     }
     setBusy(false);
-  })();return()=>{live=false}},[siteId,days]);
+  })().catch(()=>{if(live){setBusy(false);setError("Insights could not be loaded.")}});return()=>{live=false}},[siteId,days]);
 
   async function choose(id){
     setSiteId(id);
@@ -286,10 +288,11 @@ export default function Analytics(){
     title="Business Insights"
     actions={<><SiteSelect sites={sites} value={siteId} onChange={choose}/>{<select aria-label="Choose insight period" value={days} onChange={e=>setDays(Number(e.target.value))}><option value={1}>Latest business day</option><option value={7}>7 completed days</option><option value={30}>30 completed days</option></select>}<a className="ow-btn quiet" href={withSite("/analytics/studio/",siteId)}>What to measure</a></>}
     rail={<RailSection label="System health" action={<a href={withSite("/site-health/",siteId)}>Open</a>}><p className="ow-rail-note">Check connection and monitoring coverage separately.</p></RailSection>}>
-    {error&&<Notice tone="bad">{error}</Notice>}
+    {!busy&&(error||loadFailed)&&<Notice tone="bad">{error||"Some measurements are unavailable. Check the source before drawing conclusions."} <button className="ow-btn quiet small" onClick={()=>location.reload()}>Retry insights</button></Notice>}
+    {!busy&&siteId&&<nav className="ow-next" aria-label="Insight actions"><a href={withSite("/reports/?view=yesterday"+(days===1&&(reportDate||siteDayDate)?"&date="+encodeURIComponent(reportDate||siteDayDate):""),siteId)}>Saved report</a><a href={withSite("/site-health/",siteId)}>Check coverage</a></nav>}
     {!busy&&siteId&&(days===1?((reportDate||siteDayDate)?<RoomOccupancy key={siteId+":"+String(reportDate||siteDayDate)} siteId={siteId} date={reportDate||siteDayDate||undefined} profile={profile.key} first/>:<Section title="Latest completed business day"><Empty title="No completed business date could be established">Check the operating calendar in Settings.</Empty></Section>):<IndustryPeriod siteId={siteId} profile={profile.key} days={days}/>)}
-    {!busy&&<WarehouseSourceHealth key={siteId} siteId={siteId} profile={profile.key} timezone={site?.timezone}/>}
+    {!busy&&siteId&&<WarehouseSourceHealth key={siteId} siteId={siteId} profile={profile.key} timezone={site?.timezone}/>}
     {!busy&&restaurantComposer&&siteId&&(days!==1||reportDate)&&<RestaurantSessions siteId={siteId} date={reportDate||undefined} days={days}/>}
-    {busy?<Loading label="Preparing management insights"/>:restaurantComposer?<Section title="Service-day reports" note="The historical restaurant summaries remain available. Combined customer totals require validated table calibration."><Row title="Open completed service day" body={reportDate||"No completed date available"} action={<a href={withSite("/reports/?view=yesterday"+(reportDate?"&date="+encodeURIComponent(reportDate):""),siteId)}>Open report</a>}/></Section>:<GenericInsights siteId={siteId} data={data} period={officePeriod} days={days} profile={profile} siteDay={siteDay} dayDate={siteDayDate} failed={loadFailed}/>}
+    {busy?<Loading label="Preparing management insights"/>:!siteId?error?null:<Empty title="No sites available"><a href="/setup/">Set up a site</a></Empty>:error?null:restaurantComposer?<Section title="Service-day reports" note="The historical restaurant summaries remain available. Combined customer totals require validated table calibration."><Row title="Open completed service day" body={reportDate||"No completed date available"} action={<a href={withSite("/reports/?view=yesterday"+(reportDate?"&date="+encodeURIComponent(reportDate):""),siteId)}>Open report</a>}/></Section>:<GenericInsights siteId={siteId} data={data} period={officePeriod} days={days} profile={profile} siteDay={siteDay} dayDate={siteDayDate} failed={loadFailed}/>}
   </OwnerPage>;
 }

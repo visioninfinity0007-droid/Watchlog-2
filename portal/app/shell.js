@@ -23,6 +23,7 @@ export function Nav({active,email,right,currentSiteId=""}){
   const[role,setRole]=useState("viewer");
   const[systemOpen,setSystemOpen]=useState(["Control Room","Site Health","Archive","Site Control"].includes(active));
   const[settingsOpen,setSettingsOpen]=useState(["Settings","Business Profile","Team"].includes(active));
+  const[navError,setNavError]=useState(false);
   const[mobileOpen,setMobileOpen]=useState(false);
   const[convId,setConvId]=useState("");
   useEffect(()=>{try{setConvId(new URLSearchParams(window.location.search).get("conversation")||"")}catch{}},[]);
@@ -39,7 +40,7 @@ export function Nav({active,email,right,currentSiteId=""}){
       if(!live)return;
       if(p.data?.role)setPlatform(p.data);
       if(!r.error)setRole(String(r.data||"viewer").toLowerCase());
-      const next=s.data||[];
+      setNavError(Boolean(s.error));const next=s.data||[];
       setSites(next);
       setConversations(c.data||[]);
       const requested=currentSiteId||selectedSiteId()||"";
@@ -66,9 +67,23 @@ export function Nav({active,email,right,currentSiteId=""}){
 
   useEffect(()=>{
     if(!mobileOpen)return;
-    const close=e=>{if(e.key==="Escape")setMobileOpen(false)};
+    const nav=document.getElementById("site-navigation"),trigger=document.querySelector('[aria-controls="site-navigation"]');
+    const prior=document.body.style.overflow;
+    document.body.style.overflow="hidden";
+    nav?.querySelector(".ow-nav-close")?.focus();
+    const resize=()=>{if(window.innerWidth>760)setMobileOpen(false)};
+    const close=e=>{
+      if(e.key==="Escape")setMobileOpen(false);
+      if(e.key!=="Tab"||!nav)return;
+      const links=Array.from(nav.querySelectorAll("a[href],button:not(:disabled)")).filter(x=>x.getClientRects().length);
+      const limit=e.shiftKey?links[0]:links.at(-1);
+      if(!nav.contains(document.activeElement)||document.activeElement===limit){
+        e.preventDefault();(e.shiftKey?links.at(-1):links[0])?.focus();
+      }
+    };
     window.addEventListener("keydown",close);
-    return()=>window.removeEventListener("keydown",close);
+    window.addEventListener("resize",resize);
+    return()=>{window.removeEventListener("keydown",close);window.removeEventListener("resize",resize);document.body.style.overflow=prior;trigger?.focus()};
   },[mobileOpen]);
 
   const currentSite=useMemo(()=>sites.find(x=>x.id===siteId)||null,[sites,siteId]);
@@ -82,7 +97,7 @@ export function Nav({active,email,right,currentSiteId=""}){
       <span>{currentSite?.name||""}</span><a className="ow-mobile-attention" aria-label="Safety and security" href={withSite("/notifications/",siteId)}><PortalIcon name="Attention"/></a>
     </div>
     {mobileOpen&&<button type="button" className="ow-scrim" onClick={()=>setMobileOpen(false)} aria-label="Close navigation"/>}
-    <aside className={"ow-nav"+(mobileOpen?" open":"")} aria-busy={!navReady} aria-label="WatchLog">
+    <aside id="site-navigation" className={"ow-nav"+(mobileOpen?" open":"")} aria-busy={!navReady} aria-label="WatchLog">
       <div className="ow-nav-top">
         <a href={withSite("/home/",siteId)} className="ow-nav-brand"><Mark size={20}/><span>WatchLog</span></a>
         <button type="button" className="ow-nav-close" onClick={()=>setMobileOpen(false)} aria-label="Close WatchLog navigation">×</button>
@@ -90,7 +105,7 @@ export function Nav({active,email,right,currentSiteId=""}){
 
       <div className="ow-nav-label">{sites.length>1?"Sites":"Site"}</div>
       <div className="ow-nav-sites">
-        {!navReady?<div className="ow-nav-skel" aria-hidden="true"/>:sites.length?sites.map(s=>{
+        {!navReady?<div className="ow-nav-skel" aria-hidden="true"/>:navError?<button type="button" className="ow-btn quiet" onClick={()=>location.reload()}>Retry loading sites</button>:sites.length?sites.map(s=>{
           const[label,state]=siteState(s);
           return <a key={s.id} href={withSite(route,s.id)} onClick={()=>choose(s.id,s.name)} aria-current={s.id===siteId?"true":undefined} className={"ow-nav-site"+(s.id===siteId?" active":"")}>
             <i className={"ow-dot "+state} aria-hidden="true"/>
@@ -139,7 +154,7 @@ export function Nav({active,email,right,currentSiteId=""}){
       <a href={withSite("/analytics/",siteId)} aria-current={active==="Analytics"?"page":undefined} className={active==="Analytics"?"active":""}><PortalIcon name="Insights"/><span>Insights</span></a>
       <a href={withSite("/ai/",siteId)} aria-current={active==="WatchLog AI"?"page":undefined} className={active==="WatchLog AI"?"active":""}><PortalIcon name="Ask"/><span>Ask</span></a>
       <a href={withSite("/reports/?view=yesterday",siteId)} aria-current={active==="Reports"?"page":undefined} className={active==="Reports"?"active":""}><PortalIcon name="Reports"/><span>Reports</span></a>
-      <button type="button" aria-haspopup="true" aria-expanded={mobileOpen} className={MORE_ACTIVE.has(active)||["Notifications"].includes(active)?"active":""} onClick={()=>setMobileOpen(true)}><PortalIcon name="More"/><span>More</span></button>
+      <button type="button" aria-controls="site-navigation" aria-expanded={mobileOpen} className={MORE_ACTIVE.has(active)||["Notifications"].includes(active)?"active":""} onClick={()=>setMobileOpen(true)}><PortalIcon name="More"/><span>More</span></button>
     </nav>
   </>;
 }

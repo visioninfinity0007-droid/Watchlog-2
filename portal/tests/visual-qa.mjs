@@ -674,6 +674,7 @@ async function installFixture(page, overrides = {}) {
 }
 
 const routes = [
+  { slug: "register", path: `/people/?site=${SITE_ID}`, ready: "Daily People register", expect: ["No visit records for this date.", "Report for 2026-09-30"] },
   { slug: "home", path: `/home/?site=${SITE_ID}`, ready: "Needs attention" },
   { slug: "attention", path: `/notifications/?site=${SITE_ID}`, ready: "What needs your attention" },
   { slug: "insights", path: `/analytics/?site=${SITE_ID}`, ready: "Business measurements", expect: ["7 completed business days","Reception peak","Peak counts describe individual views, not site-wide totals.","Daily peak in one view; missing days are not zero.","Striped columns are unverified.","Meeting room peak","No confirmed count for this area during these business days."] },
@@ -908,6 +909,24 @@ try {
         await fs.writeFile(path.join(OUT, `${route.slug}-${viewport.name}-failure.txt`), diagnostic);
       }
       await page.waitForTimeout(500);
+      if(route.slug==="home"&&viewport.name==="mobile"){
+        const trigger=page.locator('[aria-controls="site-navigation"]');
+        await trigger.click({timeout:5000});
+        await page.locator(".ow-nav.open").waitFor({timeout:5000});
+        await page.keyboard.press("Escape");
+        await page.locator(".ow-nav.open").waitFor({state:"detached",timeout:5000});
+        if(!await trigger.evaluate(el=>el===document.activeElement))pageErrors.push("Navigation did not return focus");
+      }
+      if(route.slug==="attention"){
+        await page.getByRole("tab",{name:/^Staff/}).click({timeout:5000});
+        if(!await page.locator('button.ow-btn').filter({hasText:"Mark all read"}).first().isDisabled())pageErrors.push("Filtered bulk read enabled");
+        await page.getByRole("button",{name:"Show all alerts"}).click({timeout:5000});
+      }
+      if(["reports","insights","register"].includes(route.slug)){
+        const link=page.locator(".ow-next a[href*='site=']").first();
+        const url=new URL(await link.getAttribute("href",{timeout:5000}),BASE);
+        if(url.searchParams.get("site")!==SITE_ID)pageErrors.push("Lost site context on "+route.slug);
+      }
       // Truth guard: a page must never claim no unverified period while also reporting unverified time.
       const bodyText = await page.locator("body").innerText();
       // An unverified AMOUNT ("58 min / 1h 05m / 4% of today could not be verified"), not the section heading.

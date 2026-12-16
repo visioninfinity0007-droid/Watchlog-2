@@ -6,24 +6,25 @@ const KEY_NAME="watchlog:selected-site-name";
 export function selectedSiteId(){
   if(typeof window==="undefined")return "";
   const params=new URLSearchParams(window.location.search);
-  return params.get("site")||window.localStorage.getItem(KEY_ID)||"";
+  if(params.get("site"))return params.get("site");
+  try{return window.localStorage.getItem(KEY_ID)||""}catch{return ""}
 }
 
 export function selectedSiteName(){
   if(typeof window==="undefined")return "";
-  return window.localStorage.getItem(KEY_NAME)||"";
+  try{return window.localStorage.getItem(KEY_NAME)||""}catch{return ""}
 }
 
 export function rememberSite(id,name=""){
   if(typeof window==="undefined"||!id)return;
-  window.localStorage.setItem(KEY_ID,String(id));
-  if(name)window.localStorage.setItem(KEY_NAME,String(name));
+  try{window.localStorage.setItem(KEY_ID,String(id));
+  if(name)window.localStorage.setItem(KEY_NAME,String(name));else window.localStorage.removeItem(KEY_NAME)}catch{}
 }
 
 export function clearRememberedSite(){
   if(typeof window==="undefined")return;
-  window.localStorage.removeItem(KEY_ID);
-  window.localStorage.removeItem(KEY_NAME);
+  try{window.localStorage.removeItem(KEY_ID);
+  window.localStorage.removeItem(KEY_NAME)}catch{}
 }
 
 export function withSite(href,id=selectedSiteId()){

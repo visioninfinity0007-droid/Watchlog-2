@@ -70,3 +70,15 @@ a.figure:hover{background:color-mix(in srgb,var(--ow-violet) 4%,var(--ow-raised)
 :global(.ow-admin .ow-main) .tabs button{width:auto;min-height:38px;padding:10px 12px;border:0;border-bottom:2px solid transparent;border-radius:0;font-weight:550}
 :global(.ow-admin .ow-main) .tabs button[aria-selected=true]{border-bottom-color:var(--ow-violet);color:var(--ow-violet)}
 :global(.ow-admin .ow-main) .chatList button{width:100%;padding:10px;text-align:left;border-radius:var(--ow-r-control)}
+
+.filters{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:16px 0;font-size:13px}
+.filters input,.filters select{width:auto;max-width:100%;min-height:44px}
+@media(max-width:760px){
+.filters>*{flex:1 1 100%;min-width:0}
+.healthList table,.healthList tbody,.healthList tr{display:block;min-width:0;width:100%}
+.healthList thead{position:absolute;clip-path:inset(50%);height:1px;overflow:hidden}
+.healthList tr{border-top:2px solid currentColor;margin-top:14px}
+.healthList tr td{display:grid;grid-template-columns:42% minmax(0,1fr);white-space:normal;overflow-wrap:anywhere;padding:10px 0;gap:4px}
+.healthList tr td:before{content:attr(data-label);font-weight:600}
+.healthList tr td small{grid-column:2}
+}

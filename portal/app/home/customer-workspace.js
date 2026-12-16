@@ -175,6 +175,7 @@ export default function CustomerHome(){
   const loadSite=useCallback(async(id,studioType)=>{
     if(!id)return;
     const seq=++loadSequence.current;const current=()=>seq===loadSequence.current;
+    try{
     setBusy(true);setPartial(false);setError("");setDaily(null);setCtx(null);setItems([]);setAttentionKnown(false);setAnalytics(null);
     const sb=supabase();
     setRestaurantConfig(null);setLatestReport(null);setLatestReportDate("");setReportWindow(null);setOfficePeriod(null);setSavedComparison(null);
@@ -196,7 +197,7 @@ export default function CustomerHome(){
     setRestaurantConfig(isRestaurant?(rc.data||null):null);
     if(c.error||!verifiedList||a.error||rc.error)setPartial(true);
     setBusy(false);
-    dailyLoad.then(d=>{if(!current())return;setDaily(d.error?null:(d.data||null));if(d.error)setPartial(true);});
+    dailyLoad.then(d=>{if(!current())return;setDaily(d.error?null:(d.data||null));if(d.error)setPartial(true);},()=>{if(current())setPartial(true)});
     // Secondary, slower governed context loads after the first read is on screen.
     const resolved=await sb.rpc("wl_my_last_completed_business_date",{p_site_id:id});
     if(!current())return;
@@ -231,6 +232,7 @@ export default function CustomerHome(){
       if(!current())return;
       if(!op.error)setOfficePeriod(op.data||null);
     }
+    }catch{if(current()){setBusy(false);setPartial(true)}}
   },[]);
 
   useEffect(()=>{let live=true;(async()=>{
@@ -249,7 +251,7 @@ export default function CustomerHome(){
       rememberSite(id,(row&&row.name)||"");
       await loadSite(id,row&&row.site_type);
     }else setBusy(false);
-  })();return function(){live=false;loadSequence.current++}},[loadSite]);
+  })().catch(()=>{if(live){setBusy(false);setError("Unable to load your overview.")}});return function(){live=false;loadSequence.current++}},[loadSite]);
 
   async function choose(id){
     setSiteId(id);
@@ -382,7 +384,8 @@ export default function CustomerHome(){
     rail={busy?null:rail}>
     {error&&<Notice tone="bad">{error}</Notice>}
     {partial&&<Notice>Some parts of this overview could not be refreshed. Available information is shown.</Notice>}
-    {busy?<Loading label="Loading WatchLog overview"/>:<>
+    {(partial||error)&&<button className="ow-btn quiet" onClick={()=>location.reload()}>Retry overview</button>}
+    {busy?<Loading label="Loading WatchLog overview"/>:!siteId?error?null:<Section title="Set up your first site"><a className="ow-btn" href="/setup/">Start setup</a></Section>:<>
       <Lead tone={leadTone} title={title} body={body} action={cta} meta={coverageStatus}/>
       <Section first id="management-attention" title="Needs attention" count={attention.length||null} action={<a href={withSite("/notifications/",siteId)}>View all</a>}>
         {attention.length?<AttentionPanel items={attention} now={now} tz={tz}
@@ -393,6 +396,7 @@ export default function CustomerHome(){
         :<Empty title={!attentionKnown?"Attention information is unavailable":currentCoverage===null||currentCoverage<100?"No reviewed items currently listed":"No items awaiting review"}>An empty list is not confirmation of site safety or complete monitoring. Anything WatchLog cannot verify stays marked as not verified.</Empty>}
       </Section>
 
+      {siteId&&<ManagementGoals key={siteId} siteId={siteId}/>}
       <Section title="What changed" note="Only confirmed business observations support comparisons." action={<a href={reportHref}>Open saved report</a>}>
         <Row title="Latest saved business-day report" body={brief.date?reportDayLabel(brief.date):"No verified completed report is available yet."}/>
         {brief.explanation.map((line,i)=><p key={i}>{line}</p>)}
@@ -401,7 +405,6 @@ export default function CustomerHome(){
         {!brief.pairs.length&&<p>Change versus the preceding operating day is not verified.</p>}
       </Section>
       <RoomOccupancy key={"occupancy:"+siteId} siteId={siteId} profile={profile.key} trim/>
-      {siteId&&<ManagementGoals key={siteId} siteId={siteId}/>}
       {management.state==="confirmed"&&<Section title="Management priorities" note="Your confirmed business priorities, not measured goal results." action={<a href={withSite("/business-profile/",siteId)}>View profile</a>}>
         <div className="ow-rows" style={{overflowWrap:"anywhere"}}>
           <Row title="What matters to your business" body={management.priorities.length>300?management.priorities.slice(0,297)+"...":management.priorities}/>
