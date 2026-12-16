@@ -42,10 +42,33 @@ jobs:
         with:
           node-version: '22'
       - run: python -m pip install -r prototype/review_connector/requirements.txt
+      - name: Review site isolation, UTC buckets and grants on a blank disposable database
+        run: psql -h 127.0.0.1 -p 55439 -U wl36_test -d wl36_combined -v ON_ERROR_STOP=1 -f prototype/tests/review_sites_scope.sql
       - name: Initialize disposable schema
         run: |
           psql -h 127.0.0.1 -p 55439 -U wl36_test -d wl36_combined -v ON_ERROR_STOP=1 -f prototype/supabase/ci_prelude.sql
+          baseline=$(mktemp -d)
+          for file in prototype/supabase/migrations/[0-9][0-9][0-9][0-9]_*.sql; do
+            name=$(basename "$file")
+            if [[ "${name:0:4}" < 0265 ]]; then cp "$file" "$baseline/"; fi
+          done
+          test -f "$baseline/0264_review_interval_recovery.sql"
+          WATCHLOG_MIGRATIONS_DIR="$baseline" python prototype/supabase/apply_migrations.py
+      - name: Upgrade from 0264, verify ledger and exercise final reviewer RPC
+        run: |
           python prototype/supabase/apply_migrations.py
+          python prototype/supabase/apply_migrations.py --status
+          psql -h 127.0.0.1 -p 55439 -U wl36_test -d wl36_combined -v ON_ERROR_STOP=1 <<'SQL'
+          DO $
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM public.schema_migrations WHERE filename='0319_review_site_window.sql')
+              OR has_function_privilege('authenticated','public.wl_review_sites()','execute')
+              OR NOT has_function_privilege('watchlog_reviewer','public.wl_review_sites()','execute')
+            THEN RAISE EXCEPTION 'Review upgrade or role boundary missing'; END IF;
+          END $;
+          SET ROLE watchlog_reviewer;
+          SELECT jsonb_array_length(public.wl_review_sites());
+          SQL
       - run: python prototype/tests/e2e_wl36_shadow_pg.py
       - run: python prototype/tests/e2e_wl36_connector_pg.py
       - run: python prototype/tests/test_wl36_dispatch_http.py
