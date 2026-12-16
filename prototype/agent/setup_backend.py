@@ -1735,6 +1735,17 @@ def resume_background_agent(timeout: int = 30, _run=None) -> dict:
             else f"restarting the previous Agent exited {code}"}
 
 
+def background_status_line(info: dict) -> str:
+    """Only an explicit readiness receipt proves a connection."""
+    if info.get("started") is True and info.get("proven") is True:
+        return "✓ WatchLog background connector started and reached WatchLog"
+    if info.get("started") is True:
+        return ("! WatchLog is running but has not yet confirmed the recorder — "
+                "Site Status shows when it connects")
+    return ("! WatchLog background connector could not prove it is reporting — "
+            "retry setup or export a support bundle")
+
+
 def ensure_background_agent(install_dir: Path | None = None, timeout: int = 120,
                             _run=None, *, require_readiness: bool = False) -> dict:
     """Register and START the background agent as soon as the site is genuinely connected.
