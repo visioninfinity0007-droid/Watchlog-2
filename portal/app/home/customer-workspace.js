@@ -1,4 +1,5 @@
 "use client";
+import {reportNotice} from "../owner/report-notice.mjs";
 
 import {useCallback,useEffect,useRef,useState} from "react";
 import {supabase} from "../../lib/supabase";
@@ -189,7 +190,7 @@ export default function CustomerHome(){
     const c=results[0],q=results[1],a=results[2],rc=results[3];
     setCtx(c.error?null:(c.data||null));
     const verifiedList=!q.error&&Array.isArray(q.data);
-    setItems(verifiedList?q.data:[]);setAttentionKnown(verifiedList);
+    setItems(verifiedList?q.data.map(reportNotice):[]);setAttentionKnown(verifiedList);
     setAnalytics(a.error?null:(a.data||null));
     const isRestaurant=!rc.error&&rc.data?.enabled===true;
     setRestaurantConfig(isRestaurant?(rc.data||null):null);

@@ -1,4 +1,5 @@
 "use client";
+import {reportNotice} from "../owner/report-notice.mjs";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {supabase,say} from "../../lib/supabase";
 import {requireTenant} from "../shell";
@@ -40,7 +41,7 @@ function actionLabel(item){
   if(item.kind==="people")return "Open attendance";
   return "Open";
 }
-function rowTone(item){const x=level(item.severity);return x==="critical"?"bad":x==="warning"||x==="attention"?"warn":item.kind==="report"?"verified":"info"}
+function rowTone(item){const x=level(item.severity);return x==="critical"?"bad":x==="warning"||x==="attention"?"warn":"info"}
 // 0180: an empty recorder input (info health item) waits for the owner's answer, so it is reviewed too.
 const needsAnswer=x=>x&&x.kind==="health"&&level(x.severity)==="info";
 const isAttention=x=>["critical","warning","attention"].includes(level(x.severity))||needsAnswer(x);
@@ -66,7 +67,7 @@ export default function CustomerNotifications(){
     if(revision!==loadRevision.current)return;
     setBusy(false);
     if(r.error){setError(say(r.error));return}
-    setItems(Array.isArray(r.data)?r.data:[]);setListReady(Array.isArray(r.data));
+    setItems(Array.isArray(r.data)?r.data.map(reportNotice):[]);setListReady(Array.isArray(r.data));
   },[]);
 
   useEffect(()=>{(async()=>{
