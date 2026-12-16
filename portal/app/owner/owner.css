@@ -759,3 +759,18 @@ body:has(.ow){background:var(--ow-paper)}
 .ow-topbar .ow-mobile-attention{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;border-radius:var(--ow-r-control);color:inherit}
 .ow-topbar .ow-mobile-attention svg{width:19px;height:19px}
 .ow-nav .ow-nav-links>.ow-nav-label{padding-top:13px}
+
+.ow .ow-next{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px}
+.ow .ow-next a{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border:1px solid currentColor;border-radius:10px;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.ow .ow-next a:focus-visible,.ow .ow-nav :focus-visible{outline:3px solid currentColor;outline-offset:2px}
+.ow [id]{scroll-margin-top:76px}
+@media(max-width:760px){
+.ow-nav:not(.open){visibility:hidden}
+.ow .ow-next a{flex:1 1 auto;justify-content:center}
+.ow .ow-register .ow-table,.ow .ow-register tbody,.ow .ow-register tr{display:block;min-width:0;width:100%}
+.ow .ow-register thead{position:absolute;clip-path:inset(50%);height:1px;overflow:hidden}
+.ow .ow-register tr{margin:16px 0;border-top:1px solid currentColor}
+.ow .ow-register tr td{display:grid;grid-template-columns:40% minmax(0,1fr);gap:8px;white-space:normal;overflow-wrap:anywhere;padding:10px 0}
+.ow .ow-register tr td:before{content:attr(data-label);font-weight:600}
+.ow .ow-register tr td:empty{display:none}
+}

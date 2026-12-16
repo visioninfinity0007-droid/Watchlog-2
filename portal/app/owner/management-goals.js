@@ -14,7 +14,7 @@ export default function ManagementGoals({siteId}){
  useEffect(()=>{let dead=false;setData(null);setTickets(null);setPolicies(null);setAutomationDraft(null);setDraft(null);setError("");setNote("");
   if(!siteId)return;const sb=supabase();
   (async()=>{try{const me=await sb.rpc("wl_my_role");if(dead)return;
-   if(me.error){setRole(null);return;}setRole(me.data);
+   if(me.error){setError("Goal access could not be checked.");setRole(null);return;}setRole(me.data);
    if(!["owner","admin"].includes(me.data))return;
    const [r,t,a]=await Promise.all([sb.rpc("wl_my_management_goals",{p_site:siteId}),sb.rpc("wl_my_goal_ticket_status",{p_site:siteId}),sb.rpc("wl_my_goal_automation",{p_site:siteId})]);
    if(dead)return;const payload=!r.error&&scoped(r.data,siteId);
@@ -25,8 +25,9 @@ export default function ManagementGoals({siteId}){
   return()=>{dead=true;};
  },[siteId,refresh]);
  const scope=scoped(data,siteId);
- if(!["owner","admin"].includes(role))return null;
- const existing=scope?.goals||[];
+ if(!["owner","admin"].includes(role))return error?<Notice tone="bad">{error} <button className="ow-btn quiet small" onClick={()=>setRefresh(n=>n+1)}>Retry</button></Notice>:null;
+ const existing=[...(scope?.goals||[])].sort((a,b)=>Number(b.status==="below_target")-Number(a.status==="below_target"));
+ const met=existing.filter(g=>g.status==="met").length,below=existing.filter(g=>g.status==="below_target").length;
  const available=Object.keys(METRICS).filter(k=>!existing.some(g=>g.metric===k));
  function edit(g){setAutomationDraft(null);setError("");setNote("");setDraft(g?{...g,reason:""}:{metric:available[0],period_days:7,target:7,responsibility:"owner",active:true,revision:0,reason:""});}
  const patch=(k,v)=>setDraft(d=>({...d,[k]:v}));
@@ -69,13 +70,15 @@ export default function ManagementGoals({siteId}){
  function ticketAction(g){
   if(!Array.isArray(tickets))return <small>Service review status unavailable</small>;
   const t=tickets.find(t=>t.goal_id===g.id);
-  if(t&&(!["closed","cancelled"].includes(t.state)||(t.revision===g.revision&&t.period_end===g.period_end)))return <small>Service ticket {t.ticket_id} ? {t.state.replaceAll("_"," ")}</small>;
+  if(t&&(!["closed","cancelled"].includes(t.state)||(t.revision===g.revision&&t.period_end===g.period_end)))return <small>Service ticket {t.ticket_id} · {t.state.replaceAll("_"," ")}</small>;
   return g.status==="below_target"&&g.period_end?<button type="button" className="ow-btn quiet small" disabled={busy} onClick={()=>requestReview(g)}>Request service review</button>:null;
  }
  return <Section id="management-goals" title="Management goals" note="Targets for recorded day-close work. Measurements use completed business dates, not camera sightings or employee performance."
   action={<button className="ow-btn quiet small" type="button" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Refresh goals</button>}>
   {error&&<Notice tone="bad">{error}</Notice>}{note&&<Notice>{note}</Notice>}
-  {!scope?<p className="ow-muted">Goal results are unavailable until confirmed.</p>:<>
+  {!scope?<p className="ow-muted">{error?"Goal results are unavailable until confirmed.":"Checking targets…"}</p>:<>
+   <p role="status">{existing.length?met+" met · "+below+" below target · "+(existing.length-met-below)+" without a result":"No goals configured for this site yet."}</p>
+   <a className="ow-link" href={"/people/?site="+encodeURIComponent(siteId)+"#register-closing"}>Review daily register</a>
    <div className="ow-rows">{existing.map(g=><Row key={g.id} title={METRICS[g.metric]||"Unsupported goal"}
      tone={g.status==="below_target"?"warn":g.status==="met"?"ok":"unknown"}
      body={(g.actual==null?"Not measured":g.actual+" of "+g.period_days+" completed business days")+" · target "+g.target+" · "+(g.responsibility==="owner"?"Owner":"Administrator")}

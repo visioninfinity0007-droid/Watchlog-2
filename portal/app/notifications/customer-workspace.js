@@ -63,7 +63,7 @@ export default function CustomerNotifications(){
   const load=useCallback(async(id)=>{
     const revision=++loadRevision.current;
     setBusy(true);setListReady(false);setItems([]);setPinned(null);setError("");
-    const r=await supabase().rpc("wl_notifications",{p_site_id:id||null,p_limit:100});
+    const r=await Promise.resolve(supabase().rpc("wl_notifications",{p_site_id:id||null,p_limit:100})).catch(error=>({error}));
     if(revision!==loadRevision.current)return;
     setBusy(false);
     if(r.error){setError(say(r.error));return}
@@ -80,28 +80,40 @@ export default function CustomerNotifications(){
     const id=list.some(x=>String(x.id)===String(requested))?requested:(list[0]?.id||"");
     setSiteId(id);
     if(id)rememberSite(id,list.find(x=>String(x.id)===String(id))?.name||"");
+    if(!id){setBusy(false);setError("No site is available for alerts.");return}
     await load(id);
-  })()},[load]);
+  })().catch(()=>{setBusy(false);setError("Could not load alerts.")})},[load]);
 
   async function choose(id){
     setSiteId(id);
     const row=sites.find(x=>String(x.id)===String(id));
     if(id)rememberSite(id,row?.name||"");
-    history.replaceState(null,"",id?"/notifications/?site="+encodeURIComponent(id):"/notifications/");
+    setFilter("all");history.replaceState(null,"",id?"/notifications/?site="+encodeURIComponent(id):"/notifications/");
     await load(id);
   }
   async function mark(item){
     if(item.read)return;
-    const r=await supabase().rpc("wl_notification_mark_read",{p_source_kind:item.kind,p_source_id:String(item.id)});
+    const revision=loadRevision.current;
+    const r=await Promise.resolve(supabase().rpc("wl_notification_mark_read",{p_source_kind:item.kind,p_source_id:String(item.id)})).catch(error=>({error}));
+    if(revision!==loadRevision.current)return;
     if(r.error){setError(say(r.error));return}
     setItems(x=>x.map(n=>n.kind===item.kind&&String(n.id)===String(item.id)?{...n,read:true}:n));
   }
   async function open(item){
+    const revision=loadRevision.current;
     await mark(item);
-    location.href=item.href||"/notifications/";
+    if(revision!==loadRevision.current)return;
+    try{
+      const dest=new URL(item.href||"/notifications/",location.origin);
+      if(dest.origin!==location.origin)throw Error();
+      location.href=dest.href;
+    }catch{setError("This alert link is unavailable.")}
   }
   async function markAll(){
-    const r=await supabase().rpc("wl_notifications_mark_all_read",{p_site_id:siteId||null});
+    if(!siteId||filter!=="all"||pinned||!listReady)return;
+    const revision=loadRevision.current;
+    const r=await Promise.resolve(supabase().rpc("wl_notifications_mark_all_read",{p_site_id:siteId||null})).catch(error=>({error}));
+    if(revision!==loadRevision.current)return;
     if(r.error){setError(say(r.error));return}
     setItems(x=>x.map(n=>({...n,read:true})));
   }
@@ -113,8 +125,6 @@ export default function CustomerNotifications(){
   }
 
   const unread=useMemo(()=>items.filter(x=>!x.read),[items]);
-  const urgent=useMemo(()=>unread.filter(x=>level(x.severity)==="critical"),[unread]);
-  const attention=useMemo(()=>unread.filter(isAttention),[unread]);
   const counts=useMemo(()=>({
     all:unread.length,
     security:unread.filter(x=>category(x.kind)==="security").length,
@@ -130,6 +140,7 @@ export default function CustomerNotifications(){
   const site=sites.find(x=>String(x.id)===String(siteId));
   const tz=site?.timezone;
 
+  const filtered=unread.filter(inFilter),urgent=filtered.filter(x=>level(x.severity)==="critical"),attention=filtered.filter(isAttention);
   let leadTitle="No unread items in this attention list.";
   let leadBody="This is not confirmation of site safety or complete monitoring. Check System Health for coverage.";
   let leadTone="unknown";
@@ -141,8 +152,8 @@ export default function CustomerNotifications(){
     leadTitle=attention.length+" "+(attention.length===1?"item needs":"items need")+" your attention";
     leadBody="Start with "+([...attention].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at))[0].title||"the latest item")+".";
     leadTone="warn";
-  }else if(unread.length){
-    leadTitle=unread.length+" unread "+(unread.length===1?"update":"updates");
+  }else if(filtered.length){
+    leadTitle=filtered.length+" unread "+(filtered.length===1?"update":"updates");
     leadBody="Informational only. Nothing is marked urgent or attention.";
     leadTone="unknown";
   }
@@ -158,7 +169,7 @@ export default function CustomerNotifications(){
       action={<><button type="button" className="ow-btn small quiet" onClick={()=>open(item)}>{actionLabel(item)}</button>{!item.read&&<button type="button" className="ow-linkbtn" onClick={()=>mark(item)}>Mark read</button>}</>}/>;
   }
 
-  async function markGroup(list){for(const x of list)if(!x.read)await mark(x)}
+  async function markGroup(list){const revision=loadRevision.current;for(const x of list){if(revision!==loadRevision.current)return;if(!x.read)await mark(x)}}
   function GroupRow({group}){
     const list=group.items,top=list[0],n=list.length;
     if(n===1)return <ItemRow item={top}/>;
@@ -180,7 +191,7 @@ export default function CustomerNotifications(){
     <RailSection label="Priority">
       <Stat label="Urgent" value={String(urgent.length)}/>
       <Stat label="Needs attention" value={String(attention.length)}/>
-      <Stat label="Other updates" value={String(unread.length-attention.length)}/>
+      <Stat label="Other updates" value={String(filtered.length-attention.length)}/>
     </RailSection>
     <RailSection label="By category">
       <Stat label="Security" value={String(counts.security)}/>
@@ -199,11 +210,12 @@ export default function CustomerNotifications(){
   return <OwnerPage active="Notifications" email={email} siteId={siteId}
     kicker={["Attention",site?.name]}
     title="What needs your attention"
-    actions={<><SiteSelect sites={sites} value={siteId} onChange={choose}/><button type="button" className="ow-btn quiet" onClick={markAll} disabled={busy||!listReady||!unread.length}>Mark all read</button></>}
+    actions={<><SiteSelect sites={sites} value={siteId} onChange={choose}/><button type="button" className="ow-btn quiet" onClick={markAll} disabled={busy||!siteId||filter!=="all"||!!pinned||!listReady||!unread.length}>Mark all read</button></>}
     rail={rail}
     summary={busy||!listReady?null:<Summary items={[{value:String(urgent.length),label:"Urgent"},{value:String(attention.length),label:"Needs attention"}]}/>}>
-    {error&&<Notice tone="bad">{error}</Notice>}
+    {error&&<Notice tone="bad">{error} <button className="ow-btn quiet small" onClick={()=>siteId?load(siteId):location.reload()}>Retry</button></Notice>}
     {busy?<Loading label="Checking for updates"/>:!listReady?<Empty title="Attention information is unavailable.">Monitoring and security status cannot be confirmed from this list.</Empty>:<>
+      {(filter!=="all"||pinned)&&<button className="ow-btn quiet small" onClick={()=>pick("all")}>Show all alerts</button>}
       <Lead tone={leadTone} title={leadTitle} body={leadBody}/>
       <div className="ow-tabs" role="tablist" aria-label="Attention categories">
         {[["all","All"],["security","Security"],["staff","Staff"],["monitoring","Monitoring"],["reports","Reports"]].map(([key,name])=><button key={key} type="button" role="tab" aria-selected={filter===key} className="ow-tab" onClick={()=>pick(key)}>{name}<em>{counts[key]||0}</em></button>)}

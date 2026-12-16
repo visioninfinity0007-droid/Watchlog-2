@@ -8,13 +8,14 @@ import {calendarDate,siteDateTime} from "../time";
 import StaffAttendanceRegister from "./staff-attendance-register";
 
 const CATEGORIES={visitor:"Visitor",temporary_worker:"Temporary worker",contractor:"Contractor",recruitment:"Recruitment visitor",other:"Other approved visit"};
-const STATUS={provisional:"Provisional",awaiting_close:"Awaiting day close",not_closed:"Historical day ? not closed",closed:"Closed register"};
+const STATUS={provisional:"Provisional",awaiting_close:"Awaiting day close",not_closed:"Historical day · not closed",closed:"Closed register"};
 const dateText=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||"")?d:null;
 export default function VisitRegister(){
   const [email,setEmail]=useState(""),[role,setRole]=useState(null),[sites,setSites]=useState([]),[siteId,setSiteId]=useState("");
   const [day,setDay]=useState(null),[data,setData]=useState(null),[error,setError]=useState(""),[note,setNote]=useState("");
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0),[category,setCategory]=useState("visitor");
   const request=useRef(null);
+  const [pendingOnly,setPendingOnly]=useState(false);
   const [showAttendance,setShowAttendance]=useState(false);
   const site=sites.find(s=>s.id===siteId),manager=role==="owner"||role==="admin";
   useEffect(()=>{let cancelled=false;(async()=>{try{const guard=await requireTenant();if(!guard||cancelled)return;setEmail(guard.session.user.email||"");
@@ -32,8 +33,8 @@ export default function VisitRegister(){
   },[siteId,day,manager,refresh]);
   const scope=data?.site_id===siteId&&(!day||data.date===day)?data:null;
   const href=tab=>"/people/?site="+encodeURIComponent(siteId)+"&tab="+tab;
-  function selectSite(id){if(busy)return;setSiteId(id);setDay(null);setData(null);setNote("");request.current=null;rememberSite(id,sites.find(s=>s.id===id)?.name||"");history.replaceState(null,"","/people/?site="+encodeURIComponent(id));}
-  function selectDay(d){if(busy)return;setDay(d);setData(null);setNote("");const q=new URLSearchParams(location.search);if(d)q.set("date",d);else q.delete("date");history.replaceState(null,"","/people/?"+q.toString());}
+  function selectSite(id){if(busy||id===siteId)return;setLoading(true);setPendingOnly(false);setShowAttendance(false);setCategory("visitor");setSiteId(id);setDay(null);setData(null);setNote("");request.current=null;rememberSite(id,sites.find(s=>s.id===id)?.name||"");history.replaceState(null,"","/people/?site="+encodeURIComponent(id));}
+  function selectDay(d){if(busy||d===day)return;setLoading(true);setPendingOnly(false);setShowAttendance(false);setCategory("visitor");setDay(d);setData(null);setNote("");const q=new URLSearchParams(location.search);if(d)q.set("date",d);else q.delete("date");history.replaceState(null,"","/people/?"+q.toString());}
   async function mutate(rpc,args,message,onSuccess){
     if(busy||!manager||!scope)return;setBusy(true);setError("");setNote("");
     try{const r=await supabase().rpc(rpc,args);if(r.error){setError("The change was not confirmed. Refresh the register before retrying.");setData(null);}else{onSuccess?.(r.data);setNote(message);setRefresh(n=>n+1);}}
@@ -56,20 +57,25 @@ export default function VisitRegister(){
         <div className="ow-filter" aria-label="Choose register date"><button type="button" className="ow-btn quiet small" disabled={busy} onClick={()=>selectDay(null)}>Current business date</button>
         <label className="ow-field">Business date<input type="date" value={day||scope?.date||""} disabled={busy} onChange={e=>dateText(e.target.value)&&selectDay(e.target.value)}/></label>
         <button type="button" className="ow-btn quiet small" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Refresh register</button></div>
-        {scope&&<><p><strong>{calendarDate(scope.date)} ? {STATUS[scope.status]||"Status unavailable"}</strong>{scope.status==="closed"?" ? "+(scope.completeness==="reviewed"?"Records reviewed":"Incomplete records"):""}</p>
+        {scope&&<><p><strong>{calendarDate(scope.date)} · {STATUS[scope.status]||"Status unavailable"}</strong>{scope.status==="closed"?" · "+(scope.completeness==="reviewed"?"Records reviewed":"Incomplete records"):""}</p>
         {scope.calendar_state!=="scheduled"&&<Notice>Operating hours are not confirmed for this date. Entries are shown by the recorded date; this is not a confirmed operating-day report.</Notice>}
         <Summary items={[{value:count("recorded_visits"),label:"Recorded visits"},{value:count("open_visits"),label:"Departures not recorded"},{value:"Separate source",label:"Staff attendance"}]}/>
         <p className="ow-muted">These counts describe entries in the register, not unique people, actual occupancy or complete attendance. Camera coverage and staff attendance are separate.</p>
         <div className="ow-rows">{Object.entries(CATEGORIES).map(([key,label])=><div key={key} style={{display:"flex",justifyContent:"space-between",gap:12}}><span>{label}</span><strong>{scope.records.filter(r=>r.category===key).length}</strong></div>)}</div></>}
       </Section>
-      {scope&&<><Section title="Register a visit" note="No face photos, names, contact details or identity documents are collected here.">
+      {scope&&<><nav className="ow-next" aria-label="Daily register actions">
+        <a href="#recorded-visits">Recorded visits</a><a href="#register-closing">Daily closing</a>
+        <a href={"/reports/?view=yesterday&site="+encodeURIComponent(siteId)+"&date="+encodeURIComponent(scope.date)}>Report for {scope.date}</a></nav>
+      <Section title="Register a visit" note="No face photos, names, contact details or identity documents are collected here.">
         {scope.can_register?<form className="ow-form" onSubmit={register}><label className="ow-field">Visit category<select disabled={busy} value={category} onChange={e=>setCategory(e.target.value)}>{Object.entries(CATEGORIES).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><div><button type="submit" className="ow-btn" disabled={busy}>Record arrival</button></div></form>:<p className="ow-muted">Arrivals can only be recorded for the current unclosed register.</p>}
       </Section>
-      <Section title="Recorded visits" count={scope.records.length} note="Departure times must be recorded by an authorized operator. Missing departures remain unconfirmed.">
-        {scope.records.length?<div className="ow-scroll-x"><table className="ow-table"><thead><tr><th>Visit reference</th><th>Category</th><th>Recorded arrival</th><th>Recorded departure</th><th>Action</th></tr></thead><tbody>{scope.records.map(r=><tr key={r.id}><td>{r.id}</td><td>{CATEGORIES[r.category]||"Other visit"}</td><td>{siteDateTime(r.arrived_at,scope.timezone)}</td><td>{r.departed_at?siteDateTime(r.departed_at,scope.timezone):"Not recorded"}</td><td>{!r.departed_at&&scope.status!=="closed"&&<button className="ow-btn quiet small" disabled={busy} onClick={()=>mutate("wl_depart_visit",{p_site:siteId,p_visit:r.id},"Departure recorded.")}>Record departure</button>}</td></tr>)}</tbody></table></div>:<Empty title="No visit records for this date.">This does not establish that nobody visited.</Empty>}
+      <Section id="recorded-visits" title="Recorded visits" count={scope.records.length} note="Departure times must be recorded by an authorized operator. Missing departures remain unconfirmed.">
+        {scope.records.length>0&&<button type="button" className="ow-btn quiet" aria-pressed={pendingOnly} onClick={()=>setPendingOnly(v=>!v)}>{pendingOnly?"Show all visits":"Show missing departures"}</button>}
+        {scope.records.length?pendingOnly&&!scope.records.some(r=>!r.departed_at)?<p role="status">Every listed visit has a departure.</p>:<div className="ow-scroll-x ow-register"><table className="ow-table"><thead><tr><th>Visit reference</th><th>Category</th><th>Recorded arrival</th><th>Recorded departure</th><th>Action</th></tr></thead><tbody>{scope.records.filter(r=>!pendingOnly||!r.departed_at).map(r=><tr key={r.id}><td data-label="Visit reference">{r.id}</td><td data-label="Category">{CATEGORIES[r.category]||"Other visit"}</td><td data-label="Recorded arrival">{siteDateTime(r.arrived_at,scope.timezone)}</td><td data-label="Recorded departure">{r.departed_at?siteDateTime(r.departed_at,scope.timezone):"Not recorded"}</td><td data-label="Action">{!r.departed_at&&scope.status!=="closed"&&<button className="ow-btn quiet small" disabled={busy} onClick={()=>mutate("wl_depart_visit",{p_site:siteId,p_visit:r.id},"Departure recorded.")}>Record departure</button>}</td></tr>)}</tbody></table></div>:<Empty title="No visit records for this date.">This does not establish that nobody visited.</Empty>}
       </Section>
-      <Section title="Daily closing" note="Closing applies to this register only. It does not certify attendance or camera coverage.">
-        {scope.status==="closed"?<p>Closed {siteDateTime(scope.closed_at,scope.timezone)} ? {scope.completeness==="reviewed"?"Records reviewed":"Incomplete records retained"}</p>:scope.can_close?<div className="ow-form-row ow-form-inline"><button className="ow-btn" disabled={busy||scope.open_visits>0} onClick={()=>close("reviewed")}>Close reviewed register</button><button className="ow-btn quiet" disabled={busy} onClick={()=>close("incomplete")}>Close as incomplete</button></div>:<p className="ow-muted">Day closing is available after the operating window has ended, or after the date ends if the schedule is unconfirmed.</p>}
+      <Section id="register-closing" title="Daily closing" note="Closing applies to this register only. It does not certify attendance or camera coverage.">
+        {scope.can_close&&scope.open_visits>0&&<Notice>Record the missing departures before closing as reviewed, or close as incomplete to retain the gaps.</Notice>}
+        {scope.status==="closed"?<p>Closed {siteDateTime(scope.closed_at,scope.timezone)} · {scope.completeness==="reviewed"?"Records reviewed":"Incomplete records retained"}</p>:scope.can_close?<div className="ow-form-row ow-form-inline"><button className="ow-btn" disabled={busy||scope.open_visits>0} onClick={()=>close("reviewed")}>Close reviewed register</button><button className="ow-btn quiet" disabled={busy} onClick={()=>close("incomplete")}>Close as incomplete</button></div>:<p className="ow-muted">Day closing is available after the operating window has ended, or after the date ends if the schedule is unconfirmed.</p>}
       </Section>
       <Section title="Staff and area activity"><p>Validated staff attendance requires an authorized attendance source. It is not supplied by this register. For aggregate area observations, open <a href={"/analytics/?site="+encodeURIComponent(siteId)}>Insights</a>.</p><button type="button" className="ow-btn quiet" onClick={()=>setShowAttendance(v=>!v)}>{showAttendance?"Hide attendance source":"Manage attendance source"}</button></Section>
       {showAttendance&&manager&&<StaffAttendanceRegister key={siteId+":"+scope.date} siteId={siteId} date={scope.date} role={role}/>}

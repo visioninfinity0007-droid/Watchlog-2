@@ -448,6 +448,7 @@ function ReportRail({r,lead}){
 
 export default function CustomerReports(){
   const r=useReport();
+  const reportDate=r.snapshot?.report_date||r.snapshot?.payload?.report_date||r.requestedReportDate;
   // One governed day dataset -> the site type's operating picture (same derivation as Home and Insights).
   const siteDay=r.isOffice&&r.officeDay&&(r.view==="daily"||r.view==="yesterday")?deriveSiteDay({profile:r.profile,daily:r.officeDay,cameras:r.siteAi?.cameras||[],hours:r.siteAi?.business_context,coverage:coverageTruth(r.officeDay.coverage)}):null;
   const views=r.isRestaurant?RESTAURANT_VIEWS:r.isOffice?OFFICE_VIEWS:VIEWS;
@@ -535,14 +536,18 @@ export default function CustomerReports(){
     kicker={["Reports",periodHint]}
     title={r.site?.name||"Management report"}
     actions={<a className="ow-btn quiet" href={withSite("/reports/delivery/",r.siteId)}>Delivery & recipients</a>}
-    rail={r.isRestaurant||r.busy||frozenOnly?null:<ReportRail r={rr} lead={lead}/>}
-    summary={r.isRestaurant||r.busy||frozenOnly?null:<Summary items={[
+    rail={!r.siteId||r.isRestaurant||r.busy||frozenOnly?null:<ReportRail r={rr} lead={lead}/>}
+    summary={!r.siteId||r.isRestaurant||r.busy||frozenOnly?null:<Summary items={[
       {value:r.periodLabel||label,label:"Period"},
       {value:summaryCov==null?"Not confirmed":Math.round(summaryCov*100)+"%",label:periodView?"Average monitoring coverage":"Monitoring coverage",muted:summaryCov==null,ledger:summaryCov},
     ]}/>}>
-    {r.error&&<Notice tone="bad">{r.error}</Notice>}
+    {r.error&&<Notice tone="bad">{r.error} <button className="ow-btn quiet small" onClick={()=>location.reload()}>Retry report</button></Notice>}
     <div className="ow-tabs" role="tablist" aria-label="Reporting period">{views.map(([k,l])=><button type="button" role="tab" aria-selected={r.view===k} key={k} className="ow-tab" onClick={()=>r.setView(k)}>{l}</button>)}</div>
-    {r.busy?<Loading label="Preparing your report"/>:<>
+    {r.busy?<Loading label="Preparing your report"/>:!r.siteId?r.error?null:<Section title="No sites available"><a href="/setup/">Set up a site</a></Section>:<>
+      <nav className="ow-next" aria-label="Report actions">
+        <a href={"/analytics/?site="+encodeURIComponent(r.siteId)}>Business Insights</a>
+        {r.view==="yesterday"&&reportDate&&<a href={"/people/?site="+encodeURIComponent(r.siteId)+"&date="+encodeURIComponent(reportDate)}>Daily register · {reportDate}</a>}
+      </nav>
       {lead&&<Lead tone={lead.tone} title={lead.title} body={lead.body} meta={lead.meta?<p className="ow-muted" style={{margin:0}}>{lead.meta}</p>:null} action={(r.snapshot?.payload?.action_items?.length||r.snapshot?.payload?.priority_actions?.length)?<a className="ow-btn quiet" href="#recommended-action">Recommended action</a>:null}/>}
       <VisualKpis items={[
         {label:"Reporting period",value:periodHint,note:"Selected report window"},

@@ -2,7 +2,7 @@
 // People module (migration 0211): identifying people, attendance, headcount, productivity.
 // Owners and admins only. Faces are matched by WatchLog's own people worker against this tenant's
 // enrolled people; nobody is named without recorded consent, and everyone else is "Visitor".
-import {useCallback,useEffect,useMemo,useState} from "react";
+import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {supabase,say} from "../../lib/supabase";
 import {requireTenant} from "../shell";
 import {rememberSite,selectedSiteId} from "../site-context";
@@ -166,6 +166,7 @@ function RecognitionPanel({rec,label}){
 export default function CustomerPeople(){
   const[email,setEmail]=useState("");
   const[sites,setSites]=useState([]);
+  const requests=useRef({today:0,productivity:0,checks:0});
   const[siteId,setSiteId]=useState("");
   const[role,setRole]=useState("viewer");
   const[cameras,setCameras]=useState([]);
@@ -206,10 +207,10 @@ export default function CustomerPeople(){
     setEmail(g.session.user.email||"");
     const me=await supabase().rpc("wl_my_role");setRole(me.error?"viewer":String(me.data||"viewer").toLowerCase());
     const r=await supabase().rpc("wl_sites");if(r.error){setError(say(r.error));return}
-    const list=r.data||[];setSites(list);
+    const list=r.data||[];setSites(list);if(!list.length)setError("No sites are available for this account.");
     const want=new URLSearchParams(location.search).get("site")||selectedSiteId()||list[0]?.id||"";
     setSiteId(list.some(s=>String(s.id)===String(want))?want:(list[0]?.id||""));
-  })()},[]);
+  })().catch(()=>setError("People could not be loaded."))},[]);
 
   const loadSite=useCallback(async id=>{
     if(!id)return;
@@ -224,52 +225,70 @@ export default function CustomerPeople(){
   },[]);
   useEffect(()=>{if(siteId){rememberSite(siteId,site?.name||"");let q=null;try{q=new URLSearchParams(location.search)}catch{}
     const wantDay=q&&/^\d{4}-\d{2}-\d{2}$/.test(q.get("date")||"")?q.get("date"):null;if(q&&["today","productivity","checks","people"].includes(q.get("tab")))setTab(q.get("tab"));
-    setDay(wantDay||localDate(tz));setRange({from:localDate(tz,-6),to:localDate(tz)});setPeriod(7);loadSite(siteId)}},[siteId,loadSite]); // eslint-disable-line react-hooks/exhaustive-deps
+    setDay(wantDay||localDate(tz));setRange({from:localDate(tz,-6),to:localDate(tz)});setPeriod(7);loadSite(siteId).catch(()=>setError("People settings could not be loaded."))}},[siteId,loadSite]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadToday=useCallback(async()=>{
+    const ticket=++requests.current.today;
+    setError("");setAttendance(null);setHeadcount(null);setPossible([]);setDayRec(null);
+    try{
     if(!siteId||!day)return;
     const sb=supabase();
     const [a,h,s,r]=await Promise.all([sb.rpc("wl_my_attendance",{p_site_id:siteId,p_date:day}),sb.rpc("wl_my_headcount",{p_site_id:siteId,p_date:day}),
                                      sb.rpc("wl_my_face_sightings",{p_site_id:siteId,p_date:day,p_status:"possible"}),
                                      sb.rpc("wl_my_people_recognition",{p_site_id:siteId,p_from:day,p_to:day})]);
+    if(ticket!==requests.current.today)return;
     if(a.error){setError(say(a.error));return}
     setAttendance(a.data);setHeadcount(h.data||null);setPossible((s.data||[]).filter(x=>!x.confirmed));setDayRec(r.error?null:r.data);
+    }catch{if(ticket===requests.current.today)setError("Could not load the selected period.")}
   },[siteId,day]);
   const loadProductivity=useCallback(async()=>{
+    const ticket=++requests.current.productivity;
+    setError("");setProductivity(null);setRangeRec(null);
+    try{
     if(!siteId)return;
     const from=range.from||localDate(tz,-6),to=range.to||localDate(tz);
     if(from>to){setError("The start date is after the end date.");return}
     const sb=supabase();
     const [r,rec]=await Promise.all([sb.rpc("wl_my_people_productivity",{p_site_id:siteId,p_from:from,p_to:to}),
                                      sb.rpc("wl_my_people_recognition",{p_site_id:siteId,p_from:from,p_to:to})]);
+    if(ticket!==requests.current.productivity)return;
     if(r.error){setError(say(r.error));return}
     setProductivity(r.data);setRangeRec(rec.error?null:rec.data);
+    }catch{if(ticket===requests.current.productivity)setError("Could not load the selected period.")}
   },[siteId,range.from,range.to,tz]);
   const loadChecks=useCallback(async()=>{
+    const ticket=++requests.current.checks;
+    setError("");setChecks(null);setAccuracy(null);setViews({});
+    try{
     if(!siteId||!day)return;
     const sb=supabase();
     const [c,a]=await Promise.all([sb.rpc("wl_my_people_checks",{p_site_id:siteId,p_date:day}),sb.rpc("wl_my_people_accuracy",{p_site_id:siteId,p_days:30})]);
+    if(ticket!==requests.current.checks)return;
     if(c.error){setError(say(c.error));return}
     setChecks({possible:[],names:[],visitors:[],body:[],...(c.data||{})});setAccuracy(a.error?null:a.data);
+    }catch{if(ticket===requests.current.checks)setError("Could not load the selected period.")}
   },[siteId,day]);
   async function showView(s){
+    const ticket=requests.current.checks;
     if(views[s.id])return;
     setViews(v=>({...v,[s.id]:"loading"}));
     const r=await supabase().rpc("wl_my_face_view",{p_sighting_id:s.id});
+    if(ticket!==requests.current.checks)return;
     setViews(v=>({...v,[s.id]:r.data?.image_b64?{src:"data:"+(r.data.content_type||"image/jpeg")+";base64,"+r.data.image_b64,box:r.data.face_box}:"none"}));
   }
   async function checkSighting(s,personId){
+    const ticket=requests.current.checks;
     setBusy("s:"+s.id);setError("");
     const r=await supabase().rpc("wl_confirm_face_sighting",{p_sighting_id:s.id,p_person_id:personId});
-    setBusy("");if(r.error){setError(say(r.error));return}
+    setBusy("");if(ticket!==requests.current.checks)return;if(r.error){setError(say(r.error));return}
     setChecks(c=>c&&({...c,possible:c.possible.filter(x=>x.id!==s.id),names:c.names.filter(x=>x.id!==s.id),visitors:c.visitors.filter(x=>x.id!==s.id),body:(c.body||[]).filter(x=>x.id!==s.id)}));
-    const a=await supabase().rpc("wl_my_people_accuracy",{p_site_id:siteId,p_days:30});if(!a.error)setAccuracy(a.data);
+    const a=await supabase().rpc("wl_my_people_accuracy",{p_site_id:siteId,p_days:30});if(ticket===requests.current.checks&&!a.error)setAccuracy(a.data);
   }
   const setStrictness=level=>act("strict",()=>supabase().rpc("wl_set_people_strictness",{p_site_id:siteId,p_level:level}),
     "Recognition is now "+(LEVELS.find(l=>l[0]===level)?.[1]||level).toLowerCase()+" at this site.");
-  useEffect(()=>{if(tab==="today"&&settings?.enabled)loadToday()},[tab,loadToday,settings]);
-  useEffect(()=>{if(tab==="checks"&&settings?.enabled)loadChecks()},[tab,loadChecks,settings]);
-  useEffect(()=>{if(tab==="productivity"&&settings?.enabled)loadProductivity()},[tab,loadProductivity,settings]);
+  useEffect(()=>{if(tab==="today"&&settings?.enabled)loadToday();return()=>{requests.current.today++}},[tab,loadToday,settings]);
+  useEffect(()=>{if(tab==="checks"&&settings?.enabled)loadChecks();return()=>{requests.current.checks++}},[tab,loadChecks,settings]);
+  useEffect(()=>{if(tab==="productivity"&&settings?.enabled)loadProductivity();return()=>{requests.current.productivity++}},[tab,loadProductivity,settings]);
 
   async function act(label,fn,done){
     setBusy(label);setError("");setNote("");
@@ -345,14 +364,14 @@ export default function CustomerPeople(){
 
   return <OwnerPage active="People" email={email} siteId={siteId}
     kicker={["People",site?.name]} title={"People at "+(site?.name||"this site")}
-    actions={<SiteSelect sites={sites} value={siteId} onChange={id=>{setSiteId(id);history.replaceState(null,"","/people/?site="+encodeURIComponent(id)+"&tab="+encodeURIComponent(tab))}}/>}
+    actions={<SiteSelect sites={sites} value={siteId} onChange={id=>{location.assign("/people/?site="+encodeURIComponent(id)+"&tab="+encodeURIComponent(tab))}}/>}
     summary={summary}>
     <nav className="ow-tabs" aria-label="People workspace"><a className="ow-tab" href={"/people/?site="+encodeURIComponent(siteId)}>Daily register</a><span className="ow-tab active">Camera observations and approved recognition</span></nav>
     <Notice>Camera observations are not validated attendance, hours worked or unique visitor records.</Notice>
-    {error&&<Notice tone="bad">{error}</Notice>}
+    {error&&<Notice tone="bad">{error} <button type="button" className="ow-btn quiet small" onClick={()=>location.reload()}>Reload People</button></Notice>}
     {note&&<Notice>{note}</Notice>}
     {!canManage&&<Notice>Only an owner or admin can see and manage people.</Notice>}
-    {!settings?<Loading label="Loading people"/>:!enabled?<>
+    {!settings?error?null:<Loading label="Loading people"/>:!enabled?<>
       <Lead tone="unknown" title="Review staff observations and manage approved recognition"
         body="WatchLog recognises the people you add, from your cameras. You can review recorded staff observations and when people were recognised. People not recognised from the approved list remain unidentified."/>
       <Section first title="How it works">
@@ -453,7 +472,7 @@ export default function CustomerPeople(){
 
       {tab==="today"&&<>
         <DayBar day={day} setDay={setDay} tz={tz} id="people-day"/>
-        {!attendance?<Loading label="Loading staff observations"/>:<>
+        {!attendance?error?null:<Loading label="Loading staff observations"/>:<>
           {day===localDate(tz)&&!(attendance.people||[]).some(p=>p.present)&&dayRec?.last_named_day&&dayRec.last_named_day<day&&
             <Notice>Nobody has been recognised yet today. <button type="button" className="ow-link" onClick={()=>setDay(dayRec.last_named_day)}>Show {calendarDate(dayRec.last_named_day)}</button>, the last day someone was recognised.</Notice>}
           <Summary items={[
@@ -488,7 +507,7 @@ export default function CustomerPeople(){
 
       {tab==="productivity"&&<>
         <RangeBar range={range} setRange={setRange} period={period} setPeriod={setPeriod} tz={tz}/>
-        {!productivity?<Loading label="Loading presence history"/>:<>
+        {!productivity?error?null:<Loading label="Loading presence history"/>:<>
         <Summary items={[
           {value:String((productivity.people||[]).filter(p=>Number(p.days_present)>0).length)+" of "+(productivity.people||[]).length,label:"Staff recognised"},
           {value:String(productivity.working_days),label:"Working days"},
@@ -522,7 +541,7 @@ export default function CustomerPeople(){
           {value:String(accuracy.staff_missed??0),label:"Staff counted as visitors"},
           ...(Number(accuracy.body_checked)>0?[{value:Math.round(Number(accuracy.body_right_rate||0)*100)+"%",label:"Names without a clear face right",note:accuracy.body_checked+" checked"}]:[]),
         ]}/>}
-        {!checks?<Loading label="Loading sightings to check"/>:<>
+        {!checks?error?null:<Loading label="Loading sightings to check"/>:<>
           {!checks.possible.length&&!checks.names.length&&!checks.visitors.length&&!checks.body?.length&&<Empty title="Nothing to check for this day."/>}
           <CheckList ctx={ctx} first title="Is this right?" note="WatchLog was not sure. Confirm or correct, and it learns the face." rows={checks.possible}
             render={s=><><button type="button" className="ow-btn small" disabled={busy==="s:"+s.id} onClick={()=>checkSighting(s,s.person_id)}>{"Yes, "+(s.person||"them")}</button>
