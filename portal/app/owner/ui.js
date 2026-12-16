@@ -25,11 +25,11 @@ export function tone(sev){
   return "unknown";
 }
 
-export function OwnerPage({active,email,siteId,kicker,title,actions,rail,summary,children,label}){
+export function OwnerPage({active,discovery,email,siteId,kicker,title,actions,rail,summary,children,label}){
   const tab=(kicker&&kicker[0])||label||(typeof title==="string"?title:"");
   useEffect(()=>{try{document.title=tab?tab+" · WatchLog":"WatchLog"}catch{}},[tab]);
   return <div className="ow">
-    <Nav active={active} email={email} currentSiteId={siteId}/>
+    <Nav active={active} email={email} currentSiteId={siteId} discovery={discovery}/>
     <main id="main" className="ow-main" aria-label={label||title}>
       <header className="ow-head">
         <div className="ow-head-text">

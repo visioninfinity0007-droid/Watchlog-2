@@ -14,9 +14,10 @@ function siteState(s){
 }
 
 // Signal Ledger owner navigation: quiet ink foundation, site-aware, owner-first jobs, then More.
-export function Nav({active,email,right,currentSiteId=""}){
+export function Nav({active,email,right,discovery,currentSiteId=""}){
   const[platform,setPlatform]=useState(null);
-  const[sites,setSites]=useState([]);
+  const[ownSites,setSites]=useState([]);
+  const sites=discovery?.sites??ownSites;
   const[conversations,setConversations]=useState([]);
   const[navReady,setNavReady]=useState(false);
   const[siteId,setSiteId]=useState(currentSiteId||"");
@@ -33,16 +34,17 @@ export function Nav({active,email,right,currentSiteId=""}){
     try{
       const[p,s,c,r]=await Promise.all([
         sb.rpc("wl_platform_me"),
-        sb.rpc("wl_sites"),
+        discovery?Promise.resolve({data:[]}):sb.rpc("wl_sites"),
         sb.rpc("wl_ai_conversations",{p_limit:12}),
         sb.rpc("wl_my_role")
       ]);
       if(!live)return;
       if(p.data?.role)setPlatform(p.data);
       if(!r.error)setRole(String(r.data||"viewer").toLowerCase());
-      setNavError(Boolean(s.error));const next=s.data||[];
-      setSites(next);
       setConversations(c.data||[]);
+      if(discovery)return;
+      setNavError(Boolean(s.error)||!Array.isArray(s.data));const next=Array.isArray(s.data)?s.data:[];
+      setSites(next);
       const requested=currentSiteId||selectedSiteId()||"";
       const preferred=allowedSite(next,requested)?requested:(next[0]?.id||"");
       setSiteId(preferred);
@@ -97,7 +99,7 @@ export function Nav({active,email,right,currentSiteId=""}){
       <span>{currentSite?.name||""}</span><a className="ow-mobile-attention" aria-label="Safety and security" href={withSite("/notifications/",siteId)}><PortalIcon name="Attention"/></a>
     </div>
     {mobileOpen&&<button type="button" className="ow-scrim" onClick={()=>setMobileOpen(false)} aria-label="Close navigation"/>}
-    <aside id="site-navigation" className={"ow-nav"+(mobileOpen?" open":"")} aria-busy={!navReady} aria-label="WatchLog">
+    <aside id="site-navigation" className={"ow-nav"+(mobileOpen?" open":"")} aria-busy={!navReady||!!discovery?.pending} aria-label="WatchLog">
       <div className="ow-nav-top">
         <a href={withSite("/home/",siteId)} className="ow-nav-brand"><Mark size={20}/><span>WatchLog</span></a>
         <button type="button" className="ow-nav-close" onClick={()=>setMobileOpen(false)} aria-label="Close WatchLog navigation">×</button>
@@ -105,7 +107,7 @@ export function Nav({active,email,right,currentSiteId=""}){
 
       <div className="ow-nav-label">{sites.length>1?"Sites":"Site"}</div>
       <div className="ow-nav-sites">
-        {!navReady?<div className="ow-nav-skel" aria-hidden="true"/>:navError?<button type="button" className="ow-btn quiet" onClick={()=>location.reload()}>Retry loading sites</button>:sites.length?sites.map(s=>{
+        {!navReady||discovery?.pending?<div className="ow-nav-skel" aria-hidden="true"/>:(discovery?.failed??navError)?<button type="button" className="ow-btn quiet" onClick={()=>location.reload()}>Retry loading sites</button>:sites.length?sites.map(s=>{
           const[label,state]=siteState(s);
           return <a key={s.id} href={withSite(route,s.id)} onClick={()=>choose(s.id,s.name)} aria-current={s.id===siteId?"true":undefined} className={"ow-nav-site"+(s.id===siteId?" active":"")}>
             <i className={"ow-dot "+state} aria-hidden="true"/>

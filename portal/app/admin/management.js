@@ -19,7 +19,7 @@ export const customerName=s=>s.tenant==="chaiwala"?"Chai Wala":s.tenant;
 export const coverage=v=>v==null?"Not recorded":(Number(v)*100).toFixed(1)+"%";
 export function useManagement(){
  const [data,setData]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
- async function load(){setBusy(true);setError("");try{const r=await supabase().rpc("wl_platform_management_overview");if(r.error)throw r.error;if(!Array.isArray(r.data?.sites))throw new Error("Site data unavailable");setData(r.data)}catch(e){setData(null);setError(say(e))}finally{setBusy(false)}}
+ async function load(){setBusy(true);setError("");try{const r=await supabase().rpc("wl_platform_management_overview");if(r.error)throw r.error;if(!Array.isArray(r.data?.sites))throw new Error("Site data unavailable");setData(r.data);return true}catch(e){setData(null);setError(say(e));return false}finally{setBusy(false)}}
  return {data,error,busy,load};
 }
 export function Figure({label,value,note,icon,href}){
