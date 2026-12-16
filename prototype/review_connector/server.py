@@ -1119,6 +1119,121 @@ async def save_review_note(site_id: str, note: str | None = None, camera_id: str
                        camera_id, replaces_note_id, int(days))
 
 
+def _clock_sites(request):
+    """Separate credential and explicit site/tenant pairs for the internal clock."""
+    import hmac
+    from uuid import UUID
+    digest = os.getenv("WL_INTERVAL_CLOCK_TOKEN_SHA256", "")
+    auth = request.headers.get("authorization", "")
+    if (os.getenv("WL_INTERVAL_CLOCK_ENABLED") != "1"
+            or not auth.startswith("Bearer ") or not 39 <= len(auth) <= 263
+            or not digest.isascii() or not hmac.compare_digest(
+                hashlib.sha256(auth[7:].encode()).hexdigest(), digest)):
+        return {}
+    try:
+        pairs = json.loads(os.getenv("WL_INTERVAL_CLOCK_SCOPE", "[]"))
+        if not isinstance(pairs, list) or not 1 <= len(pairs) <= 5:
+            return {}
+        sites = {}
+        for pair in pairs:
+            site, tenant = str(UUID(str(pair["site_id"]))), str(UUID(str(pair["tenant_id"])))
+            if site in sites:
+                return {}
+            sites[site] = tenant
+        return sites
+    except (ValueError, TypeError, KeyError):
+        return {}
+
+
+async def _quarter_status(site, start, end):
+    from datetime import timedelta
+    rows = await get_intervals(site, _wl36_utc(start), _wl36_utc(end))
+    if not isinstance(rows, list) or len(rows) != 4:
+        raise ValueError("Incomplete quarter inventory")
+    expected = {_wl36_utc(start + timedelta(minutes=15*i)) for i in range(4)}
+    result = {}
+    for row in rows:
+        at = _wl36_utc(row["interval_start"])
+        if at not in expected or at in result or row.get("status") not in (
+                "missing", "pending", "partial", "unavailable", "complete"):
+            raise ValueError("Invalid quarter inventory")
+        result[at] = {"start_utc": at, "status": row["status"],
+                      "saved": bool(row.get("reviewed_at")) and row["status"] in
+                      ("complete", "partial", "unavailable")}
+    return [result[key] for key in sorted(result)]
+
+
+@mcp.tool(annotations=READ)
+async def get_review_quarters(site_id: str) -> dict:
+    """Four settled 15-minute UTC slots for the last full hour. Read-only.
+    Check site rules and business windows. A missing slot requires a successful
+    claim_interval before inspection. Verify each save via get_intervals.
+    A saved unavailable result is not a measurement. Never infer zero."""
+    from datetime import datetime, timedelta, timezone
+    _interval_hour_enabled(site_id)
+    end = (datetime.now(timezone.utc)-timedelta(minutes=5)).replace(minute=0,second=0,microsecond=0)
+    rows = await _quarter_status(site_id, end-timedelta(hours=1), end)
+    return {"site_id": site_id, "quarters": rows, "saved": sum(r["saved"] for r in rows)}
+
+
+async def _reconcile_site(site, tenant, end):
+    from datetime import timedelta
+    write = os.getenv("WL_INTERVAL_CLOCK_SAVE") == "1"
+    _interval_hour_enabled(site, write=write)
+    manifest = await _call("select public.wl_review_manifest(%s::uuid)", site)
+    if not isinstance(manifest, dict) or str(manifest.get("tenant_id")) != tenant:
+        raise ValueError("Site scope changed")
+    rows = await _quarter_status(site, end-timedelta(hours=1), end)
+    current = rows[-1]
+    reviewed = current["saved"] and current["status"] in ("complete", "partial")
+    hour = _wl36_utc(end.replace(minute=0)-timedelta(hours=1))
+    inputs = await get_interval_hour_inputs(site, hour)
+    if inputs.get("ok") is False:
+        if inputs.get("reason") == "awaiting_four_saved_intervals":
+            return reviewed, "waiting"
+        if inputs.get("reason") in ("outside_full_operating_hour","governed_or_disabled_source"):
+            return reviewed, "ineligible"
+        raise ValueError("Interval inputs unavailable")
+    fence = inputs.get("source_hash")
+    if (inputs.get("ok") is not True or inputs.get("saved_intervals") != 4
+            or str(inputs.get("tenant_id")) != tenant or str(inputs.get("site_id")) != site
+            or _wl36_utc(inputs["hour_start"]) != hour or not isinstance(fence, str)
+            or len(fence) != 32 or any(c not in "0123456789abcdef" for c in fence)):
+        raise ValueError("Unverified interval source")
+    if not write:
+        return reviewed, "ready"
+    receipt = await save_interval_hour(site, hour, fence)
+    if (not isinstance(receipt, dict) or receipt.get("ok") is not True or not receipt.get("id")
+            or receipt.get("source_hash") != fence or str(receipt.get("site_id")) != site
+            or _wl36_utc(receipt["hour_start"]) != hour):
+        raise ValueError("Unconfirmed hour save")
+    return reviewed, "already_saved" if receipt.get("already_saved") is True else "hours_saved"
+
+
+@mcp.custom_route("/intervals/tick", methods=["POST"])
+async def interval_tick(request: Request) -> Response:
+    """Reconcile only settled server-selected periods. Never accept caller scope or observations."""
+    from datetime import datetime, timedelta, timezone
+    scope = _clock_sites(request)
+    if not scope:
+        return _wl36_reply({"ok": False}, 403)
+    if request.query_params or request.headers.get("content-length", "0") != "0" or request.headers.get("transfer-encoding"):
+        return _wl36_reply({"ok": False}, 400)
+    now = datetime.now(timezone.utc) - timedelta(minutes=5)
+    end = now.replace(minute=now.minute // 15 * 15, second=0, microsecond=0)
+    totals = dict(sites=len(scope), reviewed=0, unreviewed=0, hours_saved=0,
+                  already_saved=0, ready=0, waiting=0, ineligible=0, errors=0)
+    for site, tenant in scope.items():
+        try:
+            reviewed, state = await _reconcile_site(site, tenant, end)
+        except Exception:
+            totals["errors"] += 1
+            continue
+        totals["reviewed" if reviewed else "unreviewed"] += 1
+        totals[state] += 1
+    return _wl36_reply({"ok": not totals["errors"], **totals}, 503 if totals["errors"] else 200)
+
+
 app = mcp.streamable_http_app()
 
 if __name__ == "__main__":

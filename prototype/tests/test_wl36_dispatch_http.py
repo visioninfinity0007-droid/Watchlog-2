@@ -141,6 +141,78 @@ async def main():
                 check(await denied(server.save_interval_hour,SITE,hour,"a"*32) and len(bridge_calls)==1,"governed WL36 pilot excludes legacy bridge")
             with patch.dict(os.environ,{"WL_INTERVAL_HOUR_WRITER_PAUSED":"1"}):
                 check((await server.save_interval_hour(SITE,hour,"a"*32))["id"]==42 and bridge_calls[-1][1]==(SITE,hour,"a"*32),"explicit fenced save forwards no model-supplied counts")
+    from datetime import datetime, timedelta
+    import json
+    sys.path.insert(0, str(ROOT/"reporter"))
+    import interval_clock
+    from unittest.mock import Mock
+    for minute in (5, 20, 35, 50):
+        boundary = 3600 + minute*60
+        check(interval_clock.settled_slot(boundary-1)+1 == interval_clock.settled_slot(boundary),
+              "five-minute settlement at minute " + str(minute))
+    observed = []
+    times = iter([3900,3901,3902,4800,5700,6600,6610,5700])
+    def stop():
+        try: return next(times)
+        except StopIteration: raise EOFError
+    def tick(*args):
+        observed.append(1)
+        if len(observed)==1: raise ValueError
+        return {}
+    try: interval_clock.run_clock("fixture", TOKEN, clock=stop, sleep=lambda _: None, tick=tick)
+    except EOFError: pass
+    check(len(observed)==5,"four reconciliations plus one retry without replay on clock rollback")
+    post=Mock()
+    post.return_value.status_code=302
+    try: interval_clock.reconcile("https://fixture.invalid",TOKEN,post)
+    except RuntimeError: pass
+    else: raise AssertionError("redirect followed")
+    check(post.call_args.kwargs["allow_redirects"] is False,"never forward credential to a redirect")
+    route=Starlette(routes=[Route("/intervals/tick",server.interval_tick,methods=["POST"])])
+    pilot={"WL_INTERVAL_CLOCK_ENABLED":"1","WL_INTERVAL_CLOCK_TOKEN_SHA256":hashlib.sha256(TOKEN.encode()).hexdigest(),
+           "WL_INTERVAL_CLOCK_SCOPE":json.dumps([{"site_id":SITE,"tenant_id":TENANT}]),
+           "WL_INTERVAL_HOUR_SITE_IDS":SITE,"WL_INTERVAL_HOUR_ENABLED":"1","WL_INTERVAL_CLOCK_SAVE":"0",
+           "WL_INTERVAL_HOUR_WRITER_PAUSED":"0","WL36_SHADOW_ENABLED":"0"}
+    writes=[]
+    mode="ready"
+    async def rpc(sql,*args):
+        assert args[0]==SITE
+        if "wl_review_manifest" in sql:return {"tenant_id":OTHER if mode=="foreign" else TENANT}
+        if "wl_review_interval_status" in sql:
+            start=datetime.fromisoformat(args[1].replace("Z","+00:00"))
+            return [{"interval_start":(start+timedelta(minutes=15*(i if mode!="duplicate" else 0))).isoformat(),
+                     "status":"complete","reviewed_at":"saved","observations":["private"]} for i in range(4)]
+        if "wl_interval_hour_inputs" in sql:
+            if mode=="waiting":return {"ok":False,"reason":"awaiting_four_saved_intervals","saved_intervals":3}
+            return {"ok":True,"tenant_id":TENANT,"site_id":SITE,"hour_start":args[1],"saved_intervals":4,"source_hash":"a"*32}
+        if "wl_save_interval_hour" in sql:
+            writes.append(args)
+            return {"ok":True,"id":8,"hour_start":args[1],"site_id":SITE,"source_hash":("b" if mode=="wrong" else "a")*32,
+                    "already_saved":len(writes)>1}
+        raise AssertionError(sql)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=route),base_url="https://fixture.invalid") as client:
+        with patch.object(server,"_call",rpc),patch.dict(os.environ,pilot):
+            async def call():
+                return await client.post("/intervals/tick",headers={"Authorization":"Bearer "+TOKEN})
+            check((await client.post("/intervals/tick")).status_code==403,"clock authentication")
+            resp=await call()
+            check(resp.status_code==200 and resp.json()["ready"]==1 and not writes and "private" not in resp.text,"monitor mode never writes or leaks")
+            post.return_value=resp
+            check(interval_clock.reconcile("https://fixture.invalid",TOKEN,post)["ready"]==1,"runner parses connector response")
+            check((await server.get_review_quarters(SITE))["saved"]==4,"read back four independent slots")
+            for mode in ("foreign","duplicate"):
+                check((await call()).status_code==503 and not writes,"fail closed "+mode)
+            os.environ["WL_INTERVAL_CLOCK_SAVE"]="1"
+            mode="ready"
+            check((await call()).status_code==503 and not writes,"competing writer guard")
+            os.environ["WL_INTERVAL_HOUR_WRITER_PAUSED"]="1"
+            mode="waiting"
+            check((await call()).json()["waiting"]==1 and not writes,"missing fourth slot")
+            mode="ready"
+            check((await call()).json()["hours_saved"]==1,"verified write")
+            check((await call()).json()["already_saved"]==1 and writes[0]==writes[1],"reconcile retry")
+            mode="wrong"
+            check((await call()).status_code==503,"reject mismatched receipt")
     print(f"{checks}/{checks} dispatcher HTTP checks passed")
 if __name__=="__main__":
     asyncio.run(main())
