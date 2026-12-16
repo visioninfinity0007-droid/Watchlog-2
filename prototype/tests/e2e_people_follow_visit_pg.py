@@ -92,6 +92,9 @@ def run() -> int:
 
             base = one("select date_trunc('hour', now() - interval '2 hours')")[0]
 
+            # The worker's recent window can be on the previous local date.
+            visit_day = one("select (%s::timestamptz at time zone 'Asia/Karachi')::date", base)[0]
+
             def view(cam, minutes):
                 at = one("select %s::timestamptz + make_interval(mins => %s)", base, minutes)[0]
                 ev = one("""insert into events (tenant_id,site_id,camera_id,event_type,device_ts,agent_ts,received_at,dedupe_key,payload)
@@ -119,7 +122,7 @@ def run() -> int:
                  "small faces are stored as glimpses, not sightings", f"sightings {sights}, glimpses {gl}")
             row = one("select clothes is not null and det_score is not null and basis='face' from face_sightings where site_id=%s", site)[0]
             step(row, "a clear face keeps its clothes signature and basis 'face'")
-            hc = as_auth(owner, "select wl_my_headcount(%s,null)", site)[0]
+            hc = as_auth(owner, "select wl_my_headcount(%s,%s)", site, visit_day)[0]
             step(hc["visitors_today"] == 0, "glimpses are not counted as visitors", json.dumps(hc)[:120])
 
             r = as_auth(owner, "select count(*) from face_glimpses")
@@ -152,13 +155,13 @@ def run() -> int:
             step(n == 1 and one("select count(*) from face_sightings where site_id=%s and basis='visit'", site)[0] == 1,
                  "a stay named by its averaged face is saved with basis 'visit'")
 
-            sl = as_auth(owner, "select wl_my_face_sightings(%s,null,null)", site)[0]
+            sl = as_auth(owner, "select wl_my_face_sightings(%s,%s,null)", site, visit_day)[0]
             step(sorted(x.get("basis") for x in sl) == ["face", "followed", "visit"],
                  "owners see how each name was reached", str([x.get("basis") for x in sl]))
-            chk = as_auth(owner, "select wl_my_people_checks(%s,null)", site)[0]
+            chk = as_auth(owner, "select wl_my_people_checks(%s,%s)", site, visit_day)[0]
             step(all("basis" in x for x in chk["names"]) and len(chk["names"]) >= 1,
                  "Check names shows the basis too", str([x.get("basis") for x in chk["names"]]))
-            att = as_auth(owner, "select wl_my_attendance(%s,null)", site)[0]
+            att = as_auth(owner, "select wl_my_attendance(%s,%s)", site, visit_day)[0]
             att_rows = att if isinstance(att, list) else att.get("people", att.get("staff", []))
             mine = [x for x in att_rows if x.get("person_id") == str(haris)]
             last = one("select to_char(%s::timestamptz at time zone 'Asia/Karachi','HH24:MI')", t2)[0]
