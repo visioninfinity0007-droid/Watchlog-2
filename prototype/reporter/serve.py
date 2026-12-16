@@ -73,7 +73,10 @@ def main() -> None:
     print(f"watchlog-report-runner on :{PORT} "
           f"(analytics=on; mode={'send' if SEND else 'DRY-RUN'}; token={'set' if TOKEN else 'MISSING'})",
           flush=True)
-    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+    from interval_clock import start_clock
+    server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    start_clock()
+    server.serve_forever()
 
 
 if __name__ == "__main__":
