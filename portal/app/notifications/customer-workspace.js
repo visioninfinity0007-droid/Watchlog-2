@@ -80,6 +80,7 @@ export default function CustomerNotifications(){
     const id=list.some(x=>String(x.id)===String(requested))?requested:(list[0]?.id||"");
     setSiteId(id);
     if(id)rememberSite(id,list.find(x=>String(x.id)===String(id))?.name||"");
+    if(!id){setBusy(false);setError("No site is available for alerts.");return}
     await load(id);
   })().catch(()=>{setBusy(false);setError("Could not load alerts.")})},[load]);
 
@@ -87,13 +88,13 @@ export default function CustomerNotifications(){
     setSiteId(id);
     const row=sites.find(x=>String(x.id)===String(id));
     if(id)rememberSite(id,row?.name||"");
-    history.replaceState(null,"",id?"/notifications/?site="+encodeURIComponent(id):"/notifications/");
+    setFilter("all");history.replaceState(null,"",id?"/notifications/?site="+encodeURIComponent(id):"/notifications/");
     await load(id);
   }
   async function mark(item){
     if(item.read)return;
     const revision=loadRevision.current;
-    const r=await supabase().rpc("wl_notification_mark_read",{p_source_kind:item.kind,p_source_id:String(item.id)});
+    const r=await Promise.resolve(supabase().rpc("wl_notification_mark_read",{p_source_kind:item.kind,p_source_id:String(item.id)})).catch(error=>({error}));
     if(revision!==loadRevision.current)return;
     if(r.error){setError(say(r.error));return}
     setItems(x=>x.map(n=>n.kind===item.kind&&String(n.id)===String(item.id)?{...n,read:true}:n));
@@ -111,7 +112,7 @@ export default function CustomerNotifications(){
   async function markAll(){
     if(!siteId||filter!=="all"||pinned||!listReady)return;
     const revision=loadRevision.current;
-    const r=await supabase().rpc("wl_notifications_mark_all_read",{p_site_id:siteId||null});
+    const r=await Promise.resolve(supabase().rpc("wl_notifications_mark_all_read",{p_site_id:siteId||null})).catch(error=>({error}));
     if(revision!==loadRevision.current)return;
     if(r.error){setError(say(r.error));return}
     setItems(x=>x.map(n=>({...n,read:true})));

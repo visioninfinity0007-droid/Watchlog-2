@@ -448,6 +448,7 @@ function ReportRail({r,lead}){
 
 export default function CustomerReports(){
   const r=useReport();
+  const reportDate=r.snapshot?.report_date||r.snapshot?.payload?.report_date||r.requestedReportDate;
   // One governed day dataset -> the site type's operating picture (same derivation as Home and Insights).
   const siteDay=r.isOffice&&r.officeDay&&(r.view==="daily"||r.view==="yesterday")?deriveSiteDay({profile:r.profile,daily:r.officeDay,cameras:r.siteAi?.cameras||[],hours:r.siteAi?.business_context,coverage:coverageTruth(r.officeDay.coverage)}):null;
   const views=r.isRestaurant?RESTAURANT_VIEWS:r.isOffice?OFFICE_VIEWS:VIEWS;

@@ -47,7 +47,7 @@ export function Nav({active,email,right,currentSiteId=""}){
       const preferred=allowedSite(next,requested)?requested:(next[0]?.id||"");
       setSiteId(preferred);
       if(preferred)rememberSite(preferred,next.find(x=>x.id===preferred)?.name||selectedSiteName());
-    }finally{
+    }catch{if(live)setNavError(true)}finally{
       if(live)setNavReady(true);
     }
   })();return()=>{live=false}},[]);
