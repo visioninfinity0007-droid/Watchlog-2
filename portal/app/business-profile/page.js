@@ -76,7 +76,7 @@ export default function BusinessProfile(){
  {(!editing||!data.can_edit)?<>
  <h2>{approved?"Your business profile is confirmed":"Business profile not yet confirmed"}</h2><p>We use the approved details to understand your operating context. They are your stated priorities, not measured results.</p>
  <dl className={s.summary}><dt>Business type</dt><dd>{TYPES.find(x=>x[0]===profile.industry)?.[1]||"Not set"}</dd><dt>Working days</dt><dd>{profile.working_days.map(d=>DAYS[d-1]).join(", ")||"Not set"}</dd><dt>Working hours</dt><dd>{profile.open_time&&profile.close_time?profile.open_time+" – "+profile.close_time+(profile.close_time<profile.open_time?" next day":""):"Not set"}</dd>{FIELDS.map(([k,label])=><div className={s.summaryrow} key={k}><dt>{label}</dt><dd>{profile.answers[k]||"Not provided"}</dd></div>)}</dl>
- <div className={s.actions}>{data.can_edit&&<button className="ow-btn quiet" onClick={()=>{setEditing(true);setStep(0)}}>Edit profile</button>}<a className="ow-btn" href={withSite("/setup/",site)}>Continue camera setup</a></div>
+ <div className={s.actions}>{data.can_edit&&<button className="ow-btn quiet" onClick={()=>{setEditing(true);setStep(0)}}>Edit profile</button>}<a className="ow-btn quiet" href={withSite("/settings/",site)}>Review service proposals</a><a className="ow-btn" href={withSite("/setup/",site)}>Continue camera setup</a></div>
  </>:<>
  <div className={s.progress} role="progressbar" aria-label="Discovery progress" aria-valuemin={0} aria-valuemax={last} aria-valuenow={step}><span style={{width:Math.round(step/last*100)+"%"}}/></div>
  <div className={s.eyebrow}>STEP {Math.min(step+1,last+1)} OF {last+1}</div>

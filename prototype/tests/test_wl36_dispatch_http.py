@@ -117,6 +117,30 @@ async def main():
         with patch.object(server,"_call",broken),patch.dict(os.environ,ENV):
             r=await c.get("/wl36/dispatch/plan?stage=hour",headers=headers)
             check(r.status_code==503 and "internal details" not in r.text,"database failure fails closed without error details")
+    bridge_calls=[]
+    async def bridge_call(sql,*args):
+        bridge_calls.append((sql,args))
+        if "wl_interval_hour_inputs" in sql:
+            return {"ok":True,"source_hash":"a"*32,"occupancy":[{"people_max":3,"event_ids":[1]}],"metrics":[{"value":None,"event_ids":[]}],"stills_reviewed":[1]}
+        if "wl_save_interval_hour" in sql:
+            return {"ok":True,"id":42}
+        raise AssertionError("unexpected bridge call")
+    hour="2026-12-01T05:00:00Z"
+    async def denied(fn,*args):
+        try: await fn(*args)
+        except ValueError: return True
+        return False
+    with patch.object(server,"_call",bridge_call),patch.dict(os.environ,{"WL_INTERVAL_HOUR_ENABLED":"0","WL_INTERVAL_HOUR_SITE_IDS":SITE,"WL_INTERVAL_HOUR_WRITER_PAUSED":"0","WL36_SHADOW_ENABLED":"0"}):
+        check(await denied(server.get_interval_hour_inputs,SITE,hour) and not bridge_calls,"legacy interval bridge disabled by default")
+        with patch.dict(os.environ,{"WL_INTERVAL_HOUR_ENABLED":"1"}):
+            check(await denied(server.get_interval_hour_inputs,OTHER,hour) and not bridge_calls,"bridge foreign site denied")
+            result=await server.get_interval_hour_inputs(SITE,hour)
+            check(result["source_hash"]=="a"*32 and "stills_reviewed" not in result and "event_ids" not in result["occupancy"][0],"read-only preview strips evidence references")
+            check(await denied(server.save_interval_hour,SITE,hour,"a"*32) and len(bridge_calls)==1,"competing writer pause required")
+            with patch.dict(os.environ,{"WL_INTERVAL_HOUR_WRITER_PAUSED":"1","WL36_SHADOW_ENABLED":"1","WL36_PILOT_SITE_IDS":SITE}):
+                check(await denied(server.save_interval_hour,SITE,hour,"a"*32) and len(bridge_calls)==1,"governed WL36 pilot excludes legacy bridge")
+            with patch.dict(os.environ,{"WL_INTERVAL_HOUR_WRITER_PAUSED":"1"}):
+                check((await server.save_interval_hour(SITE,hour,"a"*32))["id"]==42 and bridge_calls[-1][1]==(SITE,hour,"a"*32),"explicit fenced save forwards no model-supplied counts")
     print(f"{checks}/{checks} dispatcher HTTP checks passed")
 if __name__=="__main__":
     asyncio.run(main())

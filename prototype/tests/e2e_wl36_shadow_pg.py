@@ -260,6 +260,9 @@ assert.equal(frozenBusinessMeasurements({...snapshot,report_date:'2020-01-01'},b
             execute("set local role service_role")
             check(denied(publish_sql,site,day,ds["receipt_id"],""),"explicit acceptance reference required")
             check(one(publish_sql,site,day,h2["receipt_id"],approval)["reason"]=="receipt_changed","wrong receipt refused")
+            execute("reset role")
+            execute("insert into people_visit_day_closures(site_id,tenant_id,business_date,completeness) values(%s,%s,%s,'reviewed')",site,tid,day)
+            execute("set local role service_role")
             release=one(publish_sql,site,day,ds["receipt_id"],approval)
             check(release["ok"] and release["status"]=="provisional","service-only release freezes exact provisional receipt")
             check(one(publish_sql,site,day,ds["receipt_id"],approval)["report_id"]==release["report_id"],"same receipt release is idempotent")
@@ -276,6 +279,34 @@ assert.equal(frozenBusinessMeasurements({...snapshot,report_date:'2020-01-01'},b
             check(denied("select count(*) from wl36_customer_releases"),"release internals not readable directly")
             snap=one("select wl_my_report_snapshot(%s,%s)",site,day)
             check(snap["report_id"]==release["report_id"] and snap["payload"]["business_measurements"]==bm,"existing customer report RPC serves identical frozen measurements")
+            import sys
+            from pathlib import Path
+            sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"reporter"))
+            from report_metrics import headline_metrics,measurement_lines
+            from intelligence_pdf import render_html,render_pdf_html
+            from intelligence_whatsapp import render_whatsapp
+            payload=snap["payload"]
+            check(payload["visit_register"]["status"]=="reviewed" and payload["visit_register"]["recorded_visits"]==0,"pilot release freezes reviewed register independently of camera observations")
+            check(all("Recorded visits: 0" in render(payload) for render in (render_html,render_pdf_html,render_whatsapp)),"actual released visit register identical across report surfaces")
+
+            check(headline_metrics(payload)["incidents_total"] is None,"released qualitative concerns never imply a numeric incident total")
+            lines=measurement_lines(payload)
+            check(len(lines)==2,"both frozen measurement rows retained in delivery")
+            for renderer in (render_html,render_pdf_html,render_whatsapp):
+                body=renderer(payload)
+                check(all(x in body for x in lines),"actual published receipt measurement parity: "+renderer.__name__)
+                check("Reception view requires follow-up." in body and "Reception occupancy observed." in body and "No concern recorded" not in body,"actual published receipt preserves concern and operating observation: "+renderer.__name__)
+
+            period=one("select wl_my_saved_report_period(%s,%s,%s)",site,7,day)
+            check(period["schema"]=="saved-report-period-v1" and period["site_id"]==str(site) and len(period["days"])==7,"saved period exact site and seven dates")
+            check(period["saved_days"]==1 and period["qualified_days"]==1,"saved period distinguishes missing from qualified days")
+            latest=period["days"][0]
+            check(latest["status"]=="provisional" and latest["report_id"]==release["report_id"],"saved period retains provisional receipt lineage")
+            check({r["key"]:r["value"] for r in latest["measurements"]}=={r["key"]:r["value"] for r in bm["measurements"]},"period retains exact daily values without aggregation")
+            check(all(r["status"]=="missing" and r["measurements"]==[] for r in period["days"][1:]),"missing dates never become zero")
+            check(denied("select wl_my_saved_report_period(%s,%s,%s)",site_b,7,day),"foreign period denied")
+            check(denied("select wl_my_saved_report_period(%s,%s,%s)",site,8,day),"unsupported period denied")
+            check(denied("select wl_my_saved_report_period(%s,%s,current_date+2)",site,7),"future period denied")
             room=one("select wl_my_room_occupancy_v2(%s,%s)",site,day)
             room_hours=list(room["rooms"][0]["hours"].values())
             check(room["source"]=="wl36" and len(room["hour_slots"])==11 and len(room_hours)==1,"existing dashboard reads released hourly source; quarters are not hours")
@@ -283,6 +314,36 @@ assert.equal(frozenBusinessMeasurements({...snapshot,report_date:'2020-01-01'},b
             check(denied("select wl_my_report_snapshot(%s,%s)",site_b,day),"foreign tenant report denied")
             check(denied("select wl_my_room_occupancy_v2(%s,%s)",site_b,day),"foreign tenant dashboard denied")
             execute("reset role")
+            # Managed-site occupancy gate: distinct site, paid camera and unpaid camera.
+            execute("select set_config('request.jwt.claims','{}',true)")
+            execute("insert into camera_feature_entitlement_sites(site_id) values(%s)",site_b)
+            execute("update cameras set analytics_enabled=true where id=%s",cam_b)
+            other_cam=one("insert into cameras(tenant_id,site_id,channel,name,is_configured,analytics_enabled) values(%s,%s,'2','Unlicensed camera',true,true) returning id",tid_b,site_b)
+            unpaid=frame(tid_b,site_b,other_cam,hour,4)
+            check(one("select wl36_interval_workload(%s,%s)",site_b,hour)["reason"]=="no_authorized_occupancy_cameras","managed site without grants has no eligible workload")
+            check(one("select wl36_claim_interval(%s,%s)",site_b,hour)["reason"]=="no_authorized_occupancy_cameras","managed site without grants cannot claim images")
+            execute("insert into camera_feature_entitlements(camera_id,feature_key,starts_at,enabled,authorization_ref,source) values(%s,'visitor_flow',%s,true,'fixture other feature','purchase')",other_cam,hour)
+            check(one("select wl36_claim_interval(%s,%s)",site_b,hour)["reason"]=="no_authorized_occupancy_cameras","unrelated feature does not authorize occupancy")
+            execute("insert into camera_feature_entitlements(camera_id,feature_key,starts_at,enabled,authorization_ref,source) values(%s,'occupancy',%s+interval '1 minute',true,'fixture scope','purchase')",cam_b,hour)
+            check(one("select wl36_claim_interval(%s,%s)",site_b,hour)["reason"]=="no_authorized_occupancy_cameras","partially authorized slot fails closed")
+            execute("update camera_feature_entitlements set starts_at=%s where camera_id=%s and feature_key='occupancy'",hour,cam_b)
+            load=one("select wl36_interval_workload(%s,%s)",site_b,hour)
+            check(load["eligible_references"]==1 and load["configured_cameras"]==1,"managed preflight counts authorized camera only")
+            c=one("select wl36_claim_interval(%s,%s)",site_b,hour)
+            check(c["ok"] and c["expected_frames"]==1 and len(c["manifest"]["cameras"])==1 and c["manifest"]["cameras"][0]["camera_id"]==str(cam_b),"managed claim excludes unlicensed camera")
+            check(c["manifest"]["custom_metrics"]==[] and c["manifest"]["active_monitoring_rules"]==[],"no unqualified higher-level analytics in managed manifest")
+            job,token=c["job_id"],c["claim_token"]
+            check([x["event_id"] for x in one("select wl36_next_frames(%s,%s,%s)",site_b,job,token)]==[foreign],"only authorized evidence offered")
+            check(denied("select wl36_note_delivery(%s,%s,%s,%s::jsonb)",site_b,job,token,json.dumps([{"event_id":unpaid,"available":True}])),"unpaid evidence denied")
+            one("select wl36_note_delivery(%s,%s,%s,%s::jsonb)",site_b,job,token,json.dumps([{"event_id":foreign,"available":True}]))
+            one("select wl36_save_frames(%s,%s,%s,%s::jsonb)",site_b,job,token,json.dumps([{"event_id":foreign,"people":2}]))
+            done=one("select wl36_finalize_intelligence(%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s::jsonb)",site_b,job,token,"Two people seen.","[]","[]","[]")
+            check(done["ok"],"authorized managed interval finalized")
+            check(one("select wl36_prepare_hour(%s,%s)",site_b,hour)["occupancy"][0]["observed_peak"]==2,"authorized managed occupancy reaches hourly input")
+            execute("update camera_feature_entitlements set enabled=false where camera_id=%s and feature_key='occupancy'",cam_b)
+            stale=one("select wl36_prepare_hour(%s,%s)",site_b,hour)
+            check(stale["occupancy"]==[] and stale["coverage"]["saved_quarters"]==0,"revoked grant suppresses saved shadow occupancy without overwriting receipt")
+            check(one("select count(*) from wl36_interval_intelligence where job_id=%s",job)==1,"historic receipt retained")
             print(f"{len(checks)}/{len(checks)} WL36 integration checks passed",flush=True)
         finally:
             conn.rollback()

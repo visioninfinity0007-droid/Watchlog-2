@@ -118,6 +118,45 @@ def main():
             send(l,[rec("disabled")],"c4",denied=True)
             assert one("select cursor from warehouse_integrations where id=%s",key)=="c3"
             assert one("select count(*) from warehouse_source_records where integration_id=%s",key)==3
+            # Reconcile only the latest stored source revision in the exact completed site window.
+            c.execute("update sites set timezone='UTC' where id=%s",(site,))
+            c.execute("""insert into site_business_context(site_id,tenant_id,site_type,open_time,close_time,overnight,working_days)
+            values(%s,%s,'warehouse','08:00','18:00',false,array[1,2,3,4,5,6,7])
+            on conflict(site_id) do update set site_type='warehouse',open_time='08:00',close_time='18:00',overnight=false,working_days=array[1,2,3,4,5,6,7]""",(site,tenant))
+            day=one("select current_date-7")
+            read_day="select wl_my_warehouse_record_day(%s,%s)"
+            assert auth(a,read_day,site,day)["source_window_completeness"]=="unknown"
+            assert auth(a,read_day,site,one("select current_date+1"))["status"]=="calendar_unconfirmed"
+            auth(b,read_day,site,day,denied=True)
+            role_call("anon",None,read_day,site,day,denied=True)
+            svc(read_day,site,day,denied=True)
+            viewer=one("insert into auth.users(email) values('viewer@warehouse.test') returning id")
+            c.execute("insert into memberships(user_id,tenant_id,role) values(%s,%s,'viewer')",(viewer,tenant))
+            auth(viewer,read_day,site,day,denied=True)
+            sk=auth(admin,config,site,"summary-fixture",True,"fixture summary")["id"]
+            second=auth(admin,config,site,"second-source",True,"fixture summary")["id"]
+            def write(source,provider,rows,cur):
+                l=svc(claim,source,provider)
+                assert l
+                return svc(commit,source,tenant,site,l["lease_token"],l["cursor"],cur,False,Jsonb(rows))
+            ts=str(day)+"T09:00:00+00:00"
+            outside=str(day)+"T19:00:00+00:00"
+            write(sk,"summary-fixture",[rec("same",occurred_at=ts),rec("moved",occurred_at=ts),rec("dispatch",kind="dispatch",occurred_at=ts)],"s1")
+            write(sk,"summary-fixture",[rec("same",rev=2,occurred_at=ts),rec("moved",rev=2,occurred_at=outside),rec("boundary",occurred_at=str(day)+"T18:00:00+00:00")],"s2")
+            write(second,"second-source",[rec("same",occurred_at=ts)],"b1")
+            summary=auth(a,read_day,site,day)
+            assert summary["status"]=="stored_records_only" and summary["source_window_completeness"]=="unknown"
+            by_id={r["id"]:r for r in summary["sources"]}
+            assert by_id[sk]["record_count"]==2 and by_id[sk]["kinds"]["goods_received"]==1 and by_id[sk]["kinds"]["dispatch"]==1
+            assert by_id[second]["record_count"]==1
+            assert by_id[staged["id"]]["state"]=="no_records" and by_id[staged["id"]]["record_count"] is None and by_id[staged["id"]]["kinds"] is None
+            assert not any(k in json.dumps(summary) for k in ("source_id","provider_ref","receipt-1","loading-a","quantity","cursor","payload"))
+            # Bounded fixture: oversize source revision set must not produce truncated counts.
+            c.execute("""insert into warehouse_source_records(integration_id,tenant_id,site_id,source_id,revision,kind,occurred_at,payload)
+            select %s,%s,%s,'limit-'||g,1,'goods_received',%s::timestamptz,'{}'::jsonb from generate_series(1,10001) g""",(sk,tenant,site,ts))
+            oversized=auth(a,read_day,site,day)
+            assert oversized["status"]=="limit_exceeded" and oversized["sources"]==[]
+            print("PASS: stored record day, latest revision correction, exact window, provider separation, unknown empty, role/scope isolation and bounded scan")
             print("PASS: config authorization/audit path, tenant isolation, private grants, exclusive leases, cursor replay, strict record normalization, atomic conflicts, retry, expiry, disabled integration, customer-safe health")
         finally:
             conn.rollback()

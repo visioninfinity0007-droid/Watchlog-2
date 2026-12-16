@@ -34,7 +34,7 @@ jobs:
       - name: Review budget and CRM sender regression
         run: python -m pytest prototype/tests/test_review_budget.py prototype/tests/test_crm_sync.py -q
       - name: Governed review evidence and customer report surfaces
-        run: python -m pytest prototype/tests/test_review_evidence.py prototype/tests/test_review_report_surfaces.py -q
+        run: python -m pytest prototype/tests/test_review_evidence.py prototype/tests/test_review_report_surfaces.py prototype/tests/test_period_delivery.py -q
       - name: Release version contract (wl_version == NSIS fallback; release recorded in the installer source of truth)
         run: python -m pytest prototype/tests/test_release_version_contract.py -q
       - name: Windows packaging contract (hash-locked build deps, isolated venvs, Setup imports no Agent runtime, selective Qt inventory, size/payload/manifest tools, version + build SHA identity, field update bootstrap)
@@ -291,24 +291,8 @@ jobs:
         run: python prototype/tests/test_portal_recorder_surfaces.py
       - name: Watch AI customer harness contract
         run: python prototype/tests/test_watch_ai_customer_harness.py
-      - name: One camera status for every owner page (0180)
-        run: node --test tests/camera-status.test.mjs
-      - name: People per room by hour replaces activity episodes; custom analytics in the report (0181)
-        run: node --test tests/room-occupancy.test.mjs
-      - name: Owners see the hourly highlights (0195)
-        run: node --test tests/hour-highlights.test.mjs
-      - name: Closing check - doors, lights and people after closing (0196)
-        run: node --test tests/closing-check.test.mjs
-      - name: Portal audit Batch B - broken views, deep links, review in incidents, customer wording (0199)
-        run: node --test tests/portal-batch-b.test.mjs tests/sampling-model.test.mjs tests/ticket-link.test.mjs tests/warehouse-source-model.test.mjs tests/roster-write-model.test.mjs tests/delivery-preferences-model.test.mjs tests/warehouse-sources-model.test.mjs tests/review-health-model.test.mjs
-      - name: Setup site details save keeps camera roles
-        run: node --test tests/site-details.test.mjs
-      - name: Owner Home - urgent first, staff today, compact hourly views
-        run: node --test tests/home-refresh.test.mjs
-      - name: Owner Home - interactive attention timeline
-        run: node --test tests/attention-panel.test.mjs
-      - name: Owner Home - What changed with real people figures, compact closing check
-        run: node --test tests/people-change.test.mjs
+      - name: All owner portal regression and model tests
+        run: node --test tests/*.test.mjs portal/tests/*.test.mjs
       - name: Governed industry measurements and restaurant denominators
         run: node --test prototype/tests/customer_industry_measurements_test.mjs prototype/tests/customer_metric_registry_v2_test.mjs prototype/tests/restaurant_calendar_figures_test.mjs prototype/tests/restaurant_reconciled_figures_test.mjs
 
@@ -666,6 +650,12 @@ jobs:
         run: python prototype/tests/e2e_operations_ticket_core_pg.py
       - name: Scoped warehouse lease and persistence contract
         run: python prototype/tests/e2e_warehouse_integration_pg.py
+      - name: Per-camera commercial entitlement and activation contract
+        run: python prototype/tests/e2e_camera_feature_entitlements_pg.py
+      - name: Daily non-biometric visit register and closeout contract
+        run: python prototype/tests/e2e_people_visit_register_pg.py
+      - name: Measurable management goal contract
+        run: python prototype/tests/e2e_management_goals_pg.py
       - name: Extended industry configuration and scoped period facts
         run: python prototype/tests/e2e_industry_profiles_pg.py
       - name: Monitoring roster and handover authorization

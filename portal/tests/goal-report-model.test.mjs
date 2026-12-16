@@ -1,0 +1,7 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {goalReportLines} from "../app/reports/goal-report-model.mjs";
+const fixture=()=>({site_id:"site",report_date:"2026-12-07",payload:{meta:{site_id:"site",date:"2026-12-07"},management_goals:{schema:"management-goal-report-v1",site_id:"site",date:"2026-12-07",status:"saved",goals:[{metric:"register_closed_days",revision:1,target:7,period_days:7,actual:0,observed_days:7,period_end:"2026-12-07",status:"below_target"}]}}});
+test("verified zero and below-target result",()=>assert.ok(goalReportLines(fixture(),"site").includes("Register closure target: 0 of 7 target days (7 scheduled days) - Below target")));
+test("collecting does not fabricate a measured zero",()=>{const p=fixture();Object.assign(p.payload.management_goals.goals[0],{status:"collecting",actual:null,observed_days:2});assert.ok(goalReportLines(p,"site").includes("Register closure target: Collecting (2 of 7 scheduled days)"));});
+test("reject wrong scope, inconsistent status, duplicate metric, invalid period",()=>{for(const change of [b=>b.site_id="foreign",b=>b.goals[0].status="met",b=>b.goals.push({...b.goals[0]}),b=>b.goals[0].period_days=4,b=>b.goals[0].period_end="2026-12-06"]){const p=fixture();change(p.payload.management_goals);assert.deepEqual(goalReportLines(p,"site"),["Management goal results are not confirmed for this saved report."]);}});

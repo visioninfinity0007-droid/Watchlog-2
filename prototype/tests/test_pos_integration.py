@@ -46,3 +46,27 @@ def test_page_limit_and_stale_revision():
     w=window();r=row(revision=2,amount_minor=500);p1=PosPage(w,None,"a",(r,),True);p2=PosPage(w,"a","b",(row(revision=1),),False,True)
     assert run(w,{None:p1,"a":p2},max_pages=1)["gross_sales_minor"] is None
     assert run(w,{None:p1,"a":p2})["gross_sales_minor"]==500
+
+def test_approved_worker_persists_only_aggregate_and_verifies_receipt():
+    from pos_integration import reconcile_and_record
+    w=window();a=FixturePosAdapter(w,{None:PosPage(w,None,"end",(row(),),False,True)})
+    calls=[]
+    def rpc(name,p):
+        calls.append((name,p))
+        assert name=="wl_record_pos_window" and p["p_result"]["gross_sales_minor"]==12345
+        assert p["p_result"]["scope"]==list(w.scope.key()) and "sale-a" not in str(p)
+        return {"site_id":w.scope.site_id,"date":"2026-12-01","state":"source_complete","source_revision":2,"revision":1}
+    kw=dict(approved_revision=2,business_date="2026-12-01",expected_revision=0,request_id=str(uuid4()),rpc=rpc)
+    assert reconcile_and_record(w,a,**kw)=={"state":"disabled","receipt":None}
+    assert not a.calls and not calls
+    assert reconcile_and_record(w,a,enabled=True,**kw)["receipt"]["revision"]==1 and len(calls)==1
+    with pytest.raises(ContractError):reconcile_and_record(w,a,enabled=True,**{**kw,"rpc":lambda *_:{"site_id":"foreign"}})
+    with pytest.raises(ContractError):reconcile_and_record(w,a,enabled=True,**{**kw,"approved_revision":0})
+
+def test_incomplete_worker_keeps_amounts_unknown():
+    from pos_integration import reconcile_and_record
+    w=window();a=FixturePosAdapter(w,{None:PosPage(w,None,"end",(row(),),False,False)})
+    def rpc(name,p):
+        assert p["p_result"]["gross_sales_minor"] is None and p["p_result"]["refund_minor"] is None
+        return {"site_id":w.scope.site_id,"date":"2026-12-01","state":"incomplete","source_revision":1,"revision":1}
+    assert reconcile_and_record(w,a,enabled=True,approved_revision=1,business_date="2026-12-01",expected_revision=0,request_id=str(uuid4()),rpc=rpc)["state"]=="incomplete"

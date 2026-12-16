@@ -2182,7 +2182,7 @@ def cmd_acceptance_json(cfg: Config, path: str, *, _state=None, _cloud=None, _en
     return 2 if result["summary"]["failed"] else 0
 
 
-def cmd_support_bundle(cfg: Config, *, dest_dir=None, _section=None, _state=None,
+def cmd_support_bundle(cfg: Config | None = None, *, dest_dir=None, config_path=None, _section=None, _state=None,
                        _setup_log=None, _spool_count=None) -> int:
     """0.4.4 §18 — export a NON-SECRET support bundle (.zip) for WatchLog support.
 
@@ -2201,17 +2201,26 @@ def cmd_support_bundle(cfg: Config, *, dest_dir=None, _section=None, _state=None
         section = _section
     else:
         section = {}
-        ini_path = base_dir() / "watchlog.ini"
-        if ini_path.exists():
-            ini = _cp.ConfigParser()
-            try:
-                ini.read(ini_path, encoding="utf-8-sig")
-                if ini.has_section("watchlog"):
-                    section = dict(ini.items("watchlog"))
-            except _cp.Error:
-                section = {}
+        ini_path = Path(config_path) if config_path else base_dir() / "watchlog.ini"
+        try:
+            ini = _cp.ConfigParser(interpolation=None)
+            ini.read(ini_path, encoding="utf-8-sig")
+            if ini.has_section("watchlog"):
+                section = dict(ini.items("watchlog"))
+        except (_cp.Error, OSError, UnicodeError):
+            section = {}
 
-    state = _state if _state is not None else (load_state(cfg.state_path) or {})
+    # Export must work BEFORE installation completes, including an unreadable
+    # machine-bound key. Read only the public state document; never decrypt
+    # credentials or initialize Config (which may migrate secrets).
+    state = _state
+    if state is None:
+        state_path = cfg.state_path if cfg is not None else default_state_dir() / "agent_state.json"
+        try:
+            raw = json.loads(state_path.read_text(encoding="utf-8-sig"))
+            state = raw if isinstance(raw, dict) else {}
+        except (OSError, ValueError, UnicodeError):
+            state = {}
 
     if _setup_log is not None:
         setup_log = _setup_log
@@ -2231,7 +2240,7 @@ def cmd_support_bundle(cfg: Config, *, dest_dir=None, _section=None, _state=None
         spool_count = None
         try:
             from spool import Spool
-            if cfg.spool_path.exists():
+            if cfg is not None and cfg.spool_path.exists():
                 sp = Spool(cfg.spool_path, cfg.spool_max_rows)
                 try:
                     spool_count = sp.count()
@@ -2242,8 +2251,15 @@ def cmd_support_bundle(cfg: Config, *, dest_dir=None, _section=None, _state=None
 
     files = support_bundle.collect(section, state=state, setup_log=setup_log,
                                    build_meta=wl_version.build_metadata(), spool_count=spool_count)
-    dest = Path(dest_dir) if dest_dir else Path.cwd()
-    path = support_bundle.write_zip(dest, files)
+    # The installed app may run under a read-only working directory. Use a
+    # unique writable per-user location rather than Program Files/System32.
+    import tempfile
+    try:
+        dest = Path(dest_dir) if dest_dir else Path(tempfile.mkdtemp(prefix="watchlog-support-"))
+        path = support_bundle.write_zip(dest, files)
+    except OSError:
+        print("Support bundle could not be written to a writable folder.")
+        return 1
     print(f"support bundle written: {path}")
     print("contents (no secrets): " + ", ".join(files.keys()))
     return 0
@@ -3231,6 +3247,10 @@ def main() -> None:
             print(f"  {name:18} {mark}")
         return
 
+    # Diagnostics must not require valid configuration, enrollment or secrets.
+    if args.support_bundle:
+        raise SystemExit(cmd_support_bundle(config_path=args.config))
+
     cfg = Config(Path(args.config) if args.config else None,
                  read_only_credentials=bool(args.preflight_existing_site))
 
@@ -3246,9 +3266,6 @@ def main() -> None:
 
     if args.accept:
         raise SystemExit(cmd_accept(cfg))
-
-    if args.support_bundle:
-        raise SystemExit(cmd_support_bundle(cfg))
 
     if args.check_update:
         raise SystemExit(cmd_check_update(cfg))

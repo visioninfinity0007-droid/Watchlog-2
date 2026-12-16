@@ -6,11 +6,17 @@ on:
     branches: [main]
     paths:
       - 'portal/**'
+      - 'prototype/tests/customer_intelligence_browser_fixture.mjs'
+      - 'prototype/supabase/migrations/**'
+      - 'prototype/reporter/**'
       - '.github/workflows/portal-visual-qa.yml'
   push:
     branches: [main]
     paths:
       - 'portal/**'
+      - 'prototype/tests/customer_intelligence_browser_fixture.mjs'
+      - 'prototype/supabase/migrations/**'
+      - 'prototype/reporter/**'
       - '.github/workflows/portal-visual-qa.yml'
 
 concurrency:
@@ -63,6 +69,16 @@ jobs:
         run: node tests/sampling-browser.mjs
         env:
           VISUAL_QA_BASE: http://127.0.0.1:3100
+      - name: Reporting priority and saved interval browser acceptance
+        working-directory: .
+        shell: bash
+        env:
+          WL_QA_SUPABASE_REF: visual-qa
+        run: |
+          set -euo pipefail
+          export WL_QA_CHROME="$(node -p 'require("./portal/node_modules/playwright").chromium.executablePath()')"
+          WL_REPORT_PRIORITY_ONLY=1 WL_QA_OUTPUT=portal/visual-qa-output/reporting-priority node prototype/tests/customer_intelligence_browser_fixture.mjs
+          WL_INTERVAL_VIEWS_ONLY=1 WL_QA_OUTPUT=portal/visual-qa-output/saved-intervals node prototype/tests/customer_intelligence_browser_fixture.mjs
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4

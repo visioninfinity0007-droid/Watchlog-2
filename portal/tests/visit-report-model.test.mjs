@@ -1,0 +1,7 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {visitReportLines} from "../app/reports/visit-report-model.mjs";
+const fixture=()=>({site_id:"site",report_date:"2026-12-07",payload:{meta:{site_id:"site",date:"2026-12-07"},visit_register:{schema:"visit-register-report-v1",site_id:"site",date:"2026-12-07",status:"reviewed",recorded_visits:0,open_visits:0,categories:{visitor:0,temporary_worker:0,contractor:0,recruitment:0,other:0}}}});
+test("explicit reviewed zero is recorded, not inferred attendance",()=>{const lines=visitReportLines(fixture(),"site");assert.ok(lines.includes("Recorded visits: 0"));assert.match(lines.at(-1),/not unique people/);});
+test("unknown and inconsistent summaries never show numerical zero",()=>{for(const modify of [b=>b.status="not_confirmed",b=>b.site_id="foreign",b=>b.recorded_visits=2,b=>b.open_visits=1,b=>b.categories.visitor="0",b=>b.categories.extra=0]){const p=fixture();modify(p.payload.visit_register);assert.deepEqual(visitReportLines(p,"site"),["Register closure was not confirmed when this report was saved. Visit counts are unknown."]);}});
+test("incomplete register is not a total of unique people",()=>{const p=fixture();Object.assign(p.payload.visit_register,{status:"incomplete",recorded_visits:1,open_visits:1});p.payload.visit_register.categories.contractor=1;assert.ok(visitReportLines(p,"site").includes("Incomplete register; recorded entries only"));});

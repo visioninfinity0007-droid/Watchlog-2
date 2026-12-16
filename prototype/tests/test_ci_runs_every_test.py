@@ -119,3 +119,28 @@ def test_real_ffmpeg_tests_cannot_skip_silently_in_ci():
     blind = [name for name in skipping
              if "WATCHLOG_REQUIRE_FFMPEG" not in (TESTS / name).read_text(encoding="utf-8")]
     assert not blind, f"these FFmpeg tests still skip in CI: {blind}"
+
+
+def test_wl36_ci_runs_pc_runner_and_rollup_tests():
+    import yaml
+    workflow = yaml.safe_load(WL36_CI.read_text(encoding="utf-8"))
+    for job in workflow["jobs"].values():
+        commands = [step.get("run", "") for step in job["steps"]]
+        assert "node --test prototype/wl36/*.test.mjs" in commands, "All WL36 runner and rollup tests must run on both database matrix versions"
+
+
+def test_visual_ci_runs_reporting_and_saved_interval_acceptance():
+    import yaml
+    workflow = yaml.safe_load((ROOT / ".github/workflows/portal-visual-qa.yml").read_text(encoding="utf-8"))
+    triggers = workflow.get("on", workflow.get(True, {}))
+    for event in ("pull_request", "push"):
+        assert "prototype/tests/customer_intelligence_browser_fixture.mjs" in triggers[event]["paths"]
+        assert "prototype/supabase/migrations/**" in triggers[event]["paths"]
+    steps = workflow["jobs"]["screenshots"]["steps"]
+    matches = [s for s in steps if "WL_REPORT_PRIORITY_ONLY=1" in s.get("run", "")]
+    assert len(matches) == 1
+    step = matches[0]
+    assert not step.get("if") and not step.get("continue-on-error")
+    assert "WL_INTERVAL_VIEWS_ONLY=1" in step["run"]
+    assert step["run"].count("node prototype/tests/customer_intelligence_browser_fixture.mjs") == 2
+    assert step["env"]["WL_QA_SUPABASE_REF"] == "visual-qa"

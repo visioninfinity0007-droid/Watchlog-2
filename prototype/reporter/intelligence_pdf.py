@@ -15,11 +15,11 @@ from __future__ import annotations
 import html as _html
 
 try:
-    from report_metrics import headline_metrics, measurement_lines, review_completeness_line
+    from report_metrics import headline_metrics, measurement_lines, review_completeness_line, concern_status, recorded_concerns, saved_observations, confirmed_count, visit_register_lines, management_goal_lines, staff_attendance_lines
 except ImportError:                                   # pragma: no cover - path shim
     import sys, pathlib
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-    from report_metrics import headline_metrics, measurement_lines, review_completeness_line
+    from report_metrics import headline_metrics, measurement_lines, review_completeness_line, concern_status, recorded_concerns, saved_observations, confirmed_count, visit_register_lines, management_goal_lines, staff_attendance_lines
 
 # Brand palette — identical to office_reporting so the PDF matches the WhatsApp/email surfaces.
 VIOLET = "#5B21FF"
@@ -65,15 +65,16 @@ def _sev_badge(sev: str) -> str:
             f'text-transform:uppercase;letter-spacing:.04em;">{_esc(sev)}</span>')
 
 
-def _attention_hero(attn: dict) -> str:
-    total = int(attn.get("incidents_total") or 0)
-    if total == 0:
-        return (f'<div class="hero quiet"><div class="hero-n">0</div>'
-                f'<div class="hero-t">No concern recorded. Unobserved time remains unknown. Routine activity '
-                f'is summarised below.</div></div>')
+def _attention_hero(report: dict) -> str:
+    attn = report.get("attention") or {}
+    total = confirmed_count(attn.get("incidents_total"))
+    status = concern_status(report)
+    if status:
+        label = "0" if total == 0 and not recorded_concerns(report) else "Not verified"
+        return f'<div class="hero quiet"><div class="hero-n">{label}</div><div class="hero-t">{_esc(status)}</div></div>'
     cells = ""
     for sev in ("critical", "warning", "info"):
-        n = int(attn.get(sev) or 0)
+        n = confirmed_count(attn.get(sev))
         if n:
             fg, bg = SEV[sev]
             cells += (f'<span class="chip" style="background:{bg};color:{fg};">'
@@ -91,7 +92,7 @@ def _incidents_table(incidents: list) -> str:
         rows += (
             "<tr>"
             f'<td>{_sev_badge(i.get("severity"))}</td>'
-            f'<td><b>{_esc(str(i.get("type","")).replace("_"," "))}</b></td>'
+            f'<td><b>{_esc(str(i.get("title") or i.get("type") or "Recorded concern").replace("_"," "))}</b><br>{_esc(i.get("body"))}</td>'
             f'<td>{_esc(i.get("camera"))}</td>'
             f'<td class="num">{_esc(i.get("time"))}</td>'
             f'<td>{_esc(i.get("status"))}</td>'
@@ -233,16 +234,41 @@ def _frozen_business_block(report: dict) -> str:
     return '<h2>Business measurements</h2><ul>' + ''.join('<li>'+_esc(line)+'</li>' for line in lines) + '</ul><p>Represented observations only; not unique people or attendance.</p>'
 
 
+def _saved_observations_block(report: dict) -> str:
+    rows = saved_observations(report)
+    if not rows:
+        return ""
+    return '<h2>Saved operating observations</h2><ul>' + ''.join('<li>'+_esc(r["body"])+'</li>' for r in rows) + '</ul>'
+
+
+def _visit_register_block(report: dict) -> str:
+    rows = visit_register_lines(report)
+    return '<h2>Reception visit register</h2><ul>' + ''.join('<li>'+_esc(r)+'</li>' for r in rows) + '</ul>' if rows else ""
+
+
+def _management_goal_block(report: dict) -> str:
+    rows=management_goal_lines(report)
+    return '<h2>Management goals</h2><ul>' + ''.join('<li>'+_esc(r)+'</li>' for r in rows) + '</ul>' if rows else ""
+
+
+def _staff_attendance_block(report: dict) -> str:
+    rows=staff_attendance_lines(report)
+    return '<h2>Source-supplied staff attendance</h2><ul>' + ''.join('<li>'+_esc(r)+'</li>' for r in rows) + '</ul>' if rows else ""
+
+
 def render_html(report: dict) -> str:
     """Complete standalone print-ready A4 HTML document for the daily intelligence report."""
     meta = report.get("meta") or {}
-    attn = report.get("attention") or {}
     partial = ('<span class="partial">PARTIAL DAY — up to report time</span>'
                if meta.get("partial_day") else "")
     completeness = review_completeness_line(report)
     body = (('<p class="warn">'+_esc(completeness)+'</p>' if completeness else "")
-        + _attention_hero(attn)
-        + _incidents_table(report.get("incidents") or [])
+        + _attention_hero(report)
+        + _incidents_table(recorded_concerns(report))
+        + _saved_observations_block(report)
+        + _visit_register_block(report)
+        + _management_goal_block(report)
+        + _staff_attendance_block(report)
         + _access_table(report.get("access_windows") or [])
         + _office_block(report.get("office") or {})
         + _frozen_business_block(report)
@@ -272,7 +298,7 @@ def render_pdf_html(report: dict) -> str:
     m = headline_metrics(report)
     meta = report.get("meta") or {}
     db = report.get("day_boundaries") or {}
-    incidents = report.get("incidents") or []
+    incidents = recorded_concerns(report)
     restricted = report.get("restricted") or []
     people = (report.get("people") or {}).get("summary") or {}
     cov = report.get("coverage") or {}
@@ -280,11 +306,11 @@ def render_pdf_html(report: dict) -> str:
     honesty = report.get("honesty") or []
 
     inc_rows = "".join(
-        f'<tr><td>{_sev_badge(i.get("severity"))}</td><td><b>{_esc(str(i.get("type","")).replace("_"," "))}</b></td>'
+        f'<tr><td>{_sev_badge(i.get("severity"))}</td><td><b>{_esc(str(i.get("title") or i.get("type") or "Recorded concern").replace("_"," "))}</b><br>{_esc(i.get("body"))}</td>'
         f'<td>{_esc(i.get("camera"))}</td><td>{_esc(i.get("time"))}</td></tr>' for i in incidents)
     inc_block = (f'<h2>What needs attention</h2><table class="grid" repeat="1"><thead><tr><th>Severity</th>'
                  f'<th>Type</th><th>Camera</th><th>Time</th></tr></thead><tbody>{inc_rows}</tbody></table>'
-                 if incidents else '<h2>What needs attention</h2><p class="quiet">No concern recorded. Unobserved time remains unknown.</p>')
+                 if incidents else f'<h2>What needs attention</h2><p class="quiet">{_esc(concern_status(report) or "No individual concern details saved.")}</p>')
     restr_block = ("".join(f'<tr><td>{_esc(r.get("camera"))}</td><td>{_esc(r.get("purpose"))}</td>'
                            f'<td>{_esc(r.get("episodes"))}</td><td>{_esc(r.get("last"))}</td></tr>' for r in restricted))
     restr_block = (f'<h2>Restricted-area access</h2><table class="grid"><thead><tr><th>Camera</th><th>Purpose</th>'
@@ -334,8 +360,10 @@ def render_pdf_html(report: dict) -> str:
         people_cell = "Not measured"
     if m.get("alerts_raised") is not None:
         alerts_cell = f'<b>{m["alerts_open"]} open</b> of {m["alerts_raised"]} raised ({m["alerts_closed"]} checked and closed)'
+    elif m["incidents_total"] is None or (m["incidents_total"] == 0 and incidents):
+        alerts_cell = "Not verified"
     else:
-        alerts_cell = f'<b>{m["incidents_total"]}</b> ({m["critical"]} critical)'
+        alerts_cell = f'<b>{m["incidents_total"]}</b> ({m["critical"]} critical)' if m["critical"] is not None else f'<b>{m["incidents_total"]}</b> (severity totals not verified)'
     return (
         f'<html><head><meta charset="utf-8"><style>{css}</style></head><body>'
         f'<table><tr><td><h1>WatchLog</h1><div class="sub">Daily Site Intelligence &middot; by Vision Infinity</div></td>'
@@ -347,7 +375,7 @@ def render_pdf_html(report: dict) -> str:
         f'<td>After-hours</td><td><b>{_esc(m["after_hours"] if m["after_hours_verified"] else "not verified")}</b></td>'
         f'<td>People</td><td class="sub">{people_cell}</td></tr>'
         f'</table></div>'
-        f'{completeness_html}{_frozen_business_block(report)}{cov_warn}{cov_classes}{inc_block}{restr_block}'
+        f'{completeness_html}{_frozen_business_block(report)}{cov_warn}{cov_classes}{inc_block}{_saved_observations_block(report)}{_visit_register_block(report)}{_management_goal_block(report)}{_staff_attendance_block(report)}{restr_block}'
         f'<ul class="honesty">{honesty_html}</ul>'
         f'<div class="sub">Generated {_esc(meta.get("generated_at"))} &middot; {_esc(m["schema"])} &middot; Repeated observations are not a count of unique people.</div>'
         '</body></html>')

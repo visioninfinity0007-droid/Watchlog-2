@@ -55,6 +55,30 @@ $signup = esc_url(watchlog_signup_url());
   </div>
 </section>
 
+<section class="surface" aria-labelledby="wl-approved-heading">
+  <div class="wrap"><div class="card" style="max-width:54rem;margin-inline:auto">
+    <h2 id="wl-approved-heading">Estimate your camera service</h2>
+    <p>Use current approved public rates, if available. Select sites, cameras and the number of cameras receiving each feature. This is a monthly estimate, not a purchase or binding quote.</p>
+    <form id="wl-approved-pricing" data-endpoint="<?php echo esc_url(rest_url('watchlog/v1/public-pricing')); ?>">
+      <p data-approved-label></p>
+      <fieldset disabled hidden style="border:0;padding:0;margin:0;min-width:0">
+        <legend>Service scope</legend>
+        <div class="grid g2" style="gap:1rem">
+          <label>Number of sites<input name="sites" type="number" min="1" max="1000" step="1" value="1" required style="display:block;width:100%"></label>
+          <label>Cameras per site (same for each site)<input name="cameras" type="number" min="1" max="300" step="1" value="8" required style="display:block;width:100%"></label>
+        </div>
+        <h3 style="margin-top:1rem">Optional priced features</h3>
+        <div data-approved-features class="grid g2" style="gap:1rem"></div>
+      </fieldset>
+      <p data-approved-estimate role="status" aria-live="polite">Checking current approved pricing...</p>
+      <p>Taxes, hardware, setup, usage and negotiated terms are excluded. Input limits do not guarantee supported deployment capacity.</p>
+      <button type="button" data-approved-refresh class="btn btn-secondary">Refresh approved rates</button>
+      <a class="btn btn-primary" href="<?php echo watchlog_url('contact'); ?>">Request a quote</a>
+    </form>
+    <noscript>Contact us for an approved quote.</noscript>
+  </div></div>
+</section>
+
 <section class="surface" aria-labelledby="wl-scenario-heading">
   <div class="wrap">
     <div class="card" style="max-width:54rem;margin-inline:auto">

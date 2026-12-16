@@ -26,8 +26,8 @@ export function staffToday(attendance,headcount){
   const unseen=staff.filter(p=>!p.present).map(p=>p.name).filter(Boolean);
   return{
     total:staff.length,seen,unseen,
-    onSiteNow:Number(headcount&&headcount.staff_on_site_now)||0,
-    visitors:Number(headcount&&headcount.visitors_today)||0,
+    onSiteNow:typeof headcount?.staff_on_site_now==='number'&&Number.isFinite(headcount.staff_on_site_now)?headcount.staff_on_site_now:null,
+    visitors:typeof headcount?.visitors_today==='number'&&Number.isFinite(headcount.visitors_today)?headcount.visitors_today:null,
     open:attendance&&attendance.open,
     workingDay:attendance?attendance.working_day!==false:true,
   };
@@ -44,7 +44,7 @@ export function staffLead(s){
 export default function StaffToday({attendance,headcount,coverage,siteId}){
   if(!attendance)return null;
   const s=staffToday(attendance,headcount);
-  const peopleHref=withSite("/people/",siteId);
+  const peopleHref=withSite("/people/?tab=people",siteId);
   if(!s.total){
     return <Section title="Staff today" action={<a href={peopleHref}>People</a>}>
       <Empty title="No staff have been added yet." action={<a className="ow-btn quiet small" href={peopleHref}>Add staff</a>}>
