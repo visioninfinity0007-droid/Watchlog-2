@@ -409,7 +409,7 @@ export default function CustomerHome(){
         </div>
       </Section>}
       {management.state==="unconfirmed"&&<Notice>Tell WatchLog about your business so setup reflects your priorities. <a href={withSite("/business-profile/",siteId)}>Complete business profile</a>.</Notice>}
-      {restaurantComposer&&siteId&&<RestaurantSessions key={siteId} siteId={siteId}/>}
+      {restaurantComposer&&siteId&&<RestaurantSessions siteId={siteId}/>}
       <details><summary>Monitoring and supporting analytics</summary>
       <VisualKpis items={[
         {label:"Monitoring coverage",value:coverage===null?null:coverage+"%",note:coverage===null?"No verified coverage record yet":coverageScope,tone:"teal",href:withSite("/site-health/",siteId)},

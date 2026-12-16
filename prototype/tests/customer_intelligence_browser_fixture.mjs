@@ -163,7 +163,7 @@ try{
   check(!await ev('document.body.innerText.includes("Unqualified count")'),"unqualified metric hidden");
   await capture("report-missing-interpretation");
   reviewed=true;
-  await nav("/home/?site="+site+"&qa=reviewed","Reception peak ? saved comparison");
+  await nav("/home/?site="+site+"&qa=reviewed","Reception peak — saved comparison");
   check(await until("4 people in one view on 2026-11-25; 2 people in one view on 2026-11-24"),"comparable saved pair");
   await capture("home-reviewed-comparison");
   reviewed=false;strict=true;
