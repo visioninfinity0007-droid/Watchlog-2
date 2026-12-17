@@ -672,6 +672,8 @@ async function installFixture(page, overrides = {}, discovery) {
         if(args.p_tenant_id!==TENANT_ID||args.p_site_id!==SITE_ID||args.p_reason!=="Case 122")throw Error("Unexpected review context");
         data=args.p_kind==="chats"?{site_id:SITE_ID,items:[{id:"requested",title:"Test case"}],total:1}:{site_id:SITE_ID,id:"different",title:"Wrong thread",messages:[]};
       }
+      if(discovery?.mode?.startsWith("invite-")&&["wl_accept_invite","wl_bootstrap_tenant","wl_bootstrap_tenant_with_crm"].includes(name))discovery.unscoped=true;
+      if(discovery?.mode==="people-viewer"&&/^wl_my_(people|face|attendance|headcount)/.test(name))discovery.unscoped=true;
       if(discovery?.mode==="same-site-name"&&req.method()==="POST"){
         if(name==="wl_add_site"){discovery.added=true;data={site_id:SITE_2_ID}}
         if(name==="wl_sites")data=discovery.added?[sites[0],{...sites[1],name:sites[0].name},{...sites[0],id:"last-site"}]:[sites[0]];
@@ -925,7 +927,17 @@ const gapSnapshot={
 const setupSteps=["map_cameras","recommendation","approval"].map(key=>({key,done:true}));
 const mappedSite={...multiRecorderOverrides.wl_ai_context,site:{id:SITE_ID},business_context:{captured:true},onboarding:{site_id:SITE_ID,steps:setupSteps}};
 const accountView={wl_platform_me:{role:"platform_admin"},wl_platform_management_overview:{sites:[],finance:null},wl_platform_tenants:{items:[],total:0},wl_platform_tenant:{tenant:{id:TENANT_ID,name:"QA account"},sites,members:[],audit:[{created_at:"2026-12-15T11:12:00Z",action:"customer_conversation_read",actor_role:"platform_admin"}]}};
+const peopleOps={wl_my_people_settings:{site_id:SITE_ID,enabled:true},wl_my_people:[],wl_my_people_invites:[],wl_ai_context:mappedSite};
 const scenarios = [
+  {name:"invite-review",overrides:{},routes:[{slug:"invite-review",path:"/invite/?resume=1",ready:"Review team invitation",expect:["Join team"],forbid:["You are in"]}]},
+  {name:"invite-resume",overrides:{wl_my_tenant:null,wl_my_account:null},routes:[{slug:"invite-resume",path:"/onboarding/",ready:"Join your existing team",expect:["Review invitation"],forbid:["Set up your first site"]}]},
+  {name:"invite-missing",overrides:{},routes:[{slug:"invite-missing",path:"/invite/",ready:"Reopen the original invitation link",forbid:["You are in"]}]},
+  {name:"people-viewer",overrides:{wl_my_role:"viewer"},routes:[{slug:"people-viewer",path:`/people/?site=${SITE_ID}&tab=today`,ready:"Only an owner or admin can see and manage people.",forbid:["Loading people","Reload People"]}]},
+  {name:"people-site",overrides:{...peopleOps,wl_my_people_settings:{site_id:SITE_2_ID,enabled:false}},routes:[{slug:"people-site",path:`/people/?site=${SITE_ID}&tab=people`,ready:"People and camera settings could not be verified",forbid:["Put up the sign"]}]},
+  {name:"people-date",overrides:{...peopleOps,wl_my_people_checks:{date:"2025-01-01",names:[],possible:[],visitors:[]}},routes:[{slug:"people-date",path:`/people/?site=${SITE_ID}&tab=checks&date=2026-09-30`,ready:"Sightings could not be verified",forbid:["Nothing to check for this day."]}]},
+  {name:"team-unavailable",overrides:{wl_invitations:null},routes:[{slug:"team-unavailable",path:"/team/",ready:"Reload team",forbid:["Create invite","No members yet."]}]},
+  {name:"team-read",overrides:{wl_members:[{user_id:USER_ID,is_you:true,role:"viewer",email:"viewer@example.com"}]},routes:[{slug:"team-read",path:"/team/",ready:"Read-only team access",forbid:["Create invite","Revoke","Invite someone"]}]},
+
   {name:"views-denied",overrides:{},routes:[{slug:"views-denied",path:"/control-room/?site=unassigned",ready:"Retry camera views",forbid:["Loading recent view","Checking this site's cameras"]}]},
   {name:"views-wrong-camera",overrides:{wl_ai_context:{...mappedSite,permissions:{approve:false}},wl_camera_config_snapshot:{camera_id:"different"}},routes:[{slug:"views-wrong-camera",path:`/control-room/?site=${SITE_ID}`,ready:"View unavailable",expect:["Owner or admin can refresh"],forbid:["Refresh view"]}]},
   {name:"note-reason",overrides:{...accountView,wl_platform_commercial:{support_notes:[],payments:[],invoices:[],contracts:[]}},routes:[{slug:"note-reason",path:`/admin/tenants/?tenant=${TENANT_ID}&tab=support`,ready:"Reason for the activity log"}]},
@@ -1022,6 +1034,7 @@ try {
     page.on("pageerror", error => pageErrors.push(String(error.message || error)));
     let release;
     const discovery={mode:scenario.routes[0].slug,calls:0,fallback:0,gate:new Promise(resolve=>{release=resolve})};
+    if(["invite-review","invite-resume"].includes(discovery.mode))await page.addInitScript(()=>sessionStorage.setItem("wl_invite","fixture-only"));
     await installFixture(page, scenario.overrides,discovery);
 
     for (const route of scenario.routes) {
@@ -1104,6 +1117,10 @@ try {
         if(await page.getByText("Wrong thread").count())throw Error("Unexpected conversation shown");
         await page.getByRole("button",{name:"Close conversation review"}).click({timeout:5000});
         if(await reason.inputValue({timeout:5000}))throw Error("Reason retained after closing review");
+      }
+      if(route.slug==="people-date"){
+        const url=new URL(await page.getByRole("link",{name:"Daily register",exact:true}).getAttribute("href",{timeout:5000}),page.url());
+        if(url.searchParams.get("site")!==SITE_ID||url.searchParams.get("date")!=="2026-09-30")throw Error("Lost observation date or site");
       }
       if(route.slug==="support-reason"){
         const reason=page.getByLabel("Reason for access");

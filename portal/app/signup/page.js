@@ -20,6 +20,8 @@ export default function SignUp() {
 
   async function onSubmit(e) {
     e.preventDefault();
+    if(busy||resending)return;
+    try{
     setBusy(true);
     setError("");
     setNotice("");
@@ -46,9 +48,12 @@ export default function SignUp() {
       return;
     }
     location.replace("/onboarding/");
+    }catch{setError("WatchLog could not confirm the request. Check your connection and try again.");setBusy(false)}
   }
 
   async function resendConfirmation() {
+    if(busy||resending)return;
+    try{
     setResending(true);
     setError("");
     setNotice("");
@@ -58,8 +63,8 @@ export default function SignUp() {
       options: { emailRedirectTo: confirmRedirect() },
     });
     if (error) setError(say(error));
-    else setNotice("A new confirmation link has been sent. Use the newest email only.");
-    setResending(false);
+    else setNotice("If confirmation is pending, check your inbox and use the newest link.");
+    }catch{setError("Confirmation email request unconfirmed. Check your inbox before retrying.")}finally{setResending(false)}
   }
 
   if (confirm) {
@@ -75,19 +80,17 @@ export default function SignUp() {
         <main id="main" className="wl-auth-main">
           <div className="wl-auth-panel">
             <div className="wl-auth-head">
-              <h1>Account created</h1>
+              <h1>Check your email</h1>
               <p className="wl-auth-lede">
-                Your account for <b>{email}</b> is waiting for activation. If a confirmation email
-                arrives, open the newest link. Otherwise WatchLog will activate the account for you,
-                usually the same day, and you can then sign in.
+                Check <b>{email}</b> and your spam folder for a confirmation link. Open the newest link, then sign in. If you were invited to an existing team, reopen the invitation before creating a business.
               </p>
             </div>
             {error && <div className="wl-auth-note bad" role="alert">{error}</div>}
             {notice && <div className="wl-auth-note ok" role="status">{notice}</div>}
-            <button className="wl-auth-btn quiet" type="button" onClick={resendConfirmation} disabled={resending}>
+            <button className="wl-auth-btn quiet" type="button" onClick={resendConfirmation} disabled={resending||busy}>
               {resending ? "Sending…" : "Resend confirmation"}
             </button>
-            <div className="wl-auth-foot"><a href="/login/">Go to sign in</a></div>
+            <div className="wl-auth-foot"><a href="/login/">Go to sign in</a><button type="button" className="wl-auth-linkbtn" disabled={resending} onClick={()=>{setPassword("");setConfirm(false);setError("");setNotice("")}}>Correct email address</button></div>
           </div>
         </main>
       </div>
@@ -131,7 +134,7 @@ export default function SignUp() {
           </div>
 
           <div className="wl-auth-actions">
-            <button className="wl-auth-btn" type="submit" disabled={busy}>
+            <button className="wl-auth-btn" type="submit" disabled={busy||resending}>
               {busy ? "Creating account…" : "Create account"}
             </button>
           </div>

@@ -168,7 +168,8 @@ export default function CustomerPeople(){
   const[sites,setSites]=useState([]);
   const requests=useRef({today:0,productivity:0,checks:0});
   const[siteId,setSiteId]=useState("");
-  const[role,setRole]=useState("viewer");
+  const[role,setRole]=useState(null);
+  const[empty,setEmpty]=useState(false);
   const[cameras,setCameras]=useState([]);
   const[settings,setSettings]=useState(null);
   const[people,setPeople]=useState(null);
@@ -205,28 +206,42 @@ export default function CustomerPeople(){
   useEffect(()=>{(async()=>{
     const g=await requireTenant();if(!g)return;
     setEmail(g.session.user.email||"");
-    const me=await supabase().rpc("wl_my_role");setRole(me.error?"viewer":String(me.data||"viewer").toLowerCase());
+    const me=await supabase().rpc("wl_my_role");if(me.error||!me.data){setError("People access could not be checked.");return}
+    setRole(String(me.data).toLowerCase());
     const r=await supabase().rpc("wl_sites");if(r.error){setError(say(r.error));return}
-    const list=r.data||[];setSites(list);if(!list.length)setError("No sites are available for this account.");
+    if(!Array.isArray(r.data)){setError("Sites could not be verified.");return}
+    const list=r.data;setSites(list);if(!list.length&&!new URLSearchParams(location.search).get("site")){setEmpty(true);return}
     const want=new URLSearchParams(location.search).get("site")||selectedSiteId()||list[0]?.id||"";
     if(new URLSearchParams(location.search).get("site")&&!list.some(s=>String(s.id)===String(want))){setError("Requested site unavailable. Choose an assigned site.");return}
     setSiteId(list.some(s=>String(s.id)===String(want))?want:(list[0]?.id||""));
   })().catch(()=>setError("People could not be loaded."))},[]);
 
   const loadSite=useCallback(async id=>{
-    if(!id)return;
-    setError("");setPeople(null);setSettings(null);
+    if(!id||!canManage)return;
+    setError("");setPeople(null);setSettings(null);setInvites([]);setCameras([]);
     const sb=supabase();
     const [st,pp,ctx]=await Promise.all([sb.rpc("wl_my_people_settings",{p_site_id:id}),sb.rpc("wl_my_people",{p_site_id:id}),sb.rpc("wl_ai_context",{p_site_id:id})]);
-    if(st.error){setError(say(st.error));return}
-    setSettings(st.data);setPeople(pp.error?[]:(pp.data||[]));
-    if(st.data?.enabled){const iv=await sb.rpc("wl_my_people_invites",{p_site_id:id});setInvites(iv.error?[]:(iv.data||[]))}else setInvites([]);
+    if(st.error||st.data?.site_id!==id||typeof st.data.enabled!=="boolean"||pp.error||!Array.isArray(pp.data)||ctx.error||
+      !Array.isArray(ctx.data?.cameras)||(ctx.data.site?.id&&ctx.data.site.id!==id)){
+      setError("People and camera settings could not be verified for this site.");return
+    }
+    if(st.data.enabled){
+      const iv=await sb.rpc("wl_my_people_invites",{p_site_id:id});
+      if(iv.error||!Array.isArray(iv.data)){setError("People invitations could not be verified for this site.");return}
+      setInvites(iv.data);
+    }
+    setSettings(st.data);setPeople(pp.data);
     setCameras(((ctx.data?.cameras)||[]).filter(c=>c.monitor!==false&&c.id).map(c=>({id:c.id,name:c.name||("Camera "+c.channel)})));
-    if(pp.error)setError(say(pp.error));
-  },[]);
+  },[canManage]);
   useEffect(()=>{if(siteId){rememberSite(siteId,site?.name||"");let q=null;try{q=new URLSearchParams(location.search)}catch{}
     const wantDay=q&&/^\d{4}-\d{2}-\d{2}$/.test(q.get("date")||"")?q.get("date"):null;if(q&&["today","productivity","checks","people"].includes(q.get("tab")))setTab(q.get("tab"));
     setDay(wantDay||localDate(tz));setRange({from:localDate(tz,-6),to:localDate(tz)});setPeriod(7);loadSite(siteId).catch(()=>setError("People settings could not be loaded."))}},[siteId,loadSite]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(()=>{
+    if(!siteId||!day||!settings||!canManage)return;
+    const url=new URL(location.href);url.searchParams.set("site",siteId);url.searchParams.set("tab",tab);url.searchParams.set("date",day);
+    history.replaceState(history.state,"",url);
+  },[siteId,day,tab,settings,canManage]);
 
   const loadToday=useCallback(async()=>{
     const ticket=++requests.current.today;
@@ -238,7 +253,7 @@ export default function CustomerPeople(){
                                      sb.rpc("wl_my_face_sightings",{p_site_id:siteId,p_date:day,p_status:"possible"}),
                                      sb.rpc("wl_my_people_recognition",{p_site_id:siteId,p_from:day,p_to:day})]);
     if(ticket!==requests.current.today)return;
-    if(a.error){setError(say(a.error));return}
+    if(a.error||!Array.isArray(a.data?.people)||a.data.date!==day||h.error||h.data?.date!==day||s.error||!Array.isArray(s.data)||r.error||r.data?.from!==day||r.data?.to!==day){setError("Observations could not be verified for the selected day.");return}
     setAttendance(a.data);setHeadcount(h.data||null);setPossible((s.data||[]).filter(x=>!x.confirmed));setDayRec(r.error?null:r.data);
     }catch{if(ticket===requests.current.today)setError("Could not load the selected period.")}
   },[siteId,day]);
@@ -253,7 +268,7 @@ export default function CustomerPeople(){
     const [r,rec]=await Promise.all([sb.rpc("wl_my_people_productivity",{p_site_id:siteId,p_from:from,p_to:to}),
                                      sb.rpc("wl_my_people_recognition",{p_site_id:siteId,p_from:from,p_to:to})]);
     if(ticket!==requests.current.productivity)return;
-    if(r.error){setError(say(r.error));return}
+    if(r.error||!Array.isArray(r.data?.people)||r.data.from!==from||r.data?.to!==to||rec.error||rec.data?.from!==from||rec.data?.to!==to){setError("Presence history could not be verified for these dates.");return}
     setProductivity(r.data);setRangeRec(rec.error?null:rec.data);
     }catch{if(ticket===requests.current.productivity)setError("Could not load the selected period.")}
   },[siteId,range.from,range.to,tz]);
@@ -265,7 +280,7 @@ export default function CustomerPeople(){
     const sb=supabase();
     const [c,a]=await Promise.all([sb.rpc("wl_my_people_checks",{p_site_id:siteId,p_date:day}),sb.rpc("wl_my_people_accuracy",{p_site_id:siteId,p_days:30})]);
     if(ticket!==requests.current.checks)return;
-    if(c.error){setError(say(c.error));return}
+    if(c.error||c.data?.date!==day||["possible","names","visitors"].some(k=>!Array.isArray(c.data[k]))){setError("Sightings could not be verified for this day.");return}
     setChecks({possible:[],names:[],visitors:[],body:[],...(c.data||{})});setAccuracy(a.error?null:a.data);
     }catch{if(ticket===requests.current.checks)setError("Could not load the selected period.")}
   },[siteId,day]);
@@ -367,12 +382,11 @@ export default function CustomerPeople(){
     kicker={["People",site?.name]} title={"People at "+(site?.name||"this site")}
     actions={<SiteSelect sites={sites} value={siteId} onChange={id=>{location.assign("/people/?site="+encodeURIComponent(id)+"&tab="+encodeURIComponent(tab))}}/>}
     summary={summary}>
-    <nav className="ow-tabs" aria-label="People workspace"><a className="ow-tab" href={"/people/?site="+encodeURIComponent(siteId)}>Daily register</a><span className="ow-tab active">Camera observations and approved recognition</span></nav>
+    <nav className="ow-tabs" aria-label="People workspace"><a className="ow-tab" href={"/people/?site="+encodeURIComponent(siteId)+(day?"&date="+encodeURIComponent(day):"")}>Daily register</a><span className="ow-tab active">Camera observations and approved recognition</span></nav>
     <Notice>Camera observations are not validated attendance, hours worked or unique visitor records.</Notice>
     {error&&<Notice tone="bad">{error} <button type="button" className="ow-btn quiet small" onClick={()=>location.reload()}>Reload People</button></Notice>}
     {note&&<Notice>{note}</Notice>}
-    {!canManage&&<Notice>Only an owner or admin can see and manage people.</Notice>}
-    {!settings?error?null:<Loading label="Loading people"/>:!enabled?<>
+    {role&&!canManage?<Notice>Only an owner or admin can see and manage people.</Notice>:empty?<Empty title="No assigned sites" action={<a href="/setup/">Open setup</a>}/>:!settings?error?null:<Loading label="Loading people"/>:!enabled?<>
       <Lead tone="unknown" title="Review staff observations and manage approved recognition"
         body="WatchLog recognises the people you add, from your cameras. You can review recorded staff observations and when people were recognised. People not recognised from the approved list remain unidentified."/>
       <Section first title="How it works">
