@@ -242,6 +242,10 @@ export default function useReport(){
             sb.rpc("wl_restaurant_business_day_v2",{p_site_id:siteId,p_date:date})
           ]);
           if(!live)return;
+          if((rr.data?.enabled&&rr.data.service_date!==date)||(businessDay.data?.enabled&&(businessDay.data.site_id!==siteId||businessDay.data.service_date!==date))||
+             (securityDay.data&&(securityDay.data.meta?.site_id!==siteId||securityDay.data.meta?.date!==date))){
+            setError("Service-day records did not match this site and date.");setBusy(false);return;
+          }
           if(!rr.error)rest=rr.data||null;
           if(!businessDay.error)setRestaurantBusiness(businessDay.data||null);
           if(!securityDay.error){
@@ -253,14 +257,17 @@ export default function useReport(){
           const od=await sb.rpc("wl_my_daily_intelligence",{p_site_id:siteId,p_date:date});
           if(!live)return;
           if(od.error){setBusy(false);setError(say(od.error));return}
-          setOfficeDay(od.data||null);
+          if(od.data?.meta?.site_id!==siteId||od.data?.meta?.date!==date){setError("Daily observations did not match this site and date.");setBusy(false);return}
+          setOfficeDay(od.data);
         }
         const report=await sb.rpc("wl_my_report_snapshot",{p_site_id:siteId,p_date:date});
         if(!live)return;
         if(!report.error&&scopedReport(report.data,siteId,date))setSnapshot(report.data);
-        else if(report.error)setError(say(report.error));
-        else if(report.data)setError("The saved report date could not be verified.");
-        setRestaurant(report.data?(report.data?.payload?.restaurant||rest):rest);
+        else if(report.error||report.data){
+          setRestaurant(null);setOfficeDay(null);setRestaurantBusiness(null);setRestaurantSecurity(null);
+          setError(report.error?say(report.error):"The saved report date could not be verified.");setBusy(false);return;
+        }
+        setRestaurant(report.data?.payload?.restaurant||rest);
         if(restaurantLayout){
           setBusy(false);
           return;
