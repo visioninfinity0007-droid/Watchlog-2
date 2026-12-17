@@ -943,7 +943,7 @@ const accountPlan={wl_trial_status:{status:"active",plan:"standard"},wl_billing_
 const cameraAccount={...accountView,wl_platform_tenant:{tenant:{id:TENANT_ID,name:"QA account"},sites,members:[]},wl_platform_camera_features:{tenant_id:TENANT_ID,site_id:SITE_ID,managed:true,cameras:[{id:"door",name:"Entry camera",channel:2,configured:true}],features:[],unreconciled:[]}};
 const approvalPath="/admin/tenants/?tenant="+TENANT_ID+"&site="+SITE_ID+"&tab=billing&billing=features&camera=";
 const scenarios = [
-  {name:"camera-scope",overrides:cameraAccount,routes:[{slug:"camera-scope",path:approvalPath+"door",ready:"No recorded approvals for this camera.",expect:["Entry camera","Read-only review"],forbid:["Enroll site","Record or change authorization"]}]},
+  {name:"camera-scope",overrides:cameraAccount,routes:[{slug:"camera-scope",path:approvalPath+"door",ready:"No recorded approvals for this camera.",forbid:["Entry camera","Read-only review","Enroll site","Record or change authorization"]}]},
   {name:"camera-denied",overrides:cameraAccount,routes:[{slug:"camera-denied",path:approvalPath+"unknown",ready:"This camera could not be verified",forbid:["Entry camera","Enroll site","Record or change authorization"]}]},
   {name:"equipment-role",overrides:{...cameraAccount,wl_platform_me:{role:"platform_support"}},routes:[{slug:"equipment-role",path:"/admin/tenants/?tenant="+TENANT_ID+"&site="+SITE_ID+"&tab=sites",ready:"Only platform administrators and owners can inspect equipment",forbid:["Issue enrollment code","Review computers","Refresh site checks"]}]},
   {name:"month-scope",overrides:{...restaurantOverrides,wl_my_report_window:{site_id:SITE_ID,days:30,period:{start_service_date:"2026-09-01",end_service_date:dayKey},saved_reports:[]}},routes:[{slug:"month-scope",path:`/analytics/?site=${SITE_ID}&days=30`,ready:"Service-day reports",expect:["Last 30 completed calendar days"],forbid:["Retry insights"]}]},
@@ -1193,6 +1193,8 @@ try {
         }
       }
       if(route.slug==="camera-scope"){
+        const review=page.getByRole("region",{name:"Camera approval review"});
+        if(!await review.getByText(/Entry camera/).count()||!await review.getByText(/Read-only review/).count()||await page.getByText("Record or change authorization").count())throw Error("Selected camera not verified read-only");
         const back=new URL(await page.getByRole("link",{name:"Return to site equipment"}).getAttribute("href",{timeout:5000}),page.url());
         if(back.searchParams.get("site")!==SITE_ID||back.searchParams.get("tenant")!==TENANT_ID||back.searchParams.get("tab")!=="sites")throw Error("Lost return site");
         await page.getByLabel("Selected site for QA account").selectOption(SITE_2_ID,{timeout:5000});
