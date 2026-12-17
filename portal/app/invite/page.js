@@ -6,27 +6,40 @@ import Mark from "../mark";
 
 export default function Invite() {
   const [state, setState] = useState("working"); // working | ok | error | signin
+  const [pending,setPending]=useState(null);
   const [msg, setMsg] = useState("");
 
   useEffect(() => {
     (async () => {
-      const token = new URLSearchParams(location.search).get("token");
-      if (!token) { setState("error"); setMsg("This invitation link is missing its token."); return; }
+      const params=new URLSearchParams(location.search);
+      let token=params.get("token");
+      if(!token&&params.get("resume")==="1"){try{token=sessionStorage.getItem("wl_invite")}catch{}}
+      if (!token) { setState("error"); setMsg("Reopen the original invitation link or ask the account owner for a new invitation."); return; }
       const sb = supabase();
       const { data: { session } } = await sb.auth.getSession();
+      try{sessionStorage.setItem("wl_invite",token)}catch{}
       if (!session) {
-        // Remember the invite so the router can resume it after sign-in.
-        try { sessionStorage.setItem("wl_invite", token); } catch { /* ignore */ }
         setState("signin");
         return;
       }
-      const { data, error } = await sb.rpc("wl_accept_invite", { p_token: token });
-      if (error) { setState("error"); setMsg(say(error)); return; }
-      if (data && data.ok === false) { setState("error"); setMsg(data.note || "That invitation is not valid."); return; }
-      try { sessionStorage.removeItem("wl_invite"); } catch { /* ignore */ }
-      setState("ok"); setMsg("You have joined the team.");
-    })();
+      setPending({token,email:session.user.email});setState("review");
+    })().catch(()=>{setState("error");setMsg("Could not check your session. Reopen the invitation and sign in again.")});
   }, []);
+
+  async function accept(){
+    if(state!=="review"||!pending)return;
+    setState("working");
+    try{
+      const sb=supabase();
+      const {data:auth}=await sb.auth.getSession();
+      if(!pending.email||auth.session?.user?.email!==pending.email)throw Error();
+      const { data, error } = await sb.rpc("wl_accept_invite", { p_token: pending.token });
+      if (error) { setState("error"); setMsg(say(error)); return; }
+      if (data?.ok!==true||!data.tenant_id||!data.role) { setState("error"); setMsg(data?.note || "That invitation is not valid."); return; }
+      try { sessionStorage.removeItem("wl_invite"); } catch { /* ignore */ }
+      setPending(null);setState("ok"); setMsg("You have joined the team.");
+    }catch{setState("error");setMsg("Membership could not be confirmed. Check your account before trying again.")}
+  }
 
   return (
     <div className="wl-auth">
@@ -40,6 +53,12 @@ export default function Invite() {
       <main id="main" className="wl-auth-main">
         <div className="wl-auth-panel" aria-busy={state === "working"}>
           {state === "working" && <p className="wl-auth-status" role="status">Checking your invitation…</p>}
+          {state==="review"&&pending&&<>
+            <h1>Review team invitation</h1>
+            <p>Signed in as <b>{pending.email}</b>. Join only if you expected this invitation for this email address. Team membership applies across the account.</p>
+            <button type="button" className="wl-auth-btn" onClick={accept}>Join team</button>
+            <a href="/login/">Sign in with a different email</a>
+          </>}
           {state === "signin" && (
             <>
               <div className="wl-auth-head">

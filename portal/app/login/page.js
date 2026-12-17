@@ -19,6 +19,8 @@ export default function Login() {
 
   async function onSubmit(e) {
     e.preventDefault();
+    if(busy||resending)return;
+    try{
     setBusy(true);
     setError("");
     setNotice("");
@@ -34,9 +36,12 @@ export default function Login() {
       return;
     }
     location.replace(ticketAfterLogin(location.search));
+    }catch{setError("WatchLog could not confirm the request. Check your connection and try again.");setBusy(false)}
   }
 
   async function resendConfirmation() {
+    if(busy||resending)return;
+    try{
     if (!email.trim()) {
       setError("Enter your email first.");
       return;
@@ -50,8 +55,8 @@ export default function Login() {
       options: { emailRedirectTo: confirmRedirect() },
     });
     if (error) setError(say(error));
-    else setNotice("If this account is awaiting confirmation, a new link has been sent. Use the newest email only.");
-    setResending(false);
+    else setNotice("If confirmation is pending, check your inbox and spam folder. Use the newest link.");
+    }catch{setError("Confirmation email request unconfirmed. Check your inbox before retrying.")}finally{setResending(false)}
   }
 
   return (
@@ -86,14 +91,14 @@ export default function Login() {
           </div>
 
           <div className="wl-auth-actions">
-            <button className="wl-auth-btn" type="submit" disabled={busy}>
+            <button className="wl-auth-btn" type="submit" disabled={busy||resending}>
               {busy ? "Signing in…" : "Sign in"}
             </button>
           </div>
 
           <div className="wl-auth-foot">
             <a href="/forgot-password/">Forgot password?</a>
-            <button className="wl-auth-linkbtn" type="button" onClick={resendConfirmation} disabled={resending}>
+            <button className="wl-auth-linkbtn" type="button" onClick={resendConfirmation} disabled={resending||busy}>
               {resending ? "Sending…" : "Resend confirmation email"}
             </button>
             <p>No account yet? <a href="/signup/">Create one</a></p>
