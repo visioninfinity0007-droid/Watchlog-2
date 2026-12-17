@@ -899,6 +899,7 @@ const scenarios = [
     {slug:"report-setup",path:`/reports/?site=${SITE_2_ID}&view=yesterday`,ready:"Finish site setup",forbid:["Ask WatchLog about this report"]}
   ]},
   {name:"customer-context",overrides:{wl_platform_me:{role:"platform_admin"},wl_platform_management_overview:{sites:[],finance:null},
+    wl_platform_site_history:{site_id:SITE_2_ID,id:"saved-a",date:dayKey,revision:2,coverage:0.99,business_evidence:{has_measurements:false},pdf_recorded:true,items:[{id:"saved-a",report_date:dayKey,revision:2,coverage_ratio:0.99}],total:1},
     wl_platform_tenants:{items:[],total:0},wl_platform_tenant:{tenant:{id:TENANT_ID,name:"QA account"},sites,members:[]}
   },routes:[{slug:"site-scope",path:`/admin/tenants/?tenant=${TENANT_ID}&site=${SITE_ID}&tab=sites`,ready:"Connect a site computer"}]},
 
@@ -1006,8 +1007,15 @@ try {
           if(await active.inputValue()!==SITE_2_ID)throw Error("Workspace context reset");
         };
         await checkSite();
+        await page.getByText("Open report →",{exact:true}).click({timeout:5000});
+        await page.getByText("Business results unavailable",{exact:true}).waitFor({timeout:5000});
+        if(new URL(page.url()).searchParams.get("report")!=="saved-a")throw Error("Lost revision");
         await page.reload({waitUntil:"domcontentloaded"});
         await checkSite();
+        await page.getByText("Business results unavailable",{exact:true}).waitFor({timeout:5000});
+        await page.getByText("← Report library",{exact:true}).click({timeout:5000});
+        if(new URL(page.url()).searchParams.has("report"))throw Error("Stale revision");
+        await page.getByText("Open report →",{exact:true}).waitFor({timeout:5000});
       }
       if(route.slug==="report-setup"&&!((await page.getByText("Finish site setup",{exact:true}).getAttribute("href"))||"").includes(SITE_2_ID))throw Error("Setup target lost site");
       if(route.slug==="home-gap"&&!((await page.getByText("Open saved report",{exact:true}).first().getAttribute("href"))||"").includes(dayKey))throw Error("Report target lost date");
