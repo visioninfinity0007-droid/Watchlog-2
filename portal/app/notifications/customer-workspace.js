@@ -93,7 +93,20 @@ export default function CustomerNotifications(){
     setFilter("all");history.replaceState(null,"",id?"/notifications/?site="+encodeURIComponent(id):"/notifications/");
     await load(id);
   }
+  function destination(item){
+    if(!siteId||!item?.href||(item.site_id&&String(item.site_id)!==String(siteId)))return null;
+    try{
+      const dest=new URL(item.href,location.origin);
+      if(dest.origin!==location.origin||dest.searchParams.getAll("site").some(id=>id!==String(siteId)))return null;
+      const field=item.kind==="incident"?"incident":item.kind==="review"?"moment":null;
+      if(field&&dest.searchParams.getAll(field).some(id=>id!==String(item.id)))return null;
+      dest.searchParams.set("site",siteId);
+      if(dest.pathname.replace(/\/$/,"")==="/incidents")dest.searchParams.set("attention",filter);
+      return dest;
+    }catch{return null}
+  }
   async function mark(item){
+    if(!destination(item)){setError("This alert link is unavailable.");return false}
     if(item.read)return;
     const revision=loadRevision.current;
     const r=await Promise.resolve(supabase().rpc("wl_notification_mark_read",{p_source_kind:item.kind,p_source_id:String(item.id)})).catch(error=>({error}));
@@ -105,11 +118,7 @@ export default function CustomerNotifications(){
   async function open(item){
     const revision=loadRevision.current;
     try{
-      if(!item.href)throw Error();
-      const dest=new URL(item.href||"/notifications/",location.origin);
-      if(dest.origin!==location.origin||dest.searchParams.getAll("site").some(id=>id!==String(siteId)))throw Error();
-      if(siteId)dest.searchParams.set("site",siteId);
-      if(dest.pathname.replace(/\/$/,"")==="/incidents")dest.searchParams.set("attention",filter);
+      const dest=destination(item);if(!dest)throw Error();
       if(!item.read&&!await mark(item))return;
       if(revision!==loadRevision.current)return;
       location.href=dest.href;
@@ -117,6 +126,7 @@ export default function CustomerNotifications(){
   }
   async function markAll(){
     if(!siteId||filter!=="all"||pinned||!listReady)return;
+    if(items.some(x=>!x.read&&!destination(x))){setError("Some alert links could not be verified. Review alerts individually.");return}
     const revision=loadRevision.current;
     const r=await Promise.resolve(supabase().rpc("wl_notifications_mark_all_read",{p_site_id:siteId||null})).catch(error=>({error}));
     if(revision!==loadRevision.current)return;
@@ -171,7 +181,7 @@ export default function CustomerNotifications(){
   function ItemRow({item}){
     return <Row tone={rowTone(item)} title={item.title} body={item.body}
       meta={[kindLabel(item.kind)+(needsAnswer(item)?" · Your answer needed":isAttention(item)?" · "+severityLabel(item.severity):""),sites.length>1?item.site_name:null,when(item.created_at,tz)]}
-      media={<EvidenceThumb item={item} caption={item.title+" · "+when(item.created_at,tz)}/>}
+      media={destination(item)&&<EvidenceThumb item={item} caption={item.title+" · "+when(item.created_at,tz)}/>}
       action={<><button type="button" className="ow-btn small quiet" onClick={()=>open(item)}>{actionLabel(item)}</button>{!item.read&&<button type="button" className="ow-linkbtn" onClick={()=>mark(item)}>Mark read</button>}</>}/>;
   }
 
@@ -185,7 +195,7 @@ export default function CustomerNotifications(){
       <Row tone={rowTone(top)} title={<>{top.title}<span className="ow-count">{n} times</span></>} body={top.body}
         meta={[kindLabel(top.kind)+(needsAnswer(top)?" · Your answer needed":isAttention(top)?" · "+severityLabel(top.severity):""),sites.length>1?top.site_name:null,
           "Latest "+when(top.created_at,tz).replace(" · site time",""),"first "+siteDateTime(oldest.created_at,tz,"")+" · site time"]}
-        media={<EvidenceThumb item={top} caption={top.title+" · "+when(top.created_at,tz)}/>}
+        media={destination(top)&&<EvidenceThumb item={top} caption={top.title+" · "+when(top.created_at,tz)}/>}
         action={<><button type="button" className="ow-btn small quiet" onClick={()=>open(top)}>{actionLabel(top)}</button>
           <button type="button" className="ow-linkbtn" aria-expanded={isOpen} onClick={()=>setOpenGroups(s=>({...s,[group.key]:!isOpen}))}>{isOpen?"Hide":"Show all "+n}</button>
           {list.some(x=>!x.read)&&<button type="button" className="ow-linkbtn" onClick={()=>markGroup(list)}>Mark all read</button>}</>}/>

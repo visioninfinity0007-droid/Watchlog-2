@@ -643,7 +643,7 @@ async function installFixture(page, overrides = {}, discovery) {
             await route.fulfill({status:500,contentType:"application/json",headers:{"access-control-allow-origin":"*"},body:JSON.stringify({message:"Unavailable"})});return;
           }
         }
-        if(["wl_notification_mark_read","wl_operations_incident_detail","wl_my_incident_review","wl_my_moment_view"].includes(name))discovery.followup=true;
+        if(["wl_notification_mark_read","wl_operations_incident_detail","wl_my_incident_review","wl_my_moment_view"].includes(name))discovery.followup=name;
         if(name==="wl_platform_overview")discovery.fallback++;
         if(name==="wl_sites"){
           discovery.calls++;
@@ -1040,7 +1040,7 @@ try {
         const q=new URL(await page.getByRole("link",{name:"Return to alerts"}).getAttribute("href"),page.url()).searchParams;
         if(q.get("site")!==SITE_ID||q.get("filter")!=="security")throw Error("Lost alert queue");
       }
-      if(["missing-incident","wrong-moment","invalid-alert"].includes(route.slug)&&discovery.followup)throw Error("Unexpected alert mutation or evidence lookup");
+      if(["missing-incident","wrong-moment","invalid-alert"].includes(route.slug)&&discovery.followup)throw Error(route.slug+" unexpected followup "+discovery.followup);
       if(route.slug==="same-site-name"){
         await page.getByLabel("New site name",{exact:true}).fill(sites[0].name,{timeout:5000});
         await page.getByRole("button",{name:"Add site",exact:true}).click({timeout:5000});
