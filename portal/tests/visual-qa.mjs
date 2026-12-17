@@ -656,7 +656,7 @@ async function installFixture(page, overrides = {}, discovery) {
       }
       let data = Object.prototype.hasOwnProperty.call(fixture, name) ? fixture[name] : null;
       if(discovery&&req.method()==="POST"){
-        if(["health-denied","control-denied"].includes(discovery.mode)&&["wl_ai_context","wl_my_site_recorders","wl_my_site_diagnosis"].includes(name))discovery.unscoped=true;
+        if(["views-denied","health-denied","control-denied"].includes(discovery.mode)&&["wl_ai_context","wl_my_site_recorders","wl_my_site_diagnosis","wl_camera_config_snapshot","wl_request_config_snapshot"].includes(name))discovery.unscoped=true;
         if(discovery.mode==="camera-edit"){
           if(name==="wl_onboarding_advance")discovery.advanced=true;
           if(name==="wl_ai_setup_camera"){
@@ -666,6 +666,11 @@ async function installFixture(page, overrides = {}, discovery) {
           }
           if(name==="wl_ai_context"&&discovery.saved)data={...data,cameras:data.cameras.map(c=>c.id==="c1"?{...c,name:"Front door"}:c)};
         }
+      }
+      if(discovery?.mode==="conversation-scope"&&name==="wl_platform_site_history"&&req.method()==="POST"){
+        const args=req.postDataJSON();
+        if(args.p_tenant_id!==TENANT_ID||args.p_site_id!==SITE_ID||args.p_reason!=="Case 122")throw Error("Unexpected review context");
+        data=args.p_kind==="chats"?{site_id:SITE_ID,items:[{id:"requested",title:"Test case"}],total:1}:{site_id:SITE_ID,id:"different",title:"Wrong thread",messages:[]};
       }
       if(discovery?.mode==="same-site-name"&&req.method()==="POST"){
         if(name==="wl_add_site"){discovery.added=true;data={site_id:SITE_2_ID}}
@@ -919,7 +924,16 @@ const gapSnapshot={
 };
 const setupSteps=["map_cameras","recommendation","approval"].map(key=>({key,done:true}));
 const mappedSite={...multiRecorderOverrides.wl_ai_context,site:{id:SITE_ID},business_context:{captured:true},onboarding:{site_id:SITE_ID,steps:setupSteps}};
+const accountView={wl_platform_me:{role:"platform_admin"},wl_platform_management_overview:{sites:[],finance:null},wl_platform_tenants:{items:[],total:0},wl_platform_tenant:{tenant:{id:TENANT_ID,name:"QA account"},sites,members:[],audit:[{created_at:"2026-12-15T11:12:00Z",action:"customer_conversation_read",actor_role:"platform_admin"}]}};
 const scenarios = [
+  {name:"views-denied",overrides:{},routes:[{slug:"views-denied",path:"/control-room/?site=unassigned",ready:"Retry camera views",forbid:["Loading recent view","Checking this site's cameras"]}]},
+  {name:"views-wrong-camera",overrides:{wl_ai_context:{...mappedSite,permissions:{approve:false}},wl_camera_config_snapshot:{camera_id:"different"}},routes:[{slug:"views-wrong-camera",path:`/control-room/?site=${SITE_ID}`,ready:"View unavailable",expect:["Owner or admin can refresh"],forbid:["Refresh view"]}]},
+  {name:"note-reason",overrides:{...accountView,wl_platform_commercial:{support_notes:[],payments:[],invoices:[],contracts:[]}},routes:[{slug:"note-reason",path:`/admin/tenants/?tenant=${TENANT_ID}&tab=support`,ready:"Reason for the activity log"}]},
+  {name:"conversation-scope",overrides:accountView,routes:[{slug:"conversation-scope",path:`/admin/tenants/?tenant=${TENANT_ID}&site=${SITE_ID}&tab=communications`,ready:"Reason for access",forbid:["Wrong thread"]}]},
+  {name:"delivery-scope",overrides:{...accountView,wl_platform_site_history:{site_id:SITE_ID,recipients:[],items:[{channel:"email",status:"sent",report_date:dayKey}]}},routes:[{slug:"delivery-scope",path:`/admin/tenants/?tenant=${TENANT_ID}&site=${SITE_ID}&tab=communications&channel=delivery`,ready:"Report delivery history",expect:["Marked sent"],forbid:["Reason for access"]}]},
+  {name:"customer-audit",overrides:accountView,routes:[{slug:"customer-audit",path:`/admin/tenants/?tenant=${TENANT_ID}&site=${SITE_ID}&tab=audit`,ready:"Recent platform actions",expect:["No reason recorded","Account activity across all sites"]}]},
+  {name:"customer-mismatch",overrides:{...accountView,wl_platform_tenant:{tenant:{id:"different",name:"Wrong account"},sites,members:[]}},routes:[{slug:"customer-mismatch",path:`/admin/tenants/?tenant=${TENANT_ID}`,ready:"Retry customer details",forbid:["Wrong account","No sites yet."]}]},
+
   {name:"camera-edit",overrides:{wl_ai_context:mappedSite},routes:[{slug:"camera-edit",path:`/setup/?site=${SITE_ID}&step=cameras`,ready:"Return to setup",expect:["Main building recorder · Camera 1","Loading area recorder · Camera 1"],forbid:["Approve setup"]}]},
   {name:"camera-view",overrides:{wl_ai_context:mappedSite,wl_my_role:"viewer"},routes:[{slug:"camera-view",path:`/setup/?site=${SITE_ID}&step=cameras`,ready:"Return to setup",forbid:["Save cameras","Approve setup"]}]},
   {name:"control-denied",overrides:{},routes:[{slug:"control-denied",path:"/site-control/?site=unassigned",ready:"Retry camera settings",forbid:["Camera channels","No site assigned yet"]}]},
@@ -1073,6 +1087,23 @@ try {
         await page.getByText("No changes to save.").first().waitFor({timeout:5000});
         const [args]=discovery.saved||[];
         if(discovery.advanced||discovery.saved?.length!==1||args.p_site_id!==SITE_ID||args.p_camera_id!=="c1"||args.p_name!=="Front door")throw Error("Wrong camera write scope");
+      }
+      if(route.slug==="note-reason"){
+        const submit=page.getByRole("button",{name:"Add note",exact:true});
+        await page.getByLabel("Internal note",{exact:true}).fill("Reviewed setup",{timeout:5000});
+        if(!await submit.isDisabled())throw Error("Support note would supply its own audit reason");
+        await page.getByLabel("Reason for the activity log").fill("Case 720",{timeout:5000});
+        if(!await submit.isEnabled())throw Error("Separate note reason not accepted");
+      }
+      if(route.slug==="conversation-scope"){
+        const reason=page.getByLabel("Reason for access");
+        await reason.fill("Case 122",{timeout:5000});
+        await page.getByRole("button",{name:"Review conversations"}).click({timeout:5000});
+        await page.getByRole("button",{name:/Test case/}).click({timeout:5000});
+        await page.getByRole("button",{name:"Retry",exact:true}).first().waitFor({timeout:5000});
+        if(await page.getByText("Wrong thread").count())throw Error("Unexpected conversation shown");
+        await page.getByRole("button",{name:"Close conversation review"}).click({timeout:5000});
+        if(await reason.inputValue({timeout:5000}))throw Error("Reason retained after closing review");
       }
       if(route.slug==="support-reason"){
         const reason=page.getByLabel("Reason for access");

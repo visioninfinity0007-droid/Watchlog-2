@@ -123,26 +123,28 @@ export default function CustomerCameraView() {
     };
   }, []);
 
+  const [resolved,setResolved]=useState(false);
+  const active=useRef("");
   useEffect(() => {
+    let live=true;
     (async () => {
-      const g = await requireTenant();
-      if (!g) return;
-      setEmail(g.session.user.email || "");
-      const r = await supabase().rpc("wl_sites");
-      if (r.error) {
-        setError(say(r.error));
-        return;
-      }
-      const list = r.data || [];
-      const id =
-        new URLSearchParams(location.search).get("site") ||
-        selectedSiteId() ||
-        list[0]?.id ||
-        "";
-      setSites(list);
-      setSiteId(id);
-      if (id) rememberSite(id, list.find((x) => x.id === id)?.name || "");
+      try {
+        const g=await requireTenant();
+        if(!live||!g)return;
+        setEmail(g.session.user.email||"");
+        const r=await supabase().rpc("wl_sites");
+        if(!live)return;
+        if(r.error||!Array.isArray(r.data))throw Error("Could not load your sites.");
+        const list=r.data, requested=new URLSearchParams(location.search).get("site");
+        setSites(list);
+        const site=requested?list.find(x=>x.id===requested):list.find(x=>x.id===selectedSiteId())||list[0];
+        if(!site){if(requested)throw Error("This site is unavailable. Choose an assigned site.");return}
+        active.current=site.id;
+        setSiteId(site.id);rememberSite(site.id,site.name||"");
+      } catch(e){if(live)setError(say(e))}
+      finally{if(live)setResolved(true)}
     })();
+    return ()=>{live=false;active.current=""};
   }, []);
 
   useEffect(() => {
@@ -160,25 +162,35 @@ export default function CustomerCameraView() {
         sb.rpc("wl_my_site_recorders", { p_site_id: siteId }),
       ]);
       if (!live) return;
-      if (contextResult.error) {
-        setError(say(contextResult.error));
+      const value=contextResult.data;
+      if (contextResult.error || !Array.isArray(value?.cameras) ||
+          (value.site?.id && value.site.id!==siteId) ||
+          (recorderResult.data?.site_id && recorderResult.data.site_id!==siteId) ||
+          value.cameras.some(c=>!c?.id||(c.site_id&&c.site_id!==siteId))) {
+        setError("Camera details could not be confirmed for this site.");
         return;
       }
       setCtx(contextResult.data || null);
       setRecorderSummary(recorderSummaryFrom(recorderResult, contextResult.data));
       setRestaurantConfig(
-        !restaurantResult.error && restaurantResult.data?.enabled === true
+        !restaurantResult.error && restaurantResult.data?.enabled === true && (!restaurantResult.data.site_id||restaurantResult.data.site_id===siteId)
           ? restaurantResult.data
           : null,
       );
       setError("");
-    })();
+    })().catch(()=>{if(live)setError("Unable to check cameras. Try again.")});
     return () => {
       live = false;
     };
   }, [siteId]);
 
   function chooseSite(id) {
+    if(!sites.some(x=>x.id===id)||id===siteId)return;
+    active.current=id;
+    for(const timer of refreshTimers.current.values())window.clearTimeout(timer);
+    refreshTimers.current.clear();
+    setBusy("");setError("");setCtx(null);setRecorderSummary(null);setRestaurantConfig(null);
+    setShots({});shotsRef.current={};
     setSiteId(id);
     rememberSite(id, sites.find((x) => String(x.id) === String(id))?.name || "");
     history.replaceState(null, "", "/control-room/?site=" + encodeURIComponent(id));
@@ -225,12 +237,15 @@ export default function CustomerCameraView() {
   ).length;
 
   const loadShot = useCallback(async (cameraId) => {
-    if (!cameraId) return false;
-    const r = await supabase().rpc("wl_camera_config_snapshot", {
-      p_camera_id: cameraId,
-    });
-    if (r.error) {
-      setError(say(r.error));
+    if (!cameraIds.includes(cameraId)||active.current!==siteId) return false;
+    let r;
+    try{r=await supabase().rpc("wl_camera_config_snapshot",{p_camera_id:cameraId})}
+    catch{r={error:true}}
+    if(active.current!==siteId)return false;
+    if (r.error||(r.data?.camera_id&&r.data.camera_id!==cameraId)||(r.data?.image_b64&&r.data.camera_id!==cameraId)) {
+      setShots(current=>({...current,[cameraId]:{failed:true}}));
+      setBusy(current=>current===cameraId?"":current);
+      setError("A camera view could not be verified. Retry to reload saved views.");
       return false;
     }
 
@@ -250,7 +265,7 @@ export default function CustomerCameraView() {
       refreshTimers.current.delete(cameraId);
     }
     return true;
-  }, []);
+  }, [siteId,cameraIds]);
 
   useEffect(() => {
     let live = true;
@@ -344,14 +359,16 @@ export default function CustomerCameraView() {
   }, [cameraIds, loadShot, reconcileSignals, siteId]);
 
   async function refresh(c) {
+    if(busy||!ctx?.permissions?.approve||active.current!==siteId||!cameraIds.includes(c.id))return;
     setBusy(c.id);
     setError("");
-    const r = await supabase().rpc("wl_request_config_snapshot", {
-      p_camera_id: c.id,
-    });
-    if (r.error) {
+    let r;
+    try{r=await supabase().rpc("wl_request_config_snapshot",{p_camera_id:c.id})}
+    catch{r={error:true}}
+    if(active.current!==siteId)return;
+    if (r.error||!r.data?.request_id||r.data.status!=="pending") {
       setBusy("");
-      setError(say(r.error));
+      setError("Camera refresh request unconfirmed. Check the latest saved view.");
       return;
     }
 
@@ -559,7 +576,7 @@ export default function CustomerCameraView() {
             <span>
               {shot === undefined
                 ? "Loading recent view…"
-                : "No recent view"}
+                : shot?.failed?"View unavailable":"No recent view"}
             </span>
           )}
         </div>
@@ -587,10 +604,10 @@ export default function CustomerCameraView() {
             type="button"
             className="ow-btn small quiet"
             aria-busy={busy === c.id}
-            disabled={busy === c.id}
+            disabled={!!busy||!ctx?.permissions?.approve}
             onClick={() => refresh(c)}
           >
-            {busy === c.id ? "Refreshing…" : "Refresh view"}
+            {!ctx?.permissions?.approve?"Owner or admin can refresh":busy === c.id ? "Refreshing…" : "Refresh view"}
           </button>
         </div>}
       </article>
@@ -607,20 +624,20 @@ export default function CustomerCameraView() {
       actions={
         <>
           <SiteSelect sites={sites} value={siteId} onChange={chooseSite} />
-          <a className="ow-btn quiet" href={withSite("/archive/", siteId)}>Saved video</a>
+          {ctx&&<a className="ow-btn quiet" href={withSite("/archive/", siteId)}>Saved video</a>}
         </>
       }
       rail={rail}
       summary={summary}
     >
-      {error && <Notice tone="bad">{error}</Notice>}
+      {error && <Notice tone="bad">{error} <button type="button" className="ow-btn quiet" onClick={()=>location.reload()}>Retry camera views</button></Notice>}
 
       {!ctx ? (
-        <Loading label="Checking this site's cameras" />
+        error?null:resolved&&!siteId?<Empty title="No site assigned yet" action={<a href="/setup/">Open setup</a>}/>:<Loading label="Checking this site's cameras" />
       ) : cameras.length === 0 ? (
         <Empty
           title="No cameras are selected for monitoring yet."
-          action={<a className="ow-btn quiet small" href={withSite("/setup/", siteId)}>Continue Guided Setup</a>}
+          action={<a className="ow-btn quiet small" href={withSite("/setup/?step=cameras", siteId)}>Choose cameras</a>}
         >
           Choose the cameras to monitor in Guided Setup.
         </Empty>
