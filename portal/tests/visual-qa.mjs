@@ -653,7 +653,18 @@ async function installFixture(page, overrides = {}, discovery) {
           }
         }
       }
-      const data = Object.prototype.hasOwnProperty.call(fixture, name) ? fixture[name] : null;
+      let data = Object.prototype.hasOwnProperty.call(fixture, name) ? fixture[name] : null;
+      if(name==="wl_platform_site_history"&&req.method()==="POST"&&req.postDataJSON()?.p_kind==="setup_progress"){
+        const args=req.postDataJSON(),second=args.p_site_id===SITE_2_ID;
+        if(args.p_tenant_id!==TENANT_ID||![SITE_ID,SITE_2_ID].includes(args.p_site_id))throw Error("Missing authorized scope");
+        const wrong=second&&!discovery.badSite;
+        if(wrong)discovery.badSite=true;
+        data={tenant_id:TENANT_ID,site_id:wrong?SITE_ID:args.p_site_id,as_of:"2026-10-01T08:00:00Z",codes:{available:1,redeemed:0},
+          installations:{recent:second?1:0,registered:second?1:0},recorders:second?[{id:"dock",name:"Dock recorder",recent:true,requires_setup:false}]:[],
+          cameras:second?[{id:"c-1",recorder_id:"dock",name:wrong?"Wrong site camera":"Dock door",last_capture:null,signal_expected:true},
+          {id:"c-2",recorder_id:"dock",name:"Office camera",last_capture:"2026-10-01T07:55:00Z"}]:[],
+          latest_report:second?{id:"saved-a",date:dayKey,revision:2}:null};
+      }
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -995,7 +1006,16 @@ try {
       }
       if(["timeout","empty"].includes(route.slug)&&discovery.calls!==1)pageErrors.push("Expected one site request, saw "+discovery.calls);
       if(route.slug==="site-scope"){
+        await page.getByText("Finish connecting the site computer",{exact:true}).waitFor({timeout:5000});
         await page.locator("form select").first().selectOption(SITE_2_ID,{timeout:5000});
+        await page.getByRole("button",{name:"Retry site checks"}).waitFor({timeout:5000});
+        if(await page.getByText("Wrong site camera").count())throw Error("Mismatched camera exposed");
+        await page.getByRole("button",{name:"Retry site checks"}).click();
+        await page.getByText("Review camera capture",{exact:true}).waitFor({timeout:5000});
+        await page.getByLabel("Show cameras").selectOption("gaps");
+        if(await page.getByText("Office camera",{exact:true}).count()||!await page.getByText("Dock door",{exact:true}).count())throw Error("Incorrect camera filter");
+        const detailUrl=new URL(await page.getByRole("link",{name:/Saved report ·/}).getAttribute("href"),page.url());
+        if(detailUrl.searchParams.get("site")!==SITE_2_ID||detailUrl.searchParams.get("report")!=="saved-a")throw Error("Wrong site report link");
         await page.getByRole("tab",{name:"Reports",exact:true}).click({timeout:5000});
         const checkSite=async()=>{
           const q=new URL(page.url()).searchParams;
