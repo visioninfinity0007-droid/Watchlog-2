@@ -1,6 +1,6 @@
 "use client";
 
-import {useCallback,useEffect,useMemo,useState} from "react";
+import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {supabase,say} from "../../lib/supabase";
 import {cameraAction,cameraStatus,cameraStatusView,cameraSummary,isCountedCamera,recordingView as cameraRecordingView} from "../../lib/camera-status";
 import {requireTenant} from "../shell";
@@ -116,36 +116,47 @@ export default function HealthWorkspace(){
   const[inputBusy,setInputBusy]=useState("");
   const[viewIssues,setViewIssues]=useState([]);
 
+  const scope=useRef(0),sequence=useRef(0),selected=useRef("");
   const load=useCallback(async()=>{
-    const g=await requireTenant();if(!g)return;
-    setEmail(g.session.user.email||"");
-    const s=await supabase().rpc("wl_sites");
-    if(s.error){setError(say(s.error));setLoading(false);return}
-    const list=s.data||[];
-    setSites(list);
-    const requested=new URLSearchParams(location.search).get("site")||selectedSiteId()||list[0]?.id||"";
-    const id=list.some(x=>String(x.id)===String(requested))?requested:(list[0]?.id||"");
-    setSiteId(id);
-    if(id)rememberSite(id,list.find(x=>String(x.id)===String(id))?.name||"");
-    else setLoading(false);
+    const current=++scope.current;
+    setLoading(true);setError("");
+    try{
+      const g=await requireTenant();if(!g||current!==scope.current)return;
+      setEmail(g.session.user.email||"");
+      const s=await supabase().rpc("wl_sites");
+      if(current!==scope.current)return;
+      if(s.error||!Array.isArray(s.data))throw Error("Could not load your sites.");
+      const list=s.data,requested=new URLSearchParams(location.search).get("site");
+      setSites(list);
+      const row=requested?list.find(x=>x.id===requested):list.find(x=>x.id===selectedSiteId())||list[0];
+      if(!row){if(requested)throw Error("This site is unavailable. Choose an assigned site.");setLoading(false);return}
+      selected.current=row.id;setSiteId(row.id);rememberSite(row.id,row.name||"");
+    }catch(e){if(current===scope.current){setError(say(e));setLoading(false)}}
   },[]);
 
   const refresh=useCallback(async id=>{
-    if(!id)return;
+    if(!id||selected.current!==id)return;
+    const current=++sequence.current;
     setLoading(true);
-    const sb=supabase();
-    const[r,recorders]=await Promise.all([
-      sb.rpc("wl_ai_context",{p_site_id:id}),
-      sb.rpc("wl_my_site_recorders",{p_site_id:id})
-    ]);
-    setLoading(false);
-    if(r.error){setError(say(r.error));return}
-    setCtx(r.data||null);
-    setRecorderSummary(prev=>recorderSummaryFrom(recorders,r.data,prev));
-    setError("");
+    try{
+      const sb=supabase();
+      const[r,recorders]=await Promise.all([
+        sb.rpc("wl_ai_context",{p_site_id:id}),
+        sb.rpc("wl_my_site_recorders",{p_site_id:id})
+      ]);
+      if(current!==sequence.current)return;
+      const data=r.data;
+      if(r.error||!data||!Array.isArray(data.cameras)||(data.site?.id&&data.site.id!==id)||
+        (recorders.data?.site_id&&recorders.data.site_id!==id)||data.cameras.some(c=>!c?.id||(c.site_id&&c.site_id!==id)))
+        throw Error("Could not verify monitoring health for this site.");
+      setCtx(data);
+      setRecorderSummary(prev=>recorderSummaryFrom(recorders,r.data,prev));
+      setError("");
+    }catch(e){if(current===sequence.current){setCtx(null);setRecorderSummary(null);setError(say(e))}}
+    finally{if(current===sequence.current)setLoading(false)}
   },[]);
 
-  useEffect(()=>{load()},[load]);
+  useEffect(()=>{load();return()=>{scope.current++;sequence.current++;selected.current=""}},[load]);
   useEffect(()=>{if(siteId)refresh(siteId)},[siteId,refresh]);
   // 0207 audit: camera views the review flagged (glare, too dark at night) are owner actions here too, not only in the report.
   useEffect(()=>{
@@ -164,12 +175,14 @@ export default function HealthWorkspace(){
   },[siteId]);
   useEffect(()=>{if(!siteId)return;const t=setInterval(()=>refresh(siteId),15000);return()=>clearInterval(t)},[siteId,refresh]);
 
-  async function choose(id){
+  function choose(id){
+    if(id===selected.current||!sites.some(x=>x.id===id))return;
+    scope.current++;sequence.current++;selected.current=id;setError("");setInputBusy("");setViewIssues([]);setLoading(true);
     setSiteId(id);setCtx(null);setRecorderSummary(null);
     const row=sites.find(x=>String(x.id)===String(id));
     rememberSite(id,row?.name||"");
     history.replaceState(null,"",id?"/site-health/?site="+encodeURIComponent(id):"/site-health/");
-    await refresh(id);
+
   }
 
   const site=sites.find(s=>String(s.id)===String(siteId));
@@ -182,11 +195,16 @@ export default function HealthWorkspace(){
   const camsVideo=cams.filter(isCountedCamera);
   const canAnswer=Boolean(ctx?.permissions?.approve);
   async function answerInput(c,action){
+    if(!canAnswer||inputBusy||!noSignal.some(x=>x.id===c.id)||siteId!==selected.current)return;
+    const current=scope.current;
     setInputBusy(String(c.id));
-    const r=await supabase().rpc("wl_set_camera_input",{p_camera_id:c.id,p_action:action});
-    setInputBusy("");
-    if(r.error){setError(say(r.error));return}
-    await refresh(siteId);
+    try{
+      const r=await supabase().rpc("wl_set_camera_input",{p_camera_id:c.id,p_action:action});
+      if(current!==scope.current)return;
+      if(r.error||r.data?.ok!==true||r.data.camera_id!==c.id||r.data.site_id!==siteId)throw Error("Input change unconfirmed. Refresh before trying again.");
+      await refresh(siteId);
+    }catch(e){if(current===scope.current)setError(say(e))}
+    finally{if(current===scope.current)setInputBusy("")}
   }
   const faults=ctx?.faults||[];
   const online=Boolean(ctx?.connectivity?.agent_online);
@@ -240,7 +258,7 @@ export default function HealthWorkspace(){
     tone="bad";title="WatchLog cannot observe this site right now";copy="Site connection lost · last contact "+ago(lastSeen)+". The current monitoring picture may be incomplete until the site reconnects.";
   }else if(!cams.length){
     tone="unknown";title="No cameras are selected for monitoring";copy="Choose the cameras WatchLog should monitor before this page can verify camera health or recording.";
-    cta=<a className="ow-btn" href={withSite("/setup/",siteId)}>Choose cameras</a>;
+    cta=<a className="ow-btn" href={withSite("/setup/?step=cameras",siteId)}>Choose cameras</a>;
   }else if(impact.blockingIssues.length||(recorderIssues.length&&issueCount===recorderIssues.length)){
     // A recorder issue leads only when it stops observation, or when it is the only issue: a storage
     // issue never outranks camera faults. Affected cameras are the ones the root cause explains.
@@ -320,11 +338,11 @@ export default function HealthWorkspace(){
     title="Can WatchLog observe this site?"
     actions={<><SiteSelect sites={sites} value={siteId} onChange={choose}/><button type="button" className="ow-btn quiet" onClick={()=>refresh(siteId)} disabled={loading||!siteId} aria-busy={loading}>{loading?"Refreshing…":"Refresh"}</button></>}
     rail={rail} summary={summary}>
-    {error&&<Notice tone="bad">{error}</Notice>}
-    {!ctx?(loading?<Loading label="Checking monitoring health"/>:<Empty title="No site to check yet.">Add a site in Account, then connect it in Setup & Support.</Empty>):<>
+    {error&&<Notice tone="bad">{error} <button type="button" className="ow-btn quiet" disabled={loading} onClick={()=>siteId?refresh(siteId):load()}>Retry site health</button></Notice>}
+    {!ctx?(error?null:loading?<Loading label="Checking monitoring health"/>:<Empty title="No site to check yet."><a href="/setup/">Open setup</a> to add or connect your site.</Empty>):<>
       <Lead tone={tone} title={title} body={copy} action={cta}/>
 
-      <Section first title="Needs attention" count={recorderIssues.length+cameraFaults.length+unreported.length+(online?noSignal.length:0)+(!online&&ever?1:0)||null}>
+      <Section first action={<a href={withSite("/setup/?step=cameras",siteId)}>Review cameras and areas</a>} title="Needs attention" count={recorderIssues.length+cameraFaults.length+unreported.length+(online?noSignal.length:0)+(!online&&ever?1:0)||null}>
         {!ever&&!online?<Empty title="Health information appears after WatchLog connects to the site."/>
         :<div className="ow-rows">
           {!online&&<Row tone="bad" title="WatchLog connection lost" body="Check that the WatchLog computer at the site is switched on and online." meta={["Since "+(siteTime(lastSeen,tz,true)||"unknown")+" · site time","Owner action required"]}/>}
@@ -370,7 +388,7 @@ export default function HealthWorkspace(){
             <td><Status tone={c.recording.tone}>{c.recording.label}</Status>{c.recording.note&&<small>{c.recording.note}</small>}</td>
             <td className={c.attention?"":"ow-muted"}>{c.action}</td>
           </tr>)}</tbody>
-        </table>:<Empty title="No monitored cameras yet." action={<a className="ow-btn quiet small" href={withSite("/setup/",siteId)}>Choose cameras</a>}/>}
+        </table>:<Empty title="No monitored cameras yet." action={<a className="ow-btn quiet small" href={withSite("/setup/?step=cameras",siteId)}>Choose cameras</a>}/>}
       </Section>
 
       <Section title={multiRecorder?"Recorders":"Camera system"} count={multiRecorder?recorderRows.length:null}>

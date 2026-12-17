@@ -38,6 +38,7 @@ export default function CustomerSetup(){
   const approved=ctx?.onboarding?.steps?.some(x=>x.key==="approval"&&x.done===true);
   const monitored=b.cameras.filter(c=>c.monitor).length;
   const known=Boolean(ctx);
+  const editing=b.stage>=4&&known&&typeof window!=="undefined"&&new URLSearchParams(window.location.search).get("step")==="cameras";
   const connection=!known?null:online?"Connected":"Waiting";
   const cameraSystem=!known?null:recorder.label;
   const found=!known?null:b.cameras.length?String(b.cameras.length):"None yet";
@@ -87,19 +88,21 @@ export default function CustomerSetup(){
       :!known&&!b.error?<Loading label="Checking this site's setup"/>
       :<>
         <StepLedger stage={b.stage===6&&!approved?5:b.stage}/>
+        {editing&&<Notice>Review camera choices for {b.site?.name}. Saving changes will leave setup approval unchanged. <a href={withSite("/setup/",b.siteId)}>Return to setup</a></Notice>}
         <Lead tone={leadTone} title={b.stage===6?online?"WatchLog is connected":"Site connection needs attention":COPY[b.stage]?.[0]||"Setup"} body={leadBody}/>
         <p className="ow-muted">{b.canManage?"Owner or administrator":"Ask your owner or administrator"} · {stepNo?"Step "+stepNo+" of 5":"Review site readiness"}</p>
         {recorder.multiple&&<Notice>{recorder.label}. Check each recorder in <a href={withSite("/site-health/",b.siteId)}>System Health</a> before relying on all cameras.</Notice>}
         {b.stage===1&&<Empty title="Confirm your business profile" action={b.canManage?<a className="ow-btn" href={withSite("/business-profile/",b.siteId)}>Confirm business profile</a>:null}>Your industry, operating hours and priorities are stored in one profile. You will not need to enter them again in camera setup.</Empty>}
         {b.stage===2&&<ConnectSite key={b.siteId} site={b.site} siteId={b.siteId} ctx={b.ctx} cameras={b.cameras} canManage={b.canManage} onRefresh={b.refresh} onMessage={setNote} onError={b.setError}/>}
-        {b.stage===3&&<CameraSetup key={b.siteId} siteId={b.siteId} siteType={b.ctx?.business_context?.site_type||b.site?.site_type} cameras={b.cameras} patch={b.patch} canManage={b.canManage} onSaved={done} onError={b.setError}/>}
-        {b.stage>=4&&<ReviewSetup key={b.siteId} siteId={b.siteId} ctx={b.ctx} cameras={b.cameras} stage={b.stage} canManage={b.canManage} onRefresh={b.refresh} onMessage={setNote} onError={b.setError}/>}
+        {(b.stage===3||editing)&&<CameraSetup editing={editing} recorders={ctx?.recorders||[]} key={b.siteId} siteId={b.siteId} siteType={b.ctx?.business_context?.site_type||b.site?.site_type} cameras={b.cameras} patch={b.patch} canManage={b.canManage} onSaved={done} onError={b.setError}/>}
+        {b.stage>=4&&!editing&&<ReviewSetup key={b.siteId} siteId={b.siteId} ctx={b.ctx} cameras={b.cameras} stage={b.stage} canManage={b.canManage} onRefresh={b.refresh} onMessage={setNote} onError={b.setError}/>}
         {!b.canManage&&b.stage<6&&<div style={{marginTop:16}}><Notice>Only an account owner or admin can change this site's setup.</Notice></div>}
       </>}
     {known&&b.siteId&&<section className="ow-sec"><h2>From setup to daily use</h2>
       <p>Confirm your business priorities and hours, connect the installation and name each monitored area. Choose measurements for eligible cameras. Review the quote before approving service.</p>
       <nav aria-label="Setup follow-up" className="ow-next">
         {b.canManage&&<a href={withSite("/business-profile/",b.siteId)}>Profile and hours</a>}
+        {b.stage>=4&&!editing&&<a href={withSite("/setup/?step=cameras",b.siteId)}>Review cameras and areas</a>}
         {b.canManage&&b.stage>=3&&<a href={withSite("/analytics/studio/",b.siteId)}>Camera measurements</a>}
         {b.canManage&&<a href={withSite("/settings/#service-proposals",b.siteId)}>Quotes and approval</a>}
         <a href={withSite("/site-health/",b.siteId)}>Verify connection</a>

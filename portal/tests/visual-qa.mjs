@@ -655,6 +655,18 @@ async function installFixture(page, overrides = {}, discovery) {
         }
       }
       let data = Object.prototype.hasOwnProperty.call(fixture, name) ? fixture[name] : null;
+      if(discovery&&req.method()==="POST"){
+        if(["health-denied","control-denied"].includes(discovery.mode)&&["wl_ai_context","wl_my_site_recorders","wl_my_site_diagnosis"].includes(name))discovery.unscoped=true;
+        if(discovery.mode==="camera-edit"){
+          if(name==="wl_onboarding_advance")discovery.advanced=true;
+          if(name==="wl_ai_setup_camera"){
+            const args=req.postDataJSON();
+            discovery.saved=(discovery.saved||[]).concat(args);
+            data={ok:true,camera:{id:args.p_camera_id,name:args.p_name,purpose:args.p_purpose,monitor:args.p_monitor}};
+          }
+          if(name==="wl_ai_context"&&discovery.saved)data={...data,cameras:data.cameras.map(c=>c.id==="c1"?{...c,name:"Front door"}:c)};
+        }
+      }
       if(discovery?.mode==="same-site-name"&&req.method()==="POST"){
         if(name==="wl_add_site"){discovery.added=true;data={site_id:SITE_2_ID}}
         if(name==="wl_sites")data=discovery.added?[sites[0],{...sites[1],name:sites[0].name},{...sites[0],id:"last-site"}]:[sites[0]];
@@ -906,7 +918,14 @@ const gapSnapshot={
   }
 };
 const setupSteps=["map_cameras","recommendation","approval"].map(key=>({key,done:true}));
+const mappedSite={...multiRecorderOverrides.wl_ai_context,site:{id:SITE_ID},business_context:{captured:true},onboarding:{site_id:SITE_ID,steps:setupSteps}};
 const scenarios = [
+  {name:"camera-edit",overrides:{wl_ai_context:mappedSite},routes:[{slug:"camera-edit",path:`/setup/?site=${SITE_ID}&step=cameras`,ready:"Return to setup",expect:["Main building recorder · Camera 1","Loading area recorder · Camera 1"],forbid:["Approve setup"]}]},
+  {name:"camera-view",overrides:{wl_ai_context:mappedSite,wl_my_role:"viewer"},routes:[{slug:"camera-view",path:`/setup/?site=${SITE_ID}&step=cameras`,ready:"Return to setup",forbid:["Save cameras","Approve setup"]}]},
+  {name:"control-denied",overrides:{},routes:[{slug:"control-denied",path:"/site-control/?site=unassigned",ready:"Retry camera settings",forbid:["Camera channels","No site assigned yet"]}]},
+  {name:"health-denied",overrides:{},routes:[{slug:"health-denied",path:"/site-health/?site=unassigned",ready:"Retry site health",forbid:["No site to check yet.","Needs attention"]}]},
+  {name:"health-mismatch",overrides:{wl_ai_context:{...mappedSite,site:{id:SITE_2_ID}}},routes:[{slug:"health-mismatch",path:`/site-health/?site=${SITE_ID}`,ready:"Retry site health",forbid:["Main building recorder","No site to check yet."]}]},
+  {name:"control-empty",overrides:{wl_sites:[]},routes:[{slug:"control-empty",path:"/site-control/",ready:"No site assigned yet",forbid:["Retry camera settings"]}]},
   {name:"support-expired",overrides:{wl_platform_me:{role:"platform_support"},wl_platform_support_session:{id:71,tenant_id:TENANT_ID,expires_at:"2000-01-01T00:00:00Z",customer:{tenant:{id:TENANT_ID,name:"Expired account"}}}},
     routes:[{slug:"support-expired",path:"/admin/support/?session=71",ready:"Support session unavailable",forbid:["Expired account","WATCHLOG SUPPORT MODE"]}]},
   {name:"support-reason",overrides:{wl_platform_me:{role:"platform_support"},wl_platform_tenants:{items:[{id:TENANT_ID,name:"First account"},{id:SITE_2_ID,name:"Second account"}]}},
@@ -1042,6 +1061,18 @@ try {
         if(discovery.fallback)pageErrors.push("Unexpected platform fallback");
       }
       if(["timeout","empty"].includes(route.slug)&&discovery.calls!==1)pageErrors.push("Expected one site request, saw "+discovery.calls);
+      if(discovery.unscoped)throw Error("Unassigned site triggered a camera request");
+      if(route.slug==="camera-view"&&await page.locator("input[aria-label*='Name for camera']:enabled").count())throw Error("Viewer can edit cameras");
+      if(route.slug==="camera-edit"){
+        const save=page.getByRole("button",{name:"Save cameras"});
+        if(!await save.isDisabled())throw Error("Unchanged cameras can be submitted");
+        await page.getByLabel("Main building recorder · Name for camera 1",{exact:true}).fill("Front door",{timeout:5000});
+        await save.click({timeout:5000});
+        await page.getByText("Camera changes saved.",{exact:false}).first().waitFor({timeout:5000});
+        await page.getByText("No changes to save.").first().waitFor({timeout:5000});
+        const [args]=discovery.saved||[];
+        if(discovery.advanced||discovery.saved?.length!==1||args.p_site_id!==SITE_ID||args.p_camera_id!=="c1"||args.p_name!=="Front door")throw Error("Wrong camera write scope");
+      }
       if(route.slug==="support-reason"){
         const reason=page.getByLabel("Reason for access");
         await reason.fill("Reviewing the connection",{timeout:5000});
