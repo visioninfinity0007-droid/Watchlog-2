@@ -73,7 +73,7 @@ export default function SiteList({settings}){
         </div>
         {target&&<div className={styles.confirm} role="group" aria-label="Remove site">
           <Notice tone="bad"><span><b>Remove {target.name}?</b> This permanently removes the site from WatchLog and disconnects the existing WatchLog site connection. It will no longer be able to connect to this account.</span></Notice>
-          <p>This can also remove enrollment codes, visit records, goals, scheduled work, service proposals and site-level authorizations. Check retention requirements, billing and any outstanding work before continuing. For a temporary outage or replacement computer, cancel and use Setup &amp; Support.</p>
+          <p>This can also remove unused connection codes, visit records, goals, scheduled work, service proposals and site-level authorizations. Check retention requirements, billing and any outstanding work before continuing. For a temporary outage or replacement computer, cancel and use Setup &amp; Support.</p>
           <label className="ow-field">Type {target.name} to confirm
             <input value={confirmName} onChange={e=>setConfirmName(e.target.value)}/>
           </label>

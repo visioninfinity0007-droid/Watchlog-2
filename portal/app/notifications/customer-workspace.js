@@ -106,7 +106,8 @@ export default function CustomerNotifications(){
     if(revision!==loadRevision.current)return;
     try{
       const dest=new URL(item.href||"/notifications/",location.origin);
-      if(dest.origin!==location.origin)throw Error();
+      if(dest.origin!==location.origin||dest.searchParams.has("site")&&dest.searchParams.get("site")!==String(siteId))throw Error();
+      if(siteId)dest.searchParams.set("site",siteId);
       location.href=dest.href;
     }catch{setError("This alert link is unavailable.")}
   }

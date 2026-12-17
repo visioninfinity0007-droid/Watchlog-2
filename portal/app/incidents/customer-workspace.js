@@ -172,6 +172,7 @@ export default function CustomerIncidents(){
     const list=siteResult.data||[];
     setSites(list);setRole(roleResult.error?"viewer":(roleResult.data||"viewer"));
     const requested=new URLSearchParams(location.search).get("site")||selectedSiteId()||list[0]?.id||"";
+    if(new URLSearchParams(location.search).get("site")&&!list.some(x=>String(x.id)===String(requested))){setRows([]);setError("Requested site unavailable. Choose an assigned site.");return}
     const id=list.some(x=>String(x.id)===String(requested))?requested:(list[0]?.id||"");
     setSiteId(id);
     if(!id)return;

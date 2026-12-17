@@ -86,7 +86,7 @@ export default function useReport(){
   const[error,setError]=useState("");
 
   function selectView(next){
-    if(!VALID_VIEWS.has(next))return;
+    if(!siteId||!VALID_VIEWS.has(next))return;
     if(next===view)return;
     setBusy(true);setView(next);
     setRequestedReportDate("");
@@ -105,7 +105,8 @@ export default function useReport(){
     const sitesResult=await sb.rpc("wl_sites");
     if(!live)return;
     if(sitesResult.error){setError(say(sitesResult.error));setBusy(false);return}
-    const sites=sitesResult.data||[];
+    if(!Array.isArray(sitesResult.data)){setError("Sites could not be confirmed.");setBusy(false);return}
+    const sites=sitesResult.data;
     const params=new URLSearchParams(location.search),requestedView=params.get("view");
     if(VALID_VIEWS.has(requestedView))setView(requestedView);
     const requestedDate=params.get("date")||"";
@@ -113,7 +114,7 @@ export default function useReport(){
     const requestedSite=params.get("site")||selectedSiteId()||"";
     if(params.get("site")&&!allowedSite(sites,requestedSite)){setError("Requested site unavailable. Choose a site in navigation.");setBusy(false);return}
     const resolvedSite=allowedSite(sites,requestedSite)?requestedSite:(sites[0]?.id||"");
-    if(!resolvedSite){setError("No site is available for this account yet.");setBusy(false);return}
+    if(!resolvedSite){setBusy(false);return}
     const resolved=sites.find(s=>String(s.id)===String(resolvedSite))||null;
     rememberSite(resolvedSite,resolved?.name||"");
     setSiteId(resolvedSite);setSite(resolved);

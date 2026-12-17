@@ -71,11 +71,12 @@ export default function useCustomerSettings(){
     }
     setPrivacyBusy(kind);setError("");setPrivacyNote("");
     const rpc=kind==="evidence"?"wl_ai_set_site_egress":"wl_ai_set_site_text_egress";
-    const r=await supabase().rpc(rpc,{p_site_id:siteId,p_allowed:!!allowed});
+    const r=await Promise.resolve(supabase().rpc(rpc,{p_site_id:siteId,p_allowed:!!allowed})).catch(error=>({error}));
     if(r.error){setPrivacyBusy("");setError(say(r.error));return false}
-    const refreshed=await supabase().rpc("wl_ai_site_egress",{p_site_id:siteId});
+    const refreshed=await Promise.resolve(supabase().rpc("wl_ai_site_egress",{p_site_id:siteId})).catch(error=>({error}));
     setPrivacyBusy("");
     if(refreshed.error){setError(say(refreshed.error));return false}
+    if(refreshed.data?.[kind==="evidence"?"external_egress_allowed":"external_text_egress_allowed"]!==!!allowed){setError("Permission change could not be confirmed. Refresh this site before continuing.");return false}
     setPrivacy({loaded:true,text:!!refreshed.data?.external_text_egress_allowed,evidence:!!refreshed.data?.external_egress_allowed});
     setPrivacyNote(allowed?"Permission updated for this site.":"Permission turned off for this site.");
     return true;
@@ -84,10 +85,10 @@ export default function useCustomerSettings(){
   async function removeSite(site){
     if(!site?.id||site.id!==siteId||removing||privacyBusy||!["owner","admin"].includes(role)||!sites.some(s=>s.id===site.id&&s.name===site.name))return null;
     setRemoving(true);setError("");
-    const r=await supabase().rpc("wl_remove_site",{
+    const r=await Promise.resolve(supabase().rpc("wl_remove_site",{
       p_site_id:site.id,
       p_confirm_name:site.name
-    });
+    })).catch(error=>({error}));
     setRemoving(false);
     if(r.error){setError(say(r.error));return null}
     if(!r.data?.ok||r.data.site_id!==site.id){setError("Removal could not be confirmed. Refresh the site list before continuing.");return null}

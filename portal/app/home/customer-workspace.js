@@ -204,12 +204,14 @@ export default function CustomerHome(){
     if(!current())return;
     const reportDate=!resolved.error&&resolved.data?String(resolved.data):"";
     let displayedDate="";
+    if(resolved.error){setPartial(true)}
     if(reportDate){
       const[snap,windowResult]=await Promise.all([
         sb.rpc("wl_my_report_snapshot",{p_site_id:id,p_date:reportDate}),
         sb.rpc("wl_my_report_window",{p_site_id:id,p_days:7,p_end_date:reportDate})
       ]);
       if(!current())return;
+      if(snap.error||windowResult.error)setPartial(true);
       if(!snap.error&&scopedReport(snap.data,id,reportDate)){setLatestReport(snap.data);setLatestReportDate(reportDate);displayedDate=reportDate}
       else{
         // The last day's report is compiled the next morning: until then, the most recent saved report.
@@ -381,7 +383,7 @@ export default function CustomerHome(){
   const restaurantView=restaurantComposer;
 
 
-  return <OwnerPage active="Home" discovery={{sites,pending:busy&&!siteId,failed:!!error&&!siteId}} email={email} siteId={siteId}
+  return <OwnerPage active="Home" discovery={{sites,pending:busy&&!siteId,failed:!!error&&!siteId&&!sites.length}} email={email} siteId={siteId}
     kicker={["Home",site?.timezone?"Site time "+site.timezone.replace(/^.*\//,"").replace(/_/g," "):null]}
     title={site?.name||(busy?"Loading your sites…":error?"Sites unavailable":"Your sites")}
     actions={siteId&&<><AskBar siteId={siteId} placeholder={"Ask WatchLog about "+((site&&site.name)||"this site")+"…"}/><SiteSelect sites={sites} value={siteId} onChange={choose}/></>}
