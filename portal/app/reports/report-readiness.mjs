@@ -32,3 +32,25 @@ export function setupNeeded(site,report){
   return !!site&&!report?.measured&&!report?.security&&(!report||report.ineligible)&&
     (site.setup_state==="awaiting_agent"||site.agents===0);
 }
+
+function serviceDay(value){
+  if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value))return NaN;
+  const ms=Date.parse(value+"T00:00:00Z");
+  return Number.isFinite(ms)&&new Date(ms).toISOString().slice(0,10)===value?ms/86400000:NaN;
+}
+
+// Compare service-day labels, independent of local clock changes. Missing days are allowed.
+export function scopedWindow(w,site,days,requestedEnd){
+  if(!site||w?.site_id!==site||![7,30].includes(days)||w.days!==days)return false;
+  const p=w.period,end=serviceDay(p?.end_service_date),start=end-days+1;
+  if(!Number.isFinite(end)||serviceDay(p.start_service_date)!==start||(requestedEnd&&requestedEnd!==p.end_service_date))return false;
+  const inside=(rows,first,last)=>Array.isArray(rows)&&rows.every(r=>{
+    const day=serviceDay(r?.service_date);
+    return day>=first&&day<=last&&(r.site_id==null||r.site_id===site);
+  });
+  if(!inside(w.saved_reports,start,end))return false;
+  if(w.previous_saved_reports!=null&&(!inside(w.previous_saved_reports,start-days,start-1)||
+    serviceDay(p.previous_start_service_date)!==start-days||serviceDay(p.previous_end_service_date)!==start-1))return false;
+  const metrics=w.structured_restaurant_metrics;
+  return (metrics?.days==null||metrics.days===days)&&(metrics?.site_id==null||metrics.site_id===site);
+}

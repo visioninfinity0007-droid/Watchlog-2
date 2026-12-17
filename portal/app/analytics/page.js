@@ -1,5 +1,5 @@
 "use client";
-import {scopedReport} from "../reports/report-readiness.mjs";
+import {scopedWindow,scopedReport} from "../reports/report-readiness.mjs";
 
 import {useEffect,useMemo,useState} from "react";
 import {supabase,say} from "../../lib/supabase";
@@ -229,9 +229,7 @@ export default function Analytics(){
       if(!live)return;
       const w=win.data;
       if((day.data?.enabled&&day.data.service_date!==date)||(snap.data&&!scopedReport(snap.data,siteId,date))||
-         (w&&(w.site_id!==siteId||w.days!==days||w.period?.end_service_date!==date||!w.period.start_service_date||!Array.isArray(w.saved_reports)||
-          w.saved_reports.some(r=>!r?.service_date||r.service_date>w.period.end_service_date||r.service_date<w.period.start_service_date||(r.site_id&&r.site_id!==siteId))||
-          (w.structured_restaurant_metrics?.days&&w.structured_restaurant_metrics.days!==days)))){
+         (w&&!scopedWindow(w,siteId,days,date))){
         setReportDate("");setError("Insights did not match the selected site and period.");setBusy(false);return
       }
       if(day.error||snap.error||win.error||(days!==1&&!w))setLoadFailed(true);

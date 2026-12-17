@@ -1,6 +1,8 @@
 import { chromium } from "@playwright/test";
 import fs from "node:fs/promises";
 import path from "node:path";
+import assert from "node:assert/strict";
+import {scopedWindow} from "../app/reports/report-readiness.mjs";
 
 const BASE = process.env.VISUAL_QA_BASE || "http://127.0.0.1:3100";
 const SUPABASE = "https://visual-qa.supabase.co";
@@ -107,7 +109,7 @@ const notifications = [
     body: "Activity was recorded near the rear access outside the configured working period.",
     created_at: "2026-10-01T06:58:00Z",
     site_name: "Harbour Branch",
-    href: `/incidents/?site=${SITE_ID}`,
+    href: `/incidents/?site=${SITE_ID}&incident=n2`,
   },
   {
     id: "n3",
@@ -118,7 +120,7 @@ const notifications = [
     body: "The completed report is available with monitoring coverage and key activity.",
     created_at: "2026-10-01T05:30:00Z",
     site_name: "Harbour Branch",
-    href: `/reports/?view=yesterday&site=${SITE_ID}`,
+    href: `/reports/?view=yesterday&site=${SITE_ID}&date=2026-09-30`,
   },
 ];
 
@@ -314,6 +316,7 @@ const rpcData = {
   wl_restaurant_site_config: { enabled: false },
   wl_my_site_context: { site_type: "office", reporting_prefs: { report_layout_profile: "office_ops_v1" } },
   wl_my_report_window: {
+    site_id:SITE_ID,days:7,period:{start_service_date:"2026-09-24",end_service_date:"2026-09-30"},
     saved_reports: [
       { report_id: "report-visual-qa", service_date: "2026-09-30", summary: "Completed management report", highlights: ["Rear-access recording verification needs follow-up."] },
     ],
@@ -692,6 +695,11 @@ async function installFixture(page, overrides = {}, discovery) {
           {id:"old",tenant_id:TENANT_ID,site_id:SITE_ID,hostname:"Other location",bound_recorders:1},
           {id:"valid",tenant_id:TENANT_ID,site_id:SITE_2_ID,hostname:"Dock computer",bound_recorders:1,connected:true}]};
       }
+      if(discovery?.mode==="queue-pages"&&name==="wl_platform_tenants"&&req.method()==="POST"){
+        const {p_offset,p_limit}=req.postDataJSON();
+        if(p_limit!==200||![0,200].includes(p_offset))throw Error("Bad page request");
+        data={total:201,items:p_offset===0?Array.from({length:200},(_,i)=>({id:"account-"+i,name:"Account "+i,subscription_status:i<21?"trialing":"active"})):[{id:TENANT_ID,name:"Final account",subscription_status:"past_due"}]};
+      }
       if(discovery?.mode==="setup-code"&&req.method()==="POST"){
         if(name==="wl_issue_code"){
           if(req.postDataJSON().p_site_id!==SITE_ID)throw Error("Incorrect site");
@@ -971,7 +979,29 @@ const accountPlan={wl_trial_status:{status:"active",plan:"standard"},wl_billing_
 const cameraAccount={...accountView,wl_platform_tenant:{tenant:{id:TENANT_ID,name:"QA account"},sites,members:[]},wl_platform_camera_features:{tenant_id:TENANT_ID,site_id:SITE_ID,managed:true,cameras:[{id:"door",name:"Entry camera",channel:2,configured:true}],features:[],unreconciled:[]}};
 const approvalPath="/admin/tenants/?tenant="+TENANT_ID+"&site="+SITE_ID+"&tab=billing&billing=features&camera=";
 const awaitingComputer={...context,connectivity:{agent_online:false},business_context:{captured:true},onboarding:{steps:[]}};
+const misplacedWindow={...restaurantOverrides.wl_my_report_window,saved_reports:[{service_date:"2026-09-23",summary:"Outside reporting range"}]};
+// A sparse week across a leap day is valid. Prior rows cannot bleed into it.
+const leapWeek={site_id:SITE_ID,days:7,period:{start_service_date:"2024-02-25",end_service_date:"2024-03-02",previous_start_service_date:"2024-02-18",previous_end_service_date:"2024-02-24"},saved_reports:[{service_date:"2024-02-29"}],previous_saved_reports:[{service_date:"2024-02-24"}]};
+assert.equal(scopedWindow(leapWeek,SITE_ID,7,"2024-03-02"),true);
+assert.equal(scopedWindow(leapWeek,SITE_2_ID,7),false);
+assert.equal(scopedWindow(leapWeek,SITE_ID,30),false);
+assert.equal(scopedWindow(leapWeek,SITE_ID,7,"2024-03-03"),false);
+for(const delta of [
+  {saved_reports:[{service_date:"2024-02-30"}]},
+  {previous_saved_reports:[{service_date:"2024-02-25"}]},
+  {previous_saved_reports:[{service_date:"2024-02-24",site_id:SITE_2_ID}]},
+  {structured_restaurant_metrics:{days:7,site_id:SITE_2_ID}},
+  {period:{...leapWeek.period,start_service_date:"2024-02-24"}}
+])assert.equal(scopedWindow({...leapWeek,...delta},SITE_ID,7),false);
 const scenarios = [
+  {name:"queue-pages",overrides:{...accountView,wl_platform_billing:{by_plan:[],by_status:[],trials_expiring:[],transactions:[]}},routes:[{slug:"queue-pages",path:"/admin/billing/",ready:"Show more matches"}]},
+  {name:"invalid-window",overrides:{...restaurantOverrides,wl_my_report_window:misplacedWindow},routes:[
+    {slug:"invalid-window",path:`/reports/?site=${SITE_ID}&view=week`,ready:"Saved reports did not match this site and period.",expect:["Retry report"],forbid:["Demand across the period","Outside reporting range"]},
+    {slug:"history-independent",path:`/reports/?site=${SITE_ID}&view=yesterday&date=${dayKey}`,ready:"Retry history",expect:["When was it busiest?"],forbid:["Outside reporting range"]},
+    {slug:"home-independent",path:`/home/?site=${SITE_ID}`,ready:"Some parts of this overview could not be refreshed",forbid:["Outside reporting range"]}
+  ]},
+  {name:"ambiguous-alert",overrides:{wl_notifications:[{...notifications[1],href:`/incidents/?site=${SITE_ID}&incident=n2&moment=4`}]},routes:[{slug:"ambiguous-alert",path:`/notifications/?site=${SITE_ID}&filter=security`,ready:"Review evidence"}]},
+  {name:"failed-receipt",overrides:{wl_notifications:[notifications[1]],wl_notification_mark_read:{ok:false}},routes:[{slug:"failed-receipt",path:`/notifications/?site=${SITE_ID}&filter=security`,ready:"Review evidence"}]},
   {name:"camera-first",overrides:{wl_ai_context:{...context,business_context:{captured:true},onboarding:{steps:[]},cameras:[{id:"c1",channel:1,name:"Door",monitor:true,purpose:"general"}]}},routes:[{slug:"camera-first",path:`/setup/?site=${SITE_ID}`,ready:"Save cameras"}]},
   {name:"setup-code",overrides:{wl_ai_context:awaitingComputer},routes:[{slug:"setup-code",path:`/setup/?site=${SITE_ID}`,ready:"Create setup code"}]},
   {name:"setup-code-viewer",overrides:{wl_ai_context:awaitingComputer,wl_my_role:"viewer",wl_sites:[{...sites[0],open_code:"WL-AAAA-BBBB"}]},routes:[{slug:"setup-code-viewer",path:`/setup/?site=${SITE_ID}`,ready:"Ask an account owner or admin",forbid:["WL-AAAA-BBBB","Copy code","Create setup code"]}]},
@@ -1018,7 +1048,7 @@ const scenarios = [
     routes:[{slug:"support-reason",path:`/admin/support/?tenant=${TENANT_ID}`,ready:"Enter at least four characters"}]},
   {name:"finance-denied",overrides:{wl_platform_me:{role:"platform_support"}},
     routes:[{slug:"finance-denied",path:"/admin/billing/",ready:"Financial reports require",forbid:["Loading commercial status","No follow-up matches"]}]},
-  {name:"finance-scope",overrides:{wl_platform_me:{role:"platform_admin"},wl_platform_tenants:{items:[{id:TENANT_ID,name:"Example account",subscription_status:"past_due"}]},wl_platform_management_overview:{sites:[],finance:null},wl_platform_billing:{by_plan:[],by_status:[{status:"past_due",tenants:1}],trials_expiring:[],transactions:[]}},
+  {name:"finance-scope",overrides:{wl_platform_me:{role:"platform_admin"},wl_platform_tenants:{total:1,items:[{id:TENANT_ID,name:"Example account",subscription_status:"past_due",requested_plan:"standard"}]},wl_platform_management_overview:{sites:[],finance:null},wl_platform_billing:{by_plan:[],by_status:[{status:"past_due",tenants:1}],trials_expiring:[],transactions:[]}},
     routes:[{slug:"finance-scope",path:"/admin/billing/",ready:"Commercial action queue"}]},
   {name:"payment-access",overrides:{wl_platform_me:{role:"platform_support"},wl_platform_tenants:{items:[]},wl_platform_tenant:{tenant:{id:TENANT_ID,name:"Example account"},sites,members:[]},wl_platform_commercial:{payments:[],invoices:[],contracts:[]},wl_platform_management_overview:{sites:[],finance:null}},
     routes:[{slug:"payment-access",path:`/admin/tenants/?tenant=${TENANT_ID}&tab=billing&billing=payments`,ready:"Only a platform owner or administrator can record payments.",forbid:["Invoice (optional)"]}]},
@@ -1206,7 +1236,27 @@ try {
         const q=new URL(href,page.url()).searchParams;
         if(q.get("tenant")!==TENANT_ID||q.get("billing")!=="invoices"||q.get("tab")!=="billing")throw Error("Billing action lost scope");
       }
-      if(route.slug==="invalid-alert"){
+      if(route.slug==="finance-scope"){
+        await page.getByLabel("Follow-up type").selectOption("trialing");
+        await page.getByText("No follow-up matches in the accounts checked.").waitFor({timeout:5000});
+        await page.getByLabel("Follow-up type").selectOption("requests");
+        const target=await page.getByRole("link",{name:/Example account/}).getAttribute("href");
+        if(target!=="/admin/tenants/?tenant="+TENANT_ID+"&tab=billing&billing=subscription")throw Error("Plan request lost customer context");
+      }
+      if(route.slug==="queue-pages"){
+        await page.getByText("Show more matches",{exact:true}).click();
+        await page.getByText("Account 20",{exact:true}).waitFor({timeout:5000});
+        await page.getByLabel("Follow-up type").selectOption("past_due");
+        await page.getByText("Check next accounts",{exact:true}).click();
+        await page.getByText("Final account",{exact:true}).waitFor({timeout:5000});
+        if(await page.getByText("Check next accounts",{exact:true}).count())throw Error("Queue pagination did not finish");
+      }
+      if(route.slug==="failed-receipt"){
+        await page.getByRole("button",{name:"Review evidence",exact:true}).first().click();
+        await page.getByText("Read status could not be confirmed.",{exact:false}).first().waitFor({timeout:5000});
+        if(discovery.followup!=="wl_notification_mark_read"||!await page.getByRole("button",{name:"Mark read",exact:true}).count()||new URL(page.url()).pathname!=="/notifications/")throw Error("Unverified read changed alert");
+      }
+      if(route.slug==="invalid-alert"||route.slug==="ambiguous-alert"){
         await page.getByRole("button",{name:"Review evidence",exact:true}).first().click({timeout:5000});
         await page.getByText("This alert link is unavailable.",{exact:false}).first().waitFor({timeout:5000});
       }
@@ -1214,7 +1264,7 @@ try {
         const q=new URL(await page.getByRole("link",{name:"Return to alerts"}).getAttribute("href"),page.url()).searchParams;
         if(q.get("site")!==SITE_ID||q.get("filter")!=="security")throw Error("Lost alert queue");
       }
-      if(["missing-incident","wrong-moment","invalid-alert"].includes(route.slug)&&discovery.followup)throw Error(route.slug+" unexpected followup "+discovery.followup);
+      if(["missing-incident","wrong-moment","invalid-alert","ambiguous-alert"].includes(route.slug)&&discovery.followup)throw Error(route.slug+" unexpected followup "+discovery.followup);
       if(route.slug==="same-site-name"){
         await page.getByLabel("New site name",{exact:true}).fill(sites[0].name,{timeout:5000});
         await page.getByRole("button",{name:"Add site",exact:true}).click({timeout:5000});

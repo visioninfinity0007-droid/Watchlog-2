@@ -17,7 +17,7 @@ import WarehouseSourceHealth from "../owner/warehouse-source-health";
 import RestaurantSessions from "../owner/restaurant-sessions";
 import HourHighlights from "../owner/hour-highlights";
 import ClosingCheck from "../owner/closing-check";
-import {scopedReport,reportReadiness,setupNeeded} from "../reports/report-readiness.mjs";
+import {scopedWindow,scopedReport,reportReadiness,setupNeeded} from "../reports/report-readiness.mjs";
 import {savedHomeBrief} from "./saved-home-brief.mjs";
 import AttentionPanel,{itemWhen} from "../owner/attention-panel";
 import {coverageTruth,OwnerPage,AskBar,SiteSelect,Lead,Section,Row,Status,Ledger,RailSection,Stat,Figure,Summary,Bars,HBars,Compare,Empty,Loading,Notice,AskLinks,ratioPct,num,fmt,afterHoursSentence,wasLabel,wasPct} from "../owner/ui";
@@ -211,18 +211,19 @@ export default function CustomerHome(){
         sb.rpc("wl_my_report_window",{p_site_id:id,p_days:7,p_end_date:reportDate})
       ]);
       if(!current())return;
-      if(snap.error||windowResult.error)setPartial(true);
+      const verifiedWindow=!windowResult.error&&scopedWindow(windowResult.data,id,7,reportDate)?windowResult.data:null;
+      if(snap.error||!verifiedWindow)setPartial(true);
       if(!snap.error&&scopedReport(snap.data,id,reportDate)){setLatestReport(snap.data);setLatestReportDate(reportDate);displayedDate=reportDate}
       else{
         // The last day's report is compiled the next morning: until then, the most recent saved report.
-        const last=((!windowResult.error&&windowResult.data?.saved_reports)||[]).map(x=>String(x?.service_date||"")).filter(Boolean).sort().pop();
+        const last=(verifiedWindow?.saved_reports||[]).map(x=>String(x?.service_date||"")).filter(Boolean).sort().pop();
         if(last){
           const prev=await sb.rpc("wl_my_report_snapshot",{p_site_id:id,p_date:last});
           if(!current())return;
           if(!prev.error&&scopedReport(prev.data,id,last)){setLatestReport(prev.data);setLatestReportDate(last);displayedDate=last}
         }
       }
-      if(isRestaurant&&!windowResult.error)setReportWindow(windowResult.data||null);
+      if(isRestaurant)setReportWindow(verifiedWindow);
     }
     if(displayedDate){
       const compared=await sb.rpc("wl_my_saved_report_period",{p_site:id,p_days:7,p_end:displayedDate});

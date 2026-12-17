@@ -17,12 +17,31 @@ export default function CommercialAdmin(){
   const management=useManagement();
   const [admin,setAdmin]=useState(null),[data,setData]=useState(null),[customers,setCustomers]=useState([]),[error,setError]=useState(""),[view,setView]=useState("summary");
   const [loading,setLoading]=useState(true);
+  const [total,setTotal]=useState(0),[more,setMore]=useState(false),[queueError,setQueueError]=useState(""),[focus,setFocus]=useState("all"),[visible,setVisible]=useState(20);
+  function acceptPage(result,prior){
+    const rows=result.data?.items,count=result.data?.total;
+    if(result.error||!Array.isArray(rows)||!Number.isSafeInteger(count)||count<0||
+       (prior.length&&total!==count)||rows.length!==Math.min(200,count-prior.length)||
+       rows.some(t=>!t?.id||!t.name)||new Set([...prior,...rows].map(t=>t.id)).size!==prior.length+rows.length)throw Error();
+    setCustomers([...prior,...rows]);setTotal(count);
+  }
+  async function loadMore(){
+    if(loading||more||customers.length>=total||!["platform_owner","platform_admin"].includes(admin?.role))return;
+    setMore(true);setQueueError("");
+    try{
+      const page=await supabase().rpc("wl_platform_tenants",{p_search:null,p_status:null,p_limit:200,p_offset:customers.length});
+      acceptPage(page,customers);
+    }catch{setQueueError("The next accounts could not be confirmed. Refresh the queue to check for changes.")}
+    finally{setMore(false)}
+  }
   async function refresh(){
+    if(more)return;
+    setQueueError("");setTotal(0);setVisible(20);
     setLoading(true);setError("");setData(null);setCustomers([]);
     try{
       const [b,t]=await Promise.all([supabase().rpc("wl_platform_billing"),supabase().rpc("wl_platform_tenants",{p_search:null,p_status:null,p_limit:200,p_offset:0}),management.load()]);
       if(b.error||t.error||!Array.isArray(b.data?.by_plan)||!Array.isArray(b.data?.by_status)||!Array.isArray(t.data?.items))throw Error();
-      setData(b.data);setCustomers(t.data.items);
+      acceptPage(t,[]);setData(b.data);
     }catch{setError("Billing and customer follow-up could not be verified. Refresh to try again.")}
     finally{setLoading(false)}
   }
@@ -36,7 +55,8 @@ export default function CommercialAdmin(){
     await refresh();
   })().catch(()=>{setError("Billing access could not be checked.");setLoading(false)})},[]); // eslint-disable-line react-hooks/exhaustive-deps
   const byPlan=Object.fromEntries((data?.by_plan||[]).map(x=>[x.plan,Number(x.tenants)])),byStatus=Object.fromEntries((data?.by_status||[]).map(x=>[x.status,Number(x.tenants)]));
-  const followUp=customers.filter(c=>c.subscription_status==="past_due"||c.subscription_status==="trialing"||c.requested_plan).slice(0,20);
+  const matches=customers.filter(c=>focus==="requests"?!!c.requested_plan:focus==="all"?c.subscription_status==="past_due"||c.subscription_status==="trialing"||c.requested_plan:c.subscription_status===focus);
+  const followUp=matches.slice(0,visible);
   return <div className="ow ow-admin"><AdminNav active="Commercial" admin={admin}/><main id="main" className="ow-main">
     <div className={styles.head}><div><h1>Revenue &amp; billing</h1><p>Manage plans, trials, billing follow-up and customer commercial records from one operating view.</p></div><div className={styles.actions}><a className={styles.link} href="/admin/tenants/">Open customer directory</a><button className="ghost small" onClick={refresh} disabled={loading||management.busy||!["platform_owner","platform_admin"].includes(admin?.role)}>Refresh financial summary</button></div></div>
     {error&&<div role="alert" className="err">{error}</div>}
@@ -49,7 +69,14 @@ export default function CommercialAdmin(){
     {loading?<div role="status" className={styles.card}>Loading commercial status…</div>:!data?null:<>
       <div className={styles.grid4}><div className={styles.metric}><div className={styles.metricLabel}>Starter</div><div className={styles.metricValue}>{byPlan.starter||0}</div><div className={styles.metricHint}>customer accounts</div></div><div className={styles.metric}><div className={styles.metricLabel}>Growth</div><div className={styles.metricValue}>{byPlan.growth||0}</div><div className={styles.metricHint}>customer accounts</div></div><div className={styles.metric}><div className={styles.metricLabel}>Enterprise</div><div className={styles.metricValue}>{byPlan.enterprise||0}</div><div className={styles.metricHint}>customer accounts</div></div><div className={styles.metric}><div className={styles.metricLabel}>Past due or trialing</div><div className={styles.metricValue}>{(byStatus.past_due||0)+(byStatus.trialing||0)}</div><div className={styles.metricHint}>{byStatus.past_due||0} past due · {byStatus.trialing||0} trialing</div></div></div>
 
-      <div className={styles.twoCol}><section className={styles.card}><h2>Commercial action queue</h2><p className="muted">Up to 20 matches from the first 200 customer accounts. Review trial dates, past-due accounts and plan requests.</p><div className={styles.stack}>{followUp.map(t=><a className={styles.row} style={{textDecoration:"none"}} href={`/admin/tenants/?tenant=${t.id}&tab=billing&billing=${t.subscription_status==="past_due"?"invoices":"subscription"}`} key={t.id}><div><strong>{t.name}</strong><small style={{textTransform:"capitalize"}}>{t.plan} · {t.subscription_status}{t.requested_plan?` · requested ${t.requested_plan}`:""}</small></div><span className={`${styles.badge} ${t.subscription_status==="past_due"?styles.bad:t.subscription_status==="trialing"?styles.warn:styles.muted}`}>Review</span></a>)}{!followUp.length&&<div className={styles.empty}>No follow-up matches in the accounts checked.</div>}</div></section><section className={styles.card}><h2>What you can manage</h2><div className={styles.stack}><div className={styles.row}><div><strong>Plan & trial</strong><small>Change package, extend trials and record the reason.</small></div><span className={`${styles.badge} ${styles.ok}`}>Audited</span></div><div className={styles.row}><div><strong>Invoices & payments</strong><small>Generate invoices, print/save PDF and record verified manual payments.</small></div><span className={`${styles.badge} ${styles.ok}`}>Customer 360</span></div><div className={styles.row}><div><strong>Contracts</strong><small>Create service agreements, print/save PDF and track sent/signed status.</small></div><span className={`${styles.badge} ${styles.ok}`}>Customer 360</span></div><div className={styles.row}><div><strong>Billing contacts</strong><small>Maintain legal name, billing email, address, tax ID and payment terms.</small></div><span className={`${styles.badge} ${styles.ok}`}>Customer 360</span></div></div></section></div>
+      <div className={styles.twoCol}><section className={styles.card}><h2>Commercial action queue</h2><p className="muted" role="status">Checked {customers.length} of {total} accounts · showing {followUp.length} of {matches.length} matches so far.</p>
+        <label>Follow-up type <select value={focus} onChange={e=>{setFocus(e.target.value);setVisible(20)}}><option value="all">All follow-ups</option><option value="past_due">Past due</option><option value="trialing">Trial reviews</option><option value="requests">Plan requests</option></select></label>
+        {queueError&&<p role="alert">{queueError} <button className="ghost small" onClick={refresh}>Refresh queue</button></p>}
+        <div className={styles.stack}>{followUp.map(t=><a className={styles.row} style={{textDecoration:"none"}} href={`/admin/tenants/?tenant=${encodeURIComponent(t.id)}&tab=billing&billing=${focus!=="requests"&&t.subscription_status==="past_due"?"invoices":"subscription"}`} key={t.id}><div><strong>{t.name}</strong><small style={{textTransform:"capitalize"}}>{t.plan} · {t.subscription_status}{t.requested_plan?` · requested ${t.requested_plan}`:""}</small></div><span className={`${styles.badge} ${t.subscription_status==="past_due"?styles.bad:t.subscription_status==="trialing"?styles.warn:styles.muted}`}>Review</span></a>)}{!followUp.length&&<div className={styles.empty}>No follow-up matches in the accounts checked.</div>}</div>
+        <div className={styles.actions}>
+          {matches.length>visible&&<button className="ghost small" onClick={()=>setVisible(v=>v+20)}>Show more matches</button>}
+          {customers.length<total&&!queueError&&<button className="ghost small" onClick={loadMore} disabled={more}>{more?"Checking accounts…":"Check next accounts"}</button>}
+        </div></section><section className={styles.card}><h2>What you can manage</h2><div className={styles.stack}><div className={styles.row}><div><strong>Plan & trial</strong><small>Change package, extend trials and record the reason.</small></div><span className={`${styles.badge} ${styles.ok}`}>Audited</span></div><div className={styles.row}><div><strong>Invoices & payments</strong><small>Generate invoices, print/save PDF and record verified manual payments.</small></div><span className={`${styles.badge} ${styles.ok}`}>Customer 360</span></div><div className={styles.row}><div><strong>Contracts</strong><small>Create service agreements, print/save PDF and track sent/signed status.</small></div><span className={`${styles.badge} ${styles.ok}`}>Customer 360</span></div><div className={styles.row}><div><strong>Billing contacts</strong><small>Maintain legal name, billing email, address, tax ID and payment terms.</small></div><span className={`${styles.badge} ${styles.ok}`}>Customer 360</span></div></div></section></div>
 
       <section className={styles.card}><h2>Trials expiring within 7 days</h2><div className={styles.stack}>{(data.trials_expiring||[]).map(t=><a className={styles.row} style={{textDecoration:"none"}} href={`/admin/tenants/?tenant=${t.tenant_id}&tab=billing&billing=subscription`} key={t.tenant_id}><div><strong>{t.tenant}</strong><small>Ends {fmt(t.ends_at)}</small></div><span className={`${styles.badge} ${styles.warn}`}>Review customer</span></a>)}{!(data.trials_expiring||[]).length&&<div className={styles.empty}>No trials expire in the next 7 days.</div>}</div></section>
 

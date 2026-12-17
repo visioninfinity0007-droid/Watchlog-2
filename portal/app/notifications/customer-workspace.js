@@ -97,9 +97,17 @@ export default function CustomerNotifications(){
     if(!siteId||!item?.href||(item.site_id&&String(item.site_id)!==String(siteId)))return null;
     try{
       const dest=new URL(item.href,location.origin);
-      if(dest.origin!==location.origin||dest.searchParams.getAll("site").some(id=>id!==String(siteId)))return null;
+      const paths={incident:"/incidents",review:"/incidents",report:"/reports",people:"/people",answer:"/ai",health:"/site-health"};
+      const single=key=>dest.searchParams.getAll(key).length===1&&dest.searchParams.get(key);
+      if(dest.origin!==location.origin||single("site")!==String(siteId)||!item.id||dest.pathname.replace(/\/$/,"")!==paths[item.kind])return null;
       const field=item.kind==="incident"?"incident":item.kind==="review"?"moment":null;
-      if(field&&dest.searchParams.getAll(field).some(id=>id!==String(item.id)))return null;
+      if(field&&(single(field)!==String(item.id)||dest.searchParams.has(field==="incident"?"moment":"incident")))return null;
+      if(item.kind==="answer"&&!single("conversation"))return null;
+      if(item.kind==="report"||item.kind==="people"){
+        const date=single("date");
+        if(!date||!/^\d{4}-\d{2}-\d{2}$/.test(date)||new Date(date+"T00:00:00Z").toISOString().slice(0,10)!==date)return null;
+        if(item.kind==="report"?single("view")!=="yesterday":single("tab")!=="today"||!String(item.id).startsWith(siteId+"|")||!String(item.id).endsWith("|"+date))return null;
+      }
       dest.searchParams.set("site",siteId);
       if(dest.pathname.replace(/\/$/,"")==="/incidents")dest.searchParams.set("attention",filter);
       return dest;
@@ -112,6 +120,8 @@ export default function CustomerNotifications(){
     const r=await Promise.resolve(supabase().rpc("wl_notification_mark_read",{p_source_kind:item.kind,p_source_id:String(item.id)})).catch(error=>({error}));
     if(revision!==loadRevision.current)return;
     if(r.error){setError(say(r.error));return}
+    if(r.data?.ok!==true){setError("Read status could not be confirmed. Retry to check this alert.");return false}
+    setError("");
     setItems(x=>x.map(n=>n.kind===item.kind&&String(n.id)===String(item.id)?{...n,read:true}:n));
     return true;
   }
@@ -127,11 +137,13 @@ export default function CustomerNotifications(){
   async function markAll(){
     if(!siteId||filter!=="all"||pinned||!listReady)return;
     if(items.some(x=>!x.read&&!destination(x))){setError("Some alert links could not be verified. Review alerts individually.");return}
+    if(!confirm("Mark all alerts at "+(sites.find(s=>s.id===siteId)?.name||"this site")+" as read? This includes alerts outside this list, up to 90 days back. Incident status stays unchanged."))return;
     const revision=loadRevision.current;
     const r=await Promise.resolve(supabase().rpc("wl_notifications_mark_all_read",{p_site_id:siteId||null})).catch(error=>({error}));
     if(revision!==loadRevision.current)return;
     if(r.error){setError(say(r.error));return}
-    setItems(x=>x.map(n=>({...n,read:true})));
+    if(r.data?.ok!==true||!Number.isSafeInteger(r.data.marked)||r.data.marked<0){setError("Read status could not be confirmed. Retry to reload alerts.");return}
+    await load(siteId);
   }
   function pick(key){
     setFilter(key);setPinned(null);
@@ -185,7 +197,7 @@ export default function CustomerNotifications(){
       action={<><button type="button" className="ow-btn small quiet" onClick={()=>open(item)}>{actionLabel(item)}</button>{!item.read&&<button type="button" className="ow-linkbtn" onClick={()=>mark(item)}>Mark read</button>}</>}/>;
   }
 
-  async function markGroup(list){const revision=loadRevision.current;for(const x of list){if(revision!==loadRevision.current)return;if(!x.read)await mark(x)}}
+  async function markGroup(list){const revision=loadRevision.current;for(const x of list){if(revision!==loadRevision.current)return;if(!x.read&&!await mark(x))return}}
   function GroupRow({group}){
     const list=group.items,top=list[0],n=list.length;
     if(n===1)return <ItemRow item={top}/>;

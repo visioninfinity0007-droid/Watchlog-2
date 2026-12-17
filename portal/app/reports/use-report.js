@@ -1,5 +1,5 @@
 "use client";
-import {scopedReport} from "./report-readiness.mjs";
+import {scopedWindow,scopedReport} from "./report-readiness.mjs";
 import {useEffect,useState} from "react";
 import {supabase,say} from "../../lib/supabase";
 import {requireTenant} from "../shell";
@@ -71,6 +71,7 @@ export default function useReport(){
   const[answer,setAnswer]=useState("");
   const[readingBusy,setReadingBusy]=useState(false);
   const[snapshot,setSnapshot]=useState(null);
+  const[historyUnavailable,setHistoryUnavailable]=useState(false);
   const[reportWindow,setReportWindow]=useState(null);
   const[restaurant,setRestaurant]=useState(null);
   const[restaurantSecurity,setRestaurantSecurity]=useState(null);
@@ -129,7 +130,7 @@ export default function useReport(){
     if(!siteId)return;
     let live=true;
     (async()=>{
-      setBusy(true);setAnswer("");setReadingBusy(false);setSnapshot(null);setReportWindow(null);setRestaurant(null);setRestaurantSecurity(null);setRestaurantPeriod(null);setRestaurantBusiness(null);setRestaurantBusinessPeriod(null);setOfficeDay(null);setOfficePeriod(null);setError("");
+      setBusy(true);setAnswer("");setReadingBusy(false);setSnapshot(null);setReportWindow(null);setHistoryUnavailable(false);setRestaurant(null);setRestaurantSecurity(null);setRestaurantPeriod(null);setRestaurantBusiness(null);setRestaurantBusinessPeriod(null);setOfficeDay(null);setOfficePeriod(null);setError("");
       // 0206 audit: the written reading takes ~15 s; the report's figures show first and the reading follows.
       const reading=(prompt)=>{
         setReadingBusy(true);
@@ -173,9 +174,11 @@ export default function useReport(){
         const windowEnd=view==="yesterday"&&requestedReportDate?requestedReportDate:null;
         const wr=await sb.rpc("wl_my_report_window",{p_site_id:siteId,p_days:windowDays,p_end_date:windowEnd});
         if(!live)return;
-        if(!wr.error){
-          savedWindow=wr.data||null;
+        if(!wr.error&&scopedWindow(wr.data,siteId,windowDays,windowEnd)){
+          savedWindow=wr.data;
           setReportWindow(savedWindow);
+        }else if(view==="yesterday"){setHistoryUnavailable(true)}else{
+          setBusy(false);setError(wr.error?"Could not load the selected report period.":"Saved reports did not match this site and period.");return;
         }
       }
 
@@ -322,5 +325,5 @@ export default function useReport(){
   // isOffice: the site uses the office-model working-day reports (office, warehouse, factory, retail).
   const siteType=profile.key;
   const isOffice=profile.composer==="business";
-  return{siteType,profile,siteAi,email,siteId,site,view,setView:selectView,requestedReportDate,answer,snapshot,reportWindow,restaurant,restaurantSecurity,restaurantPeriod,restaurantBusiness,restaurantBusinessPeriod,restaurantConfig,isRestaurant,isChaiWalaRestaurant,officeDay,officePeriod,siteContext,isOffice,busy,readingBusy,error};
+  return{siteType,profile,siteAi,email,siteId,site,view,setView:selectView,requestedReportDate,answer,snapshot,historyUnavailable,reportWindow,restaurant,restaurantSecurity,restaurantPeriod,restaurantBusiness,restaurantBusinessPeriod,restaurantConfig,isRestaurant,isChaiWalaRestaurant,officeDay,officePeriod,siteContext,isOffice,busy,readingBusy,error};
 }
