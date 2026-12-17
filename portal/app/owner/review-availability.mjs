@@ -7,7 +7,7 @@ export function savedReviewExplanation(payload){
  const empty=Array.isArray(b?.measurements)&&b.measurements.length===0;
  const lines=[];
  if(validHours&&r.expected_hours>0)lines.push(r.saved_hours+" of "+r.expected_hours+" operating hours have saved observations. "+r.qualified_hours+" hours support business measurements.");
- if(validQuarters&&r.expected_quarter_hours>0)lines.push(r.complete_quarter_hours+" of "+r.expected_quarter_hours+" 15-minute windows have complete reviews.");
+ if(validQuarters&&r.expected_quarter_hours>0)lines.push(r.complete_quarter_hours+" of "+r.expected_quarter_hours+" operating quarter-hours have complete reviews.");
  if(empty&&validHours&&r.expected_hours>0&&r.saved_hours===0&&validQuarters&&r.complete_quarter_hours===0)lines.push("No saved hourly observations or completed quarter-hour observations were available. Business measurements could not be confirmed.");
  else if(empty)lines.push("No qualified business measurements were saved for this period.");
  if(r.source_basis==="saved_interval_hours"){

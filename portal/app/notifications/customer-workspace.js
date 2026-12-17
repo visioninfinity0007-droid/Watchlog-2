@@ -77,6 +77,7 @@ export default function CustomerNotifications(){
     if(r.error){setError(say(r.error));setBusy(false);return}
     const list=r.data||[];setSites(list);
     const requested=new URLSearchParams(location.search).get("site")||selectedSiteId()||list[0]?.id||"";
+    if(new URLSearchParams(location.search).get("site")&&!list.some(s=>String(s.id)===String(requested))){setError("Requested site unavailable. Choose an assigned site.");setBusy(false);return}
     const id=list.some(x=>String(x.id)===String(requested))?requested:(list[0]?.id||"");
     setSiteId(id);
     if(id)rememberSite(id,list.find(x=>String(x.id)===String(id))?.name||"");

@@ -432,7 +432,7 @@ function ReportRail({r,lead}){
       <Stat label="Period" value={r.periodLabel}/>
       {(r.view==="yesterday")&&<Stat label="Saved report" value={<Status tone={r.snapshot?"verified":"unknown"}>{r.snapshot?"Saved":"Not saved yet"}</Status>}/>}
       {reportDate&&r.view==="yesterday"&&<Stat label={r.isOffice?r.profile.dayNoun.charAt(0).toUpperCase()+r.profile.dayNoun.slice(1):"Service day"} value={shortDate(reportDate)}/>}
-      <a className="ow-rail-link" href={withSite("/reports/delivery/",r.siteId)}><span>Delivery & recipients</span><i>Manage</i></a>
+      <a className="ow-rail-link" href={withSite("/reports/delivery/?view="+encodeURIComponent(r.view)+(reportDate&&r.view==="yesterday"?"&date="+encodeURIComponent(reportDate):""),r.siteId)}><span>Delivery & recipients</span><i>Manage</i></a>
     </RailSection>
     {r.isOffice&&r.siteDay&&(r.view==="daily"||r.view==="yesterday")&&<SiteRailFacts profile={r.profile} label={r.profile.label+" · "+(r.view==="daily"?"today":r.profile.dayNoun)} day={r.siteDay}/>}
     {metrics.length>0&&<RailSection label="Key figures">{metrics.map((m,i)=><Stat key={(m.label||"")+i} label={m.label} note={m.note} value={m.value}/>)}</RailSection>}
@@ -539,7 +539,7 @@ export default function CustomerReports(){
   return <OwnerPage active="Reports" email={r.email} siteId={r.siteId}
     kicker={["Reports",periodHint]}
     title={r.site?.name||"Management report"}
-    actions={!setup&&r.siteId&&<a className="ow-btn quiet" href={withSite("/reports/delivery/",r.siteId)}>Delivery & recipients</a>}
+    actions={!setup&&r.siteId&&<a className="ow-btn quiet" href={withSite("/reports/delivery/?view="+encodeURIComponent(r.view)+(reportDate&&r.view==="yesterday"?"&date="+encodeURIComponent(reportDate):""),r.siteId)}>Delivery & recipients</a>}
     rail={!r.siteId||setup||missing||r.error||r.isRestaurant||r.busy||frozenOnly?null:<ReportRail r={rr} lead={lead}/>}
     summary={!r.siteId||setup||missing||r.error||r.isRestaurant||r.busy||frozenOnly?null:<Summary items={[
       {value:r.periodLabel||label,label:"Period"},
@@ -547,7 +547,7 @@ export default function CustomerReports(){
     ]}/>}>
     {r.error&&<Notice tone="bad">{r.error} <button className="ow-btn quiet small" onClick={()=>location.reload()}>Retry report</button></Notice>}
     <div className="ow-tabs" role="tablist" aria-label="Reporting period">{views.map(([k,l])=><button type="button" role="tab" aria-selected={r.view===k} key={k} className="ow-tab" onClick={()=>r.setView(k)}>{l}</button>)}</div>
-    {r.busy?<Loading label="Preparing your report"/>:!r.siteId?r.error?null:<Section title="No sites available"><a href="/setup/">Set up a site</a></Section>:setup?<Empty title="Reporting hasn’t started for this site." action={<a className="ow-btn" href={withSite("/setup/",r.siteId)}>Finish site setup</a>}>Connect the installation and confirm camera monitoring before reviewing business results.</Empty>:r.error&&!r.snapshot?null:<>
+    {r.busy?<Loading label="Preparing your report"/>:!r.siteId?r.error?null:<Section title="No sites available"><a href="/setup/">Set up a site</a></Section>:setup?<Empty title="Reporting hasn’t started for this site." action={<a className="ow-btn" href={withSite("/setup/",r.siteId)}>Finish site setup</a>}>Connect the installation and confirm camera monitoring before reviewing business results.</Empty>:r.error&&!readiness?null:<>
       {readiness&&frozenOnly&&<Lead tone={readiness.measured?"info":"unknown"} title={readiness.title}
         body={readiness.body+" "+readiness.availability}
         meta={<p>Saved report · {reportDate} · {frozen?.coverage?Math.round(frozen.coverage.coverage_ratio*100)+"% monitoring availability":"Monitoring availability unknown"}. Monitoring alone cannot confirm business activity. Delivery is tracked separately.</p>}

@@ -369,7 +369,10 @@ def main():
         "What changed",
         "Monitoring coverage",
         "Nothing needs your attention right now.",
-        "No verified completed report is available yet.",
+        "A saved report has not been confirmed.",
+        "Latest saved report ·",
+        "Check report status",
+        "reportReadiness(latestReport,siteId,latestReportDate)",
         "Change versus the preceding operating day is not verified.",
         "Ask WatchLog",
     ):

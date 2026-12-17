@@ -209,6 +209,7 @@ export default function CustomerPeople(){
     const r=await supabase().rpc("wl_sites");if(r.error){setError(say(r.error));return}
     const list=r.data||[];setSites(list);if(!list.length)setError("No sites are available for this account.");
     const want=new URLSearchParams(location.search).get("site")||selectedSiteId()||list[0]?.id||"";
+    if(new URLSearchParams(location.search).get("site")&&!list.some(s=>String(s.id)===String(want))){setError("Requested site unavailable. Choose an assigned site.");return}
     setSiteId(list.some(s=>String(s.id)===String(want))?want:(list[0]?.id||""));
   })().catch(()=>setError("People could not be loaded."))},[]);
 

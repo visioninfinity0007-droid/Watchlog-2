@@ -636,6 +636,13 @@ async function installFixture(page, overrides = {}, discovery) {
     if (url.pathname.startsWith("/rest/v1/rpc/")) {
       const name = rpcName(url);
       if(discovery&&req.method()==="POST"){
+        if((discovery.mode==="loading-list"&&name==="wl_platform_tenants")||(discovery.mode==="loading-setup"&&name==="wl_sites")){
+          await discovery.gate;
+          if(discovery.mode==="loading-list"&&!discovery.retried){
+            discovery.retried=true;
+            await route.fulfill({status:500,contentType:"application/json",headers:{"access-control-allow-origin":"*"},body:JSON.stringify({message:"Unavailable"})});return;
+          }
+        }
         if(name==="wl_platform_overview")discovery.fallback++;
         if(name==="wl_sites"){
           discovery.calls++;
@@ -882,6 +889,8 @@ const gapSnapshot={
   }
 };
 const scenarios = [
+  {name:"setup-delay",overrides:{},routes:[{slug:"loading-setup",path:`/setup/?site=${SITE_ID}`,ready:"Set up Harbour Branch with WatchLog",forbid:["Set up your first site","Add a site first"]}]},
+  {name:"directory-delay",overrides:{wl_platform_me:{role:"platform_admin"},wl_platform_management_overview:{sites:[],finance:null},wl_platform_tenants:{total:0,items:[]}},routes:[{slug:"loading-list",path:"/admin/tenants/",ready:"No customers match these filters."}]},
   {name:"readiness",overrides:{wl_my_report_snapshot:gapSnapshot},routes:[
     {slug:"report-gap",path:`/reports/?site=${SITE_ID}&view=yesterday&date=${dayKey}`,ready:"Business results unavailable for",expect:["No operating observations were saved.","99% monitoring availability","0 of 44"],forbid:["0 fully qualify","complete offered observations"]},
     {slug:"home-gap",path:`/home/?site=${SITE_ID}`,ready:"Latest saved report ·",expect:["Business results unavailable for","Open saved report"]}
@@ -936,6 +945,15 @@ try {
     for (const route of scenario.routes) {
       const target = BASE + route.path;
       await page.goto(target, { waitUntil: "domcontentloaded" });
+      if(["loading-list","loading-setup"].includes(route.slug)){
+        const dir=route.slug==="loading-list";
+        try{
+          await page.getByText(dir?"Loading customers…":"Checking your site setup…").first().waitFor({timeout:10000});
+          const pending=await page.locator("main").innerText();
+          if(/No customers match|0 customers|Add a site first|Set up your first site/.test(pending))throw Error("False empty state during discovery");
+        }finally{release()}
+        if(dir)await page.getByRole("button",{name:"Retry customer list"}).click({timeout:8000});
+      }
       if(route.slug==="timeout"){
         try{await page.getByText("Loading your sites…",{exact:true}).first().waitFor({timeout:10000})}
         finally{release()}

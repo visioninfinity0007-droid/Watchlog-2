@@ -7,13 +7,15 @@ export default function useDelivery(){
  const [state,setState]=useState({email:"",siteId:"",sites:[],recipients:[],history:[],role:"viewer",error:"",historyError:"",loaded:false,historyLoaded:false});
  const seq=useRef(0);
  const load=useCallback(async(preferred)=>{
-  const version=++seq.current;setState(s=>({...s,error:"",historyError:"",history:[],historyLoaded:false}));
+  const version=++seq.current;setState(s=>({...s,loaded:false,error:"",historyError:"",history:[],historyLoaded:false}));
   try{
    const g=await requireTenant();if(!g||version!==seq.current)return;
    const sb=supabase(),[s,r,m]=await Promise.all([sb.rpc("wl_sites"),sb.rpc("wl_recipients"),sb.rpc("wl_my_role")]);
    if(version!==seq.current)return;
    if(s.error||r.error||m.error)throw s.error||r.error||m.error;
-   const sites=s.data||[],id=sites.find(x=>String(x.id)===String(preferred||selectedSiteId()))?.id||sites[0]?.id||"";
+   const sites=s.data||[];
+   if(!preferred&&new URLSearchParams(location.search).get("site")&&!sites.some(x=>String(x.id)===String(selectedSiteId())))throw Error("Requested site unavailable.");
+   const id=sites.find(x=>String(x.id)===String(preferred||selectedSiteId()))?.id||sites[0]?.id||"";
    if(id){rememberSite(id,sites.find(x=>x.id===id)?.name||"");historyReplace(id);}
    setState({...stateBase(g.session.user.email,sites,r.data||[],m.data||"viewer",id),loaded:true});
    if(!id){setState(s=>({...s,historyLoaded:true}));return;}
@@ -28,7 +30,7 @@ export default function useDelivery(){
  useEffect(()=>{void load();return()=>{seq.current++}},[load]);
  function choose(id){if(state.sites.some(x=>String(x.id)===String(id)))void load(id);}
  async function mutate(request){
-  if(!["owner","admin"].includes(state.role))return false;
+  if(!state.loaded||!state.siteId||!["owner","admin"].includes(state.role))return false;
   const version=seq.current,id=state.siteId;
   try{
    const r=await request();
@@ -42,5 +44,5 @@ export default function useDelivery(){
  function remove(id){return mutate(()=>supabase().rpc("wl_remove_recipient",{p_id:id}))}
  return {...state,recipients:state.recipients.filter(r=>!r.site_id||String(r.site_id)===String(state.siteId)),choose,add,toggle,remove};
 }
-function historyReplace(id){window.history.replaceState(null,"","/reports/delivery/?site="+encodeURIComponent(id))}
+function historyReplace(id){const q=new URLSearchParams(window.location.search);q.set("site",id);window.history.replaceState(null,"","/reports/delivery/?"+q)}
 function stateBase(email,sites,recipients,role,siteId){return {email:email||"",sites,recipients,role,siteId,error:"",history:[],historyError:"",historyLoaded:false}}

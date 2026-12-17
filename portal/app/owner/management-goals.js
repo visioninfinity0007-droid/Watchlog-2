@@ -73,7 +73,7 @@ export default function ManagementGoals({siteId}){
   if(t&&(!["closed","cancelled"].includes(t.state)||(t.revision===g.revision&&t.period_end===g.period_end)))return <small>Service ticket {t.ticket_id} · {t.state.replaceAll("_"," ")}</small>;
   return g.status==="below_target"&&g.period_end?<button type="button" className="ow-btn quiet small" disabled={busy} onClick={()=>requestReview(g)}>Request service review</button>:null;
  }
- return <Section id="management-goals" title="Management goals" note="Targets for recorded day-close work. Measurements use completed business dates, not camera sightings or employee performance."
+ return <Section id="management-goals" title="Management goals" note="Targets use the recorded visit register for completed business dates. The responsible role should check missed days and record follow-up. Camera sightings do not count toward these goals."
   action={<button className="ow-btn quiet small" type="button" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Refresh goals</button>}>
   {error&&<Notice tone="bad">{error}</Notice>}{note&&<Notice>{note}</Notice>}
   {!scope?<p className="ow-muted">{error?"Goal results are unavailable until confirmed.":"Checking targets…"}</p>:<>

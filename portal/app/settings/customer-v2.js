@@ -12,16 +12,16 @@ import {OwnerPage,Section,Row,Notice,Loading} from "../owner/ui";
 
 export default function CustomerSettingsV2(){
   const s=useCustomerSettings();
-  const loading=!s.email&&!s.error;
+  const loading=!s.sitesLoaded&&!s.error;
   return <OwnerPage active="Settings" email={s.email} siteId={s.siteId}
     kicker={["Account",s.current?.name]}
     title="Account and sites"
     actions={<a className="ow-btn quiet" href="/settings/account/">Billing & account</a>}>
-    {s.error&&<Notice tone="bad">{s.error}</Notice>}
-    {loading?<Loading label="Loading account and sites"/>:<>
+    {s.error&&<Notice tone="bad">{s.error} <button className="ow-btn quiet small" type="button" onClick={()=>location.reload()}>Retry account</button></Notice>}
+    {loading?<Loading label="Loading account and sites"/>:!s.sitesLoaded?null:<>
       <Section first title="Sites" count={s.sites.length||null} note="Choose a site to manage its settings. Guided Setup connects a new site's cameras.">
         <AddSite/>
-        <SiteList settings={s}/>
+        <SiteList key={s.siteId} settings={s}/>
       </Section>
 
       <BusinessCalendar key={s.siteId} siteId={s.siteId}/>

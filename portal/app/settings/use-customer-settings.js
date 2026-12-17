@@ -18,11 +18,12 @@ export default function useCustomerSettings(){
 
   const loadSites=useCallback(async(preferred="")=>{
     const r=await supabase().rpc("wl_sites");
-    if(r.error){setError(say(r.error));setSitesLoaded(true);return []}
+    if(r.error||!Array.isArray(r.data)){setError(r.error?say(r.error):"Sites unavailable.");setSitesLoaded(false);return []}
     const list=r.data||[];
     setSites(list);setSitesLoaded(true);
     const requested=preferred||new URLSearchParams(location.search).get("site")||selectedSiteId()||"";
     const valid=list.some(s=>String(s.id)===String(requested));
+    if(!valid&&!preferred&&new URLSearchParams(location.search).get("site")){setSiteId("");setError("Requested site unavailable. Choose a site to continue.");return list}
     const next=valid?requested:(list[0]?.id||"");
     setSiteId(next);
     if(next){
@@ -43,7 +44,7 @@ export default function useCustomerSettings(){
     const roleResult=await supabase().rpc("wl_my_role");
     if(!roleResult.error)setRole(roleResult.data||"viewer");
     await loadSites();
-  })()},[loadSites]);
+  })().catch(()=>setError("Account information unavailable."))},[loadSites]);
 
   useEffect(()=>{let live=true;(async()=>{
     if(!siteId){setPrivacy({loaded:false,text:false,evidence:false});return}
@@ -55,6 +56,8 @@ export default function useCustomerSettings(){
   })();return()=>{live=false}},[siteId]);
 
   function choose(id){
+    if(removing||privacyBusy||!sites.some(s=>s.id===id)||siteId===id)return;
+    setError("");setPrivacy({loaded:false,text:false,evidence:false});
     setSiteId(id);
     rememberSite(id,sites.find(s=>s.id===id)?.name||"");
     history.replaceState(null,"",`/settings/?site=${encodeURIComponent(id)}`);
@@ -69,9 +72,9 @@ export default function useCustomerSettings(){
     setPrivacyBusy(kind);setError("");setPrivacyNote("");
     const rpc=kind==="evidence"?"wl_ai_set_site_egress":"wl_ai_set_site_text_egress";
     const r=await supabase().rpc(rpc,{p_site_id:siteId,p_allowed:!!allowed});
-    setPrivacyBusy("");
-    if(r.error){setError(say(r.error));return false}
+    if(r.error){setPrivacyBusy("");setError(say(r.error));return false}
     const refreshed=await supabase().rpc("wl_ai_site_egress",{p_site_id:siteId});
+    setPrivacyBusy("");
     if(refreshed.error){setError(say(refreshed.error));return false}
     setPrivacy({loaded:true,text:!!refreshed.data?.external_text_egress_allowed,evidence:!!refreshed.data?.external_egress_allowed});
     setPrivacyNote(allowed?"Permission updated for this site.":"Permission turned off for this site.");
@@ -79,7 +82,7 @@ export default function useCustomerSettings(){
   }
 
   async function removeSite(site){
-    if(!site?.id||removing)return null;
+    if(!site?.id||site.id!==siteId||removing||privacyBusy||!["owner","admin"].includes(role)||!sites.some(s=>s.id===site.id&&s.name===site.name))return null;
     setRemoving(true);setError("");
     const r=await supabase().rpc("wl_remove_site",{
       p_site_id:site.id,
@@ -87,9 +90,10 @@ export default function useCustomerSettings(){
     });
     setRemoving(false);
     if(r.error){setError(say(r.error));return null}
-    clearRememberedSite();
+    if(!r.data?.ok||r.data.site_id!==site.id){setError("Removal could not be confirmed. Refresh the site list before continuing.");return null}
+    clearRememberedSite();history.replaceState(null,"","/settings/");
     await loadSites("");
-    return r.data||{ok:true};
+    return r.data;
   }
 
   return{sitesLoaded,
