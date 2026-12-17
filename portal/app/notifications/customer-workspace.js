@@ -77,6 +77,7 @@ export default function CustomerNotifications(){
     if(r.error){setError(say(r.error));setBusy(false);return}
     const list=r.data||[];setSites(list);
     const requested=new URLSearchParams(location.search).get("site")||selectedSiteId()||list[0]?.id||"";
+    if(new URLSearchParams(location.search).get("site")&&!list.some(s=>String(s.id)===String(requested))){setError("Requested site unavailable. Choose an assigned site.");setBusy(false);return}
     const id=list.some(x=>String(x.id)===String(requested))?requested:(list[0]?.id||"");
     setSiteId(id);
     if(id)rememberSite(id,list.find(x=>String(x.id)===String(id))?.name||"");
@@ -105,7 +106,8 @@ export default function CustomerNotifications(){
     if(revision!==loadRevision.current)return;
     try{
       const dest=new URL(item.href||"/notifications/",location.origin);
-      if(dest.origin!==location.origin)throw Error();
+      if(dest.origin!==location.origin||dest.searchParams.has("site")&&dest.searchParams.get("site")!==String(siteId))throw Error();
+      if(siteId)dest.searchParams.set("site",siteId);
       location.href=dest.href;
     }catch{setError("This alert link is unavailable.")}
   }
@@ -216,7 +218,8 @@ export default function CustomerNotifications(){
     {error&&<Notice tone="bad">{error} <button className="ow-btn quiet small" onClick={()=>siteId?load(siteId):location.reload()}>Retry</button></Notice>}
     {busy?<Loading label="Checking for updates"/>:!listReady?<Empty title="Attention information is unavailable.">Monitoring and security status cannot be confirmed from this list.</Empty>:<>
       {(filter!=="all"||pinned)&&<button className="ow-btn quiet small" onClick={()=>pick("all")}>Show all alerts</button>}
-      <Lead tone={leadTone} title={leadTitle} body={leadBody}/>
+      <Lead tone={leadTone} title={leadTitle} body={(pinned?"Selected group":filter==="all"?"All categories":filter)+" · unread items among the latest 100 for this site. "+leadBody}/>
+      <p className="ow-muted">The timeline covers 24 hours in site time. Repeated items may be grouped below. Marking an alert read does not close an incident.</p>
       <div className="ow-tabs" role="tablist" aria-label="Attention categories">
         {[["all","All"],["security","Security"],["staff","Staff"],["monitoring","Monitoring"],["reports","Reports"]].map(([key,name])=><button key={key} type="button" role="tab" aria-selected={filter===key} className="ow-tab" onClick={()=>pick(key)}>{name}<em>{counts[key]||0}</em></button>)}
       </div>

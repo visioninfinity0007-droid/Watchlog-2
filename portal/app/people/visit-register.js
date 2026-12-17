@@ -22,6 +22,7 @@ export default function VisitRegister(){
     const [me,ss]=await Promise.all([supabase().rpc("wl_my_role"),supabase().rpc("wl_sites")]);
     if(cancelled)return;if(me.error||ss.error||!Array.isArray(ss.data)){setError("Account or site access could not be verified.");setLoading(false);return;}
     setRole(me.data);setSites(ss.data);const q=new URLSearchParams(location.search),want=q.get("site")||selectedSiteId();
+    if(q.get("site")&&!ss.data.some(s=>s.id===want)){setError("Requested site unavailable. Choose an assigned site.");setLoading(false);return}
     setSiteId(ss.data.some(s=>s.id===want)?want:ss.data[0]?.id||"");setDay(dateText(q.get("date")));setLoading(false);
   }catch{if(!cancelled){setError("Account access could not be loaded.");setLoading(false);}}})();return()=>{cancelled=true;};},[]);
   useEffect(()=>{let cancelled=false;setData(null);if(!siteId||!manager)return;setLoading(true);setError("");
@@ -32,7 +33,7 @@ export default function VisitRegister(){
     return()=>{cancelled=true;};
   },[siteId,day,manager,refresh]);
   const scope=data?.site_id===siteId&&(!day||data.date===day)?data:null;
-  const href=tab=>"/people/?site="+encodeURIComponent(siteId)+"&tab="+tab;
+  const href=tab=>"/people/?site="+encodeURIComponent(siteId)+"&tab="+tab+((day||scope?.date)?"&date="+encodeURIComponent(day||scope.date):"");
   function selectSite(id){if(busy||id===siteId)return;setLoading(true);setPendingOnly(false);setShowAttendance(false);setCategory("visitor");setSiteId(id);setDay(null);setData(null);setNote("");request.current=null;rememberSite(id,sites.find(s=>s.id===id)?.name||"");history.replaceState(null,"","/people/?site="+encodeURIComponent(id));}
   function selectDay(d){if(busy||d===day)return;setLoading(true);setPendingOnly(false);setShowAttendance(false);setCategory("visitor");setDay(d);setData(null);setNote("");const q=new URLSearchParams(location.search);if(d)q.set("date",d);else q.delete("date");history.replaceState(null,"","/people/?"+q.toString());}
   async function mutate(rpc,args,message,onSuccess){
@@ -77,7 +78,8 @@ export default function VisitRegister(){
         {scope.can_close&&scope.open_visits>0&&<Notice>Record the missing departures before closing as reviewed, or close as incomplete to retain the gaps.</Notice>}
         {scope.status==="closed"?<p>Closed {siteDateTime(scope.closed_at,scope.timezone)} · {scope.completeness==="reviewed"?"Records reviewed":"Incomplete records retained"}</p>:scope.can_close?<div className="ow-form-row ow-form-inline"><button className="ow-btn" disabled={busy||scope.open_visits>0} onClick={()=>close("reviewed")}>Close reviewed register</button><button className="ow-btn quiet" disabled={busy} onClick={()=>close("incomplete")}>Close as incomplete</button></div>:<p className="ow-muted">Day closing is available after the operating window has ended, or after the date ends if the schedule is unconfirmed.</p>}
       </Section>
-      <Section title="Staff and area activity"><p>Validated staff attendance requires an authorized attendance source. It is not supplied by this register. For aggregate area observations, open <a href={"/analytics/?site="+encodeURIComponent(siteId)}>Insights</a>.</p><button type="button" className="ow-btn quiet" onClick={()=>setShowAttendance(v=>!v)}>{showAttendance?"Hide attendance source":"Manage attendance source"}</button></Section>
+      <Section title="Staff attendance"><p>Validated staff attendance requires an authorized attendance source. It is not supplied by this register.</p><button type="button" className="ow-btn quiet" onClick={()=>setShowAttendance(v=>!v)}>{showAttendance?"Hide attendance source":"Manage attendance source"}</button></Section>
+      <Section title="Area activity" note="Camera observations cannot confirm attendance or unique visitor totals."><a className="ow-link" href={"/analytics/?days=1&site="+encodeURIComponent(siteId)}>Latest completed day in Insights</a></Section>
       {showAttendance&&manager&&<StaffAttendanceRegister key={siteId+":"+scope.date} siteId={siteId} date={scope.date} role={role}/>}
       </>}
     </>}

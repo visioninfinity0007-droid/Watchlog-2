@@ -9,8 +9,8 @@ const FEATURES={visitor_flow:"Visitor flow",vehicle_flow:"Vehicle flow",boundary
 const fresh=()=>({camera:"",feature:"",start:"",end:"",enabled:true,source:"purchase",ref:"",reason:""});
 const localInput=v=>{if(!v)return "";const d=new Date(v);return Number.isFinite(d.getTime())?new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16):"";};
 const pretty=v=>v?new Date(v).toLocaleString():"No end date";
-export default function CameraFeatureWorkspace({tenantId,sites,admin,initialSite,commercial}){
-  const [siteId,setSiteId]=useState(()=>sites.some(s=>s.id===initialSite)?initialSite:sites[0]?.id||"");
+export default function CameraFeatureWorkspace({tenantId,sites,admin,initialSite,onSiteChange,commercial}){
+  const [siteId,setSiteId]=useState(()=>sites.some(s=>s.id===initialSite)?initialSite:"");
   const [data,setData]=useState(null),[error,setError]=useState(""),[note,setNote]=useState(""),[busy,setBusy]=useState(false);
   const [draft,setDraft]=useState(fresh),[reason,setReason]=useState(""),[revision,setRevision]=useState(0);
   const selected=sites.some(s=>s.id===siteId)?siteId:"",scope=data?.site_id===selected&&data?.tenant_id===tenantId?data:null;
@@ -37,7 +37,7 @@ export default function CameraFeatureWorkspace({tenantId,sites,admin,initialSite
   }
   const name=id=>cameras.find(c=>c.id===id)?.name||cameras.find(c=>c.id===id)?.channel||"Camera not in current inventory";
   return <section className={styles.card}><h2>Camera feature authorizations</h2><p className="muted">Record verified commercial approvals. This does not charge a customer or create an invoice.</p>
-    <label className={styles.field}><span>Site</span><select value={selected} disabled={busy} onChange={e=>{setSiteId(e.target.value);setNote("");}}><option value="" disabled>Choose site</option>{sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+    <label className={styles.field}><span>Site</span><select value={selected} disabled={busy} onChange={e=>{setSiteId(e.target.value);onSiteChange?.(e.target.value);setNote("");}}><option value="" disabled>Choose site</option>{sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
     {error&&<div className="err" role="alert">{error}</div>}{note&&<p role="status">{note}</p>}
     <button className="ghost small" disabled={!selected||busy} onClick={()=>setRevision(n=>n+1)}>Refresh inventory</button>
     {!scope?<p className="muted">{selected?"Awaiting verified commercial inventory.":"Choose a customer site."}</p>:<>

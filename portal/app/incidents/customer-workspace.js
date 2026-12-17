@@ -172,6 +172,7 @@ export default function CustomerIncidents(){
     const list=siteResult.data||[];
     setSites(list);setRole(roleResult.error?"viewer":(roleResult.data||"viewer"));
     const requested=new URLSearchParams(location.search).get("site")||selectedSiteId()||list[0]?.id||"";
+    if(new URLSearchParams(location.search).get("site")&&!list.some(x=>String(x.id)===String(requested))){setRows([]);setError("Requested site unavailable. Choose an assigned site.");return}
     const id=list.some(x=>String(x.id)===String(requested))?requested:(list[0]?.id||"");
     setSiteId(id);
     if(!id)return;
@@ -348,7 +349,7 @@ export default function CustomerIncidents(){
 
           {actionable&&<section className={styles.block} aria-label="Management action">
             <h3>Management action</h3>
-            <p>Record the outcome. Every action is kept in the incident lifecycle.</p>
+            <p>Review the site, time and evidence before recording an outcome. Acknowledgment records review. Resolve only after confirming the outcome.</p>
             {canManage?<div className={styles.buttons}>
               {canAcknowledge&&<button type="button" className="ow-btn small" disabled={!!busy} aria-busy={busy==="wl_acknowledge_operations_incident"} onClick={()=>act("wl_acknowledge_operations_incident")}>Acknowledge</button>}
               <button type="button" className={"ow-btn small"+(canAcknowledge?" quiet":"")} disabled={!!busy} aria-busy={busy==="wl_resolve_operations_incident"} onClick={()=>act("wl_resolve_operations_incident")}>Resolve</button>

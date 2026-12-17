@@ -5,6 +5,7 @@ import RichText from "../rich-text";
 import {withSite} from "../site-context";
 import {supabase,say} from "../../lib/supabase";
 import {VisualKpis,VisualBars,VisualPanel} from "../owner/dashboard-visuals";
+import {reportReadiness,setupNeeded} from "./report-readiness.mjs";
 import useReport from "./use-report";
 import SavedPeriod from "./saved-period";
 import {visitReportLines} from "./visit-report-model.mjs";
@@ -336,13 +337,13 @@ function FrozenBusinessReport({snapshot,siteId,measurements,windowData}){
  const c=measurements.coverage,ratio=c?.known===true&&typeof c.coverage_ratio==="number"?c.coverage_ratio:null;
  return <>
   {(actions.length>0||priority.length>0)&&<PriorityActions items={actions} fallback={priority} siteId={siteId} reportId={snapshot.report_id} reportDate={measurements.date}/>}
-  <Section title="Recorded security concerns">{concerns.message&&<p role="status">{concerns.message}</p>}{incidents.length?<InsightCards items={securityCards(incidents)}/>:!concerns.message?<Empty title="No individual concern details saved."/>:null}</Section>
-  {explanation&&<Section title="What could not be verified"><div className="notice warn" role="status"><b>Provisional business intelligence</b>{explanation.map((line,i)=><p key={i}>{line}</p>)}</div></Section>}
-  <Section title="What was observed ? business measurements" note={"Saved report for "+dateLabel(measurements.date)+". Figures describe represented observations, not unique people, attendance or complete site totals."}>
+  <Section id="saved-security" title="Recorded security concerns">{concerns.message&&<p role="status">{concerns.message}</p>}{incidents.length?<InsightCards items={securityCards(incidents)}/>:!concerns.message?<Empty title="No individual concern details saved."/>:null}</Section>
+  {explanation&&<Section title="What could not be verified"><div className="notice warn" role="status"><b>What is still missing</b>{explanation.map((line,i)=><p key={i}>{line}</p>)}</div></Section>}
+  <Section title="Business activity we could verify" note={"Saved report for "+dateLabel(measurements.date)+". Figures describe represented observations, not unique people, attendance or complete site totals."}>
    {measurements.rows.length?<div className="ow-rows">{measurements.rows.map(r=><Row key={r.key} title={r.label} body={r.value+" "+r.unit} meta={[r.denominator+" "+r.denominator_unit]}/>)}</div>:<Empty title="No qualified measurements were available when this report was saved."/>}
   </Section>
   <Section title="Monitoring availability"><p>{ratio===null?"Coverage not verified":Math.round(ratio*10000)/100+"% of "+(c.coverage_basis==="camera_time"?"camera time":"scheduled operating time")+" verified"}. This measures time covered, not completed business observations. Missing time remains unknown.</p><Ledger ratio={ratio}/></Section>
-  <Section title="Saved operating observations" note="Recorded in this report revision; not recomputed from current activity.">{Array.isArray(p.site_insights)&&p.site_insights.length?<InsightCards items={p.site_insights}/>:<Empty title="No operating observations were saved."/>}</Section>
+  <Section title="Saved operating observations" note="From this saved report only.">{Array.isArray(p.site_insights)&&p.site_insights.length?<InsightCards items={p.site_insights}/>:<Empty title="No operating observations were saved."/>}</Section>
   <Section title="Ask WatchLog about this report" note="Questions use this saved report date only."><div className="ow-ask">{[["Explain this report","Explain the saved report for "],["What should I do first?","What priority action is recorded in the saved report for "],["What could WatchLog not verify?","Explain monitoring coverage in the saved report for "]].map(([label,prompt])=><a key={label} href={withSite("/ai/?prompt="+encodeURIComponent(prompt+measurements.date),siteId)}>{label}</a>)}</div></Section>
   <details><summary>More monitoring detail and saved reports</summary><Section title="Saved monitoring detail" note="Original report-window evidence, separate from qualified operating-period coverage."><MonitoringDetail coverage={p.coverage||{}} cameras={p.camera_coverage||[]} restaurant={p.site_type==="restaurant"}/></Section>
   <SavedReportHistory windowData={windowData} siteId={siteId} excludeDate={measurements.date}/></details>
@@ -429,9 +430,9 @@ function ReportRail({r,lead}){
     </RailSection>
     <RailSection label="Report">
       <Stat label="Period" value={r.periodLabel}/>
-      {(r.view==="yesterday")&&<Stat label="Saved report" value={<Status tone={r.snapshot?"verified":"unknown"}>{r.snapshot?"Completed":"Not saved yet"}</Status>}/>}
+      {(r.view==="yesterday")&&<Stat label="Saved report" value={<Status tone={r.snapshot?"verified":"unknown"}>{r.snapshot?"Saved":"Not saved yet"}</Status>}/>}
       {reportDate&&r.view==="yesterday"&&<Stat label={r.isOffice?r.profile.dayNoun.charAt(0).toUpperCase()+r.profile.dayNoun.slice(1):"Service day"} value={shortDate(reportDate)}/>}
-      <a className="ow-rail-link" href={withSite("/reports/delivery/",r.siteId)}><span>Delivery & recipients</span><i>Manage</i></a>
+      <a className="ow-rail-link" href={withSite("/reports/delivery/?view="+encodeURIComponent(r.view)+(reportDate&&r.view==="yesterday"?"&date="+encodeURIComponent(reportDate):""),r.siteId)}><span>Delivery & recipients</span><i>Manage</i></a>
     </RailSection>
     {r.isOffice&&r.siteDay&&(r.view==="daily"||r.view==="yesterday")&&<SiteRailFacts profile={r.profile} label={r.profile.label+" · "+(r.view==="daily"?"today":r.profile.dayNoun)} day={r.siteDay}/>}
     {metrics.length>0&&<RailSection label="Key figures">{metrics.map((m,i)=><Stat key={(m.label||"")+i} label={m.label} note={m.note} value={m.value}/>)}</RailSection>}
@@ -527,6 +528,9 @@ export default function CustomerReports(){
   if(frozen)reportBody=<FrozenBusinessReport snapshot={r.snapshot} siteId={r.siteId} measurements={frozen} windowData={r.reportWindow}/>;
   const frozenUnavailable=r.view==="yesterday"&&requiresFrozenReport(r.snapshot)&&!frozen;
   if(frozenUnavailable)reportBody=<Empty title="Saved report measurements could not be verified.">No figures from another reporting source are substituted.</Empty>;
+  const readiness=r.view==="yesterday"?reportReadiness(r.snapshot,r.siteId,reportDate):null;
+  const setup=!r.error&&setupNeeded(r.site,readiness)&&!r.snapshot?.payload?.incidents?.length&&(!r.snapshot||readiness?.ineligible);
+  const missing=r.view==="yesterday"&&!r.snapshot&&!r.error;
   const frozenOnly=!!frozen||frozenUnavailable;
   const lead=r.isRestaurant||frozenOnly?null:reportLead({...r,siteDay});
   const rr={...r,siteDay,prompt,periodLabel:label};
@@ -535,25 +539,30 @@ export default function CustomerReports(){
   return <OwnerPage active="Reports" email={r.email} siteId={r.siteId}
     kicker={["Reports",periodHint]}
     title={r.site?.name||"Management report"}
-    actions={<a className="ow-btn quiet" href={withSite("/reports/delivery/",r.siteId)}>Delivery & recipients</a>}
-    rail={!r.siteId||r.isRestaurant||r.busy||frozenOnly?null:<ReportRail r={rr} lead={lead}/>}
-    summary={!r.siteId||r.isRestaurant||r.busy||frozenOnly?null:<Summary items={[
+    actions={!setup&&r.siteId&&<a className="ow-btn quiet" href={withSite("/reports/delivery/?view="+encodeURIComponent(r.view)+(reportDate&&r.view==="yesterday"?"&date="+encodeURIComponent(reportDate):""),r.siteId)}>Delivery & recipients</a>}
+    rail={!r.siteId||setup||missing||r.error||r.isRestaurant||r.busy||frozenOnly?null:<ReportRail r={rr} lead={lead}/>}
+    summary={!r.siteId||setup||missing||r.error||r.isRestaurant||r.busy||frozenOnly?null:<Summary items={[
       {value:r.periodLabel||label,label:"Period"},
       {value:summaryCov==null?"Not confirmed":Math.round(summaryCov*100)+"%",label:periodView?"Average monitoring coverage":"Monitoring coverage",muted:summaryCov==null,ledger:summaryCov},
     ]}/>}>
     {r.error&&<Notice tone="bad">{r.error} <button className="ow-btn quiet small" onClick={()=>location.reload()}>Retry report</button></Notice>}
     <div className="ow-tabs" role="tablist" aria-label="Reporting period">{views.map(([k,l])=><button type="button" role="tab" aria-selected={r.view===k} key={k} className="ow-tab" onClick={()=>r.setView(k)}>{l}</button>)}</div>
-    {r.busy?<Loading label="Preparing your report"/>:!r.siteId?r.error?null:<Section title="No sites available"><a href="/setup/">Set up a site</a></Section>:<>
+    {r.busy?<Loading label="Preparing your report"/>:!r.siteId?r.error?null:<Section title="No sites available"><a href="/setup/">Set up a site</a></Section>:setup?<Empty title="Reporting hasn’t started for this site." action={<a className="ow-btn" href={withSite("/setup/",r.siteId)}>Finish site setup</a>}>Connect the installation and confirm camera monitoring before reviewing business results.</Empty>:r.error&&!readiness?null:<>
+      {readiness&&frozenOnly&&<Lead tone={readiness.measured?"info":"unknown"} title={readiness.title}
+        body={readiness.body+" "+readiness.availability}
+        meta={<p>Saved report · {reportDate} · {frozen?.coverage?Math.round(frozen.coverage.coverage_ratio*100)+"% monitoring availability":"Monitoring availability unknown"}. Monitoring alone cannot confirm business activity. Delivery is tracked separately.</p>}
+        action={readiness.security&&frozen?<a className="ow-btn quiet" href="#saved-security">Review security events</a>:<a className="ow-btn quiet" href={withSite("/analytics/studio/",r.siteId)}>Review measurements</a>}/>}
+      {missing&&<Notice>No saved report for {reportDate||"the last completed day"}. Check again after the day closes and the report is prepared.</Notice>}
       <nav className="ow-next" aria-label="Report actions">
         <a href={"/analytics/?site="+encodeURIComponent(r.siteId)}>Business Insights</a>
         {r.view==="yesterday"&&reportDate&&<a href={"/people/?site="+encodeURIComponent(r.siteId)+"&date="+encodeURIComponent(reportDate)}>Daily register · {reportDate}</a>}
       </nav>
       {lead&&<Lead tone={lead.tone} title={lead.title} body={lead.body} meta={lead.meta?<p className="ow-muted" style={{margin:0}}>{lead.meta}</p>:null} action={(r.snapshot?.payload?.action_items?.length||r.snapshot?.payload?.priority_actions?.length)?<a className="ow-btn quiet" href="#recommended-action">Recommended action</a>:null}/>}
-      <VisualKpis items={[
+      {!frozenOnly&&<VisualKpis items={[
         {label:"Reporting period",value:periodHint,note:"Selected report window"},
         {label:frozenOnly?"Monitoring availability":periodView?"Average period coverage":"Report coverage",value:summaryCov==null?null:coverageLabel(summaryCov),note:summaryCov==null?"No confirmed coverage for this window":frozenOnly?"Time covered, not completed business observations":"Coverage in the selected reporting source",tone:"teal"},
         {label:"Saved report",value:r.snapshot?.report_date||null,note:r.snapshot?.report_date?"Stored report date":"No saved report date returned",tone:"amber"}
-      ]}/>
+      ]}/>}
       {(r.view==="week"||r.view==="monthly")&&<SavedPeriod key={r.siteId+":"+r.view} siteId={r.siteId} siteName={r.site?.name} days={r.view==="week"?7:30}/>}
       {reportBody}
       {r.view==="yesterday"&&!frozenUnavailable&&visitReportLines(r.snapshot,r.siteId).length>0&&<Section title="Reception visit register" note="Saved register summary, separate from camera observations."><div className="ow-rows">{visitReportLines(r.snapshot,r.siteId).map((line,i)=><p key={i}>{line}</p>)}</div></Section>}

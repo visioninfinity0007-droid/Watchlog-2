@@ -14,7 +14,7 @@ export default function SiteList({settings}){
   const[result,setResult]=useState("");
 
   async function remove(){
-    if(!target||confirmName!==target.name)return;
+    if(!target||target.id!==settings.siteId||confirmName!==target.name)return;
     const out=await settings.removeSite(target);
     if(!out)return;
     setResult(`${target.name} was removed from WatchLog. Its site connection can no longer connect to this account.`);
@@ -66,13 +66,14 @@ export default function SiteList({settings}){
         {settings.privacyNote&&<div style={{marginTop:10}}><Notice>{settings.privacyNote}</Notice></div>}
       </Section>
 
-      {settings.canManage&&<Section title="Remove this site">
+      {settings.canManage&&<Section title="Permanently remove this site">
         <div className="ow-rows">
           <Row tone="neutral" title={"Remove "+current.name} body="Disconnect WatchLog from this location and remove its cameras, monitoring history, reports, incidents and site chats from this account."
-            action={target?null:<button type="button" className="ow-btn danger small" onClick={()=>{setTarget(current);setConfirmName("");setResult("")}}>Remove site</button>}/>
+            action={target?null:<button type="button" className="ow-btn danger small" onClick={()=>{setTarget(current);setConfirmName("");setResult("")}}>Review permanent removal</button>}/>
         </div>
         {target&&<div className={styles.confirm} role="group" aria-label="Remove site">
           <Notice tone="bad"><span><b>Remove {target.name}?</b> This permanently removes the site from WatchLog and disconnects the existing WatchLog site connection. It will no longer be able to connect to this account.</span></Notice>
+          <p>This can also remove unused connection codes, visit records, goals, scheduled work, service proposals and site-level authorizations. Check retention requirements, billing and any outstanding work before continuing. For a temporary outage or replacement computer, cancel and use Setup &amp; Support.</p>
           <label className="ow-field">Type {target.name} to confirm
             <input value={confirmName} onChange={e=>setConfirmName(e.target.value)}/>
           </label>

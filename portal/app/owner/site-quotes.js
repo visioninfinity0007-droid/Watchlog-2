@@ -89,9 +89,10 @@ export default function SiteQuotes({siteId,tenantId=null,role,commercial=null,on
    setData(old=>({...old,quotes:old.quotes.map(x=>x.id===q.id?{...x,fulfillment:r.data}:x)}));setNote("Proposal feature authorization cancelled.");onFulfilled?.();
   }catch{setError("Cancellation could not be confirmed.");}finally{setBusy(false);}
  }
- return <Section title="Service proposals" note="Monthly service scope and individually approved rates. Tax, setup and hardware are not included. These proposals do not change payment or access." action={<button className="ow-btn quiet small" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Refresh proposals</button>}>
+ return <Section id="service-proposals" title="Service proposals" note="Monthly service scope and individually approved rates. Tax, setup and hardware are not included. These proposals do not change payment or access." action={<button className="ow-btn quiet small" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Refresh proposals</button>}>
   {error&&<Notice tone="bad">{error}</Notice>}{note&&<Notice>{note}</Notice>}
   {!scope?<p>Awaiting verified proposals.</p>:<>
+   <p>Check the location, camera count and monthly cost before accepting. Acceptance records agreement to the proposal. Service authorization, activation, measured results and payment each need their own confirmation.</p>
    {!scope.quotes.length&&<p>No service proposals recorded for this site.</p>}
    {scope.quotes.map(q=><details key={q.id} style={{borderBottom:"1px solid var(--ow-line)",padding:"12px 0"}} open={q.state==="offered"||q.state==="accepted"}><summary><strong>{money(q.monthly_minor)} / month</strong> · {labels[q.state]||"Status unavailable"} · {q.camera_ids?.length||0} cameras</summary>
     <p>Valid until {new Date(q.expires_at).toLocaleString()} · Base service {money(q.base_rate_minor)} per camera / month</p>

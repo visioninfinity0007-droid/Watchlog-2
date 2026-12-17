@@ -636,6 +636,13 @@ async function installFixture(page, overrides = {}, discovery) {
     if (url.pathname.startsWith("/rest/v1/rpc/")) {
       const name = rpcName(url);
       if(discovery&&req.method()==="POST"){
+        if((discovery.mode==="loading-list"&&name==="wl_platform_tenants")||(discovery.mode==="loading-setup"&&name==="wl_sites")){
+          await discovery.gate;
+          if(discovery.mode==="loading-list"&&!discovery.retried){
+            discovery.retried=true;
+            await route.fulfill({status:500,contentType:"application/json",headers:{"access-control-allow-origin":"*"},body:JSON.stringify({message:"Unavailable"})});return;
+          }
+        }
         if(name==="wl_platform_overview")discovery.fallback++;
         if(name==="wl_sites"){
           discovery.calls++;
@@ -872,7 +879,29 @@ const siteTypeRoutes = (type, home, dayNoun, week = "A period comparison is not 
 const warehouseRoutes = siteTypeRoutes("warehouse", "Loading-dock peak", "working day", "Area activity vs the previous period");
 const factoryRoutes = siteTypeRoutes("factory", "Production-area peak", "shift day");
 const retailRoutes = siteTypeRoutes("retail", "Checkout-area peak", "trading day");
+const dayKey=reportSnapshot.report_date;
+const gapSnapshot={
+  ...reportSnapshot, site_id:SITE_ID, payload:{
+    meta:{site_id:SITE_ID,date:dayKey},incidents:reportSnapshot.payload.incidents,
+    business_measurements:{schema:"business-measurements-v1",site_id:SITE_ID,date:dayKey,measurements:[],
+      coverage:{known:true,coverage_basis:"wall_time",coverage_ratio:0.99}},
+    review_completeness:{schema:"review-completeness-v1",status:"provisional",expected_hours:11,saved_hours:0,qualified_hours:0,expected_quarter_hours:44,complete_quarter_hours:0}
+  }
+};
 const scenarios = [
+  {name:"setup-delay",overrides:{},routes:[{slug:"loading-setup",path:`/setup/?site=${SITE_ID}`,ready:"Set up Harbour Branch with WatchLog",forbid:["Set up your first site","Add a site first"]}]},
+  {name:"directory-delay",overrides:{wl_platform_me:{role:"platform_admin"},wl_platform_management_overview:{sites:[],finance:null},wl_platform_tenants:{total:0,items:[]}},routes:[{slug:"loading-list",path:"/admin/tenants/",ready:"No customers match these filters."}]},
+  {name:"readiness",overrides:{wl_my_report_snapshot:gapSnapshot},routes:[
+    {slug:"report-gap",path:`/reports/?site=${SITE_ID}&view=yesterday&date=${dayKey}`,ready:"Business results unavailable for",expect:["No operating observations were saved.","99% monitoring availability","0 of 44"],forbid:["0 fully qualify","complete offered observations"]},
+    {slug:"home-gap",path:`/home/?site=${SITE_ID}`,ready:"Latest saved report ·",expect:["Business results unavailable for","Open saved report"]}
+  ]},
+  {name:"setup-required",overrides:{wl_sites:[{...sites[1],agents:0,setup_state:"awaiting_agent"}],wl_my_report_snapshot:null},routes:[
+    {slug:"report-setup",path:`/reports/?site=${SITE_2_ID}&view=yesterday`,ready:"Finish site setup",forbid:["Ask WatchLog about this report"]}
+  ]},
+  {name:"customer-context",overrides:{wl_platform_me:{role:"platform_admin"},wl_platform_management_overview:{sites:[],finance:null},
+    wl_platform_tenants:{items:[],total:0},wl_platform_tenant:{tenant:{id:TENANT_ID,name:"QA account"},sites,members:[]}
+  },routes:[{slug:"site-scope",path:`/admin/tenants/?tenant=${TENANT_ID}&site=${SITE_ID}&tab=sites`,ready:"Connect a site computer"}]},
+
   { name:"site-timeout", overrides:{}, routes:[{slug:"timeout",path:"/home/",ready:"WatchLog could not load your sites.",forbid:["Set up your first site"]}] },
   { name:"site-empty", overrides:{wl_sites:[]}, routes:[{slug:"empty",path:"/home/",ready:"Set up your first site",forbid:["Retry overview"]}] },
   { name:"admin-health", overrides:{wl_platform_me:{role:"platform_admin"},wl_platform_management_overview:{sites:[],finance:null}}, routes:[{slug:"admin-health",path:"/admin/",ready:"Customer health",expect:["No established sites yet."]}] },
@@ -916,6 +945,15 @@ try {
     for (const route of scenario.routes) {
       const target = BASE + route.path;
       await page.goto(target, { waitUntil: "domcontentloaded" });
+      if(["loading-list","loading-setup"].includes(route.slug)){
+        const dir=route.slug==="loading-list";
+        try{
+          await page.getByText(dir?"Loading customers…":"Checking your site setup…").first().waitFor({timeout:10000});
+          const pending=await page.locator("main").innerText();
+          if(/No customers match|0 customers|Add a site first|Set up your first site/.test(pending))throw Error("False empty state during discovery");
+        }finally{release()}
+        if(dir)await page.getByRole("button",{name:"Retry customer list"}).click({timeout:8000});
+      }
       if(route.slug==="timeout"){
         try{await page.getByText("Loading your sites…",{exact:true}).first().waitFor({timeout:10000})}
         finally{release()}
@@ -955,6 +993,24 @@ try {
         if(discovery.fallback)pageErrors.push("Unexpected platform fallback");
       }
       if(["timeout","empty"].includes(route.slug)&&discovery.calls!==1)pageErrors.push("Expected one site request, saw "+discovery.calls);
+      if(route.slug==="site-scope"){
+        await page.locator("form select").first().selectOption(SITE_2_ID,{timeout:5000});
+        await page.getByRole("tab",{name:"Reports",exact:true}).click({timeout:5000});
+        const checkSite=async()=>{
+          const q=new URL(page.url()).searchParams;
+          if(q.get("site")!==SITE_2_ID||q.get("tenant")!==TENANT_ID)throw Error("Lost Customer 360 context");
+          const picker=page.getByLabel("Selected site for QA account");
+          await picker.waitFor({timeout:5000});
+          if(await picker.inputValue()!==SITE_2_ID)throw Error("Customer context reset");
+          const active=page.locator("main select").last();
+          if(await active.inputValue()!==SITE_2_ID)throw Error("Workspace context reset");
+        };
+        await checkSite();
+        await page.reload({waitUntil:"domcontentloaded"});
+        await checkSite();
+      }
+      if(route.slug==="report-setup"&&!((await page.getByText("Finish site setup",{exact:true}).getAttribute("href"))||"").includes(SITE_2_ID))throw Error("Setup target lost site");
+      if(route.slug==="home-gap"&&!((await page.getByText("Open saved report",{exact:true}).first().getAttribute("href"))||"").includes(dayKey))throw Error("Report target lost date");
       // Truth guard: a page must never claim no unverified period while also reporting unverified time.
       const bodyText = await page.locator("body").innerText();
       // An unverified AMOUNT ("58 min / 1h 05m / 4% of today could not be verified"), not the section heading.

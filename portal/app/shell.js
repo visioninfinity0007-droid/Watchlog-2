@@ -3,7 +3,7 @@ import {useEffect,useMemo,useState} from "react";
 import Mark from "./mark";
 import {PortalIcon} from "./icons";
 import {supabase} from "../lib/supabase";
-import {rememberSite,selectedSiteId,selectedSiteName,withSite} from "./site-context";
+import {siteDestination,rememberSite,selectedSiteId,selectedSiteName,withSite} from "./site-context";
 import {MAIN_TABS,MORE_TABS,MORE_ACTIVE,ACTIVE_ROUTE} from "./nav-config";
 
 function allowedSite(list,id){return Boolean(id)&&list.some(s=>String(s.id)===String(id))}
@@ -109,7 +109,7 @@ export function Nav({active,email,right,discovery,currentSiteId=""}){
       <div className="ow-nav-sites">
         {!navReady||discovery?.pending?<div className="ow-nav-skel" aria-hidden="true"/>:(discovery?.failed??navError)?<button type="button" className="ow-btn quiet" onClick={()=>location.reload()}>Retry loading sites</button>:sites.length?sites.map(s=>{
           const[label,state]=siteState(s);
-          return <a key={s.id} href={withSite(route,s.id)} onClick={()=>choose(s.id,s.name)} aria-current={s.id===siteId?"true":undefined} className={"ow-nav-site"+(s.id===siteId?" active":"")}>
+          return <a key={s.id} href={withSite(route,s.id)} onClick={event=>{if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;event.preventDefault();choose(s.id,s.name);location.assign(siteDestination(route,s.id,location.search))}} aria-current={s.id===siteId?"true":undefined} className={"ow-nav-site"+(s.id===siteId?" active":"")}>
             <i className={"ow-dot "+state} aria-hidden="true"/>
             <span><b>{s.name}</b><small>{label}</small></span>
           </a>;
