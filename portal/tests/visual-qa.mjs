@@ -658,6 +658,13 @@ async function installFixture(page, overrides = {}, discovery) {
       let data = Object.prototype.hasOwnProperty.call(fixture, name) ? fixture[name] : null;
       if(discovery&&req.method()==="POST"){
         if(["views-denied","health-denied","control-denied"].includes(discovery.mode)&&["wl_ai_context","wl_my_site_recorders","wl_my_site_diagnosis","wl_camera_config_snapshot","wl_request_config_snapshot"].includes(name))discovery.unscoped=true;
+        if(discovery.mode==="camera-first"){
+          if(name==="wl_onboarding_advance")discovery.advanced=true;
+          if(name==="wl_ai_setup_camera"){
+            const args=req.postDataJSON();
+            data={ok:true,camera:{id:args.p_camera_id,name:args.p_name,purpose:"wrong",monitor:args.p_monitor}};
+          }
+        }
         if(discovery.mode==="camera-edit"){
           if(name==="wl_onboarding_advance")discovery.advanced=true;
           if(name==="wl_ai_setup_camera"){
@@ -684,6 +691,27 @@ async function installFixture(page, overrides = {}, discovery) {
           {id:"wrong",tenant_id:SITE_ID,site_id:SITE_2_ID,hostname:"Other customer",bound_recorders:2},
           {id:"old",tenant_id:TENANT_ID,site_id:SITE_ID,hostname:"Other location",bound_recorders:1},
           {id:"valid",tenant_id:TENANT_ID,site_id:SITE_2_ID,hostname:"Dock computer",bound_recorders:1,connected:true}]};
+      }
+      if(discovery?.mode==="setup-code"&&req.method()==="POST"){
+        if(name==="wl_issue_code"){
+          if(req.postDataJSON().p_site_id!==SITE_ID)throw Error("Incorrect site");
+          discovery.issued=(discovery.issued||0)+1;
+          data={code:"WL-1111-2222"};
+        }
+        if(name==="wl_sites"){
+          discovery.checked=(discovery.checked||0)+(discovery.issued?1:0);
+          data=[{...sites[0],has_open_code:Boolean(discovery.issued),open_code:!discovery.issued?null:discovery.checked===1?"WL-AAAA-BBBB":"WL-1111-2222"},{...sites[1],open_code:"WL-CCCC-DDDD"}];
+        }
+      }
+      if(discovery?.mode==="create-verify"&&req.method()==="POST"){
+        if(name==="wl_platform_setup_customer"){
+          discovery.creates=(discovery.creates||0)+1;
+          data={tenant_id:TENANT_ID,site_id:SITE_ID,code:"WL-AAAA-BBBB",expires_at:"2032-01-01T00:00:00Z"};
+        }
+        if(name==="wl_platform_tenant"){
+          discovery.reads=(discovery.reads||0)+1;
+          data={tenant:{id:TENANT_ID,name:"Example business"},sites:[{id:SITE_ID,name:"Main site",timezone:"Asia/Karachi"}],members:[{role:"owner",email:discovery.reads===1?"other@example.test":"owner@example.test"}]};
+        }
       }
       if(discovery?.mode==="same-site-name"&&req.method()==="POST"){
         if(name==="wl_add_site"){discovery.added=true;data={site_id:SITE_2_ID}}
@@ -942,7 +970,13 @@ const peopleOps={wl_my_people_settings:{site_id:SITE_ID,enabled:true},wl_my_peop
 const accountPlan={wl_trial_status:{status:"active",plan:"standard"},wl_billing_plans:[{plan:"example",amount_minor:100,currency:"PKR",interval:"month",is_draft:true}],wl_entitlement:{reporting_enabled:true},wl_billing_overview:{plan:"standard",transactions:[],subscription:{cancel_at_period_end:true,current_period_end:"2030-02-01T00:00:00Z"}},wl_customer_documents:{invoices:[],contracts:[]}};
 const cameraAccount={...accountView,wl_platform_tenant:{tenant:{id:TENANT_ID,name:"QA account"},sites,members:[]},wl_platform_camera_features:{tenant_id:TENANT_ID,site_id:SITE_ID,managed:true,cameras:[{id:"door",name:"Entry camera",channel:2,configured:true}],features:[],unreconciled:[]}};
 const approvalPath="/admin/tenants/?tenant="+TENANT_ID+"&site="+SITE_ID+"&tab=billing&billing=features&camera=";
+const awaitingComputer={...context,connectivity:{agent_online:false},business_context:{captured:true},onboarding:{steps:[]}};
 const scenarios = [
+  {name:"camera-first",overrides:{wl_ai_context:{...context,business_context:{captured:true},onboarding:{steps:[]},cameras:[{id:"c1",channel:1,name:"Door",monitor:true,purpose:"general"}]}},routes:[{slug:"camera-first",path:`/setup/?site=${SITE_ID}`,ready:"Save cameras"}]},
+  {name:"setup-code",overrides:{wl_ai_context:awaitingComputer},routes:[{slug:"setup-code",path:`/setup/?site=${SITE_ID}`,ready:"Create setup code"}]},
+  {name:"setup-code-viewer",overrides:{wl_ai_context:awaitingComputer,wl_my_role:"viewer",wl_sites:[{...sites[0],open_code:"WL-AAAA-BBBB"}]},routes:[{slug:"setup-code-viewer",path:`/setup/?site=${SITE_ID}`,ready:"Ask an account owner or admin",forbid:["WL-AAAA-BBBB","Copy code","Create setup code"]}]},
+  {name:"create-verify",overrides:accountView,routes:[{slug:"create-verify",path:"/admin/tenants/",ready:"New customer"}]},
+  {name:"support-directory",overrides:{...accountView,wl_platform_me:{role:"platform_support"}},routes:[{slug:"support-directory",path:"/admin/tenants/",ready:"No customers match these filters",forbid:["Add customer","Create customer & issue code"]}]},
   {name:"camera-scope",overrides:cameraAccount,routes:[{slug:"camera-scope",path:approvalPath+"door",ready:"No recorded approvals for this camera.",forbid:["Entry camera","Read-only review","Enroll site","Record or change authorization"]}]},
   {name:"camera-denied",overrides:cameraAccount,routes:[{slug:"camera-denied",path:approvalPath+"unknown",ready:"This camera could not be verified",forbid:["Entry camera","Enroll site","Record or change authorization"]}]},
   {name:"equipment-role",overrides:{...cameraAccount,wl_platform_me:{role:"platform_support"}},routes:[{slug:"equipment-role",path:"/admin/tenants/?tenant="+TENANT_ID+"&site="+SITE_ID+"&tab=sites",ready:"Only platform administrators and owners can inspect equipment",forbid:["Issue enrollment code","Review computers","Refresh site checks"]}]},
@@ -1117,6 +1151,11 @@ try {
       if(["health-denied","health-mismatch"].includes(route.slug)&&await page.locator('section[aria-label="Needs attention"]').count())throw Error("Health panel shown without authorized site");
       if(discovery.unscoped)throw Error("Unassigned site triggered a camera request");
       if(route.slug==="camera-view"&&await page.locator("input[aria-label*='Name for camera']:enabled").count())throw Error("Viewer can edit cameras");
+      if(route.slug==="camera-first"){
+        await page.getByRole("button",{name:"Save cameras"}).click();
+        await page.getByText("0 of 1 camera updates confirmed",{exact:false}).waitFor({timeout:5000});
+        if(discovery.advanced)throw Error("Unverified camera mapping advanced setup");
+      }
       if(route.slug==="camera-edit"){
         const save=page.getByRole("button",{name:"Save cameras"});
         if(!await save.isDisabled())throw Error("Unchanged cameras can be submitted");
@@ -1199,6 +1238,33 @@ try {
         if(back.searchParams.get("site")!==SITE_ID||back.searchParams.get("tenant")!==TENANT_ID||back.searchParams.get("tab")!=="sites")throw Error("Lost return site");
         await page.getByLabel("Selected site for QA account").selectOption(SITE_2_ID,{timeout:5000});
         if(new URL(page.url()).searchParams.has("camera")||await page.getByText("Read-only review.",{exact:false}).count())throw Error("Stale camera after switching site");
+      }
+      if(route.slug==="setup-code"){
+        await page.getByRole("button",{name:"Create setup code"}).click();
+        await page.getByText("The active code changed.",{exact:false}).waitFor({timeout:5000});
+        if(await page.getByText(/WL-(AAAA|CCCC)/).count())throw Error("Unconfirmed or unrelated code exposed");
+        await page.getByRole("button",{name:"Check active code"}).click();
+        await page.getByText("WL-1111-2222",{exact:true}).waitFor({timeout:5000});
+        if(discovery.issued!==1)throw Error("Retry issued another code");
+      }
+      if(route.slug==="create-verify"){
+        await page.getByRole("button",{name:"Add customer",exact:true}).click();
+        const modal=page.getByRole("dialog");
+        await modal.getByLabel("Verified owner email").fill("owner@example.test");
+        await modal.getByLabel("Company name").fill("Example business");
+        await modal.getByLabel("Reason for creating account").fill("Hosted fixture");
+        page.once("dialog",dialog=>dialog.accept());
+        await modal.getByRole("button",{name:"Create customer & issue code"}).click();
+        const retry=modal.getByRole("button",{name:"Recheck owner and site"});
+        await retry.waitFor({timeout:5000});
+        if(await modal.getByText("WL-AAAA-BBBB").count())throw Error("Code visible before confirmation");
+        await retry.click();
+        await modal.getByText("Owner and site verified",{exact:false}).waitFor({timeout:5000});
+        const link=await modal.getByRole("link").getAttribute("href");
+        if(discovery.creates!==1||link!=="/admin/tenants/?tenant="+TENANT_ID+"&site="+SITE_ID+"&tab=sites")throw Error("Creation repeated or wrong site");
+        await modal.getByText("WL-AAAA-BBBB").waitFor();
+        await modal.getByText("Hide code and close").click();
+        if(await page.getByText("WL-AAAA-BBBB").count())throw Error("Code remained after close");
       }
       if(route.slug==="site-scope"){
         await page.getByText("Finish connecting the site computer",{exact:true}).waitFor({timeout:5000});
