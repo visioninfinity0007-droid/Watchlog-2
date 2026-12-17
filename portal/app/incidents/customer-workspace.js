@@ -148,18 +148,28 @@ export default function CustomerIncidents(){
   const[views,setViews]=useState({});
   const[moment,setMoment]=useState(null);
   const rowRevision=useRef(0);
+  const [returnFilter,setReturnFilter]=useState("");
+  const [missing,setMissing]=useState(false);
+  function selectIncident(row){
+    if(busy)return;
+    setMissing(false);setMoment(null);setError("");setNote("");
+    if(row.id!==selected?.id){setDetail(null);setReview(null);setSelected(row)}
+    const q=new URLSearchParams(location.search);
+    q.set("site",siteId);q.set("incident",row.id);q.delete("moment");
+    history.replaceState(null,"","/incidents/?"+q.toString());showDetail();
+  }
 
-  const loadRows=useCallback(async(id,windowDays,keepId=null)=>{
+  const loadRows=useCallback(async(id,windowDays,keepId=null,exact=false)=>{
     if(!id)return null;
-    const revision=++rowRevision.current;
+    const revision=++rowRevision.current;setViews({});setImages({});
     setRows(null);setSelected(null);setDetail(null);setReview(null);setError("");
-    const r=await supabase().rpc("wl_operations_incidents_v2",{p_site_id:id,p_days:windowDays,p_review_status:null});
+    const r=await Promise.resolve(supabase().rpc("wl_operations_incidents_v2",{p_site_id:id,p_days:windowDays,p_review_status:null})).catch(error=>({error}));
     if(revision!==rowRevision.current)return null;
-    if(r.error||!Array.isArray(r.data)){setError(r.error?say(r.error):"Security information could not be confirmed.");setRows([]);return null}
+    if(r.error||!Array.isArray(r.data)||r.data.some(x=>!x?.id||x.site_id!==id)){setError(r.error?say(r.error):"Security information could not be confirmed.");setRows([]);return null}
     const list=r.data;
     setRows(list);
     const kept=keepId&&list.find(x=>String(x.id)===String(keepId));
-    const next=kept||list.find(needsReview)||list[0]||null;
+    const next=kept||(exact?null:list.find(needsReview)||list[0]||null);
     setSelected(next);
     return kept||null;
   },[]);
@@ -168,54 +178,69 @@ export default function CustomerIncidents(){
     const g=await requireTenant();if(!g)return;
     setEmail(g.session.user.email||"");
     const [siteResult,roleResult]=await Promise.all([supabase().rpc("wl_sites"),supabase().rpc("wl_my_role")]);
-    if(siteResult.error){setError(say(siteResult.error));return}
+    if(siteResult.error||!Array.isArray(siteResult.data)){setRows([]);setError(siteResult.error?say(siteResult.error):"Site information could not be confirmed.");return}
     const list=siteResult.data||[];
     setSites(list);setRole(roleResult.error?"viewer":(roleResult.data||"viewer"));
     const requested=new URLSearchParams(location.search).get("site")||selectedSiteId()||list[0]?.id||"";
     if(new URLSearchParams(location.search).get("site")&&!list.some(x=>String(x.id)===String(requested))){setRows([]);setError("Requested site unavailable. Choose an assigned site.");return}
     const id=list.some(x=>String(x.id)===String(requested))?requested:(list[0]?.id||"");
     setSiteId(id);
-    if(!id)return;
+    if(!id){setRows([]);setError("No site is available for incident review.");return}
     rememberSite(id,list.find(x=>String(x.id)===String(id))?.name||"");
     const q=new URLSearchParams(location.search);
-    let want=q.get("incident");
+    const attention=q.get("attention");
+    if(["all","security","monitoring","reports","staff"].includes(attention))setReturnFilter(attention);
+    const initial=++rowRevision.current;
+    let want=q.get("incident"),standalone=false;
     const momentId=q.get("moment");
     if(!want&&momentId){
       const m=await supabase().rpc("wl_my_moment_detail",{p_moment_id:Number(momentId)});
-      if(!m.error&&m.data){if(m.data.incident_id)want=String(m.data.incident_id);else setMoment(m.data)}
+      if(initial!==rowRevision.current)return;
+      if(!m.error&&m.data?.site_id===id&&String(m.data.id)===momentId){if(m.data.incident_id)want=String(m.data.incident_id);else{standalone=true;setMoment(m.data)}}
     }
-    let found=await loadRows(id,days,want);
-    if(want&&!found&&days<30){setDays(30);found=await loadRows(id,30,want)}
-    if(want||momentId)setTimeout(()=>{document.querySelector("[aria-pressed=true]")?.scrollIntoView({block:"nearest"});showDetail()},300);
-  })()},[loadRows]); // eslint-disable-line react-hooks/exhaustive-deps
+    const linked=!!(want||momentId),requestedDays=Number(q.get("days")),period=linked?30:[1,7,30].includes(requestedDays)?requestedDays:days;
+    setDays(period);
+    const found=await loadRows(id,period,want,linked);
+    if(initial+1!==rowRevision.current)return;
+    if(linked&&!found&&!standalone)setMissing(true);
+    if(found||standalone)setTimeout(()=>{if(initial+1!==rowRevision.current)return;document.querySelector("[aria-pressed=true]")?.scrollIntoView({block:"nearest"});showDetail()},300);
+  })().catch(()=>{setRows([]);setError("Incident details could not be confirmed. Try again.")});return()=>{rowRevision.current++}},[loadRows]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(()=>{setDetail(null);if(!selected?.id)return;let live=true;(async()=>{
     const r=await supabase().rpc("wl_operations_incident_detail",{p_incident_id:selected.id});
     if(!live)return;
     if(r.error){setError(say(r.error));return}
-    setDetail(r.data||null);
-  })();return()=>{live=false}},[selected?.id]);
+    if(r.data?.incident?.site_id!==siteId||String(r.data.incident.id)!==String(selected.id)){setError("Incident details could not be confirmed for this site.");return}
+    setDetail(r.data);
+  })();return()=>{live=false}},[selected?.id,siteId]);
 
   async function loadView(m){
     if(!m?.id||views[m.id])return;
+    const revision=rowRevision.current;
     setViews(v=>({...v,[m.id]:"loading"}));
     const r=await supabase().rpc("wl_my_moment_view",{p_moment_id:m.id});
+    if(revision!==rowRevision.current)return;
     setViews(v=>({...v,[m.id]:r.data?.image_b64?"data:"+(r.data.content_type||"image/jpeg")+";base64,"+r.data.image_b64:"none"}));
   }
   useEffect(()=>{if(!selected?.id){setReview(null);return}let live=true;(async()=>{
     setReview(null);
     const r=await supabase().rpc("wl_my_incident_review",{p_incident_id:selected.id});
     if(!live)return;
-    const data=r.error?null:r.data;
+    const data=r.error||String(r.data?.incident_id)!==String(selected.id)?null:r.data;
     setReview(data);
     const first=(data?.moments||[]).find(m=>m.has_view);
     if(first)loadView(first);
   })();return()=>{live=false}},[selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(()=>{if(moment?.has_view)loadView(moment)},[moment?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function changeDays(value){setDays(value);await loadRows(siteId,value,selected?.id)}
+  async function changeDays(value){
+    if(!siteId)return;
+    const q=new URLSearchParams(location.search);q.delete("moment");q.delete("incident");q.set("days",value);
+    history.replaceState(null,"","/incidents/?"+q.toString());
+    setMissing(false);setMoment(null);setDays(value);setNote("");await loadRows(siteId,value,selected?.id)
+  }
   async function chooseSite(id){
-    setSiteId(id);setDetail(null);setImages({});setMoment(null);setReview(null);setViews({});setNote("");
+    setMissing(false);setReturnFilter("");setSiteId(id);setDetail(null);setImages({});setMoment(null);setReview(null);setViews({});setNote("");
     const row=sites.find(x=>String(x.id)===String(id));
     rememberSite(id,row?.name||"");
     history.replaceState(null,"","/incidents/?site="+encodeURIComponent(id));
@@ -226,7 +251,9 @@ export default function CustomerIncidents(){
     if(!selected?.id||!["owner","admin"].includes(role))return;
     setBusy(fn);setError("");setNote("");
     const args=reason===undefined?{p_id:selected.id}:{p_id:selected.id,p_reason:reason};
-    const r=await supabase().rpc(fn,args);
+    const revision=rowRevision.current;
+    const r=await Promise.resolve(supabase().rpc(fn,args)).catch(error=>({error}));
+    if(revision!==rowRevision.current){setBusy("");return}
     setBusy("");
     if(r.error){setError(say(r.error));return}
     setNote(fn.includes("acknowledge")?"Incident acknowledged.":fn.includes("dismiss")?"Incident dismissed.":"Incident resolved.");
@@ -235,8 +262,10 @@ export default function CustomerIncidents(){
 
   async function viewStill(row){
     setBusy("still:"+row.id);setNote("");
+    const revision=rowRevision.current;
     const r=await supabase().rpc("wl_operations_incident_still_image",{p_still_id:row.id});
     setBusy("");
+    if(revision!==rowRevision.current)return;
     if(r.error){setError(say(r.error));return}
     if(r.data?.image_b64)setImages(current=>({...current,[row.id]:"data:"+(r.data.content_type||"image/jpeg")+";base64,"+r.data.image_b64}));
     else setNote("This camera view is no longer available.");
@@ -244,11 +273,13 @@ export default function CustomerIncidents(){
 
   async function downloadClip(clip){
     if(!clip?.request_id||clip.status!=="ready")return;
+    const revision=rowRevision.current;
     setBusy("clip:"+clip.request_id);setNote("Preparing evidence footage…");
     try{
       const parts=[];
       for(let seq=0;seq<Number(clip.chunks||0);seq++){
         const r=await supabase().rpc("wl_incident_clip_chunk",{p_request_id:clip.request_id,p_sequence_no:seq});
+        if(revision!==rowRevision.current)return;
         if(r.error||!r.data?.data_b64)throw new Error("Footage data is incomplete.");
         parts.push(decodeB64(r.data.data_b64));
       }
@@ -256,12 +287,13 @@ export default function CustomerIncidents(){
       const blob=new Blob(parts,{type:clip.content_type||"application/octet-stream"});
       if(Number(clip.bytes||0)>0&&blob.size!==Number(clip.bytes))throw new Error("Footage size check failed.");
       if(!clip.sha256||await digestHex(blob)!==clip.sha256)throw new Error("Footage integrity check failed.");
+      if(revision!==rowRevision.current)return;
       const url=URL.createObjectURL(blob),a=document.createElement("a");
       a.href=url;a.download="WatchLog-incident-"+selected.id+"."+(clip.file_extension||"dav");
       document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
       setNote("Evidence footage downloaded. The temporary WatchLog copy expires automatically.");
     }catch{
-      setNote("WatchLog could not prepare this footage download. Request it again if needed.");
+      if(revision===rowRevision.current)setNote("WatchLog could not prepare this footage download. Request it again if needed.");
     }finally{setBusy("")}
   }
 
@@ -285,7 +317,7 @@ export default function CustomerIncidents(){
 
   function item(r,done){
     const isSel=selected?.id===r.id;
-    return <button type="button" key={r.id} className={styles.item+(done?" "+styles.done:"")} aria-pressed={isSel} onClick={()=>{setSelected(r);showDetail()}}>
+    return <button type="button" key={r.id} className={styles.item+(done?" "+styles.done:"")} aria-pressed={isSel} onClick={()=>selectIncident(r)}>
       <i className={styles.tick+" "+(styles[needsReview(r)?severityTone(r.severity):"unknown"]||"")} aria-hidden="true"/>
       <span className={styles.itemMain}>
         <span className={styles.itemTitle}>{done?closedTitle(r):incidentTitle(r.incident_type)}</span>
@@ -313,10 +345,12 @@ export default function CustomerIncidents(){
       <SiteSelect sites={sites} value={siteId} onChange={chooseSite}/>
       <select aria-label="Review period" value={days} onChange={e=>changeDays(Number(e.target.value))}><option value={1}>24 hours</option><option value={7}>7 days</option><option value={30}>30 days</option></select>
     </>}>
-    {error&&<Notice tone="bad">{error}</Notice>}
+    {returnFilter&&siteId&&<a className="ow-btn quiet small" href={withSite("/notifications/?filter="+returnFilter,siteId)}>Return to alerts</a>}
+    {missing&&!error&&<Notice>The requested item was not found for this site in the last 30 days. Choose another incident from the list.</Notice>}
+    {error&&<Notice tone="bad">{error} <button type="button" className="ow-btn quiet small" onClick={()=>location.reload()}>Retry incident review</button></Notice>}
     {note&&<Notice>{note}</Notice>}
     <CustomerTicketStatus key={siteId} siteId={siteId}/>
-    {rows===null?<Loading label="Checking recent incidents"/>:rows.length===0&&error?<Empty title="Security information is unavailable.">Check monitoring coverage and try again.</Empty>:rows.length===0?<Empty title={"No incidents listed in the "+periodLabel+"."} action={<a className="ow-btn quiet small" href={withSite("/site-health/",siteId)}>Check monitoring coverage</a>}>Check monitoring coverage before treating this as a complete security picture.</Empty>:<>
+    {rows===null?<Loading label="Checking recent incidents"/>:rows.length===0&&error?<Empty title="Security information is unavailable.">Check monitoring coverage and try again.</Empty> :rows.length===0&&!moment?<Empty title={"No incidents listed in the "+periodLabel+"."} action={<a className="ow-btn quiet small" href={withSite("/site-health/",siteId)}>Check monitoring coverage</a>}>Check monitoring coverage before treating this as a complete security picture.</Empty>:<>
       {lead&&<Lead tone={lead.tone} title={lead.title} body={lead.body}/>}
       <section className={styles.layout}>
         <div className={styles.queue}>

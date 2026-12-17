@@ -643,6 +643,7 @@ async function installFixture(page, overrides = {}, discovery) {
             await route.fulfill({status:500,contentType:"application/json",headers:{"access-control-allow-origin":"*"},body:JSON.stringify({message:"Unavailable"})});return;
           }
         }
+        if(["wl_notification_mark_read","wl_operations_incident_detail","wl_my_incident_review","wl_my_moment_view"].includes(name))discovery.followup=true;
         if(name==="wl_platform_overview")discovery.fallback++;
         if(name==="wl_sites"){
           discovery.calls++;
@@ -906,6 +907,12 @@ const gapSnapshot={
 };
 const setupSteps=["map_cameras","recommendation","approval"].map(key=>({key,done:true}));
 const scenarios = [
+  {name:"missing-incident",overrides:{wl_operations_incidents_v2:[{id:101,site_id:SITE_ID,camera:"Entrance",incident_type:"after_hours",review_status:"open",severity:"warning",started_at:"2026-10-01T06:55:00Z"}]},
+    routes:[{slug:"missing-incident",path:`/incidents/?site=${SITE_ID}&incident=999&attention=security`,ready:"The requested item was not found",expect:["Return to alerts","Select an incident to review it."]}]},
+  {name:"wrong-moment",overrides:{wl_my_moment_detail:{id:22,site_id:SITE_2_ID,title:"Other location",has_view:true},wl_operations_incidents_v2:[]},
+    routes:[{slug:"wrong-moment",path:`/incidents/?site=${SITE_ID}&moment=22`,ready:"The requested item was not found",forbid:["Other location"]}]},
+  {name:"invalid-alert",overrides:{wl_notifications:[{...notifications[1],href:`/incidents/?site=${SITE_2_ID}&incident=23`}]},
+    routes:[{slug:"invalid-alert",path:`/notifications/?site=${SITE_ID}&filter=security`,ready:"Review evidence"}]},
   {name:"same-site-name",overrides:{},routes:[{slug:"same-site-name",path:`/settings/?site=${SITE_ID}`,ready:"Add site"}]},
   {name:"setup-recorders",overrides:{wl_ai_context:{...multiRecorderOverrides.wl_ai_context,site:{id:SITE_ID},business_context:{captured:true},onboarding:{site_id:SITE_ID,steps:[]}}},
    routes:[{slug:"setup-many",path:`/setup/?site=${SITE_ID}`,ready:"Which cameras should WatchLog monitor?",expect:["1 of 2 recorders healthy"],forbid:["Install WatchLog for Windows"]}]},
@@ -1025,6 +1032,15 @@ try {
         if(discovery.fallback)pageErrors.push("Unexpected platform fallback");
       }
       if(["timeout","empty"].includes(route.slug)&&discovery.calls!==1)pageErrors.push("Expected one site request, saw "+discovery.calls);
+      if(route.slug==="invalid-alert"){
+        await page.getByRole("button",{name:"Review evidence",exact:true}).first().click({timeout:5000});
+        await page.getByText("This alert link is unavailable.",{exact:false}).first().waitFor({timeout:5000});
+      }
+      if(route.slug==="missing-incident"){
+        const q=new URL(await page.getByRole("link",{name:"Return to alerts"}).getAttribute("href"),page.url()).searchParams;
+        if(q.get("site")!==SITE_ID||q.get("filter")!=="security")throw Error("Lost alert queue");
+      }
+      if(["missing-incident","wrong-moment","invalid-alert"].includes(route.slug)&&discovery.followup)throw Error("Unexpected alert mutation or evidence lookup");
       if(route.slug==="same-site-name"){
         await page.getByLabel("New site name",{exact:true}).fill(sites[0].name,{timeout:5000});
         await page.getByRole("button",{name:"Add site",exact:true}).click({timeout:5000});

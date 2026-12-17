@@ -67,7 +67,8 @@ export default function CustomerNotifications(){
     if(revision!==loadRevision.current)return;
     setBusy(false);
     if(r.error){setError(say(r.error));return}
-    setItems(Array.isArray(r.data)?r.data.map(reportNotice):[]);setListReady(Array.isArray(r.data));
+    if(!Array.isArray(r.data)||r.data.some(n=>!n||(n.site_id&&String(n.site_id)!==String(id)))){setError("Alert information could not be confirmed for this site.");return}
+    setItems(r.data.map(reportNotice));setListReady(true);
   },[]);
 
   useEffect(()=>{(async()=>{
@@ -99,15 +100,18 @@ export default function CustomerNotifications(){
     if(revision!==loadRevision.current)return;
     if(r.error){setError(say(r.error));return}
     setItems(x=>x.map(n=>n.kind===item.kind&&String(n.id)===String(item.id)?{...n,read:true}:n));
+    return true;
   }
   async function open(item){
     const revision=loadRevision.current;
-    await mark(item);
-    if(revision!==loadRevision.current)return;
     try{
+      if(!item.href)throw Error();
       const dest=new URL(item.href||"/notifications/",location.origin);
-      if(dest.origin!==location.origin||dest.searchParams.has("site")&&dest.searchParams.get("site")!==String(siteId))throw Error();
+      if(dest.origin!==location.origin||dest.searchParams.getAll("site").some(id=>id!==String(siteId)))throw Error();
       if(siteId)dest.searchParams.set("site",siteId);
+      if(dest.pathname.replace(/\/$/,"")==="/incidents")dest.searchParams.set("attention",filter);
+      if(!item.read&&!await mark(item))return;
+      if(revision!==loadRevision.current)return;
       location.href=dest.href;
     }catch{setError("This alert link is unavailable.")}
   }
