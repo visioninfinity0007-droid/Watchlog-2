@@ -674,6 +674,7 @@ async function installFixture(page, overrides = {}, discovery) {
       }
       if(discovery?.mode?.startsWith("invite-")&&["wl_accept_invite","wl_bootstrap_tenant","wl_bootstrap_tenant_with_crm"].includes(name))discovery.unscoped=true;
       if(discovery?.mode==="people-viewer"&&/^wl_my_(people|face|attendance|headcount)/.test(name))discovery.unscoped=true;
+      if(discovery?.mode==="plan-viewer"&&["wl_customer_documents","wl_billing_overview"].includes(name))discovery.unscoped=true;
       if(discovery?.mode==="same-site-name"&&req.method()==="POST"){
         if(name==="wl_add_site"){discovery.added=true;data={site_id:SITE_2_ID}}
         if(name==="wl_sites")data=discovery.added?[sites[0],{...sites[1],name:sites[0].name},{...sites[0],id:"last-site"}]:[sites[0]];
@@ -928,7 +929,14 @@ const setupSteps=["map_cameras","recommendation","approval"].map(key=>({key,done
 const mappedSite={...multiRecorderOverrides.wl_ai_context,site:{id:SITE_ID},business_context:{captured:true},onboarding:{site_id:SITE_ID,steps:setupSteps}};
 const accountView={wl_platform_me:{role:"platform_admin"},wl_platform_management_overview:{sites:[],finance:null},wl_platform_tenants:{items:[],total:0},wl_platform_tenant:{tenant:{id:TENANT_ID,name:"QA account"},sites,members:[],audit:[{created_at:"2026-12-15T11:12:00Z",action:"customer_conversation_read",actor_role:"platform_admin"}]}};
 const peopleOps={wl_my_people_settings:{site_id:SITE_ID,enabled:true},wl_my_people:[],wl_my_people_invites:[],wl_ai_context:mappedSite};
+const accountPlan={wl_trial_status:{status:"active",plan:"standard"},wl_billing_plans:[{plan:"example",amount_minor:100,currency:"PKR",interval:"month",is_draft:true}],wl_entitlement:{reporting_enabled:true},wl_billing_overview:{plan:"standard",transactions:[],subscription:{cancel_at_period_end:true,current_period_end:"2030-02-01T00:00:00Z"}},wl_customer_documents:{invoices:[],contracts:[]}};
 const scenarios = [
+  {name:"source-review",overrides:{wl_my_crm_share_status:null,wl_my_association_pilot:null},routes:[{slug:"source-review",path:`/settings/?site=${SITE_ID}`,ready:"Retry contact details",expect:["Select a completed operating date","Choose a business date to compare source receipts"],forbid:["No source configured.","Monitoring was not activated."]}]},
+  {name:"owner-plan",overrides:accountPlan,routes:[{slug:"owner-plan",path:`/settings/account/?site=${SITE_ID}`,ready:"Cancellation requested",expect:["Draft price","Before changing service"],forbid:["Cancel at period end","Your history stays available","Choose example"]}]},
+  {name:"documents-unavailable",overrides:{...accountPlan,wl_customer_documents:null},routes:[{slug:"documents-unavailable",path:"/settings/account/",ready:"Retry documents",forbid:["No invoices have been added"]}]},
+  {name:"account-failed",overrides:{...accountPlan,wl_trial_status:null},routes:[{slug:"account-failed",path:"/settings/account/",ready:"Retry account details",forbid:["Loading your account","No plans are listed","No sites yet."]}]},
+  {name:"plan-viewer",overrides:{...accountPlan,wl_my_role:"viewer"},routes:[{slug:"plan-viewer",path:"/settings/account/",ready:"Plan changes are owner-managed.",forbid:["Cancel at period end","No invoices have been added","Retry documents"]}]},
+
   {name:"invite-review",overrides:{},routes:[{slug:"invite-review",path:"/invite/?resume=1",ready:"Review team invitation",expect:["Join team"],forbid:["You are in"]}]},
   {name:"invite-resume",overrides:{wl_my_tenant:null,wl_my_account:null},routes:[{slug:"invite-resume",path:"/onboarding/",ready:"Join your existing team",expect:["Review invitation"],forbid:["Set up your first site"]}]},
   {name:"invite-missing",overrides:{},routes:[{slug:"invite-missing",path:"/invite/",ready:"Reopen the original invitation link",forbid:["You are in"]}]},
@@ -1121,6 +1129,13 @@ try {
       if(route.slug==="people-date"){
         const url=new URL(await page.getByRole("link",{name:"Daily register",exact:true}).getAttribute("href",{timeout:5000}),page.url());
         if(url.searchParams.get("site")!==SITE_ID||url.searchParams.get("date")!=="2026-09-30")throw Error("Lost observation date or site");
+      }
+      if(route.slug==="source-review"){
+        const link=await page.getByRole("link",{name:"Review cameras",exact:true}).first().getAttribute("href",{timeout:5000});
+        const q=new URL(link,page.url()).searchParams;
+        if(q.get("site")!==SITE_ID||q.get("step")!=="cameras")throw Error("Camera site or setup step lost");
+        for(const name of ["Inspect warehouse records","Manage POS source","Prepare association pilot"])await page.getByRole("button",{name,exact:true}).click({timeout:5000});
+        await page.getByText("Pilot preparation could not be verified",{exact:false}).first().waitFor({timeout:5000});
       }
       if(route.slug==="support-reason"){
         const reason=page.getByLabel("Reason for access");

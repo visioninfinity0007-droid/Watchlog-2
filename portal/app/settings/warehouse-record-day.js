@@ -13,12 +13,13 @@ export default function WarehouseRecordDay({siteId}){
  <button className="ow-btn quiet" type="button" onClick={()=>setOpen(v=>!v)}>{open?"Hide warehouse reconciliation":"Inspect warehouse records"}</button>
  {open&&<><label className="ow-field">Warehouse business date<input type="date" value={date} onChange={e=>{setDate(e.target.value);setResult(null);setError("");}}/></label>
  <button className="ow-btn quiet small" type="button" disabled={!date} onClick={()=>setRefresh(n=>n+1)}>Refresh warehouse records</button>
+ {!date?<p>Select a completed operating date for the chosen site.</p>:!error&&!d?<p role="status">Checking stored warehouse records…</p>:null}
  {error&&<Notice tone="bad">{error}</Notice>}
  {d&&d.status!=="stored_records_only"&&<Notice>{({not_applicable:"Requires a warehouse or dark-store profile.",calendar_unconfirmed:"Completed scheduled operating date not confirmed.",limit_exceeded:"Record limit exceeded; no partial count shown."})[d.status]}</Notice>}
  {d?.status==="stored_records_only"&&<><p>Operating window (UTC): {new Date(d.window_start).toISOString()} to {new Date(d.window_end).toISOString()}.</p>
- {!d.sources.length&&<p>No source configured.</p>}
+ {!d.sources.length&&<p>No source configured. Ask your administrator to verify the site and record provider before interpreting activity.</p>}
  {d.sources.map((r,i)=><div key={r.id} className="ow-rows" style={{marginBottom:16}}><h3>Business record source {i+1} — {r.enabled?"Enabled":"Not enabled"}</h3>
- {r.state==="no_records"?<p>No stored records for this window; business activity unknown.</p>:<><p>Latest stored record revisions in this window: {r.record_count}.</p>{Object.entries(kinds).map(([k,label])=><p key={k}>{label}: {r.kinds[k]}</p>)}</>}
+ {r.state==="no_records"?<p>No stored records for this window. Check the source connection and date before interpreting activity.</p>:<><p>Latest stored record revisions in this window: {r.record_count}.</p>{Object.entries(kinds).map(([k,label])=><p key={k}>{label}: {r.kinds[k]}</p>)}</>}
  </div>)}</>}
  <p>Counts are of stored source records only, not units of goods, completed orders, revenue, or monitoring coverage. Completeness remains unknown. Providers are kept separate to avoid double counting.</p>
  </>}

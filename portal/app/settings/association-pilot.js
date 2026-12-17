@@ -20,8 +20,9 @@ export default function AssociationPilot({siteId,role}){
  return <Section title="Site Association pilot" note="Preparation for eight explicitly authorized common-area cameras. No activation from this page.">
  <button type="button" className="ow-btn quiet" onClick={()=>setOpen(v=>!v)} disabled={busy}>{open?"Hide pilot preparation":"Prepare association pilot"}</button>
  {open&&<><button type="button" className="ow-btn quiet small" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Refresh pilot preparation</button>
+ {!error&&!d&&<p role="status">Checking pilot eligibility and camera mapping…</p>}
  {error&&<Notice tone="bad">{error}</Notice>}{note&&<Notice>{note}</Notice>}
- {d&&!d.applicable&&<p>Requires the Site Association business profile.</p>}
+ {d&&!d.applicable&&<p>Requires the Site Association business profile. Verify the selected site and its business profile before preparing a pilot.</p>}
  {d?.applicable&&<><p>{({not_prepared:"Not prepared",mapping_changed:"Camera mapping changed; revalidation required",preparation_incomplete:"Preparation incomplete",attested_ready:"Readiness attested; field evidence must be independently verified"})[d.status]} · Revision {d.revision}. No activation performed.</p>
  <form className="ow-form" onSubmit={save}><h3>Eight-camera scope ({Object.keys(mapping).length}/8)</h3><p>Choose configured cameras with an existing approved common-area, waste collection or access road role. Edit camera roles through existing configuration controls.</p>
  {d.inventory.filter(c=>Object.hasOwn(roles,c.purpose)||Object.hasOwn(mapping,c.id)).map(c=><label key={c.id}><input type="checkbox" checked={Object.hasOwn(mapping,c.id)} disabled={busy||!editable||(!Object.hasOwn(mapping,c.id)&&(!c.configured||!Object.hasOwn(roles,c.purpose)||Object.keys(mapping).length>=8))} onChange={e=>toggle(c,e.target.checked)}/> {c.name||"Configured camera"} — {roles[c.purpose]||"Role changed"}{!c.configured?" (not configured)":""}</label>)}
