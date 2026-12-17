@@ -909,6 +909,8 @@ const scenarios = [
   {name:"setup-required",overrides:{wl_sites:[{...sites[1],agents:0,setup_state:"awaiting_agent"}],wl_my_report_snapshot:null},routes:[
     {slug:"report-setup",path:`/reports/?site=${SITE_2_ID}&view=yesterday`,ready:"Finish site setup",forbid:["Ask WatchLog about this report"]}
   ]},
+  {name:"service-queue",overrides:{wl_platform_me:{role:"platform_admin"},wl_platform_management_overview:{sites:[{tenant_id:TENANT_ID,site_id:SITE_ID,configured_cameras:2,evidence_24h:4,latest_report:{date:dayKey}}]},wl_platform_operations:{sites:[{tenant_id:TENANT_ID,site_id:SITE_ID,tenant:"QA account",site:"Harbour Branch",agent_online:true,report_failures_7d:1}]}},
+    routes:[{slug:"service-queue",path:"/admin/operations/",ready:"Review delivery history"}]},
   {name:"customer-context",overrides:{wl_platform_me:{role:"platform_admin"},wl_platform_management_overview:{sites:[],finance:null},
     wl_platform_site_history:{site_id:SITE_2_ID,id:"saved-a",date:dayKey,revision:2,coverage:0.99,business_evidence:{has_measurements:false},pdf_recorded:true,items:[{id:"saved-a",report_date:dayKey,revision:2,coverage_ratio:0.99}],total:1},
     wl_platform_tenants:{items:[],total:0},wl_platform_tenant:{tenant:{id:TENANT_ID,name:"QA account"},sites,members:[]}
@@ -1005,6 +1007,16 @@ try {
         if(discovery.fallback)pageErrors.push("Unexpected platform fallback");
       }
       if(["timeout","empty"].includes(route.slug)&&discovery.calls!==1)pageErrors.push("Expected one site request, saw "+discovery.calls);
+      if(route.slug==="service-queue"){
+        await page.getByLabel("Filter sites").selectOption("report_failures");
+        await page.reload({waitUntil:"domcontentloaded"});
+        await page.getByText("Review delivery history",{exact:true}).waitFor({timeout:5000});
+        if(await page.getByLabel("Filter sites").inputValue()!=="report_failures")throw Error("Queue filter lost");
+        for(const [name,tab] of [["Review delivery history","communications"],["Site support","support"]]){
+          const q=new URL(await page.getByRole("link",{name,exact:true}).getAttribute("href"),page.url()).searchParams;
+          if(q.get("tenant")!==TENANT_ID||q.get("site")!==SITE_ID||q.get("tab")!==tab||(tab==="communications"&&q.get("channel")!=="delivery"))throw Error("Site handoff lost");
+        }
+      }
       if(route.slug==="site-scope"){
         await page.getByText("Finish connecting the site computer",{exact:true}).waitFor({timeout:5000});
         await page.locator("form select").first().selectOption(SITE_2_ID,{timeout:5000});
