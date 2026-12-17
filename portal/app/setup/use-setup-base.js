@@ -35,7 +35,7 @@ export default function useSetupBase(){
    if(r.error)throw r.error;
    const value=r.data;if(!value||!Array.isArray(value.cameras)||!Array.isArray(value.onboarding?.steps))throw Error("Site information unavailable.");
    if((value?.site?.id&&String(value.site.id)!==String(id))||(value?.onboarding?.site_id&&value.onboarding.site_id!==id)||value.cameras.some(c=>!c?.id||(c.site_id&&c.site_id!==id)))throw Error("The site context did not match this location.");
-   setState({site:id,ctx:value,cameras:(value?.cameras||[]).map(c=>({...c,originalMonitor:!!c.monitor,purpose:c.purpose||""}))});
+   setState({site:id,ctx:value,cameras:(value?.cameras||[]).map(c=>({...c,originalName:c.name||"",originalPurpose:c.purpose||"",originalMonitor:!!c.monitor,purpose:c.purpose||""}))});
   }catch(e){if(version===seq.current&&selected.current===id){setState({site:id,ctx:null,cameras:[]});setError(say(e));}}
  },[]);
  useEffect(()=>{loadSites();return()=>{seq.current++;selected.current="";}},[loadSites]);
@@ -57,5 +57,5 @@ export default function useSetupBase(){
  }
  function setCameras(updater){if(selected.current!==siteId)return;setState(s=>s.site===siteId?{...s,cameras:typeof updater==="function"?updater(s.cameras):updater}:s)}
  function patch(id,p){setCameras(a=>a.map(c=>c.id===id?{...c,...p}:c))}
- return{resolved,email,role,canManage:role==="owner"||role==="admin",sites,siteId,site:sites.find(s=>s.id===siteId),ctx,cameras,setCameras,patch,error,setError,stage,choose,refresh:()=>refresh(siteId),reloadSites:loadSites};
+ return{resolved,email,role,canManage:role==="owner"||role==="admin",sites,siteId,site:sites.find(s=>s.id===siteId),ctx,cameras,setCameras,patch,error,setError:message=>{if(selected.current===siteId)setError(message)},stage,choose,refresh:()=>refresh(siteId),reloadSites:loadSites};
 }

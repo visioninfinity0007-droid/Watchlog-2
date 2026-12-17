@@ -1,7 +1,7 @@
 "use client";
 import {withSite} from "../site-context";
 import useCustomerControl from "./use-customer-control";
-import {OwnerPage,Lead,Section,Row,Status,RailSection,Stat,Summary,Empty,Loading,Notice,AskLinks} from "../owner/ui";
+import {OwnerPage,SiteSelect,Lead,Section,Row,Status,RailSection,Stat,Summary,Empty,Loading,Notice,AskLinks} from "../owner/ui";
 import {capView,evidenceLabel,recorderGroups} from "./recorder-control";
 
 const CAPABILITY_LABELS={human_vehicle_classification:"People and vehicle recognition",sensitivity_config:"Detection sensitivity",line_crossing:"Line crossing",intrusion:"Area intrusion",video_loss:"Camera signal monitoring",tamper:"Camera tamper detection",channel_title:"Camera names",time_ntp_config:"Time synchronization",snapshot:"Camera views",event_stream:"Camera-system alerts",storage_health:"Storage health",recording_mode:"Recording status",clip_export:"Saved-video export",face_detection:"Face detection",anpr_lpr:"Number-plate recognition",people_counting:"People counting",heatmap:"Heatmaps"};
@@ -66,16 +66,16 @@ export default function CustomerControl(){
   return <OwnerPage active="Site Control" email={c.email} siteId={c.siteId}
     kicker={["Camera Settings",c.site?.name]}
     title="Camera settings"
-    actions={c.data&&enabled?<a className="ow-btn quiet" href={askLink(null,single)}>Ask WatchLog to change something</a>:null}
+    actions={<><SiteSelect sites={c.sites} value={c.siteId} onChange={c.choose}/>{c.data&&enabled?<a className="ow-btn quiet" href={askLink(null,single)}>Ask WatchLog to change something</a>:null}</>}
     rail={rail} summary={summary}>
-    {c.error&&<Notice tone="bad">{c.error}</Notice>}
+    {c.error&&<Notice tone="bad">{c.error} <button type="button" className="ow-btn quiet" onClick={c.retry}>Retry camera settings</button></Notice>}
     {c.note&&<Notice tone="ok">{c.note}</Notice>}
-    {!c.data?(c.error?null:<Loading label="Checking this camera system"/>):!enabled?<>
+    {!c.data?(c.error?null:c.loading?<Loading label="Checking this camera system"/>:<Empty title="No site assigned yet" action={<a href="/setup/">Open setup</a>}/>):!enabled?<>
       <Lead tone="unknown" title="Camera-system changes are not enabled for this site." body="Monitoring, reports and recommendations still work. Direct camera-system changes remain unavailable."/>
     </>:<>
       <Lead tone={leadTone} title={leadTitle} body={leadBody}/>
 
-      <Section first title="Camera channels" count={cameraCount||null} note="Monitored cameras and their areas are chosen in Setup & Support." action={<a href={withSite("/setup/",c.siteId)}>Change cameras or areas</a>}>
+      <Section first title="Camera channels" count={cameraCount||null} note="Monitored cameras and their areas are chosen in Setup & Support." action={<a href={withSite("/setup/?step=cameras",c.siteId)}>Change cameras or areas</a>}>
         {cameraCount?<table className="ow-table">
           <thead><tr><th>Camera</th><th>Channel</th><th>Area</th>{canRecommend&&<th><span className="ow-muted">Change</span></th>}</tr></thead>
           {groups.map(g=><tbody key={g.key}>
@@ -111,7 +111,7 @@ export default function CustomerControl(){
       <Section title="Business context" note="Helps WatchLog tailor safe recommendations for this location.">
         <div className="ow-rows">
           <Row compact tone={c.context?.site_type?"neutral":"unknown"} title="Site type" body={c.context?.site_type?null:"Not set"}
-            action={<select aria-label="Site type" value={c.context?.site_type||""} disabled={!canRecommend} onChange={e=>c.saveSiteType(e.target.value)}><option value="">Not set</option>{SITE_TYPES.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>}/>
+            action={<select aria-label="Site type" value={c.context?.site_type||""} disabled={!canRecommend||c.saving||!c.context} onChange={e=>c.saveSiteType(e.target.value)}><option value="" disabled>Not set</option>{SITE_TYPES.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>}/>
           {c.onboarding?.setup_state&&<Row compact tone="unknown" title="Setup state" body="Current connection and setup status for this site." action={<Status tone="unknown">{human(c.onboarding.setup_state)}</Status>}/>}
         </div>
       </Section>
