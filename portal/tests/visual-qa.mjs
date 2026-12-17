@@ -287,7 +287,7 @@ const rpcData = {
   wl_ai_context: context,
   wl_notifications: notifications,
   wl_my_daily_intelligence: {
-    meta: { date: "2026-09-30" },
+    meta: { site_id:SITE_ID,date: "2026-09-30" },
     coverage: { coverage_ratio: 0.96, classes: { live_seconds: 82920, recovered_seconds: 0, unverified_seconds: 3480 } },
     attention: { incidents_total: 1, critical: 0, warning: 1 },
     after_hours: { count: 1, verified: true },
@@ -420,7 +420,7 @@ const restaurantOverrides = {
     sessions: { estimated_covers: 71, served_sessions: 24, median_observed_time_to_food_minutes: 14 },
     hourly: restaurantHourly, floors: [], tables: [],
   },
-  wl_my_daily_intelligence: { coverage: { coverage_ratio: 0.88 }, incidents: [], attention: { incidents_total: 0 } },
+  wl_my_daily_intelligence: { meta:{site_id:SITE_ID,date:"2026-09-30"},coverage: { coverage_ratio: 0.88 }, incidents: [], attention: { incidents_total: 0 } },
   wl_my_report_snapshot: {
     report_id: "restaurant-report-visual-qa", report_date: "2026-09-30",
     payload: {
@@ -436,6 +436,7 @@ const restaurantOverrides = {
     },
   },
   wl_my_report_window: {
+    site_id:SITE_ID,days:7,period:{start_service_date:"2026-09-24",end_service_date:"2026-09-30"},
     saved_reports: restaurantDaily.filter(d => d[1] !== null).map(([d]) => ({ report_id: "r-" + d, service_date: d, summary: "Completed service day" })),
     structured_restaurant_metrics: {
       enabled: true, schema: "restaurant-period-v2", days: 7,
@@ -505,7 +506,7 @@ function siteTypeOverrides({ type, name, cameras, open, close, episodes, opening
     wl_my_site_context: { site_type: type },
     wl_office_period: { enabled: false, site_type: type },
     wl_my_daily_intelligence: {
-      meta: { date: "2026-09-30", timezone: "Asia/Karachi" },
+      meta: { site_id:SITE_ID,date: "2026-09-30", timezone: "Asia/Karachi" },
       coverage: verifiedCoverage,
       attention: { incidents_total: 0, critical: 0, warning: 0 },
       after_hours: { count: 0, verified: true },
@@ -675,6 +676,7 @@ async function installFixture(page, overrides = {}, discovery) {
       if(discovery?.mode?.startsWith("invite-")&&["wl_accept_invite","wl_bootstrap_tenant","wl_bootstrap_tenant_with_crm"].includes(name))discovery.unscoped=true;
       if(discovery?.mode==="people-viewer"&&/^wl_my_(people|face|attendance|headcount)/.test(name))discovery.unscoped=true;
       if(discovery?.mode==="plan-viewer"&&["wl_customer_documents","wl_billing_overview"].includes(name))discovery.unscoped=true;
+      if(discovery?.mode==="month-scope"&&name==="wl_my_report_window"&&req.method()==="POST")discovery.windowArgs=req.postDataJSON();
       if(discovery?.mode==="same-site-name"&&req.method()==="POST"){
         if(name==="wl_add_site"){discovery.added=true;data={site_id:SITE_2_ID}}
         if(name==="wl_sites")data=discovery.added?[sites[0],{...sites[1],name:sites[0].name},{...sites[0],id:"last-site"}]:[sites[0]];
@@ -931,6 +933,9 @@ const accountView={wl_platform_me:{role:"platform_admin"},wl_platform_management
 const peopleOps={wl_my_people_settings:{site_id:SITE_ID,enabled:true},wl_my_people:[],wl_my_people_invites:[],wl_ai_context:mappedSite};
 const accountPlan={wl_trial_status:{status:"active",plan:"standard"},wl_billing_plans:[{plan:"example",amount_minor:100,currency:"PKR",interval:"month",is_draft:true}],wl_entitlement:{reporting_enabled:true},wl_billing_overview:{plan:"standard",transactions:[],subscription:{cancel_at_period_end:true,current_period_end:"2030-02-01T00:00:00Z"}},wl_customer_documents:{invoices:[],contracts:[]}};
 const scenarios = [
+  {name:"month-scope",overrides:{...restaurantOverrides,wl_my_report_window:{site_id:SITE_ID,days:30,period:{start_service_date:"2026-09-01",end_service_date:dayKey},saved_reports:[]}},routes:[{slug:"month-scope",path:`/analytics/?site=${SITE_ID}&days=30`,ready:"Service-day reports",expect:["Last 30 completed calendar days"],forbid:["Retry insights"]}]},
+  {name:"period-mismatch",overrides:{...restaurantOverrides,wl_my_report_window:{...restaurantOverrides.wl_my_report_window,site_id:SITE_2_ID}},routes:[{slug:"period-mismatch",path:`/analytics/?site=${SITE_ID}&days=7`,ready:"Insights did not match the selected site and period.",forbid:["Service-day reports","Completed service days"]}]},
+  {name:"wrong-day",overrides:{...restaurantOverrides,wl_restaurant_day:{enabled:true,service_date:"2025-04-22"}},routes:[{slug:"wrong-day",path:`/reports/?site=${SITE_ID}&view=yesterday&date=${dayKey}`,ready:"Service-day records did not match this site and date.",forbid:["When was it busiest?"]}]},
   {name:"source-review",overrides:{wl_my_crm_share_status:null,wl_my_association_pilot:null},routes:[{slug:"source-review",path:`/settings/?site=${SITE_ID}`,ready:"Retry contact details",expect:["Select a completed operating date","Choose a business date to compare source receipts"],forbid:["No source configured.","Monitoring was not activated."]}]},
   {name:"owner-plan",overrides:accountPlan,routes:[{slug:"owner-plan",path:`/settings/account/?site=${SITE_ID}`,ready:"Cancellation requested",expect:["Draft price","Before changing service"],forbid:["Cancel at period end","Your history stays available","Choose example"]}]},
   {name:"documents-unavailable",overrides:{...accountPlan,wl_customer_documents:null},routes:[{slug:"documents-unavailable",path:"/settings/account/",ready:"Retry documents",forbid:["No invoices have been added"]}]},
@@ -994,7 +999,7 @@ const scenarios = [
     {slug:"report-gap",path:`/reports/?site=${SITE_ID}&view=yesterday&date=${dayKey}`,ready:"Business results unavailable for",expect:["No operating observations were saved.","99% monitoring availability","0 of 44"],forbid:["0 fully qualify","complete offered observations"]},
     {slug:"home-gap",path:`/home/?site=${SITE_ID}`,ready:"Latest saved report ·",expect:["Business results unavailable for","Open saved report"]}
   ]},
-  {name:"setup-required",overrides:{wl_sites:[{...sites[1],agents:0,setup_state:"awaiting_agent"}],wl_my_report_snapshot:null},routes:[
+  {name:"setup-required",overrides:{wl_sites:[{...sites[1],agents:0,setup_state:"awaiting_agent"}],wl_my_daily_intelligence:{meta:{site_id:SITE_2_ID,date:dayKey}},wl_my_report_snapshot:null},routes:[
     {slug:"report-setup",path:`/reports/?site=${SITE_2_ID}&view=yesterday`,ready:"Finish site setup",forbid:["Ask WatchLog about this report"]}
   ]},
   {name:"service-queue",overrides:{wl_platform_me:{role:"platform_admin"},wl_platform_management_overview:{sites:[{tenant_id:TENANT_ID,site_id:SITE_ID,configured_cameras:2,evidence_24h:4,latest_report:{date:dayKey}}]},wl_platform_operations:{sites:[{tenant_id:TENANT_ID,site_id:SITE_ID,tenant:"QA account",site:"Harbour Branch",agent_online:true,report_failures_7d:1}]}},
@@ -1137,6 +1142,7 @@ try {
         for(const name of ["Inspect warehouse records","Manage POS source","Prepare association pilot"])await page.getByRole("button",{name,exact:true}).click({timeout:5000});
         await page.getByText("Pilot preparation could not be verified",{exact:false}).first().waitFor({timeout:5000});
       }
+      if(route.slug==="month-scope"&&(discovery.windowArgs?.p_days!==30||discovery.windowArgs.p_site_id!==SITE_ID||discovery.windowArgs.p_end_date!==dayKey))throw Error("Wrong service date or period");
       if(route.slug==="support-reason"){
         const reason=page.getByLabel("Reason for access");
         await reason.fill("Reviewing the connection",{timeout:5000});
