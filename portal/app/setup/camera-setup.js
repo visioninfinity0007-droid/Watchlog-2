@@ -25,7 +25,7 @@ export default function CameraSetup({editing=false,recorders=[],siteId,siteType,
     try{
       for(const c of changes){
         const {error,data}=await supabase().rpc("wl_ai_setup_camera",{p_site_id:siteId,p_camera_id:c.id,p_name:c.name||null,p_purpose:c.purpose||null,p_monitor:Boolean(c.monitor)});
-        if(error||data?.ok!==true||data.camera?.id!==c.id||data.camera?.monitor!==Boolean(c.monitor)||(editing&&c.name?.trim()&&data.camera.name!==c.name.trim())||(editing&&c.purpose&&data.camera.purpose!==c.purpose))throw Error();
+        if(error||data?.ok!==true||data.camera?.id!==c.id||data.camera?.monitor!==Boolean(c.monitor)||(c.name?.trim()&&data.camera.name!==c.name.trim())||(c.purpose?.trim()&&data.camera.purpose!==c.purpose.trim()))throw Error();
         saved++;
       }
       if(editing){await onSaved("Camera changes saved. Check monitoring in System Health.");return}

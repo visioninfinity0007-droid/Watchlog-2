@@ -1,5 +1,5 @@
 "use client";
-import {useState} from "react";
+import {useEffect,useState,useRef} from "react";
 import {supabase,say} from "../../lib/supabase";
 import {Section} from "../owner/ui";
 import SetupChecks from "./setup-checks";
@@ -7,8 +7,40 @@ import s from "./customer.module.css";
 const INSTALLER=process.env.NEXT_PUBLIC_INSTALLER_URL||"";
 
 export default function ConnectSite({site,siteId,ctx,cameras,canManage,onRefresh,onMessage,onError}){
-  const[busy,setBusy]=useState(false);
-  async function code(){setBusy(true);const{data,error}=await supabase().rpc("wl_issue_code",{p_site_id:siteId,p_days:14});setBusy(false);if(error){onError(say(error));return}onMessage(`Setup code ${data.code} created.`);onRefresh()}
+  const [busy,setBusy]=useState(true),[active,setActive]=useState(""),[problem,setProblem]=useState("");
+  const expected=useRef(""),sequence=useRef(0);
+  async function check(create=false){
+    if(!canManage||!siteId||site?.id!==siteId||(create&&(busy||active||problem)))return;
+    const n=++sequence.current;
+    setBusy(true);setProblem("");setActive("");
+    const valid=value=>typeof value==="string"&&/^WL-[A-F0-9]{4}-[A-F0-9]{4}$/.test(value);
+    try{
+      if(create){
+        const {data,error}=await supabase().rpc("wl_issue_code",{p_site_id:siteId,p_days:14});
+        if(n!==sequence.current)return;
+        if(!error&&valid(data?.code))expected.current=data.code;
+      }
+      const {data,error}=await supabase().rpc("wl_sites");
+      if(sequence.current!==n)return;
+      const rows=Array.isArray(data)?data.filter(x=>x?.id===siteId):[];
+      if(error||rows.length!==1)throw Error();
+      const row=rows[0];
+      if(row.has_open_code===false&&row.open_code==null){
+        expected.current="";
+        if(create)setProblem("Creation could not be confirmed. Check for an active code before trying again.");
+        return;
+      }
+      if(!valid(row.open_code)||row.has_open_code===false)throw Error();
+      if(expected.current&&row.open_code!==expected.current){
+        expected.current="";
+        setProblem("The active code changed. Check again before using the latest code.");
+        return;
+      }
+      setActive(row.open_code);expected.current="";
+    }catch{if(n===sequence.current)setProblem("Could not verify the active code for this site. Check again before installing.")}
+    finally{if(n===sequence.current)setBusy(false)}
+  }
+  useEffect(()=>{check();return()=>{sequence.current++}},[siteId,canManage]);
   async function copy(v){try{await navigator.clipboard.writeText(v);onMessage("Setup code copied.")}catch{onError("Could not copy automatically. Select the code and copy it manually.")}}
 
   const online=ctx?.connectivity?.agent_online;
@@ -29,12 +61,13 @@ export default function ConnectSite({site,siteId,ctx,cameras,canManage,onRefresh
         <span className={s.taskNo} aria-hidden="true">2</span>
         <div className={s.taskMain}>
           <h3>Enter the setup code</h3>
-          {site?.open_code?<p><span className={s.code}>{site.open_code}</span></p>:<p>No active code{canManage?"":". Ask an account owner or admin to create one."}</p>}
+          {!canManage?<p>Ask an account owner or admin for a setup code.</p>:busy?<p role="status">Checking the code for this site…</p>:problem?<p role="alert">{problem}</p>:active?<><p><span className={s.code}>{active}</span></p><p>Use once at {site.name}. Keep this code private. If the installer rejects it, check again.</p></>:<p>No active code. A new code is valid for 14 days or until used.</p>}
         </div>
         <div className={`${s.taskAct} ${s.actionsInline}`}>
-          {site?.open_code
-            ?<button type="button" className="ow-btn quiet" onClick={()=>copy(site.open_code)}>Copy code</button>
-            :canManage&&<button type="button" className="ow-btn quiet" onClick={code} disabled={busy} aria-busy={busy}>{busy?"Creating…":"Create setup code"}</button>}
+          {canManage&&!busy&&<>
+            {active?<button type="button" className="ow-btn quiet" onClick={()=>copy(active)}>Copy code</button>:!problem&&<button type="button" className="ow-btn quiet" onClick={()=>check(true)}>Create setup code</button>}
+            <button type="button" className="ow-btn quiet" onClick={()=>check()}>Check active code</button>
+          </>}
         </div>
       </li>
     </ol>
