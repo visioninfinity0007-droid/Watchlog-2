@@ -280,7 +280,7 @@ export default function CustomerPeople(){
     const sb=supabase();
     const [c,a]=await Promise.all([sb.rpc("wl_my_people_checks",{p_site_id:siteId,p_date:day}),sb.rpc("wl_my_people_accuracy",{p_site_id:siteId,p_days:30})]);
     if(ticket!==requests.current.checks)return;
-    if(c.error||c.data?.date!==day||["possible","names","visitors"].some(k=>!Array.isArray(c.data[k]))){setError("The review queue could not be verified for this day.");return}
+    if(c.error||c.data?.date!==day||["possible","names","visitors"].some(k=>!Array.isArray(c.data[k]))){setError("Sightings could not be verified for this day.");return}
     setChecks({possible:[],names:[],visitors:[],body:[],...(c.data||{})});setAccuracy(a.error?null:a.data);
     }catch{if(ticket===requests.current.checks)setError("Could not load the selected period.")}
   },[siteId,day]);

@@ -934,7 +934,7 @@ const scenarios = [
   {name:"invite-missing",overrides:{},routes:[{slug:"invite-missing",path:"/invite/",ready:"Reopen the original invitation link",forbid:["You are in"]}]},
   {name:"people-viewer",overrides:{wl_my_role:"viewer"},routes:[{slug:"people-viewer",path:`/people/?site=${SITE_ID}&tab=today`,ready:"Only an owner or admin can see and manage people.",forbid:["Loading people","Reload People"]}]},
   {name:"people-site",overrides:{...peopleOps,wl_my_people_settings:{site_id:SITE_2_ID,enabled:false}},routes:[{slug:"people-site",path:`/people/?site=${SITE_ID}&tab=people`,ready:"People and camera settings could not be verified",forbid:["Put up the sign"]}]},
-  {name:"people-date",overrides:{...peopleOps,wl_my_people_checks:{date:"2025-01-01",names:[],possible:[],visitors:[]}},routes:[{slug:"people-date",path:`/people/?site=${SITE_ID}&tab=checks&date=2026-09-30`,ready:"The review queue could not be verified",forbid:["Nothing to check for this day."]}]},
+  {name:"people-date",overrides:{...peopleOps,wl_my_people_checks:{date:"2025-01-01",names:[],possible:[],visitors:[]}},routes:[{slug:"people-date",path:`/people/?site=${SITE_ID}&tab=checks&date=2026-09-30`,ready:"Sightings could not be verified",forbid:["Nothing to check for this day."]}]},
   {name:"team-unavailable",overrides:{wl_invitations:null},routes:[{slug:"team-unavailable",path:"/team/",ready:"Reload team",forbid:["Create invite","No members yet."]}]},
   {name:"team-read",overrides:{wl_members:[{user_id:USER_ID,is_you:true,role:"viewer",email:"viewer@example.com"}]},routes:[{slug:"team-read",path:"/team/",ready:"Read-only team access",forbid:["Create invite","Revoke","Invite someone"]}]},
 
