@@ -907,6 +907,16 @@ const gapSnapshot={
 };
 const setupSteps=["map_cameras","recommendation","approval"].map(key=>({key,done:true}));
 const scenarios = [
+  {name:"support-expired",overrides:{wl_platform_me:{role:"platform_support"},wl_platform_support_session:{id:71,tenant_id:TENANT_ID,expires_at:"2000-01-01T00:00:00Z",customer:{tenant:{id:TENANT_ID,name:"Expired account"}}}},
+    routes:[{slug:"support-expired",path:"/admin/support/?session=71",ready:"Support session unavailable",forbid:["Expired account","WATCHLOG SUPPORT MODE"]}]},
+  {name:"support-reason",overrides:{wl_platform_me:{role:"platform_support"},wl_platform_tenants:{items:[{id:TENANT_ID,name:"First account"},{id:SITE_2_ID,name:"Second account"}]}},
+    routes:[{slug:"support-reason",path:`/admin/support/?tenant=${TENANT_ID}`,ready:"Enter at least four characters"}]},
+  {name:"finance-denied",overrides:{wl_platform_me:{role:"platform_support"}},
+    routes:[{slug:"finance-denied",path:"/admin/billing/",ready:"Financial reports require",forbid:["Loading commercial status","No follow-up matches"]}]},
+  {name:"finance-scope",overrides:{wl_platform_me:{role:"platform_admin"},wl_platform_tenants:{items:[{id:TENANT_ID,name:"Example account",subscription_status:"past_due"}]},wl_platform_management_overview:{sites:[],finance:null},wl_platform_billing:{by_plan:[],by_status:[{status:"past_due",tenants:1}],trials_expiring:[],transactions:[]}},
+    routes:[{slug:"finance-scope",path:"/admin/billing/",ready:"Commercial action queue"}]},
+  {name:"payment-access",overrides:{wl_platform_me:{role:"platform_support"},wl_platform_tenants:{items:[]},wl_platform_tenant:{tenant:{id:TENANT_ID,name:"Example account"},sites,members:[]},wl_platform_commercial:{payments:[],invoices:[],contracts:[]},wl_platform_management_overview:{sites:[],finance:null}},
+    routes:[{slug:"payment-access",path:`/admin/tenants/?tenant=${TENANT_ID}&tab=billing&billing=payments`,ready:"Only a platform owner or administrator can record payments.",forbid:["Invoice (optional)"]}]},
   {name:"missing-incident",overrides:{wl_operations_incidents_v2:[{id:101,site_id:SITE_ID,camera:"Entrance",incident_type:"after_hours",review_status:"open",severity:"warning",started_at:"2026-10-01T06:55:00Z"}]},
     routes:[{slug:"missing-incident",path:`/incidents/?site=${SITE_ID}&incident=999&attention=security`,ready:"The requested item was not found",expect:["Return to alerts","Select an incident to review it."]}]},
   {name:"wrong-moment",overrides:{wl_my_moment_detail:{id:22,site_id:SITE_2_ID,title:"Other location",has_view:true},wl_operations_incidents_v2:[]},
@@ -1032,6 +1042,17 @@ try {
         if(discovery.fallback)pageErrors.push("Unexpected platform fallback");
       }
       if(["timeout","empty"].includes(route.slug)&&discovery.calls!==1)pageErrors.push("Expected one site request, saw "+discovery.calls);
+      if(route.slug==="support-reason"){
+        const reason=page.getByLabel("Reason for access");
+        await reason.fill("Reviewing the connection",{timeout:5000});
+        await page.getByRole("button",{name:/Second account/}).click({timeout:5000});
+        if(await reason.inputValue()||!await page.getByRole("button",{name:"Open Support Mode"}).isDisabled())throw Error("Support reason crossed customers");
+      }
+      if(route.slug==="finance-scope"){
+        const href=await page.getByRole("link",{name:/Example account/}).getAttribute("href",{timeout:5000});
+        const q=new URL(href,page.url()).searchParams;
+        if(q.get("tenant")!==TENANT_ID||q.get("billing")!=="invoices"||q.get("tab")!=="billing")throw Error("Billing action lost scope");
+      }
       if(route.slug==="invalid-alert"){
         await page.getByRole("button",{name:"Review evidence",exact:true}).first().click({timeout:5000});
         await page.getByText("This alert link is unavailable.",{exact:false}).first().waitFor({timeout:5000});
