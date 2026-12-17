@@ -654,6 +654,11 @@ async function installFixture(page, overrides = {}, discovery) {
         }
       }
       let data = Object.prototype.hasOwnProperty.call(fixture, name) ? fixture[name] : null;
+      if(discovery?.mode==="same-site-name"&&req.method()==="POST"){
+        if(name==="wl_add_site"){discovery.added=true;data={site_id:SITE_2_ID}}
+        if(name==="wl_sites")data=discovery.added?[sites[0],{...sites[1],name:sites[0].name},{...sites[0],id:"last-site"}]:[sites[0]];
+        if(name==="wl_ai_context")data={...context,site:{id:SITE_2_ID}};
+      }
       if(name==="wl_platform_site_history"&&req.method()==="POST"&&req.postDataJSON()?.p_kind==="setup_progress"){
         const args=req.postDataJSON(),second=args.p_site_id===SITE_2_ID;
         if(args.p_tenant_id!==TENANT_ID||![SITE_ID,SITE_2_ID].includes(args.p_site_id))throw Error("Missing authorized scope");
@@ -901,6 +906,7 @@ const gapSnapshot={
 };
 const setupSteps=["map_cameras","recommendation","approval"].map(key=>({key,done:true}));
 const scenarios = [
+  {name:"same-site-name",overrides:{},routes:[{slug:"same-site-name",path:`/settings/?site=${SITE_ID}`,ready:"Add site"}]},
   {name:"setup-recorders",overrides:{wl_ai_context:{...multiRecorderOverrides.wl_ai_context,site:{id:SITE_ID},business_context:{captured:true},onboarding:{site_id:SITE_ID,steps:[]}}},
    routes:[{slug:"setup-many",path:`/setup/?site=${SITE_ID}`,ready:"Which cameras should WatchLog monitor?",expect:["1 of 2 recorders healthy"],forbid:["Install WatchLog for Windows"]}]},
   {name:"approved-offline",overrides:{wl_ai_context:{...context,site:{id:SITE_ID},connectivity:{agent_online:false},business_context:{captured:true},onboarding:{site_id:SITE_ID,steps:setupSteps}}},
@@ -1019,6 +1025,12 @@ try {
         if(discovery.fallback)pageErrors.push("Unexpected platform fallback");
       }
       if(["timeout","empty"].includes(route.slug)&&discovery.calls!==1)pageErrors.push("Expected one site request, saw "+discovery.calls);
+      if(route.slug==="same-site-name"){
+        await page.getByLabel("New site name",{exact:true}).fill(sites[0].name,{timeout:5000});
+        await page.getByRole("button",{name:"Add site",exact:true}).click({timeout:5000});
+        await page.waitForURL(url=>url.pathname==="/setup/"&&url.searchParams.get("site")===SITE_2_ID,{timeout:8000});
+        await page.getByText("Set up Harbour Branch with WatchLog",{exact:true}).first().waitFor({timeout:5000});
+      }
       if(route.slug==="service-queue"){
         await page.getByLabel("Filter sites").selectOption("report_failures");
         await page.reload({waitUntil:"domcontentloaded"});

@@ -16,6 +16,7 @@ export default function SiteQuotes({siteId,siteName,tenantId=null,role,commercia
  const platform=!!tenantId,canOffer=platform&&role==="platform_owner",canAccept=!platform&&role==="owner";
  const [data,setData]=useState(null),[inventory,setInventory]=useState(null),[draft,setDraft]=useState(fresh),[busy,setBusy]=useState(false),[error,setError]=useState(""),[note,setNote]=useState(""),[refresh,setRefresh]=useState(0);
  const request=useRef(null);
+ useEffect(()=>{if(!platform&&location.hash==="#service-proposals")document.getElementById("service-proposals")?.scrollIntoView({block:"start"})},[platform,siteId]);
  const [cards,setCards]=useState(null);
  const [access,setAccess]=useState(null);
  useEffect(()=>{
@@ -71,7 +72,7 @@ export default function SiteQuotes({siteId,siteName,tenantId=null,role,commercia
   setBusy(true);setError("");setNote("");
   try{const common={p_tenant:tenantId,p_site:siteId,p_request:request.current,p_cameras:draft.cameras,p_expires:expiry.toISOString(),p_reason:draft.reason.trim()};
    const r=card?await supabase().rpc("wl_platform_offer_rate_card_quote",{...common,p_card:card.id,p_revision:card.revision,p_selection:estimate.features.map(({camera_id,feature_key})=>({camera_id,feature_key}))}):await supabase().rpc("wl_platform_offer_site_quote",{...common,p_features:estimate.features,p_base:estimate.baseMinor});
-   if(r.error||r.data?.site_id!==siteId||r.data?.monthly_minor!==total||(card&&(r.data?.rate_card_id!==card.id||r.data?.rate_card_revision!==card.revision))){setError("Proposal publication could not be confirmed. Retry the unchanged proposal or refresh.");return;}
+   if(r.error||!proposalMatches(r.data,siteId)||r.data?.site_id!==siteId||r.data?.monthly_minor!==total||(card&&(r.data?.rate_card_id!==card.id||r.data?.rate_card_revision!==card.revision))){setError("Proposal publication could not be confirmed. Retry the unchanged proposal or refresh.");return;}
    setData(old=>({...old,quotes:[r.data,...old.quotes.filter(q=>q.id!==r.data.id)]}));setDraft(fresh());request.current=null;setNote("Proposal published for review.");
   }catch{setError("Proposal publication could not be confirmed. Retry unchanged or refresh.");}finally{setBusy(false);}
  }
@@ -82,7 +83,7 @@ export default function SiteQuotes({siteId,siteName,tenantId=null,role,commercia
   else if(!confirm("Acknowledge this exact monthly service proposal? "+(siteName||"Selected site")+" · "+q.camera_ids.length+" cameras · "+money(q.monthly_minor)+" per month. This does not sign a contract, pay an invoice or activate service."))return;
   setBusy(true);setError("");setNote("");
   try{const r=await supabase().rpc(withdraw?"wl_platform_withdraw_site_quote":"wl_my_accept_site_quote",withdraw?{p_tenant:tenantId,p_site:siteId,p_quote:q.id,p_reason:reason.trim()}:{p_site:siteId,p_quote:q.id});
-   if(r.error||r.data?.site_id!==siteId||r.data?.id!==q.id||r.data?.state!==(withdraw?"withdrawn":"accepted")){setError("Proposal change could not be confirmed. Refresh before retrying.");return;}
+   if(r.error||!proposalMatches(r.data,siteId)||r.data?.site_id!==siteId||r.data?.id!==q.id||r.data?.state!==(withdraw?"withdrawn":"accepted")){setError("Proposal change could not be confirmed. Refresh before retrying.");return;}
    setData(old=>({...old,quotes:old.quotes.map(x=>x.id===q.id?r.data:x)}));setNote(withdraw?"Proposal withdrawn.":"Proposal acknowledged. Payment and activation are separate.");
   }catch{setError("Proposal change could not be confirmed.");}finally{setBusy(false);}
  }

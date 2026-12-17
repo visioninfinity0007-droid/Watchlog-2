@@ -87,7 +87,7 @@ export default function CustomerSetup(){
       :!known&&!b.error?<Loading label="Checking this site's setup"/>
       :<>
         <StepLedger stage={b.stage===6&&!approved?5:b.stage}/>
-        <Lead tone={leadTone} title={b.stage===6&&!online?"Site connection needs attention":COPY[b.stage]?.[0]||"Setup"} body={leadBody}/>
+        <Lead tone={leadTone} title={b.stage===6?online?"WatchLog is connected":"Site connection needs attention":COPY[b.stage]?.[0]||"Setup"} body={leadBody}/>
         <p className="ow-muted">{b.canManage?"Owner or administrator":"Ask your owner or administrator"} · {stepNo?"Step "+stepNo+" of 5":"Review site readiness"}</p>
         {recorder.multiple&&<Notice>{recorder.label}. Check each recorder in <a href={withSite("/site-health/",b.siteId)}>System Health</a> before relying on all cameras.</Notice>}
         {b.stage===1&&<Empty title="Confirm your business profile" action={b.canManage?<a className="ow-btn" href={withSite("/business-profile/",b.siteId)}>Confirm business profile</a>:null}>Your industry, operating hours and priorities are stored in one profile. You will not need to enter them again in camera setup.</Empty>}
