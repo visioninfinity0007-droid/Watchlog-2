@@ -677,6 +677,14 @@ async function installFixture(page, overrides = {}, discovery) {
       if(discovery?.mode==="people-viewer"&&/^wl_my_(people|face|attendance|headcount)/.test(name))discovery.unscoped=true;
       if(discovery?.mode==="plan-viewer"&&["wl_customer_documents","wl_billing_overview"].includes(name))discovery.unscoped=true;
       if(discovery?.mode==="month-scope"&&name==="wl_my_report_window"&&req.method()==="POST")discovery.windowArgs=req.postDataJSON();
+      if(discovery?.mode==="equipment-role"&&["wl_platform_installer_inventory","wl_platform_site_history","wl_platform_site_code"].includes(name))discovery.unscoped=true;
+      if(discovery?.mode==="site-scope"&&name==="wl_platform_installer_inventory"){
+        discovery.inventory=(discovery.inventory||0)+1;
+        data=discovery.inventory===1?null:{total:4,items:[
+          {id:"wrong",tenant_id:SITE_ID,site_id:SITE_2_ID,hostname:"Other customer",bound_recorders:2},
+          {id:"old",tenant_id:TENANT_ID,site_id:SITE_ID,hostname:"Other location",bound_recorders:1},
+          {id:"valid",tenant_id:TENANT_ID,site_id:SITE_2_ID,hostname:"Dock computer",bound_recorders:1,connected:true}]};
+      }
       if(discovery?.mode==="same-site-name"&&req.method()==="POST"){
         if(name==="wl_add_site"){discovery.added=true;data={site_id:SITE_2_ID}}
         if(name==="wl_sites")data=discovery.added?[sites[0],{...sites[1],name:sites[0].name},{...sites[0],id:"last-site"}]:[sites[0]];
@@ -932,7 +940,12 @@ const mappedSite={...multiRecorderOverrides.wl_ai_context,site:{id:SITE_ID},busi
 const accountView={wl_platform_me:{role:"platform_admin"},wl_platform_management_overview:{sites:[],finance:null},wl_platform_tenants:{items:[],total:0},wl_platform_tenant:{tenant:{id:TENANT_ID,name:"QA account"},sites,members:[],audit:[{created_at:"2026-12-15T11:12:00Z",action:"customer_conversation_read",actor_role:"platform_admin"}]}};
 const peopleOps={wl_my_people_settings:{site_id:SITE_ID,enabled:true},wl_my_people:[],wl_my_people_invites:[],wl_ai_context:mappedSite};
 const accountPlan={wl_trial_status:{status:"active",plan:"standard"},wl_billing_plans:[{plan:"example",amount_minor:100,currency:"PKR",interval:"month",is_draft:true}],wl_entitlement:{reporting_enabled:true},wl_billing_overview:{plan:"standard",transactions:[],subscription:{cancel_at_period_end:true,current_period_end:"2030-02-01T00:00:00Z"}},wl_customer_documents:{invoices:[],contracts:[]}};
+const cameraAccount={...accountView,wl_platform_tenant:{tenant:{id:TENANT_ID,name:"QA account"},sites,members:[]},wl_platform_camera_features:{tenant_id:TENANT_ID,site_id:SITE_ID,managed:true,cameras:[{id:"door",name:"Entry camera",channel:2,configured:true}],features:[],unreconciled:[]}};
+const approvalPath="/admin/tenants/?tenant="+TENANT_ID+"&site="+SITE_ID+"&tab=billing&billing=features&camera=";
 const scenarios = [
+  {name:"camera-scope",overrides:cameraAccount,routes:[{slug:"camera-scope",path:approvalPath+"door",ready:"No recorded approvals for this camera.",expect:["Entry camera","Read-only review"],forbid:["Enroll site","Record or change authorization"]}]},
+  {name:"camera-denied",overrides:cameraAccount,routes:[{slug:"camera-denied",path:approvalPath+"unknown",ready:"This camera could not be verified",forbid:["Entry camera","Enroll site","Record or change authorization"]}]},
+  {name:"equipment-role",overrides:{...cameraAccount,wl_platform_me:{role:"platform_support"}},routes:[{slug:"equipment-role",path:"/admin/tenants/?tenant="+TENANT_ID+"&site="+SITE_ID+"&tab=sites",ready:"Only platform administrators and owners can inspect equipment",forbid:["Issue enrollment code","Review computers","Refresh site checks"]}]},
   {name:"month-scope",overrides:{...restaurantOverrides,wl_my_report_window:{site_id:SITE_ID,days:30,period:{start_service_date:"2026-09-01",end_service_date:dayKey},saved_reports:[]}},routes:[{slug:"month-scope",path:`/analytics/?site=${SITE_ID}&days=30`,ready:"Service-day reports",expect:["Last 30 completed calendar days"],forbid:["Retry insights"]}]},
   {name:"period-mismatch",overrides:{...restaurantOverrides,wl_my_report_window:{...restaurantOverrides.wl_my_report_window,site_id:SITE_2_ID}},routes:[{slug:"period-mismatch",path:`/analytics/?site=${SITE_ID}&days=7`,ready:"Insights did not match the selected site and period.",forbid:["Service-day reports","Completed service days"]}]},
   {name:"wrong-day",overrides:{...restaurantOverrides,wl_restaurant_day:{enabled:true,service_date:"2025-04-22"}},routes:[{slug:"wrong-day",path:`/reports/?site=${SITE_ID}&view=yesterday&date=${dayKey}`,ready:"Service-day records did not match this site and date.",forbid:["When was it busiest?"]}]},
@@ -1179,6 +1192,12 @@ try {
           if(q.get("tenant")!==TENANT_ID||q.get("site")!==SITE_ID||q.get("tab")!==tab||(tab==="communications"&&q.get("channel")!=="delivery"))throw Error("Site handoff lost");
         }
       }
+      if(route.slug==="camera-scope"){
+        const back=new URL(await page.getByRole("link",{name:"Return to site equipment"}).getAttribute("href",{timeout:5000}),page.url());
+        if(back.searchParams.get("site")!==SITE_ID||back.searchParams.get("tenant")!==TENANT_ID||back.searchParams.get("tab")!=="sites")throw Error("Lost return site");
+        await page.getByLabel("Selected site for QA account").selectOption(SITE_2_ID,{timeout:5000});
+        if(new URL(page.url()).searchParams.has("camera")||await page.getByText("Read-only review.",{exact:false}).count())throw Error("Stale camera after switching site");
+      }
       if(route.slug==="site-scope"){
         await page.getByText("Finish connecting the site computer",{exact:true}).waitFor({timeout:5000});
         await page.locator("form select").first().selectOption(SITE_2_ID,{timeout:5000});
@@ -1188,6 +1207,12 @@ try {
         await page.getByText("Review camera capture",{exact:true}).waitFor({timeout:5000});
         await page.getByLabel("Show cameras").selectOption("gaps");
         if(await page.getByText("Office camera",{exact:true}).count()||!await page.getByText("Dock door",{exact:true}).count())throw Error("Incorrect camera filter");
+        await page.getByRole("button",{name:"Review computers"}).click({timeout:5000});
+        await page.getByRole("button",{name:"Retry computer list"}).click({timeout:5000});
+        await page.getByText("Dock computer",{exact:true}).waitFor({timeout:5000});
+        if(await page.getByText(/Other customer|Other location/).count()||!await page.getByText(/inventory may be incomplete/).count())throw Error("Installation scope or completeness mismatch");
+        const cameraUrl=new URL(await page.getByRole("link",{name:"Check approvals for Dock door"}).getAttribute("href",{timeout:5000}),page.url());
+        if(cameraUrl.searchParams.get("camera")!=="c-1"||cameraUrl.searchParams.get("site")!==SITE_2_ID||cameraUrl.searchParams.get("tenant")!==TENANT_ID)throw Error("Lost camera handoff");
         const detailUrl=new URL(await page.getByRole("link",{name:/Saved report ·/}).getAttribute("href"),page.url());
         if(detailUrl.searchParams.get("site")!==SITE_2_ID||detailUrl.searchParams.get("report")!=="saved-a")throw Error("Wrong site report link");
         await page.getByRole("tab",{name:"Reports",exact:true}).click({timeout:5000});

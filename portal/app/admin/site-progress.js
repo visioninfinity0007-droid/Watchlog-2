@@ -7,12 +7,15 @@ import styles from "./admin.module.css";
 import ui from "./management.module.css";
 
 const count=n=>Number.isSafeInteger(n)&&n>=0;
+function uniqueRows(rows,tenant,site){
+  return Array.isArray(rows)&&rows.every(r=>r?.id&&(!r.tenant_id||r.tenant_id===tenant)&&(!r.site_id||r.site_id===site))&&new Set(rows.map(r=>r.id)).size===rows.length;
+}
 function valid(d,tenant,site){
   return d?.tenant_id===tenant&&d.site_id===site&&Number.isFinite(Date.parse(d.as_of))&&
     [d.codes?.available,d.codes?.redeemed,d.installations?.registered,d.installations?.recent].every(count)&&
     d.installations.recent<=d.installations.registered&&
-    Array.isArray(d.recorders)&&d.recorders.every(r=>typeof r?.id==="string"&&typeof r.recent==="boolean"&&typeof r.requires_setup==="boolean")&&
-    Array.isArray(d.cameras)&&d.cameras.every(c=>typeof c?.id==="string"&&(c.last_capture===null||Number.isFinite(Date.parse(c.last_capture))))&&
+    uniqueRows(d.recorders,tenant,site)&&d.recorders.every(r=>typeof r?.id==="string"&&typeof r.recent==="boolean"&&typeof r.requires_setup==="boolean")&&
+    uniqueRows(d.cameras,tenant,site)&&d.cameras.every(c=>typeof c?.id==="string"&&(c.last_capture===null||Number.isFinite(Date.parse(c.last_capture))))&&
     (d.latest_report===null||(typeof d.latest_report?.id==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d.latest_report.date)&&count(d.latest_report.revision)));
 }
 
@@ -32,6 +35,36 @@ function nextStep(d,missing){
   return d.latest_report?["Review the latest saved report","Check which business measurements are available for the saved day.","reports"]:["Check reporting setup","Recent capture is available. Check the operating day and reporting schedule before expecting a saved report.","analytics"];
 }
 
+function Computers({tenant,site,expected}){
+ const [attempt,setAttempt]=useState(0),[state,setState]=useState(null);
+ useEffect(()=>{
+   if(!attempt)return;
+   let active=true;
+   (async()=>{
+     try{
+       const {data,error}=await supabase().rpc("wl_platform_installer_inventory");
+       if(error||!Array.isArray(data?.items)||!count(data.total)||data.total<data.items.length)throw Error();
+       const rows=data.items.filter(a=>a?.tenant_id===tenant&&a.site_id===site);
+       if(!uniqueRows(rows,tenant,site)||rows.some(a=>!count(a.bound_recorders)))throw Error();
+       if(active)setState({rows,partial:rows.length!==expected||data.total>data.items.length});
+     }catch{if(active)setState({error:true})}
+   })();
+   return()=>{active=false};
+ },[attempt,tenant,site,expected]);
+ return <section aria-label="Registered site computers">
+   <h3>Site computers</h3>
+   <button className="ghost small" disabled={!!attempt&&!state} onClick={()=>{setState(null);setAttempt(n=>n+1)}}>{state?.error?"Retry computer list":attempt?"Refresh computers":"Review computers"}</button>
+   {!!attempt&&!state&&<p role="status">Checking registered computers…</p>}
+   {state?.error&&<p role="alert">Computer details unavailable. Check the connection before issuing another code.</p>}
+   {state?.partial&&<p role="alert">The inventory may be incomplete. Confirm registrations before replacing a computer.</p>}
+   {state?.rows&&!state.partial&&!state.rows.length&&<p>No registered computers at this site.</p>}
+   {state?.rows?.map(a=><div className={styles.row} key={a.id}>
+     <div style={{minWidth:0,overflowWrap:"anywhere"}}><strong>{a.hostname||"Computer name unavailable"}</strong><small>Version {a.agent_version||"unknown"} · {a.bound_recorders} linked recorders</small></div>
+     <div>{a.connected===true?"Recent contact":a.last_seen_at?"No recent contact":"No check-in recorded"}<small>Last contact {adminDateTime(a.last_seen_at,"unknown")}</small></div>
+   </div>)}
+   {state?.rows&&<p>Before replacement, confirm the old registration and linked recorders. A new code does not disconnect an existing computer. After installation, verify a new check-in and camera capture.</p>}
+ </section>;
+}
 export default function SiteProgress({tenant,site,expanded,refreshKey}){
   const [revision,reload]=useState(0),[data,setData]=useState(null),[failed,setFailed]=useState(false);
   const [filter,setFilter]=useState("all");
@@ -72,6 +105,7 @@ export default function SiteProgress({tenant,site,expanded,refreshKey}){
       {tab!=="reports"&&report&&<a href={reportLink}>Saved report · {report.date} · revision {report.revision}</a>}
     </div>
     {expanded&&<div id="site-equipment">
+      <Computers tenant={tenant} site={site.id} expected={installations.registered}/>
       <h3>Recorders and cameras</h3>
       {recorders.map(r=><div className={styles.row} key={r.id}><strong>{recorderNames.get(r.id)}</strong><span>{r.requires_setup?"Setup required":r.recent?"Linked computer recently connected":"Check computer link"}</span></div>)}
       {!recorders.length&&<p>No configured recorders found.</p>}
@@ -82,9 +116,9 @@ export default function SiteProgress({tenant,site,expanded,refreshKey}){
         </select></label>
         {!shown.length&&<p role="status">No cameras match this selection.</p>}
         {shown.map(c=><div key={c.id} className={styles.row}>
-          <div><strong>{c.name||"Channel "+c.channel}</strong><small>{recorderNames.get(c.recorder_id)||"Recorder link unconfirmed"} · {c.purpose||"Purpose unassigned"}</small></div>
+          <div><strong>{c.name||"Channel "+c.channel}</strong><small>{recorderNames.get(c.recorder_id)||"Recorder link unconfirmed"} · Channel {c.channel??"unknown"} · {c.purpose||"Purpose unassigned"}</small></div>
           <div><span>{c.last_capture?"Last capture "+adminDateTime(c.last_capture):c.signal_expected===false?"Signal not expected":"No capture in 24 hours"}</span>
-            <small>{c.analytics?"Analytics enabled":"Analytics off"}</small></div>
+            <small>{c.analytics===true?"Analytics enabled":c.analytics===false?"Analytics off":"Analytics unconfirmed"}</small><a href={url("billing")+"&billing=features&camera="+encodeURIComponent(c.id)}>Check approvals for {c.name||"channel "+c.channel}</a></div>
         </div>)}
       </>}
       <div className={styles.actions}><a href={url("analytics")}>Review camera roles</a><a href={url("billing")+"&billing=features"}>Check camera approvals</a><a href={url("support")}>Review site with support</a></div>

@@ -15,7 +15,7 @@ export default function CameraFeatureWorkspace({tenantId,sites,admin,initialSite
   const [draft,setDraft]=useState(fresh),[reason,setReason]=useState(""),[revision,setRevision]=useState(0);
   const selected=sites.some(s=>s.id===siteId)?siteId:"",scope=data?.site_id===selected&&data?.tenant_id===tenantId?data:null;
   const canWrite=isOwner(admin?.role),cameras=scope?.cameras||[],features=scope?.features||[],missing=scope?.unreconciled||[];
-  useEffect(()=>{let cancelled=false;setData(null);setDraft(fresh());setReason("");setError("");if(selected)supabase().rpc("wl_platform_camera_features",{p_tenant:tenantId,p_site:selected}).then(({data,error})=>{if(cancelled)return;if(error)setError(say(error));else if(data?.tenant_id!==tenantId||data?.site_id!==selected||!Array.isArray(data?.cameras)||!Array.isArray(data?.features)||!Array.isArray(data?.unreconciled)||typeof data?.managed!=="boolean")setError("Commercial inventory could not be verified.");else setData(data);}).catch(()=>{if(!cancelled)setError("Commercial inventory could not be loaded.");});return()=>{cancelled=true;};},[tenantId,selected,revision]);
+  useEffect(()=>{let cancelled=false;setData(null);setDraft(fresh());setReason("");setError("");if(selected)supabase().rpc("wl_platform_camera_features",{p_tenant:tenantId,p_site:selected}).then(({data,error})=>{if(cancelled)return;if(error)setError(say(error));else if(data?.tenant_id!==tenantId||data?.site_id!==selected||!Array.isArray(data?.cameras)||new Set(data.cameras.map(c=>c?.id)).size!==data.cameras.length||data.cameras.some(c=>!c?.id||(c.site_id&&c.site_id!==selected)||(c.tenant_id&&c.tenant_id!==tenantId))||!Array.isArray(data?.features)||data.features.some(f=>!f?.camera_id||!data.cameras.some(c=>c.id===f.camera_id)||(f.site_id&&f.site_id!==selected)||(f.tenant_id&&f.tenant_id!==tenantId))||!Array.isArray(data?.unreconciled)||typeof data?.managed!=="boolean")setError("Commercial inventory could not be verified.");else setData(data);}).catch(()=>{if(!cancelled)setError("Commercial inventory could not be loaded.");});return()=>{cancelled=true;};},[tenantId,selected,revision]);
   const patch=(key,value)=>setDraft(d=>({...d,[key]:value}));
   function edit(row){setDraft({camera:row.camera_id,feature:row.feature_key,start:localInput(row.starts_at),end:localInput(row.ends_at),enabled:row.enabled===true,source:row.source,ref:row.authorization_ref||"",reason:""});}
   async function save(e){
@@ -35,12 +35,26 @@ export default function CameraFeatureWorkspace({tenantId,sites,admin,initialSite
     try{const {error}=await supabase().rpc("wl_platform_enroll_camera_entitlements",{p_tenant:tenantId,p_site:selected,p_reason:reason.trim()});if(error)setError(say(error));else{setNote("Commercial enforcement enabled for this site.");setRevision(n=>n+1);}}
     catch{setError("Enrollment could not be confirmed. Refresh before retrying.");}finally{setBusy(false);}
   }
+  const requested=typeof window==="undefined"?"":new URLSearchParams(location.search).get("camera");
+  const target=requested?cameras.find(c=>c.id===requested):null;
+  const siteUrl="/admin/tenants/?"+new URLSearchParams({tenant:tenantId,site:selected,tab:"sites"});
   const name=id=>cameras.find(c=>c.id===id)?.name||cameras.find(c=>c.id===id)?.channel||"Camera not in current inventory";
   return <section className={styles.card}><h2>Camera feature authorizations</h2><p className="muted">Record verified commercial approvals. This does not charge a customer or create an invoice.</p>
-    <label className={styles.field}><span>Site</span><select value={selected} disabled={busy} onChange={e=>{setSiteId(e.target.value);onSiteChange?.(e.target.value);setNote("");}}><option value="" disabled>Choose site</option>{sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+    <label className={styles.field}><span>Site</span><select value={selected} disabled={busy} onChange={e=>{setSiteId(e.target.value);onSiteChange?.(e.target.value);setNote("");}}><option value="" disabled>Choose site</option>{sites.map(s=><option key={s.id} value={s.id}>{s.name}{sites.some(x=>x.id!==s.id&&x.name===s.name)?" · "+s.id.slice(-8):""}</option>)}</select></label>
     {error&&<div className="err" role="alert">{error}</div>}{note&&<p role="status">{note}</p>}
     <button className="ghost small" disabled={!selected||busy} onClick={()=>setRevision(n=>n+1)}>Refresh inventory</button>
-    {!scope?error?null:<p className="muted">{selected?"Awaiting verified commercial inventory.":"Choose a customer site."}</p>:<>
+    {!scope?error?null:<p className="muted">{selected?"Awaiting verified commercial inventory.":"Choose a customer site."}</p>:requested?<section aria-label="Camera approval review">
+        <a href={siteUrl}>Return to site equipment</a>
+        {!target?<p role="alert">This camera could not be verified at this site. Choose a camera from site equipment.</p>:<>
+          <h3>{target.name||"Camera"} · Channel {target.channel??"unknown"}</h3>
+          <p>{target.configured?"Selected for monitoring":"Monitoring selection unconfirmed"} · {target.analytics_enabled?"Analytics enabled":"Analytics not confirmed active"}</p>
+          <p>Read-only review. A recorded approval alone does not confirm measurements or payment.</p>
+          {features.filter(f=>f.camera_id===requested).map(f=><div key={f.feature_key} className={styles.row}><strong>{FEATURES[f.feature_key]||f.feature_key}</strong><span>{f.effective?"Current":f.enabled?"Outside effective dates":"Disabled"}</span><small>{pretty(f.starts_at)} to {pretty(f.ends_at)}</small></div>)}
+          {!features.some(f=>f.camera_id===requested)&&<p>No recorded approvals for this camera.</p>}
+          {missing.some(f=>f.camera_id===requested)&&<p role="alert">A configured rule has no current authorization. Check the signed service scope.</p>}
+          <a href={siteUrl.replace("tab=sites","tab=billing&billing=features")}>Review all site approvals</a>
+        </>}
+      </section>:<>
       <p><strong>{scope.managed?"Commercial enforcement active":"Existing service ? not enrolled"}</strong> ? {features.length} recorded authorizations ? {missing.length} enabled rules without a current authorization</p>
       {missing.length>0&&<div className={styles.dangerBox}><h3>Reconcile before enrollment</h3><ul>{missing.map(r=><li key={r.rule_id}>{name(r.camera_id)} ? {FEATURES[r.feature_key]||r.feature_key||"Unmapped activity"} ({r.name})</li>)}</ul></div>}
       <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>Camera / feature</th><th>Authorization</th><th>Period (local device time)</th><th>Reference</th><th></th></tr></thead><tbody>{features.map(f=><tr key={f.camera_id+":"+f.feature_key}><td><strong>{name(f.camera_id)}</strong><div>{FEATURES[f.feature_key]||f.feature_key}</div></td><td>{f.effective?"Current":f.enabled?"Outside effective dates":"Disabled"}<div className="muted">{f.source==="purchase"?"Purchase":"Administrative override"}</div></td><td>{pretty(f.starts_at)} ? {pretty(f.ends_at)}</td><td>{f.authorization_ref}</td><td>{canWrite&&<button className="ghost small" disabled={busy} onClick={()=>edit(f)}>Edit</button>}</td></tr>)}{!features.length&&<tr><td colSpan={5}>No commercial authorizations recorded.</td></tr>}</tbody></table></div>
