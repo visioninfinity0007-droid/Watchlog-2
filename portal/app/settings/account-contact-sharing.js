@@ -13,8 +13,8 @@ export default function AccountContactSharing({siteId,role}){
   const sb=supabase();
   Promise.all([sb.rpc("wl_my_crm_share_status"),siteId?sb.rpc("wl_my_business_discovery",{p_site_id:siteId}):Promise.resolve({data:null})]).then(([status,profile])=>{
    if(!live)return;
-   if(status.error){setState({loading:false,value:null,approved:null,error:"Account contact preferences are unavailable."});return;}
-   const data=profile.data?.approved?.source==="customer_confirmed"?profile.data:null;
+   if(status.error||typeof status.data?.sharing!=="boolean"||!Number.isSafeInteger(status.data.revision)){setState({loading:false,value:null,approved:null,error:"Account contact preferences are unavailable."});return;}
+   const data=!profile.error&&!!siteId&&profile.data?.site_id===siteId&&profile.data?.approved?.source==="customer_confirmed"?profile.data:null;
    setState({loading:false,value:status.data,approved:data,error:""});
   }).catch(()=>{if(live)setState({loading:false,value:null,approved:null,error:"Account contact preferences are unavailable."});});
   return()=>{live=false;};
@@ -22,17 +22,18 @@ export default function AccountContactSharing({siteId,role}){
  if(role!=="owner")return null;
  const v=state.value,available=!!state.approved;
  async function save(share){
-  if(!v||busy||(share&&!approved))return;
+  if(!v||busy||(share&&(!approved||!v.contact_email||(includeSite&&!available))))return;
   setBusy(true);setState(s=>({...s,error:""}));
   try{
    const r=await supabase().rpc("wl_set_my_crm_share",{p_expected_revision:v.revision,p_share:share,p_site_id:share&&includeSite?siteId:null,p_approved_requirements:share&&includeSite?summary.trim()||null:null});
    if(r.error)throw r.error;
+   if(r.data?.revision!==v.revision+1||r.data?.sharing!==share)throw Error("Contact preference unconfirmed. Reload before trying again.");
    setState(s=>({...s,value:r.data}));setApproved(false);
   }catch(e){setState(s=>({...s,error:say(e)||"Could not save your preference. Refresh and try again."}));}
   finally{setBusy(false);}
  }
- return <Section title="Account service contact" note="Optional sharing with Al-Khalid Security for WatchLog account support. It does not affect your WatchLog service.">
-  {state.loading?<Loading label="Loading contact preference"/>:state.error&&!v?<Notice tone="bad">{state.error}</Notice>:!v?<Empty title="Account contact preference is unavailable"/>:<>
+ return <Section title="Account service contact" note="Share contact information with Al-Khalid Security for account support. This optional setting does not change account ownership, team access or billing details.">
+  {state.loading?<Loading label="Loading contact preference"/>:state.error&&!v?<Notice tone="bad">{state.error} <button type="button" className="ow-btn quiet small" onClick={()=>location.reload()}>Retry contact details</button></Notice>:!v?<Empty title="Account contact preference is unavailable"/>:<>
    {state.error&&<Notice tone="bad">{state.error}</Notice>}
    <p className="ow-muted">{v.sharing?(v.status==="synced"?"Your approved contact details have been shared.":v.status==="blocked"?"Your saved preference needs review before details can be shared.":"Your permission is saved; sharing is not yet confirmed."):"Your account contact is not set to be shared."}</p>
    {v.approved_email&&<p className="ow-muted">Approved contact: {v.approved_email}</p>}

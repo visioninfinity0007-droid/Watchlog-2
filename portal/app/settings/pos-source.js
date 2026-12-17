@@ -25,12 +25,14 @@ export default function PosSource({siteId,role}){
   }catch{setData(null);setSupp(null);setError("Approval could not be confirmed. Refresh before retrying.");}finally{setBusy(false);}
  }
  return <Section title="POS business records" note="Private transaction-source receipts for owners and administrators, separate from camera observations.">
- <button className="ow-btn quiet" type="button" onClick={()=>setOpen(v=>!v)}>{open?"Hide POS source":"Manage POS source"}</button>
+ <button className="ow-btn quiet" type="button" disabled={busy} onClick={()=>setOpen(v=>!v)}>{open?"Hide POS source":"Manage POS source"}</button>
  {open&&<><p>Choose a business date to inspect current source approval and its recorded results. Approval does not connect a vendor.</p>
- <label className="ow-field">Business date<input type="date" value={date} disabled={busy} onChange={e=>{setDate(e.target.value);setData(null);setSupp(null);setNote("");}}/></label>
+ <label className="ow-field">Business date<input type="date" value={date} disabled={busy} onChange={e=>{setDate(e.target.value);setData(null);setSupp(null);setNote("");setError("");}}/></label>
  <button className="ow-btn quiet small" type="button" disabled={!date||busy} onClick={()=>setRefresh(n=>n+1)}>Refresh POS records</button>
+ {!date?<p>Choose a business date to compare source receipts with the saved report.</p>:!error&&!d?<p role="status">Checking the point-of-sale source and saved report…</p>:null}
  {error&&<Notice tone="bad">{error}</Notice>}{note&&<Notice>{note}</Notice>}
  {d&&<><p>{d.enabled?"Approved POS source (revision "+d.source_revision+")":"No POS source enabled for new receipts."}</p>
+ {(!d.can_approve||role!=="owner")&&<p>Only an authorized account owner can approve or revoke a source. Check its reference and currency with the owner.</p>}
  {d.can_approve&&role==="owner"&&<form className="ow-form" onSubmit={e=>approve(e,true)}>
  <h3>Approve or revoke POS source</h3>
  <label className="ow-field">Authorized source reference (UUID)<input required value={source} disabled={busy||d.source_revision>0} onChange={e=>setSource(e.target.value.trim())} autoComplete="off"/></label>
