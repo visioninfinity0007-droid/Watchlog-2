@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
+import {recorderStatus} from "./recorder-status.mjs";
 import {supabase,say} from "../../lib/supabase";
 import {rememberSite,selectedSiteId,withSite} from "../site-context";
 export default function useSetupBase(){
@@ -32,9 +33,9 @@ export default function useSetupBase(){
    const r=await supabase().rpc("wl_ai_context",{p_site_id:id});
    if(version!==seq.current||selected.current!==id)return;
    if(r.error)throw r.error;
-   const value=r.data;if(!value)throw Error("Site information unavailable.");
-   if(value?.site?.id&&String(value.site.id)!==String(id))throw Error("The site context did not match this location.");
-   setState({site:id,ctx:value,cameras:(value?.cameras||[]).map(c=>({...c,purpose:c.purpose||""}))});
+   const value=r.data;if(!value||!Array.isArray(value.cameras)||!Array.isArray(value.onboarding?.steps))throw Error("Site information unavailable.");
+   if((value?.site?.id&&String(value.site.id)!==String(id))||(value?.onboarding?.site_id&&value.onboarding.site_id!==id)||value.cameras.some(c=>!c?.id||(c.site_id&&c.site_id!==id)))throw Error("The site context did not match this location.");
+   setState({site:id,ctx:value,cameras:(value?.cameras||[]).map(c=>({...c,originalMonitor:!!c.monitor,purpose:c.purpose||""}))});
   }catch(e){if(version===seq.current&&selected.current===id){setState({site:id,ctx:null,cameras:[]});setError(say(e));}}
  },[]);
  useEffect(()=>{loadSites();return()=>{seq.current++;selected.current="";}},[loadSites]);
@@ -43,14 +44,16 @@ export default function useSetupBase(){
  const stage=useMemo(()=>{
   if(!siteId)return 0;
   const mapped=steps.find(s=>s.key==="map_cameras")?.done===true,recommended=steps.find(s=>s.key==="recommendation")?.done===true,monitoring=steps.find(s=>s.key==="monitoring")?.done===true;
-  if(monitoring&&ctx?.business_context?.captured&&mapped&&recommended)return 6;
+  const approved=steps.find(s=>s.key==="approval")?.done===true;
+  if((approved||monitoring)&&ctx?.business_context?.captured&&mapped&&recommended)return 6;
   if(!ctx?.business_context?.captured)return 1;
-  if(!ctx?.connectivity?.agent_online||!ctx?.recorder?.identified)return 2;
+  if(!ctx?.connectivity?.agent_online||!recorderStatus(ctx).identified)return 2;
   if(!mapped)return 3;if(!recommended)return 4;return 5;
  },[siteId,ctx,steps]);
  function choose(id){
+  if(id===selected.current)return;
   const next=sites.find(s=>String(s.id)===String(id));if(!next)return;
-  selected.current=next.id;seq.current++;setState({site:null,ctx:null,cameras:[]});setError("");setSiteId(next.id);rememberSite(next.id,next.name||"");history.replaceState(null,"",withSite("/setup/",next.id));
+  selected.current=next.id;setResolved(true);seq.current++;setState({site:null,ctx:null,cameras:[]});setError("");setSiteId(next.id);rememberSite(next.id,next.name||"");history.replaceState(null,"",withSite("/setup/",next.id));
  }
  function setCameras(updater){if(selected.current!==siteId)return;setState(s=>s.site===siteId?{...s,cameras:typeof updater==="function"?updater(s.cameras):updater}:s)}
  function patch(id,p){setCameras(a=>a.map(c=>c.id===id?{...c,...p}:c))}

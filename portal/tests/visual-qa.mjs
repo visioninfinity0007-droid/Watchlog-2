@@ -899,7 +899,19 @@ const gapSnapshot={
     review_completeness:{schema:"review-completeness-v1",status:"provisional",expected_hours:11,saved_hours:0,qualified_hours:0,expected_quarter_hours:44,complete_quarter_hours:0}
   }
 };
+const setupSteps=["map_cameras","recommendation","approval"].map(key=>({key,done:true}));
 const scenarios = [
+  {name:"setup-recorders",overrides:{wl_ai_context:{...multiRecorderOverrides.wl_ai_context,site:{id:SITE_ID},business_context:{captured:true},onboarding:{site_id:SITE_ID,steps:[]}}},
+   routes:[{slug:"setup-many",path:`/setup/?site=${SITE_ID}`,ready:"Which cameras should WatchLog monitor?",expect:["1 of 2 recorders healthy"],forbid:["Install WatchLog for Windows"]}]},
+  {name:"approved-offline",overrides:{wl_ai_context:{...context,site:{id:SITE_ID},connectivity:{agent_online:false},business_context:{captured:true},onboarding:{site_id:SITE_ID,steps:setupSteps}}},
+   routes:[{slug:"approved-offline",path:`/setup/?site=${SITE_ID}`,ready:"Site connection needs attention",expect:["Current setup"],forbid:["WatchLog is connected","Monitoring is active for this site.","Approve setup"]}]},
+  {name:"delivery-date",overrides:{wl_recipients:[],wl_my_delivery_history_v2:{site_id:SITE_ID,schema:"delivery-history-v2",timezone:"Asia/Karachi",items:[
+   {id:"other",date:"2026-01-01",channel:"email",status:"failed"},{id:"matching",date:dayKey,channel:"whatsapp",status:"provider_accepted"}]}},
+   routes:[{slug:"delivery-date",path:`/reports/delivery/?site=${SITE_ID}&view=yesterday&date=${dayKey}`,ready:"WhatsApp · Accepted by provider",expect:["Delivery for "+dayKey,"confirm receipt"]}]},
+  {name:"proposal-review",overrides:{wl_my_role:"admin",wl_my_site_quotes:{site_id:SITE_ID,quotes:[{id:"proposal-a",site_id:SITE_ID,currency:"PKR",state:"offered",camera_ids:["c1"],camera_labels:{c1:"Lobby"},monthly_minor:100,base_rate_minor:100,expires_at:"2030-05-04T12:00:00Z",features:[{camera_id:"c1",feature_key:"visitor_flow",rate_minor:0}]}]},wl_my_camera_features:{site_id:SITE_ID,managed:true,features:[]}},
+   routes:[{slug:"proposal-review",path:`/settings/?site=${SITE_ID}#service-proposals`,ready:"No current authorization recorded",expect:["Awaiting account owner review"],forbid:["Acknowledge proposal"]}]},
+  {name:"proposal-denied",overrides:{wl_my_site_quotes:{site_id:SITE_ID,quotes:[{id:"wrong",site_id:SITE_2_ID,currency:"PKR",monthly_minor:100,camera_ids:["c1"],features:[],state:"offered"}]}},
+   routes:[{slug:"proposal-denied",path:`/settings/?site=${SITE_ID}`,ready:"Proposals could not be verified.",forbid:["Acknowledge proposal","Awaiting verified proposals."]}]},
   {name:"setup-delay",overrides:{},routes:[{slug:"loading-setup",path:`/setup/?site=${SITE_ID}`,ready:"Set up Harbour Branch with WatchLog",forbid:["Set up your first site","Add a site first"]}]},
   {name:"directory-delay",overrides:{wl_platform_me:{role:"platform_admin"},wl_platform_management_overview:{sites:[],finance:null},wl_platform_tenants:{total:0,items:[]}},routes:[{slug:"loading-list",path:"/admin/tenants/",ready:"No customers match these filters."}]},
   {name:"readiness",overrides:{wl_my_report_snapshot:gapSnapshot},routes:[

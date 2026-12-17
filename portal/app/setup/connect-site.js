@@ -12,7 +12,7 @@ export default function ConnectSite({site,siteId,ctx,cameras,canManage,onRefresh
   async function copy(v){try{await navigator.clipboard.writeText(v);onMessage("Setup code copied.")}catch{onError("Could not copy automatically. Select the code and copy it manually.")}}
 
   const online=ctx?.connectivity?.agent_online;
-  const recorder=ctx?.recorder?.identified;
+  const recorder=ctx?.recorder?.identified;const multiple=ctx?.recorders?.length>1;
   return <Section first className={s.card} title="Connect WatchLog to this site's cameras" note="Install WatchLog on a Windows computer at this location. Your camera-system sign-in stays at the site.">
     <ol className={s.tasks}>
       <li>
@@ -41,7 +41,7 @@ export default function ConnectSite({site,siteId,ctx,cameras,canManage,onRefresh
     <div className="ow-label" style={{marginTop:20}}>Connection status</div>
     <SetupChecks items={[
       {label:"WatchLog connection",value:online?"Connected":"Waiting",tone:online?"ok":"unknown"},
-      {label:"Camera system",value:recorder?([ctx.recorder.vendor,ctx.recorder.model].filter(Boolean).join(" ")||"Connected"):"Waiting",tone:recorder?"ok":"unknown"},
+      {label:"Camera system",value:multiple?"Check each recorder in System Health":recorder?([ctx.recorder.vendor,ctx.recorder.model].filter(Boolean).join(" ")||"Connected"):"Waiting",tone:recorder?"ok":"unknown"},
       {label:"Cameras found",value:cameras.length?String(cameras.length):"Waiting",tone:cameras.length?"ok":"unknown"}
     ]}/>
   </Section>;

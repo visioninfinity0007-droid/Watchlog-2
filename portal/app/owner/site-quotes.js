@@ -7,11 +7,35 @@ import {FEATURES,money,rateCards,estimateQuote,renewalCandidates} from "./commer
 
 const fresh=()=>({cameras:[],lines:[],base:"",expires:"",reason:"",cardId:"",cardRevision:null});
 const labels={offered:"Awaiting your review",accepted:"Proposal acknowledged",expired:"Expired",withdrawn:"Withdrawn"};
-export default function SiteQuotes({siteId,tenantId=null,role,commercial=null,onFulfilled}){
+function proposalMatches(q,siteId){
+ return q?.site_id===siteId&&typeof q.id==="string"&&Array.isArray(q.camera_ids)&&q.camera_ids.length>0&&
+   Array.isArray(q.features)&&q.features.every(f=>q.camera_ids.includes(f?.camera_id))&&
+   Number.isSafeInteger(q.monthly_minor)&&q.monthly_minor>=0&&q.currency==="PKR";
+}
+export default function SiteQuotes({siteId,siteName,tenantId=null,role,commercial=null,onFulfilled}){
  const platform=!!tenantId,canOffer=platform&&role==="platform_owner",canAccept=!platform&&role==="owner";
  const [data,setData]=useState(null),[inventory,setInventory]=useState(null),[draft,setDraft]=useState(fresh),[busy,setBusy]=useState(false),[error,setError]=useState(""),[note,setNote]=useState(""),[refresh,setRefresh]=useState(0);
  const request=useRef(null);
  const [cards,setCards]=useState(null);
+ const [access,setAccess]=useState(null);
+ useEffect(()=>{
+  if(platform||!siteId||!["owner","admin"].includes(role))return;
+  let live=true;
+  setAccess(null);
+  (async()=>{try{
+    const {data,error}=await supabase().rpc("wl_my_camera_features",{p_site:siteId});
+    if(error||data?.site_id!==siteId||typeof data.managed!=="boolean"||!Array.isArray(data.features))throw Error();
+    if(live)setAccess(data);
+  }catch{if(live)setAccess({site_id:siteId,failed:true})}})();
+  return()=>{live=false};
+ },[platform,role,siteId,refresh]);
+ function featureStatus(f){
+   if(platform)return null;
+   if(access?.site_id!==siteId)return "Checking authorization…";
+   if(access.failed)return "Authorization unconfirmed";
+   if(!access.managed)return "No individual authorization status available";
+   return access.features.some(x=>x?.camera_id===f.camera_id&&x.feature_key===f.feature_key&&x.effective===true)?"Currently authorized":"No current authorization recorded";
+ }
  const [fulfill,setFulfill]=useState(null);
  useEffect(()=>{let alive=true;setData(null);setInventory(null);setCards(null);setFulfill(null);setDraft(fresh());setError("");setNote("");request.current=null;
  if(!siteId)return;
@@ -19,7 +43,7 @@ export default function SiteQuotes({siteId,tenantId=null,role,commercial=null,on
  (async()=>{try{
   const [q,c,pricing]=await Promise.all([sb.rpc(platform?"wl_platform_site_quotes":"wl_my_site_quotes",args),canOffer?sb.rpc("wl_platform_camera_features",args):Promise.resolve(null),canOffer?sb.rpc("wl_platform_rate_cards"):Promise.resolve(null)]);
   if(!alive)return;
-  if(q.error||q.data?.site_id!==siteId||(platform&&q.data?.tenant_id!==tenantId)||!Array.isArray(q.data?.quotes)){setError("Proposals could not be verified.");return;}
+  if(q.error||q.data?.site_id!==siteId||(platform&&q.data?.tenant_id!==tenantId)||!Array.isArray(q.data?.quotes)||!q.data.quotes.every(row=>proposalMatches(row,siteId))){setError("Proposals could not be verified.");return;}
   setData(q.data);
   if(canOffer&&pricing&&!pricing.error)setCards(rateCards(pricing.data));
   if(canOffer&&c&&!c.error&&c.data?.site_id===siteId&&c.data?.tenant_id===tenantId&&Array.isArray(c.data.cameras))setInventory(c.data.cameras);
@@ -52,10 +76,10 @@ export default function SiteQuotes({siteId,tenantId=null,role,commercial=null,on
   }catch{setError("Proposal publication could not be confirmed. Retry unchanged or refresh.");}finally{setBusy(false);}
  }
  async function decide(q,withdraw){
-  if(busy||!scope||q.state!=="offered"||!(withdraw?canOffer:canAccept))return;
+  if(busy||!scope||!proposalMatches(q,siteId)||q.state!=="offered"||!(withdraw?canOffer:canAccept))return;
   let reason;
   if(withdraw){reason=prompt("Reason for withdrawal");if(!reason||reason.trim().length<4)return;}
-  else if(!confirm("Acknowledge this exact monthly service proposal? This does not sign a contract, pay an invoice or activate service."))return;
+  else if(!confirm("Acknowledge this exact monthly service proposal? "+(siteName||"Selected site")+" · "+q.camera_ids.length+" cameras · "+money(q.monthly_minor)+" per month. This does not sign a contract, pay an invoice or activate service."))return;
   setBusy(true);setError("");setNote("");
   try{const r=await supabase().rpc(withdraw?"wl_platform_withdraw_site_quote":"wl_my_accept_site_quote",withdraw?{p_tenant:tenantId,p_site:siteId,p_quote:q.id,p_reason:reason.trim()}:{p_site:siteId,p_quote:q.id});
    if(r.error||r.data?.site_id!==siteId||r.data?.id!==q.id||r.data?.state!==(withdraw?"withdrawn":"accepted")){setError("Proposal change could not be confirmed. Refresh before retrying.");return;}
@@ -91,13 +115,15 @@ export default function SiteQuotes({siteId,tenantId=null,role,commercial=null,on
  }
  return <Section id="service-proposals" title="Service proposals" note="Monthly service scope and individually approved rates. Tax, setup and hardware are not included. These proposals do not change payment or access." action={<button className="ow-btn quiet small" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Refresh proposals</button>}>
   {error&&<Notice tone="bad">{error}</Notice>}{note&&<Notice>{note}</Notice>}
-  {!scope?<p>Awaiting verified proposals.</p>:<>
+  {!scope?error?null:<p role="status">Awaiting verified proposals.</p>:<>
+   {siteName&&<h3>{siteName}</h3>}
+   {!platform&&scope.quotes.length>0&&<p>Current authorization is checked separately for each camera and feature. It may come from another proposal. Check Insights for recorded results.</p>}
    <p>Check the location, camera count and monthly cost before accepting. Acceptance records agreement to the proposal. Service authorization, activation, measured results and payment each need their own confirmation.</p>
    {!scope.quotes.length&&<p>No service proposals recorded for this site.</p>}
-   {scope.quotes.map(q=><details key={q.id} style={{borderBottom:"1px solid var(--ow-line)",padding:"12px 0"}} open={q.state==="offered"||q.state==="accepted"}><summary><strong>{money(q.monthly_minor)} / month</strong> · {labels[q.state]||"Status unavailable"} · {q.camera_ids?.length||0} cameras</summary>
+   {scope.quotes.map(q=><details key={q.id} style={{borderBottom:"1px solid var(--ow-line)",padding:"12px 0"}} open={q.state==="offered"||q.state==="accepted"}><summary><strong>{money(q.monthly_minor)} / month</strong> · {q.state==="offered"&&!canAccept?"Awaiting account owner review":labels[q.state]||"Status unavailable"} · {q.camera_ids?.length||0} cameras</summary>
     <p>Valid until {new Date(q.expires_at).toLocaleString()} · Base service {money(q.base_rate_minor)} per camera / month</p>
     {q.rate_card_revision&&<p>Approved rate card revision {q.rate_card_revision}. The recorded prices are fixed for this proposal.</p>}
-    <ul>{(q.camera_ids||[]).map(id=><li key={id}>{q.camera_labels?.[id]||id}<ul>{(q.features||[]).filter(f=>f.camera_id===id).map(f=><li key={f.feature_key}>{FEATURES[f.feature_key]||f.feature_key}: {money(f.rate_minor)} / month</li>)}</ul></li>)}</ul>
+    <ul>{(q.camera_ids||[]).map(id=><li key={id}>{q.camera_labels?.[id]||"Camera name unavailable"}<ul>{(q.features||[]).filter(f=>f.camera_id===id).map(f=><li key={f.feature_key}>{FEATURES[f.feature_key]||f.feature_key}: {money(f.rate_minor)} / month{!platform&&<small> · {featureStatus(f)}</small>}</li>)}</ul></li>)}</ul>
     {q.state==="accepted"&&<div><p><strong>{q.fulfillment?({authorized:q.fulfillment.scope_changed?"Changed features authorized":q.fulfillment.renewal_of?"Renewed features authorized":"First-period features authorized",scheduled:"Feature authorization scheduled",cancelled:"Feature authorization cancelled",expired:"Feature authorization expired"}[q.fulfillment.state]||"Authorization status unavailable"):"Awaiting separate commercial authorization"}</strong></p>
     {q.fulfillment&&<p>Authorized period: {new Date(q.fulfillment.starts_at).toLocaleString()} to {new Date(q.fulfillment.ends_at).toLocaleString()}. Authorization is not evidence of live camera processing. {q.fulfillment.renewal_of&&"Renewal of a prior paid authorization."}</p>}
     {canOffer&&!q.fulfillment&&q.monthly_minor>0&&q.features?.length>0&&<button type="button" className="ow-btn quiet" disabled={busy||!commercial} onClick={()=>setFulfill({quote:q,contract:"",invoice:"",payment:"",start:"",ref:"",reason:""})}>Reconcile and authorize</button>}
