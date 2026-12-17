@@ -923,7 +923,7 @@ const scenarios = [
   {name:"camera-edit",overrides:{wl_ai_context:mappedSite},routes:[{slug:"camera-edit",path:`/setup/?site=${SITE_ID}&step=cameras`,ready:"Return to setup",expect:["Main building recorder · Camera 1","Loading area recorder · Camera 1"],forbid:["Approve setup"]}]},
   {name:"camera-view",overrides:{wl_ai_context:mappedSite,wl_my_role:"viewer"},routes:[{slug:"camera-view",path:`/setup/?site=${SITE_ID}&step=cameras`,ready:"Return to setup",forbid:["Save cameras","Approve setup"]}]},
   {name:"control-denied",overrides:{},routes:[{slug:"control-denied",path:"/site-control/?site=unassigned",ready:"Retry camera settings",forbid:["Camera channels","No site assigned yet"]}]},
-  {name:"health-denied",overrides:{},routes:[{slug:"health-denied",path:"/site-health/?site=unassigned",ready:"Retry site health",forbid:["No site to check yet.","Needs attention"]}]},
+  {name:"health-denied",overrides:{},routes:[{slug:"health-denied",path:"/site-health/?site=unassigned",ready:"Retry site health",forbid:["No site to check yet.","Review cameras and areas"]}]},
   {name:"health-mismatch",overrides:{wl_ai_context:{...mappedSite,site:{id:SITE_2_ID}}},routes:[{slug:"health-mismatch",path:`/site-health/?site=${SITE_ID}`,ready:"Retry site health",forbid:["Main building recorder","No site to check yet."]}]},
   {name:"control-empty",overrides:{wl_sites:[]},routes:[{slug:"control-empty",path:"/site-control/",ready:"No site assigned yet",forbid:["Retry camera settings"]}]},
   {name:"support-expired",overrides:{wl_platform_me:{role:"platform_support"},wl_platform_support_session:{id:71,tenant_id:TENANT_ID,expires_at:"2000-01-01T00:00:00Z",customer:{tenant:{id:TENANT_ID,name:"Expired account"}}}},
@@ -1061,6 +1061,7 @@ try {
         if(discovery.fallback)pageErrors.push("Unexpected platform fallback");
       }
       if(["timeout","empty"].includes(route.slug)&&discovery.calls!==1)pageErrors.push("Expected one site request, saw "+discovery.calls);
+      if(["health-denied","health-mismatch"].includes(route.slug)&&await page.locator('section[aria-label="Needs attention"]').count())throw Error("Health panel shown without authorized site");
       if(discovery.unscoped)throw Error("Unassigned site triggered a camera request");
       if(route.slug==="camera-view"&&await page.locator("input[aria-label*='Name for camera']:enabled").count())throw Error("Viewer can edit cameras");
       if(route.slug==="camera-edit"){
