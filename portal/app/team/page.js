@@ -57,7 +57,7 @@ export default function Team(){
   }
   function revoke(id){
     const invitation=invites.find(i=>i.id===id);
-    if(busy||!canManage||!invitation||!canManageTarget(invitation.role)||!confirm("Revoke the invitation for "+invitation.email+"? The link will stop working."))return;
+    if(busy||!canManage||!invitation||!canManageTarget(invitation.role)||!confirm("Revoke this pending invitation for "+invitation.email+"? The link will stop working."))return;
     return submit("wl_revoke_invite",{p_id:id},"Invitation revoked.");
   }
 
