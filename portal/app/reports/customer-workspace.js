@@ -545,6 +545,7 @@ export default function CustomerReports(){
       {value:r.periodLabel||label,label:"Period"},
       {value:summaryCov==null?"Not confirmed":Math.round(summaryCov*100)+"%",label:periodView?"Average monitoring coverage":"Monitoring coverage",muted:summaryCov==null,ledger:summaryCov},
     ]}/>}>
+    {!r.error&&!r.busy&&r.historyUnavailable&&<Notice>Saved report history could not be verified. Only information for the selected day is shown. <button className="ow-btn quiet small" onClick={()=>location.reload()}>Retry history</button></Notice>}
     {r.error&&<Notice tone="bad">{r.error} <button className="ow-btn quiet small" onClick={()=>location.reload()}>Retry report</button></Notice>}
     <div className="ow-tabs" role="tablist" aria-label="Reporting period">{views.map(([k,l])=><button type="button" role="tab" aria-selected={r.view===k} key={k} className="ow-tab" onClick={()=>r.setView(k)}>{l}</button>)}</div>
     {r.busy?<Loading label="Preparing your report"/>:!r.siteId?r.error?null:<Section title="No sites available"><a href="/setup/">Set up a site</a></Section>:setup?<Empty title="Reporting hasn’t started for this site." action={<a className="ow-btn" href={withSite("/setup/",r.siteId)}>Finish site setup</a>}>Connect the installation and confirm camera monitoring before reviewing business results.</Empty>:r.error&&!readiness?null:<>
