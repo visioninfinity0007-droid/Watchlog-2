@@ -29,7 +29,7 @@ export default function useCustomerSettings(){
     if(next){
       const row=list.find(s=>String(s.id)===String(next));
       rememberSite(next,row?.name||"");
-      history.replaceState(null,"",`/settings/?site=${encodeURIComponent(next)}`);
+      history.replaceState(null,"",`/settings/?site=${encodeURIComponent(next)}${location.hash==="#service-proposals"?"#service-proposals":""}`);
     }else{
       clearRememberedSite();
       history.replaceState(null,"","/settings/");

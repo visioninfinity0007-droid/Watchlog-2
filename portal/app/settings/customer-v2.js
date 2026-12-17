@@ -20,12 +20,12 @@ export default function CustomerSettingsV2(){
     {s.error&&<Notice tone="bad">{s.error} <button className="ow-btn quiet small" type="button" onClick={()=>location.reload()}>Retry account</button></Notice>}
     {loading?<Loading label="Loading account and sites"/>:!s.sitesLoaded?null:<>
       <Section first title="Sites" count={s.sites.length||null} note="Choose a site to manage its settings. Guided Setup connects a new site's cameras.">
-        <AddSite/>
+        <AddSite role={s.role} sites={s.sites}/>
         <SiteList key={s.siteId} settings={s}/>
       </Section>
 
       <BusinessCalendar key={s.siteId} siteId={s.siteId}/>
-      {s.siteId&&["owner","admin"].includes(s.role)&&<SiteQuotes key={"quotes:"+s.siteId} siteId={s.siteId} role={s.role}/>}
+      {s.siteId&&["owner","admin"].includes(s.role)&&<SiteQuotes key={"quotes:"+s.siteId} siteId={s.siteId} siteName={s.current?.name} role={s.role}/>}
       {s.siteId&&["owner","admin"].includes(s.role)&&<PosSource key={"pos:"+s.siteId} siteId={s.siteId} role={s.role}/>}
       {s.siteId&&["owner","admin"].includes(s.role)&&<AssociationPilot key={"association:"+s.siteId} siteId={s.siteId} role={s.role}/>}
       {s.siteId&&["owner","admin"].includes(s.role)&&<WarehouseRecordDay key={"warehouse-records:"+s.siteId} siteId={s.siteId}/>}

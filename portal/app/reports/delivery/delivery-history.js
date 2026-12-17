@@ -2,7 +2,7 @@
 import {Section,Status,Empty,Loading,Notice} from "../../owner/ui";
 export function channelLabel(v){return v==="whatsapp"?"WhatsApp":v==="both"?"Email + WhatsApp":v==="email"?"Email":"Other"}
 export function statusLabel(v){return ({provider_accepted:"Accepted by provider",send_recorded:"Send recorded · receipt unconfirmed",failed:"Failed",pending:"Waiting to send",sending:"Sending",paused:"Paused",superseded:"Earlier send already recorded",skipped:"Not sent"})[v]||"Not confirmed"}
-function statusTone(v){return v==="provider_accepted"?"ok":v==="failed"?"bad":"unknown"}
+function statusTone(v){return v==="failed"?"bad":"unknown"}
 function when(v,tz){if(!v)return "—";try{return new Intl.DateTimeFormat("en-PK",{timeZone:tz||"UTC",dateStyle:"medium",timeStyle:"short"}).format(new Date(v))}catch{return "—"}}
 function Rows({items,timezone}){
  return <div className="ow-scroll-x" role="region" aria-label="Report delivery history" tabIndex={0}><table className="ow-table">

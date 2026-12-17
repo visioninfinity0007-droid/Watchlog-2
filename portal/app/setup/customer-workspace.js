@@ -1,4 +1,5 @@
 "use client";
+import {recorderStatus} from "./recorder-status.mjs";
 import {useState} from "react";
 import {withSite} from "../site-context";
 import {OwnerPage,SiteSelect,Lead,RailSection,Stat,Summary,Empty,Loading,Notice} from "../owner/ui";
@@ -9,7 +10,7 @@ import CameraSetup from "./camera-setup";
 import ReviewSetup from "./review-setup";
 import s from "./customer.module.css";
 
-const COPY={1:["Understand your business","Confirm the business profile once, then continue with camera connection."],2:["Connect the camera system","Install WatchLog at the site and I’ll find the camera system and cameras."],3:["Choose the cameras that matter","Name the cameras you use and tell WatchLog what each one watches."],4:["Review the monitoring plan","I’ll recommend a practical setup based on this site and its cameras."],5:["Finish setup","Review the current plan before WatchLog begins monitoring this site."],6:["WatchLog is connected","Configuration is complete. Check camera health and confirm which measurements are active."]};
+const COPY={1:["Understand your business","Confirm the business profile once, then continue with camera connection."],2:["Connect the camera system","Install WatchLog at the site and I’ll find the camera system and cameras."],3:["Choose the cameras that matter","Name the cameras you use and tell WatchLog what each one watches."],4:["Review the monitoring plan","I’ll recommend a practical setup based on this site and its cameras."],5:["Finish setup","Review the current plan before WatchLog begins monitoring this site."],6:["Review site readiness","Check camera health and confirm which measurements are active."]};
 const STEPS=[[1,"Business profile"],[2,"Connect cameras"],[3,"Choose cameras"],[4,"Recommendation"],[5,"Approve"]];
 
 function StepLedger({stage}){
@@ -26,23 +27,27 @@ function StepLedger({stage}){
 
 export default function CustomerSetup(){
   const b=useSetupBase();
-  const[note,setNote]=useState("");
+  const[message,setMessage]=useState(null);
+  const note=message?.site===b.siteId?message.text:"";
+  const setNote=text=>setMessage({site:b.siteId,text});
   async function done(msg){setNote(msg);await b.refresh()}
 
   const ctx=b.ctx;
   const online=ctx?.connectivity?.agent_online;
-  const recorder=ctx?.recorder?.identified;
+  const recorder=recorderStatus(ctx);
+  const approved=ctx?.onboarding?.steps?.some(x=>x.key==="approval"&&x.done===true);
   const monitored=b.cameras.filter(c=>c.monitor).length;
   const known=Boolean(ctx);
   const connection=!known?null:online?"Connected":"Waiting";
-  const cameraSystem=!known?null:recorder?"Connected":"Waiting";
+  const cameraSystem=!known?null:recorder.label;
   const found=!known?null:b.cameras.length?String(b.cameras.length):"None yet";
   const stepNo=b.stage>=1&&b.stage<=5?b.stage:null;
 
   let leadTone="unknown";
   let leadBody=COPY[b.stage]?.[1];
   if(b.stage===6){
-    leadTone=online?"ok":"warn";
+    leadTone=online&&recorder.ready&&approved&&monitored?"ok":"warn";
+    if(!recorder.ready||!monitored)leadBody="Check recorder connections and camera selection before relying on coverage.";
     if(!online)leadBody="Monitoring was set up, but the site connection is not responding right now. Check System Health.";
   }
 
@@ -62,7 +67,7 @@ export default function CustomerSetup(){
   </>:null;
 
   const summary=rail?<Summary items={[
-    {value:stepNo?"Step "+stepNo+" of 5":"Complete",label:"Setup"},
+    {value:stepNo?"Step "+stepNo+" of 5":!approved?"Review open":"Approved",label:"Setup"},
     {value:connection||"Not available",label:"WatchLog connection",muted:!online},
     {value:b.cameras.length?String(monitored):"None yet",label:"Cameras monitored",muted:!b.cameras.length}
   ]}/>:null;
@@ -81,9 +86,10 @@ export default function CustomerSetup(){
       :confirmedEmpty?<Empty title="Add a site first" action={<a className="ow-btn" href="/settings/">Open Settings</a>}>Create the site in Settings, then come back here and WatchLog will guide the connection.</Empty>
       :!known&&!b.error?<Loading label="Checking this site's setup"/>
       :<>
-        <StepLedger stage={b.stage}/>
-        <Lead tone={leadTone} title={COPY[b.stage]?.[0]||"Setup"} body={leadBody}/>
+        <StepLedger stage={b.stage===6&&!approved?5:b.stage}/>
+        <Lead tone={leadTone} title={b.stage===6?online?"WatchLog is connected":"Site connection needs attention":COPY[b.stage]?.[0]||"Setup"} body={leadBody}/>
         <p className="ow-muted">{b.canManage?"Owner or administrator":"Ask your owner or administrator"} · {stepNo?"Step "+stepNo+" of 5":"Review site readiness"}</p>
+        {recorder.multiple&&<Notice>{recorder.label}. Check each recorder in <a href={withSite("/site-health/",b.siteId)}>System Health</a> before relying on all cameras.</Notice>}
         {b.stage===1&&<Empty title="Confirm your business profile" action={b.canManage?<a className="ow-btn" href={withSite("/business-profile/",b.siteId)}>Confirm business profile</a>:null}>Your industry, operating hours and priorities are stored in one profile. You will not need to enter them again in camera setup.</Empty>}
         {b.stage===2&&<ConnectSite key={b.siteId} site={b.site} siteId={b.siteId} ctx={b.ctx} cameras={b.cameras} canManage={b.canManage} onRefresh={b.refresh} onMessage={setNote} onError={b.setError}/>}
         {b.stage===3&&<CameraSetup key={b.siteId} siteId={b.siteId} siteType={b.ctx?.business_context?.site_type||b.site?.site_type} cameras={b.cameras} patch={b.patch} canManage={b.canManage} onSaved={done} onError={b.setError}/>}
@@ -95,7 +101,7 @@ export default function CustomerSetup(){
       <nav aria-label="Setup follow-up" className="ow-next">
         {b.canManage&&<a href={withSite("/business-profile/",b.siteId)}>Profile and hours</a>}
         {b.canManage&&b.stage>=3&&<a href={withSite("/analytics/studio/",b.siteId)}>Camera measurements</a>}
-        {b.canManage&&<a href={withSite("/settings/",b.siteId)}>Quotes and approval</a>}
+        {b.canManage&&<a href={withSite("/settings/#service-proposals",b.siteId)}>Quotes and approval</a>}
         <a href={withSite("/site-health/",b.siteId)}>Verify connection</a>
         <a href={withSite("/home/#management-goals",b.siteId)}>Daily goals</a>
       </nav><p>Approval does not confirm that measurements have been recorded. Check results in Insights.</p>

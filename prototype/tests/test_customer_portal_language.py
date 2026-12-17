@@ -432,7 +432,9 @@ def main():
         problems.append("guided setup must request capability-aware AI recommendations")
     if "NEXT_PUBLIC_INSTALLER_URL" not in setup_surface:
         problems.append("guided setup must use the configured canonical WatchLog installer URL")
-    for phrase in ("WatchLog is connected", "Monitoring is active", "Approve current setup"):
+    if "Monitoring is active for this site" in setup_surface:
+        problems.append("historical onboarding events must not be presented as current coverage")
+    for phrase in ("WatchLog is connected", "Site connection needs attention", "Setup review still open", "Saved setup and current camera health are separate", "Approve current setup"):
         if phrase not in setup_surface:
             problems.append(f"connected-site setup experience missing: {phrase!r}")
     setup_base = (ROOT / "portal/app/setup/use-setup-base.js").read_text(encoding="utf-8")
