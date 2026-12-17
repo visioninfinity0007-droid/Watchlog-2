@@ -17,6 +17,7 @@ import WarehouseSourceHealth from "../owner/warehouse-source-health";
 import RestaurantSessions from "../owner/restaurant-sessions";
 import HourHighlights from "../owner/hour-highlights";
 import ClosingCheck from "../owner/closing-check";
+import {scopedReport,reportReadiness,setupNeeded} from "../reports/report-readiness.mjs";
 import {savedHomeBrief} from "./saved-home-brief.mjs";
 import AttentionPanel,{itemWhen} from "../owner/attention-panel";
 import {coverageTruth,OwnerPage,AskBar,SiteSelect,Lead,Section,Row,Status,Ledger,RailSection,Stat,Figure,Summary,Bars,HBars,Compare,Empty,Loading,Notice,AskLinks,ratioPct,num,fmt,afterHoursSentence,wasLabel,wasPct} from "../owner/ui";
@@ -183,7 +184,7 @@ export default function CustomerHome(){
     const dailyLoad=sb.rpc("wl_my_daily_intelligence",{p_site_id:id,p_date:null});
     const results=await Promise.all([
       sb.rpc("wl_ai_context",{p_site_id:id}),
-      sb.rpc("wl_notifications",{p_site_id:id,p_limit:20}),
+      sb.rpc("wl_notifications",{p_site_id:id,p_limit:100}),
       sb.rpc("wl_analytics_overview",{p_days:1,p_site_id:id}),
       sb.rpc("wl_restaurant_site_config",{p_site_id:id})
     ]);
@@ -209,14 +210,14 @@ export default function CustomerHome(){
         sb.rpc("wl_my_report_window",{p_site_id:id,p_days:7,p_end_date:reportDate})
       ]);
       if(!current())return;
-      if(!snap.error&&snap.data){setLatestReport(snap.data);setLatestReportDate(reportDate);displayedDate=reportDate}
+      if(!snap.error&&scopedReport(snap.data,id,reportDate)){setLatestReport(snap.data);setLatestReportDate(reportDate);displayedDate=reportDate}
       else{
         // The last day's report is compiled the next morning: until then, the most recent saved report.
         const last=((!windowResult.error&&windowResult.data?.saved_reports)||[]).map(x=>String(x?.service_date||"")).filter(Boolean).sort().pop();
         if(last){
           const prev=await sb.rpc("wl_my_report_snapshot",{p_site_id:id,p_date:last});
           if(!current())return;
-          if(!prev.error&&prev.data){setLatestReport(prev.data);setLatestReportDate(last);displayedDate=last}
+          if(!prev.error&&scopedReport(prev.data,id,last)){setLatestReport(prev.data);setLatestReportDate(last);displayedDate=last}
         }
       }
       if(isRestaurant&&!windowResult.error)setReportWindow(windowResult.data||null);
@@ -244,6 +245,7 @@ export default function CustomerHome(){
     const list=r.data||[];
     setSites(list);
     const requested=new URLSearchParams(location.search).get("site")||selectedSiteId()||(list[0]&&list[0].id)||"";
+    if(new URLSearchParams(location.search).get("site")&&!list.some(x=>String(x.id)===String(requested))){setError("Requested site unavailable. Choose another site in navigation.");setBusy(false);return}
     const id=list.some(function(x){return String(x.id)===String(requested)})?requested:((list[0]&&list[0].id)||"");
     setSiteId(id);
     if(id){
@@ -316,7 +318,7 @@ export default function CustomerHome(){
     cta=<a className="ow-btn" href={withSite("/site-health/",siteId)}>Check monitoring</a>;
   }else if(urgent.length){
     title=urgent.length+" urgent "+(urgent.length===1?"item needs":"items need")+" review";
-    body=(urgent[0].title||"")+(urgent[0].created_at?" · "+siteWhen(urgent[0],tz):"");
+    body="Unread items among the latest 100 for this site. "+(urgent[0].title||"")+(urgent[0].created_at?" · "+siteWhen(urgent[0],tz):"");
     leadTone="bad";
     cta=<a className="ow-btn" href={withSite("/notifications/",siteId)}>Review now</a>;
   }else if(attention.length){
@@ -349,7 +351,9 @@ export default function CustomerHome(){
   const management=managementPriorities(ctx,siteId);
   const describe=item=>{const s=String(item.body||"");return item.kind==="health"&&!/\.\s*$/.test(s)?faultLabel({reason:s.trim().toLowerCase().replace(/\s+/g,"_")}):s};
 
-  const reportHref=withSite("/reports/?view=yesterday"+(latestReportDate?"&date="+encodeURIComponent(latestReportDate):""),siteId);
+  const readiness=reportReadiness(latestReport,siteId,latestReportDate);
+  const needsSetup=setupNeeded(site,readiness);
+  const reportHref=needsSetup?withSite("/setup/",siteId):withSite("/reports/?view=yesterday"+(latestReportDate?"&date="+encodeURIComponent(latestReportDate):""),siteId);
   const brief=savedHomeBrief(latestReport,siteId,latestReportDate,savedComparison);
   const nameless=unnamedCameras(cams);
   const rail=<>
@@ -367,7 +371,7 @@ export default function CustomerHome(){
       <Stat label="Monitoring issues" value={ctx?String(faults.length):null}/>
     </RailSection>
     <RailSection label="Latest report">
-      {latestReportDate?<a className="ow-rail-link" href={reportHref}><span>{restaurantComposer?"Completed service day":"Completed day"}<br/><small>{reportDayLabel(latestReportDate)}</small></span><i>Open</i></a>:<p className="ow-rail-note">No completed report is available yet.</p>}
+      {readiness&&!needsSetup?<a className="ow-rail-link" href={reportHref}><span>Saved report<br/><small>{reportDayLabel(latestReportDate)}</small></span><i>Open</i></a>:<p className="ow-rail-note">{needsSetup?"Finish site setup to start reporting.":"A saved report has not been confirmed."}</p>}
     </RailSection>
     <RailSection label="Ask WatchLog">
       <AskLinks siteId={siteId} prompts={askList.slice(0,4)}/>
@@ -397,12 +401,12 @@ export default function CustomerHome(){
       </Section>
 
       {siteId&&<ManagementGoals key={siteId} siteId={siteId}/>}
-      <Section title="What changed" note="Only confirmed business observations support comparisons." action={<a href={reportHref}>Open saved report</a>}>
-        <Row title="Latest saved business-day report" body={brief.date?reportDayLabel(brief.date):"No verified completed report is available yet."}/>
-        {brief.explanation.map((line,i)=><p key={i}>{line}</p>)}
+      <Section title="What changed" note="Only confirmed business observations support comparisons." action={<a href={reportHref}>{needsSetup?"Finish site setup":readiness?"Open saved report":"Check report status"}</a>}>
+        <Row title={needsSetup?"Reporting hasn’t started for this site.":readiness?"Latest saved report · "+reportDayLabel(latestReportDate):"Report status"} body={needsSetup?"Confirm the site connection and monitored cameras.":readiness?readiness.title+" "+readiness.availability:"A saved report has not been confirmed."}/>
+        {!needsSetup&&brief.explanation.map((line,i)=><p key={i}>{line}</p>)}
         {brief.rows.map((r,i)=><Row key={i} title={r.label} body={r.value+" "+r.unit+" ("+r.denominator+" "+r.denominator_unit+")"}/>)}
         {brief.pairs.map((r,i)=><Row key={"pair"+i} title={r.label+" — saved comparison"} body={r.current+" "+r.unit+" on "+brief.date+"; "+r.previous+" "+r.unit+" on "+brief.previousDate+" ("+r.denominator+" "+r.denominator_unit+" each)."}/>)}
-        {!brief.pairs.length&&<p>Change versus the preceding operating day is not verified.</p>}
+        {!needsSetup&&!brief.pairs.length&&<p>Change versus the preceding operating day is not verified.</p>}
       </Section>
       <RoomOccupancy key={"occupancy:"+siteId} siteId={siteId} profile={profile.key} trim/>
       {management.state==="confirmed"&&<Section title="Management priorities" note="Your confirmed business priorities, not measured goal results." action={<a href={withSite("/business-profile/",siteId)}>View profile</a>}>
@@ -418,7 +422,7 @@ export default function CustomerHome(){
         {label:"Monitoring coverage",value:coverage===null?null:coverage+"%",note:coverage===null?"No verified coverage record yet":coverageScope,tone:"teal",href:withSite("/site-health/",siteId)},
         {label:"Cameras working",value:connected?camRatio:null,note:!connected?"Site connection not confirmed":camUnconfirmed?"Camera status not confirmed":"Confirmed configured views",href:withSite("/site-health/",siteId)},
         {label:"Items awaiting review",value:attentionKnown?attention.length:null,note:attentionKnown?urgent.length+" urgent in the current list":"Attention list unavailable",tone:"amber",href:withSite("/notifications/",siteId)},
-        {label:"Latest completed report",value:latestReportDate?reportDayLabel(latestReportDate):null,note:latestReportDate?"Open the stored business-day report":"No published report date returned",href:reportHref}
+        {label:"Latest saved report",value:!needsSetup&&latestReportDate?reportDayLabel(latestReportDate):null,note:!needsSetup&&latestReportDate?"Open the stored business-day report":"No published report date returned",href:reportHref}
       ]}/>
       <Row title="Staff attendance" body="Use approved attendance records, not camera sightings." action={<a href={withSite("/people/",siteId)}>People</a>}/>
 

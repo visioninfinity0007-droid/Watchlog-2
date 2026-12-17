@@ -33,3 +33,15 @@ export function withSite(href,id=selectedSiteId()){
   const join=path.includes("?")?"&":"?";
   return `${path}${join}site=${encodeURIComponent(id)}${hash?`#${hash}`:""}`;
 }
+
+export function siteDestination(route,id,search){
+  const [path,query=""]=route.split("?");
+  const q=new URLSearchParams(query),old=new URLSearchParams(search);
+  // Preserve only view parameters, never a camera, record or draft.
+  for(const key of ["view","tab","date","days","filter"]){
+    const value=old.get(key);
+    if(value&&/^[a-z0-9_-]{1,40}$/i.test(value))q.set(key,value);
+  }
+  q.set("site",id);
+  return path+"?"+q.toString();
+}

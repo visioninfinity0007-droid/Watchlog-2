@@ -129,7 +129,7 @@ function officePeriodView(period,profile){
   const s=period.summary||{},p=period.previous_period||{},c=period.comparison||{};
   const days=Math.max(1,Number(s.days||7)),observed=Number(s.observed_days||0),prevObserved=Number(p.observed_days||0);
   const minimum=Math.min(4,days);
-  const daily=(period.daily||[]).map(d=>{const seen=Number(d.coverage_ratio||0)>0;return{date:d.date,seen,working:d.working_day!==false,value:seen?Number(d[m.key]||0):null,after:Number(d.after_hours_count||0)}});
+  const daily=(period.daily||[]).map(d=>{const seen=Number(d.coverage_ratio||0)>0;return{date:d.date,seen,working:d.working_day!==false,value:seen?numeric(d[m.key]):null,after:Number(d.after_hours_count||0)}});
   const rows=[
     {label:m.label,note:m.note,current:s[m.key],previous:p[m.key],delta:c[m.delta],deltaLabel:wasLabel(s[m.key],c[m.delta])},
     {label:"Seen after hours",note:"times people were seen outside working hours",current:s.after_hours_total,previous:p.after_hours_total,delta:c.after_hours_delta,deltaLabel:wasLabel(s.after_hours_total,c.after_hours_delta)},
@@ -147,9 +147,9 @@ function GenericInsights({siteId,data,period,days,profile,siteDay,dayDate,failed
   const unconfigured=data?.configuration_status==="not_configured";
   return <>
     <Lead tone={failed?"warn":"unknown"} title={failed?"Some business information could not be loaded":unconfigured?"Activity insights are not configured yet":hasDay?"Business intelligence for your location":"Your business intelligence is not ready yet"}
-      body={failed?"Try refreshing the page. Missing information is not zero.":hasDay?"Review the latest completed business day. Figures are shown only where the corresponding measurement is available.":"Choose the information that matters to your business and complete the site setup."}/>
+      body={failed?"Try refreshing the page. Missing information is not zero.":days!==1&&op?"Trend for the selected period. "+op.observed+" of "+op.days+" days have monitoring coverage. Only confirmed measurements are shown.":hasDay?"Latest completed business day · "+(dayDate||"Date unavailable")+". Figures require confirmed measurements.":"Choose the information that matters to your business and complete the site setup."}/>
 
-    {!hasDay&&<Empty title="No confirmed business figures for this selection" action={<a className="ow-btn" href={withSite("/setup/",siteId)}>Open setup</a>}>WatchLog will show the measurements supported by your location. WatchLog does not turn missing measurements into zero activity.</Empty>}
+    {!hasDay&&!op&&<Empty title="No confirmed business figures for this selection" action={<a className="ow-btn" href={withSite("/setup/",siteId)}>Open setup</a>}>WatchLog will show the measurements supported by your location. WatchLog does not turn missing measurements into zero activity.</Empty>}
     <Section title="Business measurements" action={<a href={withSite("/analytics/studio/",siteId)}>Manage measurements</a>}>
       <p className="ow-muted">People, vehicle movements and area activity are different measurements. They are not combined into one business total.</p>
       <Row tone="neutral" title="Review security concerns" body="See items that need attention, including activity outside expected hours." action={<a href={withSite("/notifications/",siteId)}>Open Safety &amp; Security</a>}/>
@@ -185,7 +185,9 @@ export default function Analytics(){
     if(r.error){setError(say(r.error));setBusy(false);return}
     const list=r.data||[];
     setSites(list);
+    const query=new URLSearchParams(location.search);if(["1","7","30"].includes(query.get("days")))setDays(Number(query.get("days")));
     const requested=new URLSearchParams(location.search).get("site")||selectedSiteId()||list[0]?.id||"";
+    if(query.get("site")&&!list.some(x=>String(x.id)===String(requested))){setError("Requested site unavailable. Choose a site from navigation.");setBusy(false);return}
     const id=list.some(x=>String(x.id)===String(requested))?requested:(list[0]?.id||"");
     setSiteId(id);if(!id)setBusy(false);
     if(id)rememberSite(id,list.find(x=>String(x.id)===String(id))?.name||"");
@@ -248,10 +250,10 @@ export default function Analytics(){
   })().catch(()=>{if(live){setBusy(false);setError("Insights could not be loaded.")}});return()=>{live=false}},[siteId,days]);
 
   async function choose(id){
-    setSiteId(id);
+    if(id===siteId)return;setBusy(true);setSiteId(id);
     const row=sites.find(x=>String(x.id)===String(id));
     rememberSite(id,row?.name||"");
-    history.replaceState(null,"",id?"/analytics/?site="+encodeURIComponent(id):"/analytics/");
+    const q=new URLSearchParams({site:id,days:String(days)});history.replaceState(null,"","/analytics/?"+q);
   }
 
   const site=useMemo(()=>sites.find(x=>String(x.id)===String(siteId))||null,[sites,siteId]);
@@ -284,12 +286,13 @@ export default function Analytics(){
   </>;
 
   return <OwnerPage active="Analytics" email={email} siteId={siteId}
-    kicker={["Insights",days===1?"Latest business day":"Last "+days+" completed business days"]}
+    kicker={["Insights",days===1?"Latest business day":days===30?"Last 30 completed calendar days":"Last 7 completed business days"]}
     title="Business Insights"
-    actions={<><SiteSelect sites={sites} value={siteId} onChange={choose}/>{<select aria-label="Choose insight period" value={days} onChange={e=>setDays(Number(e.target.value))}><option value={1}>Latest business day</option><option value={7}>7 completed days</option><option value={30}>30 completed days</option></select>}<a className="ow-btn quiet" href={withSite("/analytics/studio/",siteId)}>What to measure</a></>}
+    actions={<><SiteSelect sites={sites} value={siteId} onChange={choose}/>{<select aria-label="Choose insight period" value={days} onChange={e=>{if(siteId)setBusy(true);setDays(Number(e.target.value));history.replaceState(null,"","/analytics/?"+new URLSearchParams({site:siteId,days:e.target.value}))}}><option value={1}>Latest business day</option><option value={7}>7 completed days</option><option value={30}>30 completed calendar days</option></select>}<a className="ow-btn quiet" href={withSite("/analytics/studio/",siteId)}>What to measure</a></>}
     rail={<RailSection label="System health" action={<a href={withSite("/site-health/",siteId)}>Open</a>}><p className="ow-rail-note">Check connection and monitoring coverage separately.</p></RailSection>}>
     {!busy&&(error||loadFailed)&&<Notice tone="bad">{error||"Some measurements are unavailable. Check the source before drawing conclusions."} <button className="ow-btn quiet small" onClick={()=>location.reload()}>Retry insights</button></Notice>}
-    {!busy&&siteId&&<nav className="ow-next" aria-label="Insight actions"><a href={withSite("/reports/?view=yesterday"+(days===1&&(reportDate||siteDayDate)?"&date="+encodeURIComponent(reportDate||siteDayDate):""),siteId)}>Saved report</a><a href={withSite("/site-health/",siteId)}>Check coverage</a></nav>}
+    {!busy&&siteId&&days!==1&&<p role="status">{days===30?"Last 30 completed calendar days":"Last 7 completed business days"}{op?.daily?.length?" · "+op.daily.at(-1).date+" / "+op.daily[0].date:""} · Site time. Gaps mean the result could not be verified.</p>}
+    {!busy&&siteId&&<nav className="ow-next" aria-label="Insight actions"><a href={withSite("/reports/?view=yesterday"+(days===1&&(reportDate||siteDayDate)?"&date="+encodeURIComponent(reportDate||siteDayDate):""),siteId)}>Check report status</a><a href={withSite("/site-health/",siteId)}>Check coverage</a></nav>}
     {!busy&&siteId&&(days===1?((reportDate||siteDayDate)?<RoomOccupancy key={siteId+":"+String(reportDate||siteDayDate)} siteId={siteId} date={reportDate||siteDayDate||undefined} profile={profile.key} first/>:<Section title="Latest completed business day"><Empty title="No completed business date could be established">Check the operating calendar in Settings.</Empty></Section>):<IndustryPeriod siteId={siteId} profile={profile.key} days={days}/>)}
     {!busy&&siteId&&<WarehouseSourceHealth key={siteId} siteId={siteId} profile={profile.key} timezone={site?.timezone}/>}
     {!busy&&restaurantComposer&&siteId&&(days!==1||reportDate)&&<RestaurantSessions siteId={siteId} date={reportDate||undefined} days={days}/>}

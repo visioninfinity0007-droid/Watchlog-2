@@ -4,19 +4,25 @@ import {supabase,say} from "../../lib/supabase";
 import {rememberSite,selectedSiteId,withSite} from "../site-context";
 export default function useSetupBase(){
  const [email,setEmail]=useState(""),[role,setRole]=useState("viewer"),[sites,setSites]=useState([]),[siteId,setSiteId]=useState(""),[state,setState]=useState({site:null,ctx:null,cameras:[]}),[error,setError]=useState("");
+ const [resolved,setResolved]=useState(false);
  const selected=useRef(""),seq=useRef(0);
  const ctx=state.site===siteId?state.ctx:null,cameras=state.site===siteId?state.cameras:[];
  const loadSites=useCallback(async()=>{
+  setResolved(false);setError("");
+  try{
   const sb=supabase(),{data:{session}}=await sb.auth.getSession();
   if(!session){location.replace("/login/");return;}
   setEmail(session.user.email||"");
   const [s,r]=await Promise.all([sb.rpc("wl_sites"),sb.rpc("wl_my_role")]);
   if(s.error||r.error){setError(say(s.error||r.error));return;}
-  const list=s.data||[];setSites(list);setRole(r.data||"viewer");
+  if(!Array.isArray(s.data))throw Error("Sites could not be confirmed.");
+  const list=s.data;setSites(list);setRole(r.data||"viewer");
   const requested=selected.current||selectedSiteId();
+  if(new URLSearchParams(location.search).get("site")&&!list.some(s=>String(s.id)===String(requested)))throw Error("Requested site unavailable. Choose another site.");
   const next=list.find(x=>String(x.id)===String(requested))||list[0];
   const id=next?.id||"";selected.current=id;setSiteId(id);
-  if(id)rememberSite(id,next.name||"");
+  if(id)rememberSite(id,next.name||"");setResolved(true);
+  }catch(e){setError(say(e))}
  },[]);
  const refresh=useCallback(async(id)=>{
   if(!id||id!==selected.current)return;
@@ -26,7 +32,7 @@ export default function useSetupBase(){
    const r=await supabase().rpc("wl_ai_context",{p_site_id:id});
    if(version!==seq.current||selected.current!==id)return;
    if(r.error)throw r.error;
-   const value=r.data||null;
+   const value=r.data;if(!value)throw Error("Site information unavailable.");
    if(value?.site?.id&&String(value.site.id)!==String(id))throw Error("The site context did not match this location.");
    setState({site:id,ctx:value,cameras:(value?.cameras||[]).map(c=>({...c,purpose:c.purpose||""}))});
   }catch(e){if(version===seq.current&&selected.current===id){setState({site:id,ctx:null,cameras:[]});setError(say(e));}}
@@ -48,5 +54,5 @@ export default function useSetupBase(){
  }
  function setCameras(updater){if(selected.current!==siteId)return;setState(s=>s.site===siteId?{...s,cameras:typeof updater==="function"?updater(s.cameras):updater}:s)}
  function patch(id,p){setCameras(a=>a.map(c=>c.id===id?{...c,...p}:c))}
- return{email,role,canManage:role==="owner"||role==="admin",sites,siteId,site:sites.find(s=>s.id===siteId),ctx,cameras,setCameras,patch,error,setError,stage,choose,refresh:()=>refresh(siteId),reloadSites:loadSites};
+ return{resolved,email,role,canManage:role==="owner"||role==="admin",sites,siteId,site:sites.find(s=>s.id===siteId),ctx,cameras,setCameras,patch,error,setError,stage,choose,refresh:()=>refresh(siteId),reloadSites:loadSites};
 }

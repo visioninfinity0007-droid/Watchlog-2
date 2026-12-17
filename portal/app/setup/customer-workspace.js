@@ -9,7 +9,7 @@ import CameraSetup from "./camera-setup";
 import ReviewSetup from "./review-setup";
 import s from "./customer.module.css";
 
-const COPY={1:["Understand your business","Confirm the business profile once, then continue with camera connection."],2:["Connect the camera system","Install WatchLog at the site and I’ll find the camera system and cameras."],3:["Choose the cameras that matter","Name the cameras you use and tell WatchLog what each one watches."],4:["Review the monitoring plan","I’ll recommend a practical setup based on this site and its cameras."],5:["Finish setup","Review the current plan before WatchLog begins monitoring this site."],6:["WatchLog is connected","Monitoring is active. Use this page to review or change the site setup when needed."]};
+const COPY={1:["Understand your business","Confirm the business profile once, then continue with camera connection."],2:["Connect the camera system","Install WatchLog at the site and I’ll find the camera system and cameras."],3:["Choose the cameras that matter","Name the cameras you use and tell WatchLog what each one watches."],4:["Review the monitoring plan","I’ll recommend a practical setup based on this site and its cameras."],5:["Finish setup","Review the current plan before WatchLog begins monitoring this site."],6:["WatchLog is connected","Configuration is complete. Check camera health and confirm which measurements are active."]};
 const STEPS=[[1,"Business profile"],[2,"Connect cameras"],[3,"Choose cameras"],[4,"Recommendation"],[5,"Approve"]];
 
 function StepLedger({stage}){
@@ -67,27 +67,38 @@ export default function CustomerSetup(){
     {value:b.cameras.length?String(monitored):"None yet",label:"Cameras monitored",muted:!b.cameras.length}
   ]}/>:null;
 
-  const signedIn=Boolean(b.email);
+  const confirmedEmpty=b.resolved&&!b.siteId&&!b.sites.length&&!b.error;
 
   return <OwnerPage active="Setup" email={b.email} siteId={b.siteId}
     kicker={["Setup & Support",b.site?.name]}
-    title={b.site?`Set up ${b.site.name} with WatchLog`:"Set up your first site"}
+    title={b.site?`Set up ${b.site.name} with WatchLog`:confirmedEmpty?"Set up your first site":b.error?"Setup unavailable":"Checking your site setup…"}
     actions={<SiteSelect sites={b.sites} value={b.siteId} onChange={b.choose}/>}
     rail={rail}
     summary={summary}>
-    {b.error&&<div style={{marginBottom:14}}><Notice tone="bad">{b.error}</Notice></div>}
+    {b.error&&<div style={{marginBottom:14}}><Notice tone="bad">{b.error} <button type="button" className="ow-btn quiet" onClick={()=>b.siteId?b.refresh():b.reloadSites()}>Retry setup</button></Notice></div>}
     {note&&<div style={{marginBottom:14}}><Notice tone="ok">{note}</Notice></div>}
-    {!signedIn&&!b.error?<Loading label="Opening setup"/>
-      :!b.siteId?<Empty title="Add a site first" action={<a className="ow-btn" href="/settings/">Open Settings</a>}>Create the site in Settings, then come back here and WatchLog will guide the connection.</Empty>
+    {b.error&&!known?null:!b.resolved?<Loading label="Checking your site setup…"/>
+      :confirmedEmpty?<Empty title="Add a site first" action={<a className="ow-btn" href="/settings/">Open Settings</a>}>Create the site in Settings, then come back here and WatchLog will guide the connection.</Empty>
       :!known&&!b.error?<Loading label="Checking this site's setup"/>
       :<>
         <StepLedger stage={b.stage}/>
         <Lead tone={leadTone} title={COPY[b.stage]?.[0]||"Setup"} body={leadBody}/>
-        {b.stage===1&&<Empty title="Confirm your business profile" action={b.canManage?<a className="ow-btn" href={withSite("/business-profile/",b.siteId)}>Meet your WatchLog guide</a>:null}>Your industry, operating hours and priorities are stored in one profile. You will not need to enter them again in camera setup.</Empty>}
+        <p className="ow-muted">{b.canManage?"Owner or administrator":"Ask your owner or administrator"} · {stepNo?"Step "+stepNo+" of 5":"Review site readiness"}</p>
+        {b.stage===1&&<Empty title="Confirm your business profile" action={b.canManage?<a className="ow-btn" href={withSite("/business-profile/",b.siteId)}>Confirm business profile</a>:null}>Your industry, operating hours and priorities are stored in one profile. You will not need to enter them again in camera setup.</Empty>}
         {b.stage===2&&<ConnectSite key={b.siteId} site={b.site} siteId={b.siteId} ctx={b.ctx} cameras={b.cameras} canManage={b.canManage} onRefresh={b.refresh} onMessage={setNote} onError={b.setError}/>}
         {b.stage===3&&<CameraSetup key={b.siteId} siteId={b.siteId} siteType={b.ctx?.business_context?.site_type||b.site?.site_type} cameras={b.cameras} patch={b.patch} canManage={b.canManage} onSaved={done} onError={b.setError}/>}
         {b.stage>=4&&<ReviewSetup key={b.siteId} siteId={b.siteId} ctx={b.ctx} cameras={b.cameras} stage={b.stage} canManage={b.canManage} onRefresh={b.refresh} onMessage={setNote} onError={b.setError}/>}
         {!b.canManage&&b.stage<6&&<div style={{marginTop:16}}><Notice>Only an account owner or admin can change this site's setup.</Notice></div>}
       </>}
+    {known&&b.siteId&&<section className="ow-sec"><h2>From setup to daily use</h2>
+      <p>Confirm your business priorities and hours, connect the installation and name each monitored area. Choose measurements for eligible cameras. Review the quote before approving service.</p>
+      <nav aria-label="Setup follow-up" className="ow-next">
+        {b.canManage&&<a href={withSite("/business-profile/",b.siteId)}>Profile and hours</a>}
+        {b.canManage&&b.stage>=3&&<a href={withSite("/analytics/studio/",b.siteId)}>Camera measurements</a>}
+        {b.canManage&&<a href={withSite("/settings/",b.siteId)}>Quotes and approval</a>}
+        <a href={withSite("/site-health/",b.siteId)}>Verify connection</a>
+        <a href={withSite("/home/#management-goals",b.siteId)}>Daily goals</a>
+      </nav><p>Approval does not confirm that measurements have been recorded. Check results in Insights.</p>
+    </section>}
   </OwnerPage>;
 }

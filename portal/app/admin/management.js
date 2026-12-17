@@ -32,7 +32,7 @@ function ManagementHistory({asOf,canFinance}){
  const ready=state.asOf===asOf;
  return <div className={ui.split}>
  <VisualPanel title="New customer account records" subtitle="Monthly registrations in the current complete directory; not net active customer growth.">{ready&&state.accounts?<VisualBars points={state.accounts} unit="accounts" label="New account records"/>:<p className={ui.panelBody}>{ready?"A complete dated account directory is required (up to 250 accounts). No partial trend displayed.":"Loading account history..."}</p>}</VisualPanel>
- {canFinance&&<VisualPanel title="Recorded provider collections" subtitle="Successful non-mock PKR transactions by creation month; manual payments and accrual revenue excluded. MTD is incomplete; months outside the guaranteed history are unverified.">{ready&&state.payments?<VisualBars points={state.payments} unit="PKR" format={v=>(v/100).toLocaleString("en-PK",{maximumFractionDigits:2})} label="Provider collections"/>:<p className={ui.panelBody}>{ready?"Dated payment records are unavailable or invalid.":"Loading payment history..."}</p>}</VisualPanel>}
+ {canFinance&&<VisualPanel title="Recorded provider collections" subtitle="Successful PKR payments by creation month. Test payments, manual payments and accrued revenue excluded. MTD is incomplete; months outside the guaranteed history are unverified.">{ready&&state.payments?<VisualBars points={state.payments} unit="PKR" format={v=>(v/100).toLocaleString("en-PK",{maximumFractionDigits:2})} label="Provider collections"/>:<p className={ui.panelBody}>{ready?"Dated payment records are unavailable or invalid.":"Loading payment history..."}</p>}</VisualPanel>}
  </div>
 }
 export function ManagementOverview({data}){
@@ -47,8 +47,8 @@ export function ManagementOverview({data}){
  return <div className={ui.workspace}>
  <div className={ui.figures}>
  <Figure label="Established customers / sites" value={n+" / "+sites.length} note={setup.length+" unconnected site(s) in setup"} icon="team" href="/admin/tenants/"/>
- <Figure label="Configured cameras" value={number(cam)} note="Canonical configured cameras, not online count" icon="cameras" href="/admin/operations/"/>
- {finance&&<><RecurringSummary/><Figure label="Provider collections this month" value={cash(finance.provider_month_minor)} note="Succeeded non-mock PKR transactions only" icon="reports" href="/admin/billing/"/></>}
+ <Figure label="Configured cameras" value={number(cam)} note="Cameras set up. This is not the number online." icon="cameras" href="/admin/operations/"/>
+ {finance&&<><RecurringSummary/><Figure label="Provider collections this month" value={cash(finance.provider_month_minor)} note="Successful PKR payments excluding tests" icon="reports" href="/admin/billing/"/></>}
  <Figure label="Service follow-up" value={follow.length} note="Unconnected or no evidence in the last hour" icon="attention" href="/admin/operations/"/>
  </div>
  <ManagementHistory asOf={data.as_of} canFinance={Boolean(finance)}/>

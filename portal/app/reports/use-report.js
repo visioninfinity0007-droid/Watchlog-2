@@ -1,4 +1,5 @@
 "use client";
+import {scopedReport} from "./report-readiness.mjs";
 import {useEffect,useState} from "react";
 import {supabase,say} from "../../lib/supabase";
 import {requireTenant} from "../shell";
@@ -86,7 +87,8 @@ export default function useReport(){
 
   function selectView(next){
     if(!VALID_VIEWS.has(next))return;
-    setView(next);
+    if(next===view)return;
+    setBusy(true);setView(next);
     setRequestedReportDate("");
     try{
       const params=new URLSearchParams(location.search);
@@ -109,6 +111,7 @@ export default function useReport(){
     const requestedDate=params.get("date")||"";
     if(/^\d{4}-\d{2}-\d{2}$/.test(requestedDate))setRequestedReportDate(requestedDate);
     const requestedSite=params.get("site")||selectedSiteId()||"";
+    if(params.get("site")&&!allowedSite(sites,requestedSite)){setError("Requested site unavailable. Choose a site in navigation.");setBusy(false);return}
     const resolvedSite=allowedSite(sites,requestedSite)?requestedSite:(sites[0]?.id||"");
     if(!resolvedSite){setError("No site is available for this account yet.");setBusy(false);return}
     const resolved=sites.find(s=>String(s.id)===String(resolvedSite))||null;
@@ -253,7 +256,7 @@ export default function useReport(){
         }
         const report=await sb.rpc("wl_my_report_snapshot",{p_site_id:siteId,p_date:date});
         if(!live)return;
-        if(!report.error&&report.data?.report_date===date)setSnapshot(report.data);
+        if(!report.error&&scopedReport(report.data,siteId,date))setSnapshot(report.data);
         else if(report.error)setError(say(report.error));
         else if(report.data)setError("The saved report date could not be verified.");
         setRestaurant(report.data?(report.data?.payload?.restaurant||rest):rest);
@@ -262,7 +265,7 @@ export default function useReport(){
           return;
         }
         setBusy(false);
-        if(officeLayout&&!report.data?.payload?.business_measurements)reading("Explain the saved report for "+date+". "+REPORT_STYLE);
+        if(officeLayout&&!report.error&&scopedReport(report.data,siteId,date)&&!report.data?.payload?.business_measurements)reading("Explain the saved report for "+date+". "+REPORT_STYLE);
         return;
       }
 
@@ -300,7 +303,7 @@ export default function useReport(){
       setBusy(false);
       if(r.error||r.data?.error){setError(r.data?.message||say(r.error)||"WatchLog could not load this report.");return}
       setAnswer(r.data.answer||"");
-    })();
+    })().catch(()=>{if(live){setBusy(false);setError("Unable to load report. Please retry.")}});
     return()=>{live=false};
   },[siteId,site?.timezone,view,requestedReportDate]);
 

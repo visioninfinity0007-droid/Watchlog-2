@@ -216,7 +216,8 @@ export default function CustomerNotifications(){
     {error&&<Notice tone="bad">{error} <button className="ow-btn quiet small" onClick={()=>siteId?load(siteId):location.reload()}>Retry</button></Notice>}
     {busy?<Loading label="Checking for updates"/>:!listReady?<Empty title="Attention information is unavailable.">Monitoring and security status cannot be confirmed from this list.</Empty>:<>
       {(filter!=="all"||pinned)&&<button className="ow-btn quiet small" onClick={()=>pick("all")}>Show all alerts</button>}
-      <Lead tone={leadTone} title={leadTitle} body={leadBody}/>
+      <Lead tone={leadTone} title={leadTitle} body={(pinned?"Selected group":filter==="all"?"All categories":filter)+" · unread items among the latest 100 for this site. "+leadBody}/>
+      <p className="ow-muted">The timeline covers 24 hours in site time. Repeated items may be grouped below. Marking an alert read does not close an incident.</p>
       <div className="ow-tabs" role="tablist" aria-label="Attention categories">
         {[["all","All"],["security","Security"],["staff","Staff"],["monitoring","Monitoring"],["reports","Reports"]].map(([key,name])=><button key={key} type="button" role="tab" aria-selected={filter===key} className="ow-tab" onClick={()=>pick(key)}>{name}<em>{counts[key]||0}</em></button>)}
       </div>
