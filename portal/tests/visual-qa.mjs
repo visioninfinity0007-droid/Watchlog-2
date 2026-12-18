@@ -678,13 +678,17 @@ async function installFixture(page, overrides = {}, discovery) {
           if(name==="wl_ai_context"&&discovery.saved)data={...data,cameras:data.cameras.map(c=>discovery.mode==="secondary-choice"?(c.id==="c3"?{...c,monitor:true}:c):c.id==="c1"?{...c,name:"Front door"}:c)};
         }
       }
-      if(req.method()==="POST"&&discovery?.mode==="media-match"&&name==="wl_incident_media"){
+      if(req.method()==="POST"&&["media-match","media-late"].includes(discovery?.mode)&&name==="wl_incident_media"){
         const args=req.postDataJSON();
         const frame={event_id:"1",at:evidenceRow.started_at,source:"live_after_event",type:"image/png",total:2};
         const frames=[frame,{...frame,event_id:"2",at:evidenceRow.ended_at,source:"recorder_archive"}];
         const scope={incident_id:872,site_id:SITE_ID,camera_id:"fixture-cam",recorder_id:"box1"};
         if(args.p_site!==SITE_ID||String(args.p_incident)!=="872")throw Error("Wrong incident request");
         data=args.p_event?{...scope,...frames[Number(args.p_event)-1],image_b64:"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="}:{...scope,frames,channel:"1",events:2,clips:[],start_at:evidenceRow.started_at,end_at:evidenceRow.ended_at};
+        if(discovery.mode==="media-late"&&!args.p_event){
+          discovery.reads=(discovery.reads||0)+1;
+          if(discovery.reads===1)data={...data,end_at:now,frames:[]};
+        }
       }
       if(discovery?.mode==="equipment-block"&&name==="wl_recorder_board")discovery.unscoped=true;
       if(discovery?.mode==="library-return"&&name==="wl_platform_site_history"&&req.method()==="POST"){
@@ -1033,6 +1037,12 @@ const opsFixture={...accountView,wl_platform_operations:{sites:[]},wl_recorder_b
 const scenarios = [
   {name:"pilot-switch",overrides:{wl_my_association_pilot:pilotOK},routes:[{slug:"pilot-switch",path:`/settings/?site=${SITE_ID}`,ready:"Prepare association pilot"}]},
   {name:"pilot-role",overrides:{wl_my_role:"viewer",wl_my_association_pilot:pilotOK},routes:[{slug:"pilot-role",path:`/settings/?site=${SITE_ID}`,ready:"Only an account owner or admin can remove a site.",forbid:["Site Association pilot"]}]},
+  {name:"media-late",overrides:incidentFixtures,routes:[{slug:"media-late",path:incidentPath,ready:"Saved after trigger",forbid:["No eligible saved image","Review ready"]}]},
+  {name:"report-link",overrides:{wl_my_report_snapshot:{...gapSnapshot,payload:{...gapSnapshot.payload,incidents:[
+    {...reportSnapshot.payload.incidents[0],operations_incident_id:"872"},
+    {type:"legacy",incident_id:"873"},
+    {type:"invalid",site_id:SITE_2_ID,operations_incident_id:"874"}
+  ]}}},routes:[{slug:"report-link",path:`/reports/?site=${SITE_ID}&view=yesterday&date=${dayKey}`,ready:"Review incident 872",forbid:["Review incident 873","Review incident 874"]}]},
   {name:"media-match",overrides:incidentFixtures,routes:[{slug:"media-match",path:incidentPath,ready:"Saved after trigger",expect:["No completed review"],forbid:["Review ready","Being checked","No recording has been requested"]}]},
   {name:"media-clips",overrides:{...incidentFixtures,wl_incident_media:{site_id:SITE_ID,incident_id:872,camera_id:"fixture-cam",recorder_id:"box1",frames:[],clips:[{request_id:"clip-demo",status:"ready",bytes:3,sha256:"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",chunks:1,content_type:"application/octet-stream",start_at:evidenceRow.started_at,end_at:evidenceRow.ended_at},{request_id:"clip-old",status:"expired"},{request_id:"clip-failure",status:"failed"},{request_id:"clip-pending",status:"pending"}]},wl_incident_clip_chunk:{request_id:"clip-demo",sequence_no:0,data_b64:"YWJj"}},routes:[{slug:"media-clips",path:incidentPath,ready:"Prepare download",expect:["The temporary copy expired","The recorder could not supply this segment","Requested. Check again shortly.","Download verified footage"]}]},
   {name:"report-day",overrides:{...incidentFixtures,wl_operations_incidents_v2:[evidenceRow,{...evidenceRow,id:873,camera:"Other day camera",started_at:"2026-09-29T05:00:00Z",ended_at:"2026-09-29T06:00:00Z"}]},routes:[{slug:"report-day",path:`/incidents/?site=${SITE_ID}&reportDay=2026-10-01`,ready:"Return to report",expect:["West door"],forbid:["Other day camera","Management action"]}]},
@@ -1279,6 +1289,15 @@ try {
         await page.goBack();
         await page.getByText("Review permanent removal",{exact:true}).waitFor({timeout:8000});
         if(new URL(page.url()).searchParams.get("site")!==SITE_2_ID||await page.getByText("Site Association pilot",{exact:true}).count())throw Error("Pilot scope leaked on browser Back");
+      }
+      if(route.slug==="report-link"){
+        const href=await page.getByRole("link",{name:"Review incident 872",exact:true}).evaluate(a=>a.href);
+        const u=new URL(href);
+        if(u.pathname!=="/incidents/"||u.searchParams.get("incident")!=="872"||u.searchParams.get("site")!==SITE_ID||u.searchParams.get("reportDay")!==dayKey)throw Error("Direct incident scope lost");
+      }
+      if(route.slug==="media-late"){
+        await page.locator('img[alt^="Incident image"]').first().waitFor({timeout:5000});
+        if(discovery.reads!==2)throw Error("Expected a single availability retry");
       }
       if(route.slug==="report-day"){
         await page.getByRole("button").filter({hasText:"West door"}).first().waitFor({timeout:6000});
