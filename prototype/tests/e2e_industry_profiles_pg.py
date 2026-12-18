@@ -112,7 +112,8 @@ def main():
             rec=one("select recorder_id from cameras where id=%s",camera)
             second_rec=one("insert into recorders(tenant_id,site_id,local_key,display_name,is_primary,is_configured) values(%s,%s,'fixture-second','Second',false,true) returning id",t,site)
             for _ in range(2):
-                one("select wl_sync_recorder_cameras_core(%s,%s,%s,%s)",t,site,second_rec,Jsonb([{"channel":"1","is_configured":False}]))
+                one("select wl_sync_recorder_cameras_core(%s,%s,%s,%s)",t,site,second_rec,Jsonb([{"channel":"1","is_configured":False},{"channel":"1","is_configured":False}]))
+            assert "1" in one("select wl_sync_recorder_cameras_core(%s,%s,%s,%s)",t,site,second_rec,Jsonb([]))
             inventory=auth(a,board,site)["sites"][0]["recorders"]
             assert len([r for r in inventory if r["id"]==str(second_rec) and r["discovered"]==1 and len(r["cameras"])==1])==1
             assert sum(c["channel"]=="1" for r in inventory for c in r["cameras"])==2

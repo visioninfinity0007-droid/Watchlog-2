@@ -80,6 +80,20 @@ begin
       using errcode='42501';
   end if;
 
+  -- An empty discovery during reconnect cannot retire existing channels.
+  -- Repeated transport profiles in a response share one recorder/channel key.
+  if jsonb_typeof(p_cameras)='array' and jsonb_array_length(p_cameras)>0 then
+    select jsonb_agg(item order by ord) into p_cameras from (
+      select distinct on (item->>'channel') item,ord
+      from jsonb_array_elements(p_cameras) with ordinality a(item,ord)
+      where coalesce(item->>'channel','')<>'' order by item->>'channel',ord
+    ) d;
+  end if;
+  if p_cameras is null or p_cameras='[]'::jsonb then
+    return coalesce((select jsonb_object_agg(channel,id) from public.cameras
+      where tenant_id=p_tenant_id and site_id=p_site_id and recorder_id=p_recorder_id and coalesce(is_canonical,true)),'{}'::jsonb);
+  end if;
+
   select exists(
     select 1
       from jsonb_array_elements(coalesce(p_cameras,'[]'::jsonb)) c
@@ -150,7 +164,7 @@ begin
       v_out := v_out || jsonb_build_object(v_row.channel,v_row.id);
     end loop;
     update public.recorders set camera_sync_at=clock_timestamp(),
-      last_inventory_count=(select count(distinct item->>'channel') from jsonb_array_elements(coalesce(p_cameras,'[]')) item where coalesce(item->>'channel','')<>'')
+      last_inventory_count=(select count(distinct coalesce(substring(item->>'name' from '(?i)^MediaProfile_Channel([0-9]+)_'),item->>'channel')) from jsonb_array_elements(coalesce(p_cameras,'[]')) item where coalesce(item->>'channel','')<>'')
     where tenant_id=p_tenant_id and site_id=p_site_id and id=p_recorder_id;
     return v_out;
   end if;

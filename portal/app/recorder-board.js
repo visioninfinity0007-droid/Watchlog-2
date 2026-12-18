@@ -43,7 +43,7 @@ export default function RecorderBoard({site=null}){
   return <section className="ow-card" aria-label="Recorder inventory" style={{padding:16,overflowWrap:"anywhere"}}>
     <h2>{site?"Recorders and saved channels":"Customer equipment"}</h2>
     <p>{new Set(sites.map(s=>s.tenant_id)).size} customers · {sites.length} sites · {all.length} recorders · {cams.length} mapped cameras · {cams.filter(c=>c.monitored).length} monitored · {sites.reduce((n,s)=>n+s.open,0)} unresolved alerts</p>
-    <p className="ow-muted">All sites in scope · checked {stamp(as_of)} in your local time. Discovery counts reflect the last successful sync. A saved channel can be unmonitored. Confirm expected hardware totals with the installer.</p>
+    <p className="ow-muted">All sites in scope · checked {stamp(as_of)} in your local time. Discovery counts reflect the last successful sync. A saved channel can be unmonitored. Check capture flags monitored channels with no saved image in 24 hours. Confirm hardware totals with the installer.</p>
     <div style={{display:"flex",gap:10,flexWrap:"wrap",marginBottom:14}}>
       <input type="search" style={{minWidth:0,maxWidth:"100%"}} aria-label="Find equipment" placeholder="Customer, site, recorder or camera" value={query} onChange={e=>search(e.target.value)}/>
       <select aria-label="Equipment filter" value={filter} onChange={e=>pick(e.target.value)}>
@@ -58,11 +58,11 @@ export default function RecorderBoard({site=null}){
       {!s.recorders.length&&<p>No configured recorder. Check installation before assuming there are no cameras.</p>}
       {s.shown.map(r=><details key={r.id} style={{paddingBlock:12,borderBottom:"1px solid #8885"}}>
         <summary style={{cursor:"pointer"}}><strong>{r.name}</strong> · {r.primary?"Primary":"Secondary"} · {r.connected===true?"Connected":r.connected===false?"Connection issue":r.checked&&age(r.checked)>900000?"Stale connection check":"Connection unknown"} · {r.shown.length} of {r.cameras.length} saved channels</summary>
-        <p>Recorder {r.id} · Last check {stamp(r.checked)} · Last sync {stamp(r.sync)} · {count(r.discovered)?r.discovered+" discovered":"Discovery count unknown"} · {r.cameras.filter(c=>c.monitored).length} monitored · {r.cameras.filter(gap).length} capture gaps</p>
+        <p>Recorder {r.id} · Last check {stamp(r.checked)} · Last sync {stamp(r.sync)} · {count(r.discovered)?r.discovered+" discovered":"Discovery count unknown"} · {r.cameras.filter(c=>c.monitored).length} monitored · {r.cameras.filter(c=>c.expected===true).length} marked signal expected · {r.cameras.filter(c=>c.expected==null).length} signal expectations unknown · {r.cameras.filter(c=>!!c.capture).length} with saved images · {r.cameras.filter(c=>c.excluded).length} excluded from image review · {r.cameras.filter(gap).length} capture gaps</p>
         {count(r.discovered)&&r.discovered!==r.cameras.length&&<p>Discovery differs from saved channels. Check profiles and recorder mapping before changing monitoring.</p>}
         {r.shown.map(c=><div key={c.id} style={{display:"flex",justifyContent:"space-between",flexWrap:"wrap",gap:6,paddingBlock:10}}>
           <strong>Channel {c.channel} · {c.name||"Unnamed camera"}</strong>
-          <span>{c.monitored?"Monitored":"Not monitored"} · {c.open} unresolved alerts</span>
+          <span>{c.monitored?"Monitored":"Not monitored"} · {c.expected==null?"Signal expectation unknown":c.expected?"Signal expected":"Signal not expected"} · {c.open} unresolved alerts</span>
           <span>{c.excluded?"Image review excluded":c.capture?"Latest saved image "+stamp(c.capture):"No retained image confirmed"}{gap(c)?" · Check capture":""}</span>
         </div>)}
       </details>)}

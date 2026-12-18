@@ -90,7 +90,6 @@ function evidenceLabel(r){
   return human(life||"Recorded");
 }
 function evidenceLabelTone(r){const x=evidenceLabel(r);return x==="Evidence ready"?"verified":x==="Evidence incomplete"||x==="Incident active"?"warn":"unknown"}
-function evidenceState(v){const x=String(v||"").toLowerCase();return x==="ready"?"verified":x==="failed"?"bad":"unknown"}
 function showDetail(){try{if(window.matchMedia("(max-width:1100px)").matches)document.getElementById("incident-detail")?.scrollIntoView({block:"start",behavior:"smooth"})}catch{}}
 
 function ReviewBlock({review,views,loadView,tz}){
@@ -139,7 +138,7 @@ export default function CustomerIncidents(){
   const[showClosed,setShowClosed]=useState(false);
   const[selected,setSelected]=useState(null);
   const[detail,setDetail]=useState(null);
-  const[images,setImages]=useState({});
+
   const[busy,setBusy]=useState("");
   const[note,setNote]=useState("");
   const[error,setError]=useState("");
@@ -152,7 +151,7 @@ export default function CustomerIncidents(){
   function selectIncident(row){
     if(busy)return;
     setMissing(false);setMoment(null);setError("");setNote("");
-    if(row.id!==selected?.id){setImages({});setViews({});setDetail(null);setReview(null);setSelected(row)}
+    if(row.id!==selected?.id){setViews({});setDetail(null);setReview(null);setSelected(row)}
     const q=new URLSearchParams(location.search);
     q.set("site",siteId);q.set("incident",row.id);q.delete("moment");
     history.replaceState(null,"","/incidents/?"+q.toString());showDetail();
@@ -160,7 +159,7 @@ export default function CustomerIncidents(){
 
   const loadRows=useCallback(async(id,windowDays,keepId=null,exact=false)=>{
     if(!id)return null;
-    const revision=++rowRevision.current;setViews({});setImages({});
+    const revision=++rowRevision.current;setViews({});
     setRows(null);setSelected(null);setDetail(null);setReview(null);setError("");
     const r=await Promise.resolve(supabase().rpc("wl_operations_incidents_v2",{p_site_id:id,p_days:windowDays,p_review_status:null})).catch(error=>({error}));
     if(revision!==rowRevision.current)return null;
@@ -239,7 +238,7 @@ export default function CustomerIncidents(){
     setMissing(false);setMoment(null);setDays(value);setNote("");await loadRows(siteId,value,selected?.id)
   }
   async function chooseSite(id){
-    setMissing(false);setReturnFilter("");setSiteId(id);setDetail(null);setImages({});setMoment(null);setReview(null);setViews({});setNote("");
+    setMissing(false);setReturnFilter("");setSiteId(id);setDetail(null);setMoment(null);setReview(null);setViews({});setNote("");
     const row=sites.find(x=>String(x.id)===String(id));
     rememberSite(id,row?.name||"");
     history.replaceState(null,"","/incidents/?site="+encodeURIComponent(id));
@@ -257,17 +256,6 @@ export default function CustomerIncidents(){
     if(r.error){setError(say(r.error));return}
     setNote(fn.includes("acknowledge")?"Incident acknowledged.":fn.includes("dismiss")?"Incident dismissed.":"Incident resolved.");
     await loadRows(siteId,days,selected.id);
-  }
-
-  async function viewStill(row){
-    setBusy("still:"+row.id);setNote("");
-    const revision=rowRevision.current;
-    const r=await supabase().rpc("wl_operations_incident_still_image",{p_still_id:row.id});
-    setBusy("");
-    if(revision!==rowRevision.current)return;
-    if(r.error){setError(say(r.error));return}
-    if(r.data?.image_b64)setImages(current=>({...current,[row.id]:"data:"+(r.data.content_type||"image/jpeg")+";base64,"+r.data.image_b64}));
-    else setNote("This camera view is no longer available.");
   }
 
   const site=sites.find(s=>String(s.id)===String(siteId));
@@ -356,17 +344,7 @@ export default function CustomerIncidents(){
 
           <section className={styles.block} aria-label="Supporting evidence">
             <h3>Supporting evidence</h3>
-            <IncidentMedia key={siteId+":"+selected.id} site={siteId} id={selected.id} camera={detail?.incident?.camera_id||selected.camera_id} tz={tz} hasStill={!!evidence.stills?.length}/>
-            {!!evidence.stills?.length&&<div className="ow-rows">
-              {(evidence.stills||[]).map(still=><div className="ow-row compact" key={"still:"+still.id}>
-                <i className={"ow-row-tick "+evidenceState(still.status)} aria-hidden="true"/>
-                <div className="ow-row-main"><h3>Camera view</h3>
-                  <div className="ow-row-meta"><span>{still.captured_at?when(still.captured_at,tz):"Capture time not available"}</span><span><Status tone={evidenceState(still.status)}>{human(still.status)}</Status></span></div>
-                  {images[still.id]&&<ZoomImage className={styles.evidenceImg} src={images[still.id]} alt="Camera view for this incident"/>}
-                </div>
-                <div className="ow-row-act">{images[still.id]?null:still.status==="ready"&&still.has_image?<button type="button" className="ow-btn small quiet" disabled={busy==="still:"+still.id} aria-busy={busy==="still:"+still.id} onClick={()=>viewStill(still)}>{busy==="still:"+still.id?"Loading…":"Show camera view"}</button>:<span className="ow-muted" style={{fontSize:12.5}}>{still.error?"View unavailable":"No camera view"}</span>}</div>
-              </div>)}
-            </div>}
+            <IncidentMedia key={siteId+":"+selected.id} site={siteId} id={selected.id} camera={detail?.incident?.camera_id||selected.camera_id} tz={tz} stills={evidence.stills||[]}/>
           </section>
 
           {actionable&&<section className={styles.block} aria-label="Management action">
