@@ -6,17 +6,18 @@ import {roles,checks,reference,validMapping,validChecks,validPilot} from "./asso
 export default function AssociationPilot({siteId,role}){
  const [open,setOpen]=useState(false),[data,setData]=useState(null),[mapping,setMapping]=useState({}),[attested,setAttested]=useState({}),[ref,setRef]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[note,setNote]=useState(""),[refresh,setRefresh]=useState(0);
  function load(d){setData(d);setMapping(d.mapping||{});setAttested(Object.fromEntries(Object.keys(checks).map(k=>[k,d.checks?.[k]===true])));setRef("");}
- useEffect(()=>{if(!open)return;let live=true;setData(null);setError("");supabase().rpc("wl_my_association_pilot",{p_site:siteId}).then(r=>{if(!live)return;if(r.error||!validPilot(r.data,siteId)){setError("Pilot preparation could not be verified.");return;}load(r.data);}).catch(()=>{if(live)setError("Pilot preparation unavailable.");});return()=>{live=false};},[open,siteId,refresh]);
+ useEffect(()=>{let live=true;setData(null);setError("");supabase().rpc("wl_my_association_pilot",{p_site:siteId}).then(r=>{if(!live)return;if(r.error||!validPilot(r.data,siteId)){setError("Pilot preparation could not be verified.");return;}load(r.data);}).catch(()=>{if(live)setError("Pilot preparation unavailable.");});return()=>{live=false};},[siteId,role,refresh]);
  const d=validPilot(data,siteId)?data:null,editable=d?.applicable&&d.can_edit&&role==="owner";
  function toggle(c,on){setMapping(old=>{const next={...old};if(on)next[c.id]=c.purpose;else delete next[c.id];return next;});setAttested(Object.fromEntries(Object.keys(checks).map(k=>[k,false])));setRef("");}
  async function save(e){e.preventDefault();if(busy||!editable||!validMapping(mapping,d.inventory)||!validChecks(attested)||!reference(ref))return;
   if(!confirm("Record these eight camera roles and readiness attestations? This does not activate monitoring or alerts."))return;
   setBusy(true);setError("");setNote("");
   try{const r=await supabase().rpc("wl_save_association_pilot",{p_site:siteId,p_expected:d.revision,p_mapping:mapping,p_checks:attested,p_ref:ref});
-   if(r.error||!validPilot(r.data,siteId)||r.data.revision!==d.revision+1||Object.keys(mapping).some(k=>r.data.mapping[k]!==mapping[k])||Object.keys(checks).some(k=>r.data.checks[k]!==attested[k]))throw Error();
+   if(r.error||!validPilot(r.data,siteId)||!r.data.applicable||r.data.revision!==d.revision+1||Object.keys(mapping).some(k=>r.data.mapping[k]!==mapping[k])||Object.keys(checks).some(k=>r.data.checks[k]!==attested[k]))throw Error();
    load(r.data);setNote("Pilot preparation revision recorded. Monitoring was not activated.");
   }catch{setData(null);setError("Save could not be confirmed. Refresh before retrying.");}finally{setBusy(false);}
  }
+ if(!["owner","admin"].includes(role)||!d?.applicable||error)return null;
  return <Section title="Site Association pilot" note="Preparation for eight explicitly authorized common-area cameras. No activation from this page.">
  <button type="button" className="ow-btn quiet" onClick={()=>setOpen(v=>!v)} disabled={busy}>{open?"Hide pilot preparation":"Prepare association pilot"}</button>
  {open&&<><button type="button" className="ow-btn quiet small" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Refresh pilot preparation</button>

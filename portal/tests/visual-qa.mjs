@@ -678,6 +678,15 @@ async function installFixture(page, overrides = {}, discovery) {
           if(name==="wl_ai_context"&&discovery.saved)data={...data,cameras:data.cameras.map(c=>c.id==="c1"?{...c,name:"Front door"}:c)};
         }
       }
+      if(req.method()==="POST"&&discovery?.mode==="media-match"&&name==="wl_incident_media"){
+        const args=req.postDataJSON();
+        const frame={event_id:"1",at:evidenceRow.started_at,source:"live_after_event",type:"image/png",total:2};
+        const frames=[frame,{...frame,event_id:"2",at:evidenceRow.ended_at,source:"recorder_archive"}];
+        const scope={incident_id:872,site_id:SITE_ID,camera_id:"fixture-cam",recorder_id:"box1"};
+        if(args.p_site!==SITE_ID||String(args.p_incident)!=="872")throw Error("Wrong incident request");
+        data=args.p_event?{...scope,...frames[Number(args.p_event)-1],image_b64:"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="}:{...scope,frames,channel:"1",events:2,clips:[],start_at:evidenceRow.started_at,end_at:evidenceRow.ended_at};
+      }
+      if(discovery?.mode==="equipment-block"&&name==="wl_recorder_board")discovery.unscoped=true;
       if(discovery?.mode==="library-return"&&name==="wl_platform_site_history"&&req.method()==="POST"){
         const args=req.postDataJSON();
         if(args.p_tenant_id!==TENANT_ID||args.p_site_id!==SITE_ID)throw Error("Wrong report scope");
@@ -1016,7 +1025,18 @@ for(const delta of [
   {structured_restaurant_metrics:{days:7,site_id:SITE_2_ID}},
   {period:{...leapWeek.period,start_service_date:"2024-02-24"}}
 ])assert.equal(scopedWindow({...leapWeek,...delta},SITE_ID,7),false);
+const pilotOK={schema:"association-pilot-v1",site_id:SITE_ID,applicable:true,can_edit:true,inventory:[],revision:0,mapping:{},checks:{},activation:"not_performed",status:"not_prepared"};
+const evidenceRow={id:872,site_id:SITE_ID,camera_id:"fixture-cam",camera:"West door",incident_type:"restricted_area_activity",review_status:"open",severity:"critical",lifecycle_state:"report_ready",summary:{footage_status:"not_requested"},started_at:"2026-10-01T06:15:00Z",ended_at:"2026-10-01T06:38:32Z"};
+const incidentFixtures={wl_operations_incidents_v2:[evidenceRow],wl_operations_incident_detail:{incident:evidenceRow,evidence:{stills:[],clips:[]},lifecycle:[]},wl_my_incident_review:{incident_id:872,moments:[]}};
+const incidentPath=`/incidents/?site=${SITE_ID}&incident=872`;
+const opsFixture={...accountView,wl_platform_operations:{sites:[]},wl_recorder_board:{as_of:now,sites:[{site_id:SITE_ID,tenant_id:TENANT_ID,customer:"Example business",site:"Test office",open:2,unassigned:0,recorders:[true,false].map((primary,i)=>({id:"box"+i,name:"Recorder "+i,primary,connected:primary?true:null,checked:null,discovered:primary?1:null,cameras:[{id:"view"+i,name:"Channel view "+i,channel:"1",monitored:primary,open:i?2:0}]}))}]}};
 const scenarios = [
+  {name:"pilot-switch",overrides:{wl_my_association_pilot:pilotOK},routes:[{slug:"pilot-switch",path:`/settings/?site=${SITE_ID}`,ready:"Prepare association pilot"}]},
+  {name:"pilot-role",overrides:{wl_my_role:"viewer",wl_my_association_pilot:pilotOK},routes:[{slug:"pilot-role",path:`/settings/?site=${SITE_ID}`,ready:"Only an account owner or admin can remove a site.",forbid:["Site Association pilot"]}]},
+  {name:"media-match",overrides:incidentFixtures,routes:[{slug:"media-match",path:incidentPath,ready:"Saved after trigger",expect:["No completed review"],forbid:["Review ready","Being checked","No recording has been requested"]}]},
+  {name:"media-denied",overrides:{...incidentFixtures,wl_incident_media:{site_id:SITE_2_ID,incident_id:872,frames:[],clips:[]}},routes:[{slug:"media-denied",path:incidentPath,ready:"Evidence could not be verified",forbid:["Review ready","No recording has been requested"]}]},
+  {name:"equipment-board",overrides:opsFixture,routes:[{slug:"equipment-board",path:"/admin/operations/?view=equipment",ready:"2 mapped cameras",expect:["2 unresolved alerts"]}]},
+  {name:"equipment-block",overrides:{...opsFixture,wl_platform_me:{role:"platform_support"}},routes:[{slug:"equipment-block",path:"/admin/operations/?view=equipment",ready:"Service operations",forbid:["Customer equipment","Test office"]}]},
   {name:"library-return",overrides:accountView,routes:[{slug:"library-return",path:`/admin/tenants/?tenant=${TENANT_ID}&site=${SITE_ID}&tab=reports`,ready:"1–30 of 31"}]},
   {name:"removal-review",overrides:{},routes:[{slug:"removal-review",path:`/settings/?site=${SITE_ID}`,ready:"Review permanent removal"}]},
   {name:"removal-viewer",overrides:{wl_my_role:"viewer"},routes:[{slug:"removal-viewer",path:`/settings/?site=${SITE_ID}`,ready:"Only an account owner or admin can remove a site.",forbid:["Review permanent removal","Review camera selection"]}]},
@@ -1230,6 +1250,29 @@ try {
         await page.getByLabel("Reason for the activity log").fill("Case 720",{timeout:5000});
         if(!await submit.isEnabled())throw Error("Separate note reason not accepted");
       }
+      if(route.slug==="pilot-switch"){
+        await page.getByText("Prepare association pilot",{exact:true}).click();
+        await page.locator('article[role="button"]').filter({hasText:"North Warehouse"}).first().click();
+        await page.waitForURL(url=>url.searchParams.get("site")===SITE_2_ID);
+        await page.reload();
+        await page.getByText("Review permanent removal",{exact:true}).waitFor({timeout:6500});
+        if(await page.getByText("Site Association pilot",{exact:true}).count())throw Error("Pilot scope leaked on reload");
+      }
+      if(route.slug==="media-match"){
+        await page.getByRole("navigation",{name:"Incident timeline"}).getByRole("button").last().click();
+        await page.getByText("Recorder archive",{exact:false}).first().waitFor({timeout:5000});
+        await page.locator('img[alt^="Incident image"]').first().waitFor({timeout:5000});
+        const order=await page.locator('section[aria-label="Supporting evidence"],section[aria-label="Management action"]').first().getAttribute("aria-label");
+        if(order!=="Supporting evidence")throw Error("Evidence follows management");
+      }
+      if(route.slug==="equipment-board"){
+        await page.getByLabel("Equipment filter").selectOption("unmonitored");
+        await page.locator('summary').filter({hasText:"Recorder 1"}).click();
+        await page.getByText("Channel 1 · Channel view 1").waitFor({timeout:5000});
+        if(await page.getByText("Channel 1 · Channel view 0").count())throw Error("Overlapping channel mixed");
+        await page.getByRole("button",{name:"Refresh inventory"}).click();
+        await page.getByText("Discovery count unknown",{exact:false}).first().waitFor({state:"attached",timeout:5000});
+      }
       if(route.slug==="library-return"){
         const button=name=>page.getByRole("button",{name,exact:true}).first();
         await button("Next").click({timeout:5000});
@@ -1264,8 +1307,8 @@ try {
         const link=await page.getByRole("link",{name:"Review cameras",exact:true}).first().getAttribute("href",{timeout:5000});
         const q=new URL(link,page.url()).searchParams;
         if(q.get("site")!==SITE_ID||q.get("step")!=="cameras")throw Error("Camera site or setup step lost");
-        for(const name of ["Inspect warehouse records","Manage POS source","Prepare association pilot"])await page.getByRole("button",{name,exact:true}).click({timeout:5000});
-        await page.getByText("Pilot preparation could not be verified",{exact:false}).first().waitFor({timeout:5000});
+        for(const name of ["Inspect warehouse records","Manage POS source"])await page.getByRole("button",{name,exact:true}).click({timeout:5000});
+        if(await page.getByText("Site Association pilot",{exact:true}).count())throw Error("Pilot leaked to unrelated site");
       }
       if(route.slug==="month-scope"&&(discovery.windowArgs?.p_days!==30||discovery.windowArgs.p_site_id!==SITE_ID||discovery.windowArgs.p_end_date!==dayKey))throw Error("Wrong service date or period");
       if(route.slug==="support-reason"){

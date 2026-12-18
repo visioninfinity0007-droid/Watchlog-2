@@ -1,4 +1,5 @@
 "use client";
+import RecorderBoard from "../recorder-board";
 import {recorderStatus} from "./recorder-status.mjs";
 import {useState} from "react";
 import {withSite} from "../site-context";
@@ -87,6 +88,7 @@ export default function CustomerSetup(){
       :confirmedEmpty?<Empty title="Add a site first" action={<a className="ow-btn" href="/settings/">Open Settings</a>}>Create the site in Settings, then come back here and WatchLog will guide the connection.</Empty>
       :!known&&!b.error?<Loading label="Checking this site's setup"/>
       :<>
+        {b.canManage&&<details><summary>Review all recorder channels</summary><RecorderBoard key={b.siteId} site={b.siteId}/></details>}
         <StepLedger stage={b.stage===6&&!approved?5:b.stage}/>
         {editing&&<Notice>Review camera choices for {b.site?.name}. Saving changes will leave setup approval unchanged. <a href={withSite("/setup/",b.siteId)}>Return to setup</a></Notice>}
         <Lead tone={leadTone} title={b.stage===6?online?"WatchLog is connected":"Site connection needs attention":COPY[b.stage]?.[0]||"Setup"} body={leadBody}/>

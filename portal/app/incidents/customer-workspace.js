@@ -6,6 +6,7 @@ import {requireTenant} from "../shell";
 import {rememberSite,selectedSiteId,withSite} from "../site-context";
 import {OwnerPage,SiteSelect,Lead,Status,Empty,Loading,Notice} from "../owner/ui";
 import styles from "./review.module.css";
+import IncidentMedia from "./incident-media";
 import {ZoomImage} from "../owner/evidence";
 
 function human(v){return String(v||"Incident").replace(/^analytic_/,"").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase())}
@@ -26,12 +27,13 @@ export function incidentText(r){
 // 0199: how the review settled an incident, and one reviewed moment, in plain words.
 export function settledLine(review){
   const n=(review?.moments||[]).length;
+  if(review?.unavailable)return{tone:"unknown",title:"Review unavailable",body:"The review record could not be verified."};
   if(!review)return null;
   if(review.settled==="high")return{tone:"bad",title:"Check now",body:"WatchLog's review marked this as serious."};
   if(review.settled==="medium")return{tone:"warn",title:"Worth a look",body:"WatchLog's review found something you should check."};
   if(review.settled==="false_alarm")return{tone:"unknown",title:"False alarm",body:"WatchLog's review found nothing there."};
   if(review.settled==="normal")return{tone:"ok",title:"Checked: normal activity",body:"WatchLog's review found nothing that needs your action."};
-  if(!n)return{tone:"unknown",title:"Being checked",body:"WatchLog checks new activity within about 15 minutes and tells you only if it needs your attention."};
+  if(!n)return{tone:"unknown",title:"No completed review",body:"Use the saved evidence below to assess this incident."};
   return null;
 }
 // 0228: recorder channel numbers ("Armory Room (ch 6)") mean nothing to an owner
@@ -58,7 +60,7 @@ function severityTone(v){const x=String(v||"").toLowerCase();return x==="critica
 function reviewTone(v){const x=String(v||"open").toLowerCase();return x==="resolved"?"ok":x==="dismissed"||x==="candidate"?"unknown":"warn"}
 // 0202: a new incident is "being checked" until WatchLog's review has looked at it; it is not counted as needing review.
 function isChecking(r){return String(r?.review_status||"").toLowerCase()==="candidate"}
-function statusLabel(v){const x=String(v||"open").toLowerCase();return x==="candidate"?"Being checked":human(x)}
+function statusLabel(v){const x=String(v||"open").toLowerCase();return x==="candidate"?"Awaiting review":human(x)}
 function needsReview(r){return !isChecking(r)&&(Boolean(r?.review_required)||["open","acknowledged"].includes(String(r?.review_status||"").toLowerCase()))}
 // 0205 audit: alerts WatchLog's review already closed say what the review found, not "Seen at ...".
 export function isClosed(r){return !needsReview(r)&&!isChecking(r)}
@@ -84,14 +86,11 @@ function evidenceLabel(r){
   const life=String(r?.lifecycle_state||"").toLowerCase();
   if(life==="active"||life==="escalated")return"Incident active";
   if(life==="evidence_processing")return"Preparing evidence";
-  if(life==="report_ready")return"Review ready";
+  if(life==="report_ready")return"Activity ended";
   return human(life||"Recorded");
 }
-function evidenceLabelTone(r){const x=evidenceLabel(r);return x==="Evidence ready"||x==="Review ready"?"verified":x==="Evidence incomplete"||x==="Incident active"?"warn":"unknown"}
+function evidenceLabelTone(r){const x=evidenceLabel(r);return x==="Evidence ready"?"verified":x==="Evidence incomplete"||x==="Incident active"?"warn":"unknown"}
 function evidenceState(v){const x=String(v||"").toLowerCase();return x==="ready"?"verified":x==="failed"?"bad":"unknown"}
-function bytesLabel(value){const n=Number(value||0);if(!n)return"";if(n<1024*1024)return Math.round(n/1024)+" KB";return(n/1024/1024).toFixed(1)+" MB"}
-function decodeB64(value){const raw=atob(value||"");const out=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)out[i]=raw.charCodeAt(i);return out}
-async function digestHex(blob){const digest=await crypto.subtle.digest("SHA-256",await blob.arrayBuffer());return Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,"0")).join("")}
 function showDetail(){try{if(window.matchMedia("(max-width:1100px)").matches)document.getElementById("incident-detail")?.scrollIntoView({block:"start",behavior:"smooth"})}catch{}}
 
 function ReviewBlock({review,views,loadView,tz}){
@@ -153,7 +152,7 @@ export default function CustomerIncidents(){
   function selectIncident(row){
     if(busy)return;
     setMissing(false);setMoment(null);setError("");setNote("");
-    if(row.id!==selected?.id){setDetail(null);setReview(null);setSelected(row)}
+    if(row.id!==selected?.id){setImages({});setViews({});setDetail(null);setReview(null);setSelected(row)}
     const q=new URLSearchParams(location.search);
     q.set("site",siteId);q.set("incident",row.id);q.delete("moment");
     history.replaceState(null,"","/incidents/?"+q.toString());showDetail();
@@ -227,7 +226,7 @@ export default function CustomerIncidents(){
     const r=await supabase().rpc("wl_my_incident_review",{p_incident_id:selected.id});
     if(!live)return;
     const data=r.error||String(r.data?.incident_id)!==String(selected.id)?null:r.data;
-    setReview(data);
+    setReview(data||{unavailable:true});
     const first=(data?.moments||[]).find(m=>m.has_view);
     if(first)loadView(first);
   })();return()=>{live=false}},[selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -269,32 +268,6 @@ export default function CustomerIncidents(){
     if(r.error){setError(say(r.error));return}
     if(r.data?.image_b64)setImages(current=>({...current,[row.id]:"data:"+(r.data.content_type||"image/jpeg")+";base64,"+r.data.image_b64}));
     else setNote("This camera view is no longer available.");
-  }
-
-  async function downloadClip(clip){
-    if(!clip?.request_id||clip.status!=="ready")return;
-    const revision=rowRevision.current;
-    setBusy("clip:"+clip.request_id);setNote("Preparing evidence footage…");
-    try{
-      const parts=[];
-      for(let seq=0;seq<Number(clip.chunks||0);seq++){
-        const r=await supabase().rpc("wl_incident_clip_chunk",{p_request_id:clip.request_id,p_sequence_no:seq});
-        if(revision!==rowRevision.current)return;
-        if(r.error||!r.data?.data_b64)throw new Error("Footage data is incomplete.");
-        parts.push(decodeB64(r.data.data_b64));
-      }
-      if(!parts.length)throw new Error("No footage data is available.");
-      const blob=new Blob(parts,{type:clip.content_type||"application/octet-stream"});
-      if(Number(clip.bytes||0)>0&&blob.size!==Number(clip.bytes))throw new Error("Footage size check failed.");
-      if(!clip.sha256||await digestHex(blob)!==clip.sha256)throw new Error("Footage integrity check failed.");
-      if(revision!==rowRevision.current)return;
-      const url=URL.createObjectURL(blob),a=document.createElement("a");
-      a.href=url;a.download="WatchLog-incident-"+selected.id+"."+(clip.file_extension||"dav");
-      document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
-      setNote("Evidence footage downloaded. The temporary WatchLog copy expires automatically.");
-    }catch{
-      if(revision===rowRevision.current)setNote("WatchLog could not prepare this footage download. Request it again if needed.");
-    }finally{setBusy("")}
   }
 
   const site=sites.find(s=>String(s.id)===String(siteId));
@@ -381,6 +354,21 @@ export default function CustomerIncidents(){
           <p className={styles.summary}>{isClosed(selected)?closedText(selected):summaryText(selected)}</p>
           <ReviewBlock review={review} views={views} loadView={loadView} tz={tz}/>
 
+          <section className={styles.block} aria-label="Supporting evidence">
+            <h3>Supporting evidence</h3>
+            <IncidentMedia key={siteId+":"+selected.id} site={siteId} id={selected.id} camera={detail?.incident?.camera_id||selected.camera_id} tz={tz} hasStill={!!evidence.stills?.length}/>
+            {!!evidence.stills?.length&&<div className="ow-rows">
+              {(evidence.stills||[]).map(still=><div className="ow-row compact" key={"still:"+still.id}>
+                <i className={"ow-row-tick "+evidenceState(still.status)} aria-hidden="true"/>
+                <div className="ow-row-main"><h3>Camera view</h3>
+                  <div className="ow-row-meta"><span>{still.captured_at?when(still.captured_at,tz):"Capture time not available"}</span><span><Status tone={evidenceState(still.status)}>{human(still.status)}</Status></span></div>
+                  {images[still.id]&&<ZoomImage className={styles.evidenceImg} src={images[still.id]} alt="Camera view for this incident"/>}
+                </div>
+                <div className="ow-row-act">{images[still.id]?null:still.status==="ready"&&still.has_image?<button type="button" className="ow-btn small quiet" disabled={busy==="still:"+still.id} aria-busy={busy==="still:"+still.id} onClick={()=>viewStill(still)}>{busy==="still:"+still.id?"Loading…":"Show camera view"}</button>:<span className="ow-muted" style={{fontSize:12.5}}>{still.error?"View unavailable":"No camera view"}</span>}</div>
+              </div>)}
+            </div>}
+          </section>
+
           {actionable&&<section className={styles.block} aria-label="Management action">
             <h3>Management action</h3>
             <p>Review the site, time and evidence before recording an outcome. Acknowledgment records review. Resolve only after confirming the outcome.</p>
@@ -391,28 +379,6 @@ export default function CustomerIncidents(){
             </div>:<p className="ow-muted" style={{marginTop:6}}>Owner or Admin access is required to update the incident.</p>}
           </section>}
 
-          <section className={styles.block} aria-label="Supporting evidence">
-            <h3>Supporting evidence</h3>
-            {(evidence.stills||[]).length||(evidence.clips||[]).length?<div className="ow-rows">
-              {(evidence.stills||[]).map(still=><div className="ow-row compact" key={"still:"+still.id}>
-                <i className={"ow-row-tick "+evidenceState(still.status)} aria-hidden="true"/>
-                <div className="ow-row-main"><h3>Camera view</h3>
-                  <div className="ow-row-meta"><span>{still.captured_at?when(still.captured_at,tz):"Capture time not available"}</span><span><Status tone={evidenceState(still.status)}>{human(still.status)}</Status></span></div>
-                  {images[still.id]&&<ZoomImage className={styles.evidenceImg} src={images[still.id]} alt="Camera view for this incident"/>}
-                </div>
-                <div className="ow-row-act">{images[still.id]?null:still.status==="ready"&&still.has_image?<button type="button" className="ow-btn small quiet" disabled={busy==="still:"+still.id} aria-busy={busy==="still:"+still.id} onClick={()=>viewStill(still)}>{busy==="still:"+still.id?"Loading…":"Show camera view"}</button>:<span className="ow-muted" style={{fontSize:12.5}}>{still.error?"View unavailable":"No camera view"}</span>}</div>
-              </div>)}
-              {(evidence.clips||[]).map(clip=><div className="ow-row compact" key={"clip:"+clip.request_id}>
-                <i className={"ow-row-tick "+evidenceState(clip.status)} aria-hidden="true"/>
-                <div className="ow-row-main"><h3>Evidence footage</h3>
-                  <div className="ow-row-meta"><span>{clip.start_at&&clip.end_at?when(clip.start_at,tz)+" – "+when(clip.end_at,tz):"Requested footage window"}</span><span><Status tone={evidenceState(clip.status)}>{human(clip.status)}</Status></span></div>
-                  {clip.status!=="ready"&&<p>{clip.status==="failed"?"This footage request could not be completed.":clip.status==="unsupported"?"This camera system did not provide footage for this request.":"The footage appears here when the request is ready."}</p>}
-                </div>
-                <div className="ow-row-act">{clip.status==="ready"&&<button type="button" className="ow-btn small quiet" disabled={busy==="clip:"+clip.request_id} aria-busy={busy==="clip:"+clip.request_id} onClick={()=>downloadClip(clip)}>{busy==="clip:"+clip.request_id?"Preparing…":"Download "+(bytesLabel(clip.bytes)||"footage")}</button>}</div>
-              </div>)}
-            </div>:<p className="ow-muted">{(review?.moments||[]).some(m=>m.has_view)?"No recording has been requested for this incident. The camera view WatchLog checked is shown above.":"No recording has been requested for this incident."}</p>}
-          </section>
-
           <details className="ow-details" style={{marginTop:20}}>
             <summary>Incident lifecycle{lifecycle.length?" · "+lifecycle.length+" step"+(lifecycle.length===1?"":"s"):""}</summary>
             <div>{lifecycle.length?<div className="ow-rows">{lifecycle.map((x,i)=><div className="ow-row compact" key={String(x.event)+"-"+String(x.at)+"-"+i}><i className="ow-row-tick info" aria-hidden="true"/><div className="ow-row-main"><h3>{human(x.event)}</h3><div className="ow-row-meta"><span>{when(x.at,tz)}</span></div></div></div>)}</div>:<p className="ow-muted">No additional lifecycle steps are recorded for this incident yet.</p>}</div>
@@ -420,7 +386,7 @@ export default function CustomerIncidents(){
 
           <div className={styles.foot}>
             <a className="ow-btn quiet small" href={withSite("/ai/?prompt="+encodeURIComponent("Explain this incident: "+incidentTitle(selected.incident_type)+" at "+(selected.camera||"this site")+". Tell me what matters and what action is appropriate."),siteId)}>Ask WatchLog</a>
-            <a href={withSite("/incidents/evidence/",siteId)}>Open camera evidence</a>
+            <a href={withSite("/incidents/evidence/",siteId)}>Browse site evidence</a>
           </div>
         </>:moment?<>
           <div className={styles.detailHead}><h2>{momentTitle(moment)}</h2></div>
