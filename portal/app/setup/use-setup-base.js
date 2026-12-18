@@ -47,7 +47,9 @@ export default function useSetupBase(){
   const approved=steps.find(s=>s.key==="approval")?.done===true;
   if((approved||monitoring)&&ctx?.business_context?.captured&&mapped&&recommended)return 6;
   if(!ctx?.business_context?.captured)return 1;
-  if(!ctx?.connectivity?.agent_online||!recorderStatus(ctx).identified)return 2;
+  // Recorder camera_ids only includes monitored channels. A new recorder may have none.
+  const discovered=ctx?.recorders?.length>1&&ctx.recorders.some(r=>r.id&&r.state==="healthy"&&ctx.cameras.some(c=>c.recorder_id===r.id));
+  if(!ctx?.connectivity?.agent_online||(!recorderStatus(ctx).identified&&!discovered))return 2;
   if(!mapped)return 3;if(!recommended)return 4;return 5;
  },[siteId,ctx,steps]);
  function choose(id){

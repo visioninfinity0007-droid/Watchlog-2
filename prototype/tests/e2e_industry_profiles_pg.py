@@ -117,6 +117,27 @@ def main():
             inventory=auth(a,board,site)["sites"][0]["recorders"]
             assert len([r for r in inventory if r["id"]==str(second_rec) and r["discovered"]==1 and len(r["cameras"])==1])==1
             assert sum(c["channel"]=="1" for r in inventory for c in r["cameras"])==2
+            # Exercise the actual Setup save RPC, with two physical channel 1 inputs.
+            other=next(r for r in inventory if r["id"]==str(second_rec))["cameras"][0]["id"]
+            setup="select wl_ai_setup_camera(%s,%s,%s,%s,%s)"
+            def secondary():
+                rows=auth(a,"select wl_ai_context(%s)",site)["cameras"]
+                matches=[r for r in rows if r["id"]==other and r["recorder_id"]==str(second_rec)]
+                assert len(matches)==1 and str(matches[0]["channel"])=="1"
+                return matches[0]
+            assert not secondary()["monitor"]
+            for actor,place in [(viewer,site),(b,site),(a,sibling)]:
+                auth(actor,setup,place,other,"Denied","entrance",True,denied=True)
+            assert auth(manager,setup,site,other,"Secondary door","entrance",True)["camera"]["id"]==other
+            for payload in [[],[{"channel":"1","name":"Reset","is_configured":False}]*2]:
+                one("select wl_sync_recorder_cameras_core(%s,%s,%s,%s)",t,site,second_rec,Jsonb(payload))
+                row=secondary()
+                assert row["monitor"] and row["name"]=="Secondary door" and row["purpose"]=="entrance"
+                assert not one("select is_configured from cameras where id=%s",camera)
+            assert not auth(a,setup,site,other,None,None,False)["camera"]["monitor"]
+            one("select wl_sync_recorder_cameras_core(%s,%s,%s,%s)",t,site,second_rec,Jsonb([{"channel":"1","is_configured":True}]))
+            assert not secondary()["monitor"]
+            print("PASS: secondary selection persists across empty and duplicate sync, owner and admin scope")
             event=one("insert into events(tenant_id,site_id,camera_id,recorder_id,event_type,device_ts,agent_ts,dedupe_key) values(%s,%s,%s,%s,'motion',now(),now(),'fixture-incident-event') returning id",t,site,camera,rec)
             one("insert into snapshots(tenant_id,site_id,camera_id,event_id,captured_at,capture_source,image,bytes,content_type) values(%s,%s,%s,%s,now(),'event_time',decode('010203','hex'),3,'image/jpeg') returning id",t,site,camera,event)
             incident=one("insert into operations_incidents(tenant_id,site_id,camera_id,incident_type,occurred_at,incident_started_at,last_activity_at,dedupe_key,detail) values(%s,%s,%s,'restricted_area_activity',now(),now(),now(),'fixture-incident',%s) returning id",t,site,camera,Jsonb({"event_ids":[event,event]}))
@@ -126,6 +147,16 @@ def main():
             assert auth(a,media,site,incident,event+1) is None
             auth(b,media,site,incident,None,denied=True)
             auth(a,media,sibling,incident,None,denied=True)
+            c.execute("update operations_incidents set status='open',detail=detail||jsonb_build_object('source','detection_rules') where id=%s",(incident,))
+            report="select wl_my_daily_intelligence(%s,null)"
+            auth(b,report,site,denied=True)
+            def linked(uid):
+                return [x for x in auth(uid,report,site)["incidents"] if x.get("operations_incident_id")==str(incident)]
+            assert len(linked(a))==1
+            c.execute("update operations_incidents set sensitive=true where id=%s",(incident,))
+            assert not linked(a)
+            c.execute("update operations_incidents set sensitive=false where id=%s",(incident,))
+            print("PASS: daily incident identifier and sensitive exclusion")
             c.execute("update cameras set image_review_excluded=true where id=%s",(camera,))
             assert auth(a,media,site,incident,None)["restricted"]
             print("PASS: isolated pilot, overlapping recorder channels, repeated sync, scoped event-time media and exclusion")

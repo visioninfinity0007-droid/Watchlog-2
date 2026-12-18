@@ -11,6 +11,12 @@ function purposesFor(siteType,current){const list=purposeOptions(siteType);const
 
 export default function CameraSetup({editing=false,recorders=[],siteId,siteType,cameras,patch,canManage,onSaved,onError}){
   const[busy,setBusy]=useState(false);
+  const[filter,choose]=useState("");
+  const multiple=recorders.length>1;
+  const recorderFor=c=>c.recorder_id?recorders.find(r=>r.id===c.recorder_id):recorders.find(r=>r.camera_ids?.includes(c.id));
+  const active=recorders.some(r=>r.id===filter)?filter:"";
+  const shown=active?cameras.filter(c=>recorderFor(c)?.id===active):cameras;
+  const labelFor=r=>r?.name&&recorders.filter(x=>x.name===r.name).length===1?r.name:r?"Recorder "+(recorders.indexOf(r)+1):"Recorder unconfirmed";
   const PURPOSES=purposesFor(resolveSiteType(siteType),cameras.map(c=>String(c.purpose||"")));
   const incomplete=cameras.some(c=>Boolean(c.monitor)&&!String(c.purpose||"").trim());
   const changes=editing?cameras.filter(c=>c.originalMonitor!==Boolean(c.monitor)||c.originalPurpose!==(c.purpose||"")||c.originalName!==(c.name||"")):cameras;
@@ -37,11 +43,20 @@ export default function CameraSetup({editing=false,recorders=[],siteId,siteType,
 
   const monitored=cameras.filter(c=>c.monitor).length;
   return <Section first className={s.card} title="Which cameras should WatchLog monitor?" count={cameras.length?monitored+" of "+cameras.length+" monitored":null} note="Name the cameras you use and choose what each one watches. Turn off unused channels.">
+    {multiple&&<div style={{display:"flex",flexWrap:"wrap",gap:10,alignItems:"center",marginBlock:12}}>
+      <label>Recorder <select aria-label="Filter cameras by recorder" style={{maxWidth:"100%"}} disabled={busy} value={active} onChange={e=>choose(e.target.value)}>
+        <option value="">All recorders</option>
+        {recorders.map(r=><option key={r.id} value={r.id}>{labelFor(r)} · {cameras.filter(c=>recorderFor(c)===r).length} saved</option>)}
+      </select></label>
+      <span>{shown.filter(c=>c.monitor).length} of {shown.length} shown selected</span>
+      {active&&!shown.length&&<span role="status">No saved channels for this recorder. Check the connection and last sync.</span>}
+      {active&&editing&&changes.some(c=>!shown.includes(c))&&<span role="status">Saving also applies changes on other recorders. Select All recorders to review them.</span>}
+    </div>}
     {cameras.length?<table className={`ow-table ${s.cameras}`}>
       <thead><tr><th>Camera</th><th>Monitor</th><th>Name</th><th>Area</th></tr></thead>
-      <tbody>{cameras.map(c=>{
-        const recorder=recorders.find(r=>r.id===c.recorder_id||r.camera_ids?.includes(c.id));
-        const label=recorders.length>1?(recorder?.name||"Recorder unconfirmed")+" · ":"";
+      <tbody>{shown.map(c=>{
+        const recorder=recorderFor(c);
+        const label=recorders.length>1?labelFor(recorder)+" · ":"";
         const unset=Boolean(c.monitor)&&!String(c.purpose||"").trim();
         return <tr key={c.id} className={c.monitor?"":s.off}>
           <td><b>{label}Camera {c.channel}</b></td>

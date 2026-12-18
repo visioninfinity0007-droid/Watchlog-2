@@ -161,10 +161,11 @@ export function securityCards(items=[]){
 function ReportIncidents({items,siteId,snapshot}){
   const date=snapshot?.report_date||snapshot?.payload?.report_date;
   const scoped=siteId&&(!snapshot?.site_id||snapshot.site_id===siteId)&&/^\d{4}-\d{2}-\d{2}$/.test(date);
-  const ids=[...new Set(items.filter(x=>x&&(!x.site_id||x.site_id===siteId)).map(x=>String(x.operations_incident_id||x.incident_id||"")).filter(x=>/^[1-9]\d{0,14}$/.test(x)))];
+  const ids=[...new Set(items.filter(x=>x&&(!x.site_id||x.site_id===siteId)).map(x=>String(x.operations_incident_id||"")).filter(x=>/^[1-9]\d{0,14}$/.test(x)))];
   return <><InsightCards items={securityCards(items)}/>
     {scoped&&<div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
       {ids.map(id=><a key={id} className="ow-btn quiet small" href={withSite("/incidents/?incident="+id+"&reportDay="+date,siteId)}>Review incident {id}</a>)}
+      {!ids.length&&<span>This report has no direct incident links. Choose the matching camera and time from the day’s list.</span>}
       <a className="ow-btn quiet small" href={withSite("/incidents/?reportDay="+date,siteId)}>View incidents for {date}</a>
     </div>}
   </>;
