@@ -678,6 +678,19 @@ async function installFixture(page, overrides = {}, discovery) {
           if(name==="wl_ai_context"&&discovery.saved)data={...data,cameras:data.cameras.map(c=>c.id==="c1"?{...c,name:"Front door"}:c)};
         }
       }
+      if(discovery?.mode==="library-return"&&name==="wl_platform_site_history"&&req.method()==="POST"){
+        const args=req.postDataJSON();
+        if(args.p_tenant_id!==TENANT_ID||args.p_site_id!==SITE_ID)throw Error("Wrong report scope");
+        if(args.p_kind==="reports"){
+          if(args.p_offset===30)discovery.pages=(discovery.pages||0)+1;
+          if(![0,30].includes(args.p_offset))throw Error("Unexpected page");
+          data={site_id:SITE_ID,total:31,items:args.p_offset===0?Array.from({length:30},(_,i)=>({id:"daily-"+i,report_date:"2026-09-"+String(30-i).padStart(2,"0"),revision:1})):
+            [{id:"older",site_id:discovery.pages===1?SITE_2_ID:SITE_ID,report_date:"2026-08-31",revision:3}]};
+        }else if(args.p_kind==="report"){
+          discovery.opens=(discovery.opens||0)+1;
+          data={id:args.p_record_id,site_id:SITE_ID,date:"2026-08-31",revision:discovery.opens===1?2:3,summary:discovery.opens===1?"Unverified revision":"Confirmed report"};
+        }
+      }
       if(discovery?.mode==="conversation-scope"&&name==="wl_platform_site_history"&&req.method()==="POST"){
         const args=req.postDataJSON();
         if(args.p_tenant_id!==TENANT_ID||args.p_site_id!==SITE_ID||args.p_reason!=="Case 122")throw Error("Unexpected review context");
@@ -1004,6 +1017,7 @@ for(const delta of [
   {period:{...leapWeek.period,start_service_date:"2024-02-24"}}
 ])assert.equal(scopedWindow({...leapWeek,...delta},SITE_ID,7),false);
 const scenarios = [
+  {name:"library-return",overrides:accountView,routes:[{slug:"library-return",path:`/admin/tenants/?tenant=${TENANT_ID}&site=${SITE_ID}&tab=reports`,ready:"1–30 of 31"}]},
   {name:"removal-review",overrides:{},routes:[{slug:"removal-review",path:`/settings/?site=${SITE_ID}`,ready:"Review permanent removal"}]},
   {name:"removal-viewer",overrides:{wl_my_role:"viewer"},routes:[{slug:"removal-viewer",path:`/settings/?site=${SITE_ID}`,ready:"Only an account owner or admin can remove a site.",forbid:["Review permanent removal","Review camera selection"]}]},
   {name:"directory-return",overrides:accountView,routes:[{slug:"directory-return",path:"/admin/tenants/",ready:"No matches on this page"}]},
@@ -1215,6 +1229,22 @@ try {
         if(!await submit.isDisabled())throw Error("Support note would supply its own audit reason");
         await page.getByLabel("Reason for the activity log").fill("Case 720",{timeout:5000});
         if(!await submit.isEnabled())throw Error("Separate note reason not accepted");
+      }
+      if(route.slug==="library-return"){
+        const button=name=>page.getByRole("button",{name,exact:true}).first();
+        await button("Next").click({timeout:5000});
+        await button("Return to first page").waitFor({timeout:5000});
+        if(await page.getByText("2026-08-31").count())throw Error("Wrong site report visible");
+        await button("Retry").click();
+        await page.getByText("31–31 of 31").waitFor({timeout:5000});
+        await button("Open report →").click();
+        await button("Return to report library").waitFor({timeout:5000});
+        if(await page.getByText("Unverified revision").count())throw Error("Wrong revision visible");
+        await button("Retry").click();
+        await page.getByText("Daily report · 2026-08-31").waitFor({timeout:5000});
+        await button("← Report library").click();
+        await page.getByText("31–31 of 31").waitFor({timeout:5000});
+        if(new URL(page.url()).searchParams.has("report")||discovery.pages!==3)throw Error("Report return lost page");
       }
       if(route.slug==="conversation-scope"){
         const reason=page.getByLabel("Reason for access");
