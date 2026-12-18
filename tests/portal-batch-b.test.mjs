@@ -48,7 +48,11 @@ test("incidents: customer titles, text and the review's verdict in plain words",
   assert.equal(m.incidentText({ incident_type: "restricted_area_activity", camera: "Armory Gate" }), "Seen at Armory Gate, a restricted area, after working hours.");
   assert.equal(m.settledLine({ settled: "normal", moments: [{}] }).title, "Checked: normal activity");
   assert.equal(m.settledLine({ settled: "high", moments: [{}] }).tone, "bad");
-  assert.equal(m.settledLine({ moments: [] }).title, "Being checked");
+  assert.equal(m.settledLine({ moments: [] }).title, "No completed review");
+  assert.equal(m.settledLine({ unavailable: true }).title, "Review unavailable");
+  const {evidenceLabel}=await pick("incidents/customer-workspace.js",["evidenceLabel"]);
+  assert.equal(evidenceLabel({lifecycle_state:"report_ready",summary:{footage_status:"not_requested"}}), "Activity ended");
+  assert.equal(evidenceLabel({summary:{footage_status:"ready"}}), "Evidence ready");
   assert.equal(m.momentTitle({ verdict: "real", attention: "low" }), "Normal activity");
   assert.equal(m.momentTitle({ verdict: "real", attention: "medium", title: "Person at gate after closing" }), "Person at gate after closing");
   assert.equal(m.momentText({ verdict: "real", people: 2 }), "2 people were seen.");
@@ -114,10 +118,10 @@ test("customer pages keep internal camera rows and developer notes out", async (
   assert.doesNotMatch(read("site-control/recorder-control.js"), /note:cap\.constraints/);
 });
 
-test("0202: incidents being checked are not urgent and not counted as needing review", () => {
+test("0202: incidents awaiting review are not urgent and not counted as needing review", () => {
   const src = read("incidents/customer-workspace.js");
   assert.match(src, /function isChecking\(r\)/);
-  assert.match(src, /x==="candidate"\?"Being checked"/);
+  assert.match(src, /x==="candidate"\?"Awaiting review"/);
   assert.match(src, /needsReview\(selected\)&&<Status tone=\{severityTone/);
   assert.match(src, /return !isChecking\(r\)&&/);
 });
@@ -154,14 +158,15 @@ test("Insights page defines every value it renders (6 Nov crash: configured is n
   assert.match(page, /const configured=\(data\?\.by_rule\|\|\[\]\)\.length>0;/);
 });
 
-test("0205 audit: alerts the review closed are folded away and say what the review found", async () => {
+test("0205 audit: closed alerts stay folded without asserting a completed review", async () => {
   const src = read("incidents/customer-workspace.js");
-  assert.match(src, /checked and closed by WatchLog/);
-  assert.match(src, /alert\{closed\.length===1\?"":"s"\} WatchLog checked and closed/);
+  assert.doesNotMatch(src, /checked and closed by WatchLog|WatchLog checked and closed|nobody there\. A light change/);
+  assert.match(src, /alert\{closed\.length===1\?"":"s"\} in closed history/);
   assert.doesNotMatch(src, /incident\{rows\.length===1\?"":"s"\} in the \{periodLabel\}/);
   const { closedTitle, closedText } = await pick("incidents/customer-workspace.js", ["human", "incidentTitle", "closedTitle", "closedText"], ["TITLES"]);
-  assert.equal(closedTitle({ review_status: "dismissed", incident_type: "restricted_area_activity" }), "False alarm");
-  assert.equal(closedText({ review_status: "resolved", camera: "Armory Gate" }), "Checked at Armory Gate: nothing that needs your action.");
+  assert.equal(closedTitle({ review_status: "dismissed", incident_type: "restricted_area_activity" }), "Dismissed incident");
+  assert.equal(closedText({ review_status: "resolved", camera: "Entry" }), "Marked resolved at Entry.");
+  assert.match(closedText({ review_status: "dismissed", camera: "Entry" }), /Dismissed at Entry/);
   assert.doesNotMatch(read("owner/closing-check.js"), /has not been completed/);
   assert.match(read("owner/room-occupancy.js"), /allMetrics\.filter\(m => Object\.values\(m\.hours \|\| \{\}\)\.some\(v => typeof v === "number"\)\)/);
 });

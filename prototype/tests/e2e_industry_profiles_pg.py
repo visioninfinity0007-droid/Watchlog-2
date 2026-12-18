@@ -75,6 +75,14 @@ def main():
             checks=dict(permission=True,network=True,reporting=True,alerts=True,privacy=True,field_acceptance=False)
             ref=uuid.uuid4()
             def submit(actor=a,rev=0,m=mapping,ch=checks,**kw):return auth(actor,save,site,rev,Jsonb(m),Jsonb(ch),ref,**kw)
+            # A matching industry is insufficient. No global pilot switch.
+            assert auth(a,read,site)["applicable"] is False
+            submit(denied=True)
+            c.execute("insert into association_pilot_sites(tenant_id,site_id) values (%s,%s)",(t,site))
+            auth(a,"select * from association_pilot_sites",denied=True)
+            sibling=one("insert into sites(tenant_id,name,site_type) values(%s,'Other site','site_association') returning id",t)
+            assert auth(a,read,sibling)["applicable"] is False
+            auth(a,save,sibling,0,Jsonb(mapping),Jsonb(checks),ref,denied=True)
             assert auth(a,read,site)["status"]=="not_prepared"
             auth(b,read,site,denied=True)
             auth(viewer,read,site,denied=True)
@@ -95,6 +103,32 @@ def main():
             assert one("select count(*) from cameras where site_id=%s and analytics_enabled",site)==0
             assert one("select count(*) from monitoring_rules where site_id=%s",site)==0
             auth(a,"select count(*) from association_pilot_revisions",denied=True)
+            board="select wl_recorder_board(%s)"
+            auth(viewer,board,site,denied=True)
+            auth(b,board,site,denied=True)
+            auth(a,board,None,denied=True)
+            assert any(row["site_id"]==str(site) for row in auth(admin,board,None)["sites"])
+            camera=next(iter(mapping))
+            rec=one("select recorder_id from cameras where id=%s",camera)
+            second_rec=one("insert into recorders(tenant_id,site_id,local_key,display_name,is_primary,is_configured) values(%s,%s,'fixture-second','Second',false,true) returning id",t,site)
+            for _ in range(2):
+                one("select wl_sync_recorder_cameras_core(%s,%s,%s,%s)",t,site,second_rec,Jsonb([{"channel":"1","is_configured":False},{"channel":"1","is_configured":False}]))
+            assert "1" in one("select wl_sync_recorder_cameras_core(%s,%s,%s,%s)",t,site,second_rec,Jsonb([]))
+            inventory=auth(a,board,site)["sites"][0]["recorders"]
+            assert len([r for r in inventory if r["id"]==str(second_rec) and r["discovered"]==1 and len(r["cameras"])==1])==1
+            assert sum(c["channel"]=="1" for r in inventory for c in r["cameras"])==2
+            event=one("insert into events(tenant_id,site_id,camera_id,recorder_id,event_type,device_ts,agent_ts,dedupe_key) values(%s,%s,%s,%s,'motion',now(),now(),'fixture-incident-event') returning id",t,site,camera,rec)
+            one("insert into snapshots(tenant_id,site_id,camera_id,event_id,captured_at,capture_source,image,bytes,content_type) values(%s,%s,%s,%s,now(),'event_time',decode('010203','hex'),3,'image/jpeg') returning id",t,site,camera,event)
+            incident=one("insert into operations_incidents(tenant_id,site_id,camera_id,incident_type,occurred_at,incident_started_at,last_activity_at,dedupe_key,detail) values(%s,%s,%s,'restricted_area_activity',now(),now(),now(),'fixture-incident',%s) returning id",t,site,camera,Jsonb({"event_ids":[event,event]}))
+            media="select wl_incident_media(%s,%s,%s)"
+            assert len(auth(a,media,site,incident,None)["frames"])==1
+            assert auth(a,media,site,incident,event)["image_b64"]=="AQID"
+            assert auth(a,media,site,incident,event+1) is None
+            auth(b,media,site,incident,None,denied=True)
+            auth(a,media,sibling,incident,None,denied=True)
+            c.execute("update cameras set image_review_excluded=true where id=%s",(camera,))
+            assert auth(a,media,site,incident,None)["restricted"]
+            print("PASS: isolated pilot, overlapping recorder channels, repeated sync, scoped event-time media and exclusion")
             print("PASS: eight-camera association pilot, exact purpose scope, readiness attestations, immutable revisions, stale/foreign/role denial, mapping drift and no activation")
             print("PASS: three industry profiles, customer and platform configuration, discovery revisions, tenant isolation, period schema, camera-purpose allowlist, no automatic monitoring enablement")
         finally:
