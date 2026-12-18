@@ -35,7 +35,19 @@ function nextStep(d,missing){
   return d.latest_report?["Review the latest saved report","Check which business measurements are available for the saved day.","reports"]:["Check reporting setup","Recent capture is available. Check the operating day and reporting schedule before expecting a saved report.","analytics"];
 }
 
-function Computers({tenant,site,expected}){
+function ChangeReview({label,identity,children,href,action="Review with support"}){
+  return <details style={{marginBlock:10,overflowWrap:"anywhere"}}>
+    <summary style={{cursor:"pointer",paddingBlock:8}}>{label}</summary>
+    <div className={styles.stack}>
+      <strong>{identity}</strong>
+      <small>Review only. Nothing has been changed or sent.</small>
+      {children}
+      <a className={styles.link} href={href}>{action}</a>
+    </div>
+  </details>;
+}
+
+function Computers({tenant,site,expected,support}){
  const [attempt,setAttempt]=useState(0),[state,setState]=useState(null);
  useEffect(()=>{
    if(!attempt)return;
@@ -60,7 +72,12 @@ function Computers({tenant,site,expected}){
    {state?.rows&&!state.partial&&!state.rows.length&&<p>No registered computers at this site.</p>}
    {state?.rows?.map(a=><div className={styles.row} key={a.id}>
      <div style={{minWidth:0,overflowWrap:"anywhere"}}><strong>{a.hostname||"Computer name unavailable"}</strong><small>Version {a.agent_version||"unknown"} · {a.bound_recorders} linked recorders</small></div>
-     <div>{a.connected===true?"Recent contact":a.last_seen_at?"No recent contact":"No check-in recorded"}<small>Last contact {adminDateTime(a.last_seen_at,"unknown")}</small></div>
+     <div>{a.connected===true?"Recent contact":a.last_seen_at?"No recent contact":"No check-in recorded"}<small>Last contact {adminDateTime(a.last_seen_at,"unknown")}</small>
+       <ChangeReview label={"Disconnect or replace "+(a.hostname||"computer")} identity={"Registration "+a.id+" · Site "+site} href={support}>
+         <p>{state.partial?"Inventory incomplete. Refresh computers and reconcile this registration before cutover.":a.connected===true?"Still connected. Schedule a handover before stopping this computer.":"No current check-in. A missing check-in does not confirm revocation."}</p>
+         <p>Confirm the {a.bound_recorders} linked recorders and their channels. Ask support to verify the old registration can no longer connect. Keep this site and its history.</p>
+         <p>For replacement, check the new registration and first capture on every expected channel. If either is missing, keep the old mapping for recovery and escalate before issuing another code.</p>
+       </ChangeReview></div>
    </div>)}
    {state?.rows&&<p>Before replacement, confirm the old registration and linked recorders. A new code does not disconnect an existing computer. After installation, verify a new check-in and camera capture.</p>}
  </section>;
@@ -105,7 +122,14 @@ export default function SiteProgress({tenant,site,expanded,refreshKey}){
       {tab!=="reports"&&report&&<a href={reportLink}>Saved report · {report.date} · revision {report.revision}</a>}
     </div>
     {expanded&&<div id="site-equipment">
-      <Computers tenant={tenant} site={site.id} expected={installations.registered}/>
+      <ChangeReview label="Review site removal and recovery" identity={site.name+" · Site "+site.id} href={url("support")} action="Review site access with support">
+        <p>{installations.registered} registered computers · {recorders.length} recorders · {cameras.length} configured cameras · {codes.available} unused codes.</p>
+        <p>{report?"Latest saved report "+report.date+" · revision "+report.revision+".":"Latest saved report unavailable."} Check historical access, attendance, incident evidence and billing before any decision.</p>
+        <p>For an outage, refresh site checks and inspect the affected equipment below. Pause, archive and restoration require separate review.</p>
+        <p>Permanent removal has no self-service undo. Only a customer owner or admin can review removal in Settings. Verify the site ID with them first.</p>
+        <a href={reportLink}>Review report history</a>
+      </ChangeReview>
+      <Computers tenant={tenant} site={site.id} expected={installations.registered} support={url("support")}/>
       <h3>Recorders and cameras</h3>
       {recorders.map(r=><div className={styles.row} key={r.id}><strong>{recorderNames.get(r.id)}</strong><span>{r.requires_setup?"Setup required":r.recent?"Linked computer recently connected":"Check computer link"}</span></div>)}
       {!recorders.length&&<p>No configured recorders found.</p>}
@@ -118,7 +142,13 @@ export default function SiteProgress({tenant,site,expanded,refreshKey}){
         {shown.map(c=><div key={c.id} className={styles.row}>
           <div><strong>{c.name||"Channel "+c.channel}</strong><small>{recorderNames.get(c.recorder_id)||"Recorder link unconfirmed"} · Channel {c.channel??"unknown"} · {c.purpose||"Purpose unassigned"}</small></div>
           <div><span>{c.last_capture?"Last capture "+adminDateTime(c.last_capture):c.signal_expected===false?"Signal not expected":"No capture in 24 hours"}</span>
-            <small>{c.analytics===true?"Analytics enabled":c.analytics===false?"Analytics off":"Analytics unconfirmed"}</small><a href={url("billing")+"&billing=features&camera="+encodeURIComponent(c.id)}>Check approvals for {c.name||"channel "+c.channel}</a></div>
+            <small>{c.analytics===true?"Analytics enabled":c.analytics===false?"Analytics off":"Analytics unconfirmed"}</small><a href={url("billing")+"&billing=features&camera="+encodeURIComponent(c.id)}>Check approvals for {c.name||"channel "+c.channel}</a>
+            <ChangeReview label={"Stop, replace or remove "+(c.name||"channel "+c.channel)} identity={"Camera "+c.id+" · Site "+site.id} href={url("support")}>
+              <p>{recorderNames.get(c.recorder_id)&&c.channel!=null?recorderNames.get(c.recorder_id)+" · Channel "+c.channel:"Mapping unconfirmed. Verify the recorder and channel before changing this view."}</p>
+              <p>To stop monitoring, a customer owner or admin can edit camera selection in Setup. This disables analytics. Selecting it again requires a separate analytics check.</p>
+              <p>For replacement, record the old camera ID and final capture. Verify the new view and first capture on the intended channel. If the view is wrong, stop the cutover and review the original mapping.</p>
+              <p>For permanent removal, confirm history and billing with support. Removing a single camera never requires deleting this site.</p>
+            </ChangeReview></div>
         </div>)}
       </>}
       <div className={styles.actions}><a href={url("analytics")}>Review camera roles</a><a href={url("billing")+"&billing=features"}>Check camera approvals</a><a href={url("support")}>Review site with support</a></div>

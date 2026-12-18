@@ -15,10 +15,11 @@ export default function useCustomerSettings(){
   const[privacyBusy,setPrivacyBusy]=useState("");
   const[privacyNote,setPrivacyNote]=useState("");
   const[removing,setRemoving]=useState(false);
+  const[reviewRequired,setReviewRequired]=useState(false);
 
-  const loadSites=useCallback(async(preferred="")=>{
+  const loadSites=useCallback(async(preferred="",verifyRemoval=false)=>{
     const r=await supabase().rpc("wl_sites");
-    if(r.error||!Array.isArray(r.data)){setError(r.error?say(r.error):"Sites unavailable.");setSitesLoaded(false);return []}
+    if(r.error||!Array.isArray(r.data)){setError(r.error?say(r.error):"Sites unavailable.");setSitesLoaded(false);if(verifyRemoval)throw Error();return []}
     const list=r.data||[];
     setSites(list);setSitesLoaded(true);
     const requested=preferred||new URLSearchParams(location.search).get("site")||selectedSiteId()||"";
@@ -83,24 +84,33 @@ export default function useCustomerSettings(){
   }
 
   async function removeSite(site){
-    if(!site?.id||site.id!==siteId||removing||privacyBusy||!["owner","admin"].includes(role)||!sites.some(s=>s.id===site.id&&s.name===site.name))return null;
+    if(reviewRequired||!sitesLoaded||!site?.id||site.id!==siteId||removing||privacyBusy||!["owner","admin"].includes(role)||!sites.some(s=>s.id===site.id&&s.name===site.name))return null;
     setRemoving(true);setError("");
     const r=await Promise.resolve(supabase().rpc("wl_remove_site",{
       p_site_id:site.id,
       p_confirm_name:site.name
     })).catch(error=>({error}));
-    setRemoving(false);
-    if(r.error){setError(say(r.error));return null}
-    if(!r.data?.ok||r.data.site_id!==site.id){setError("Removal could not be confirmed. Refresh the site list before continuing.");return null}
-    clearRememberedSite();history.replaceState(null,"","/settings/");
-    await loadSites("");
-    return r.data;
+    try{
+      if(r.error||r.data?.ok!==true||r.data.site_id!==site.id||r.data.site_name!==site.name){
+        setReviewRequired(true);
+        setError("Removal could not be confirmed. Reload the site list and check the site ID before any further action.");return null;
+      }
+      clearRememberedSite();history.replaceState(null,"","/settings/");
+      setSiteId("");setSites([]);setSitesLoaded(false);
+      const remaining=await loadSites("",true);
+      if(remaining.some(s=>s.id===site.id)){
+        setReviewRequired(true);setError("The site still appears after removal. Reload and contact support before retrying.");return null;
+      }
+      return r.data;
+    }catch{
+      setReviewRequired(true);setError("The site list could not be confirmed. Reload Settings before continuing.");return null;
+    }finally{setRemoving(false)}
   }
 
   return{sitesLoaded,
     email,sites,siteId,current:sites.find(s=>s.id===siteId),
     error,setError,role,canManage:role==="owner"||role==="admin",
     privacy,privacyBusy,privacyNote,setPrivacyPermission,
-    choose,removeSite,removing,reload:loadSites
+    choose,removeSite,removing,reviewRequired,reload:loadSites
   };
 }

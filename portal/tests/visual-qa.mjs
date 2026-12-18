@@ -687,6 +687,7 @@ async function installFixture(page, overrides = {}, discovery) {
       if(discovery?.mode==="people-viewer"&&/^wl_my_(people|face|attendance|headcount)/.test(name))discovery.unscoped=true;
       if(discovery?.mode==="plan-viewer"&&["wl_customer_documents","wl_billing_overview"].includes(name))discovery.unscoped=true;
       if(discovery?.mode==="month-scope"&&name==="wl_my_report_window"&&req.method()==="POST")discovery.windowArgs=req.postDataJSON();
+      if(["removal-review","removal-viewer","site-scope","equipment-role"].includes(discovery?.mode)&&["wl_remove_site","wl_ai_setup_camera","wl_platform_site_code","wl_issue_code"].includes(name))discovery.unscoped=true;
       if(discovery?.mode==="equipment-role"&&["wl_platform_installer_inventory","wl_platform_site_history","wl_platform_site_code"].includes(name))discovery.unscoped=true;
       if(discovery?.mode==="site-scope"&&name==="wl_platform_installer_inventory"){
         discovery.inventory=(discovery.inventory||0)+1;
@@ -1003,6 +1004,8 @@ for(const delta of [
   {period:{...leapWeek.period,start_service_date:"2024-02-24"}}
 ])assert.equal(scopedWindow({...leapWeek,...delta},SITE_ID,7),false);
 const scenarios = [
+  {name:"removal-review",overrides:{},routes:[{slug:"removal-review",path:`/settings/?site=${SITE_ID}`,ready:"Review permanent removal"}]},
+  {name:"removal-viewer",overrides:{wl_my_role:"viewer"},routes:[{slug:"removal-viewer",path:`/settings/?site=${SITE_ID}`,ready:"Only an account owner or admin can remove a site.",forbid:["Review permanent removal","Review camera selection"]}]},
   {name:"directory-return",overrides:accountView,routes:[{slug:"directory-return",path:"/admin/tenants/",ready:"No matches on this page"}]},
   {name:"queue-pages",overrides:{...accountView,wl_platform_billing:{by_plan:[],by_status:[],trials_expiring:[],transactions:[]}},routes:[{slug:"queue-pages",path:"/admin/billing/",ready:"Show more matches"}]},
   {name:"invalid-window",overrides:{...restaurantOverrides,wl_my_report_window:misplacedWindow},routes:[
@@ -1019,7 +1022,7 @@ const scenarios = [
   {name:"support-directory",overrides:{...accountView,wl_platform_me:{role:"platform_support"}},routes:[{slug:"support-directory",path:"/admin/tenants/",ready:"No customers match these filters",forbid:["Add customer","Create customer & issue code"]}]},
   {name:"camera-scope",overrides:cameraAccount,routes:[{slug:"camera-scope",path:approvalPath+"door",ready:"No recorded approvals for this camera.",forbid:["Entry camera","Read-only review","Enroll site","Record or change authorization"]}]},
   {name:"camera-denied",overrides:cameraAccount,routes:[{slug:"camera-denied",path:approvalPath+"unknown",ready:"This camera could not be verified",forbid:["Entry camera","Enroll site","Record or change authorization"]}]},
-  {name:"equipment-role",overrides:{...cameraAccount,wl_platform_me:{role:"platform_support"}},routes:[{slug:"equipment-role",path:"/admin/tenants/?tenant="+TENANT_ID+"&site="+SITE_ID+"&tab=sites",ready:"Only platform administrators and owners can inspect equipment",forbid:["Issue enrollment code","Review computers","Refresh site checks"]}]},
+  {name:"equipment-role",overrides:{...cameraAccount,wl_platform_me:{role:"platform_support"}},routes:[{slug:"equipment-role",path:"/admin/tenants/?tenant="+TENANT_ID+"&site="+SITE_ID+"&tab=sites",ready:"Only platform administrators and owners can inspect equipment",forbid:["Issue enrollment code","Review computers","Refresh site checks","Review site removal and recovery","Installation and site history"]}]},
   {name:"month-scope",overrides:{...restaurantOverrides,wl_my_report_window:{site_id:SITE_ID,days:30,period:{start_service_date:"2026-09-01",end_service_date:dayKey},saved_reports:[]}},routes:[{slug:"month-scope",path:`/analytics/?site=${SITE_ID}&days=30`,ready:"Service-day reports",expect:["Last 30 completed calendar days"],forbid:["Retry insights"]}]},
   {name:"period-mismatch",overrides:{...restaurantOverrides,wl_my_report_window:{...restaurantOverrides.wl_my_report_window,site_id:SITE_2_ID}},routes:[{slug:"period-mismatch",path:`/analytics/?site=${SITE_ID}&days=7`,ready:"Insights did not match the selected site and period.",forbid:["Service-day reports","Completed service days"]}]},
   {name:"wrong-day",overrides:{...restaurantOverrides,wl_restaurant_day:{enabled:true,service_date:"2025-04-22"}},routes:[{slug:"wrong-day",path:`/reports/?site=${SITE_ID}&view=yesterday&date=${dayKey}`,ready:"Service-day records did not match this site and date.",forbid:["When was it busiest?"]}]},
@@ -1295,6 +1298,26 @@ try {
         if(q.get("site")!==SITE_ID||q.get("filter")!=="security")throw Error("Lost alert queue");
       }
       if(["missing-incident","wrong-moment","invalid-alert","ambiguous-alert"].includes(route.slug)&&discovery.followup)throw Error(route.slug+" unexpected followup "+discovery.followup);
+      if(route.slug==="removal-review"){
+        const open=page.getByRole("button",{name:"Review permanent removal"});
+        const form=page.getByRole("group",{name:"Remove site",exact:true});
+        const review=async()=>{
+          await open.click({timeout:5000});
+          await form.getByRole("textbox").fill("Wrong site");
+          if(!await form.getByRole("button",{name:"Remove site",exact:true}).isDisabled())throw Error("Wrong name allowed");
+        };
+        await review();
+        await form.getByRole("button",{name:"Cancel"}).click();
+        await review();
+        await page.locator('article[role="button"]').filter({hasText:"North Warehouse"}).first().click();
+        await page.waitForURL(url=>url.searchParams.get("site")===SITE_2_ID);
+        if(await form.count())throw Error("Removal review survived site change");
+        for(const [name,path] of [["Check this connection","/site-health/"],["Review camera selection","/setup/"]]){
+          const target=new URL(await page.getByRole("link",{name,exact:true}).getAttribute("href"),page.url());
+          if(target.pathname!==path||target.searchParams.get("site")!==SITE_2_ID||(path==="/setup/"&&target.searchParams.get("step")!=="cameras"))throw Error("Recovery scope lost");
+        }
+        if(discovery.unscoped)throw Error("Unexpected equipment action");
+      }
       if(route.slug==="same-site-name"){
         await page.getByLabel("New site name",{exact:true}).fill(sites[0].name,{timeout:5000});
         await page.getByRole("button",{name:"Add site",exact:true}).click({timeout:5000});
@@ -1359,6 +1382,15 @@ try {
         await page.getByRole("button",{name:"Retry computer list"}).click({timeout:5000});
         await page.getByText("Dock computer",{exact:true}).waitFor({timeout:5000});
         if(await page.getByText(/Other customer|Other location/).count()||!await page.getByText(/inventory may be incomplete/).count())throw Error("Installation scope or completeness mismatch");
+        for(const label of ["Review site removal and recovery","Disconnect or replace Dock computer","Stop, replace or remove Dock door"]){
+          const panel=page.locator("details").filter({has:page.getByText(label,{exact:true})}).last();
+          await panel.locator("summary").first().click({timeout:5000});
+          await panel.getByText("Review only.",{exact:false}).waitFor({timeout:5000});
+          const href=new URL(await panel.getByRole("link",{name:/support/i}).getAttribute("href"),page.url());
+          if(href.searchParams.get("tenant")!==TENANT_ID||href.searchParams.get("site")!==SITE_2_ID||href.searchParams.get("tab")!=="support")throw Error("Lost support scope");
+          await panel.locator("summary").first().click();
+        }
+        if(discovery.unscoped)throw Error("Review triggered a write");
         const cameraUrl=new URL(await page.getByRole("link",{name:"Check approvals for Dock door"}).getAttribute("href",{timeout:5000}),page.url());
         if(cameraUrl.searchParams.get("camera")!=="c-1"||cameraUrl.searchParams.get("site")!==SITE_2_ID||cameraUrl.searchParams.get("tenant")!==TENANT_ID)throw Error("Lost camera handoff");
         const detailUrl=new URL(await page.getByRole("link",{name:/Saved report ·/}).getAttribute("href"),page.url());
