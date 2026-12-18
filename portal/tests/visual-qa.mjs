@@ -695,6 +695,15 @@ async function installFixture(page, overrides = {}, discovery) {
           {id:"old",tenant_id:TENANT_ID,site_id:SITE_ID,hostname:"Other location",bound_recorders:1},
           {id:"valid",tenant_id:TENANT_ID,site_id:SITE_2_ID,hostname:"Dock computer",bound_recorders:1,connected:true}]};
       }
+      if(discovery?.mode==="directory-return"&&name==="wl_platform_tenants"&&req.method()==="POST"){
+        const {p_offset,p_limit,p_search,p_status}=req.postDataJSON();
+        if(p_limit!==200||![0,200].includes(p_offset))throw Error("Unexpected directory page");
+        if(p_offset===200){
+          if(p_search!=="Example"||p_status!=="active")throw Error("Applied filters lost");
+          discovery.nextPage=(discovery.nextPage||0)+1;
+          data={total:201,items:discovery.nextPage===1?[]:[{id:TENANT_ID,name:"Example business",subscription_status:"active"}]};
+        }else data={total:201,items:Array.from({length:200},(_,i)=>({id:"fixture-"+i,name:"Example "+i,subscription_status:"active"}))};
+      }
       if(discovery?.mode==="queue-pages"&&name==="wl_platform_tenants"&&req.method()==="POST"){
         const {p_offset,p_limit}=req.postDataJSON();
         if(p_limit!==200||![0,200].includes(p_offset))throw Error("Bad page request");
@@ -994,6 +1003,7 @@ for(const delta of [
   {period:{...leapWeek.period,start_service_date:"2024-02-24"}}
 ])assert.equal(scopedWindow({...leapWeek,...delta},SITE_ID,7),false);
 const scenarios = [
+  {name:"directory-return",overrides:accountView,routes:[{slug:"directory-return",path:"/admin/tenants/",ready:"No matches on this page"}]},
   {name:"queue-pages",overrides:{...accountView,wl_platform_billing:{by_plan:[],by_status:[],trials_expiring:[],transactions:[]}},routes:[{slug:"queue-pages",path:"/admin/billing/",ready:"Show more matches"}]},
   {name:"invalid-window",overrides:{...restaurantOverrides,wl_my_report_window:misplacedWindow},routes:[
     {slug:"invalid-window",path:`/reports/?site=${SITE_ID}&view=week`,ready:"Saved reports did not match this site and period.",expect:["Retry report"],forbid:["Demand across the period","Outside reporting range"]},
@@ -1242,6 +1252,26 @@ try {
         await page.getByLabel("Follow-up type").selectOption("requests");
         const target=await page.getByRole("link",{name:/Example account/}).getAttribute("href");
         if(target!=="/admin/tenants/?tenant="+TENANT_ID+"&tab=billing&billing=subscription")throw Error("Plan request lost customer context");
+      }
+      if(route.slug==="directory-return"){
+        const search=page.getByLabel("Search customers",{exact:true});
+        await search.fill("Example");
+        await page.getByLabel("Subscription status",{exact:true}).selectOption("active");
+        await page.getByRole("button",{name:"Search",exact:true}).click();
+        await page.getByRole("button",{name:"Next customers"}).click();
+        await page.getByRole("button",{name:"Retry customer list"}).click({timeout:5000});
+        await page.getByText("Accounts 201–201 of 201").waitFor({timeout:5000});
+        await page.getByLabel("Account group").selectOption("all");
+        const target=page.getByRole("link",{name:"Example business",exact:true});
+        await target.click();
+        await page.getByText("Customer 360",{exact:true}).first().waitFor({timeout:5000});
+        if(page.url().includes("Example"))throw Error("Directory query exposed");
+        await page.goBack();
+        await target.waitFor({timeout:5000});
+        if(await search.inputValue()!=="Example"||await page.getByLabel("Subscription status",{exact:true}).inputValue()!=="active"||await page.getByLabel("Account group").inputValue()!=="all")throw Error("Directory selection lost");
+        await page.getByRole("button",{name:"Previous customers"}).click();
+        await page.getByText("Accounts 1–200 of 201").waitFor({timeout:5000});
+        await page.getByLabel("Account group").selectOption("established");
       }
       if(route.slug==="queue-pages"){
         await page.getByText("Show more matches",{exact:true}).click();
