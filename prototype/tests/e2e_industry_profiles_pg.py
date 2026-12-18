@@ -148,7 +148,8 @@ def main():
             auth(b,media,site,incident,None,denied=True)
             auth(a,media,sibling,incident,None,denied=True)
             c.execute("update operations_incidents set status='open',detail=detail||jsonb_build_object('source','detection_rules') where id=%s",(incident,))
-            report="select wl_daily_intelligence(%s,null,false)"
+            report="select wl_my_daily_intelligence(%s,null)"
+            auth(b,report,site,denied=True)
             def linked(uid):
                 return [x for x in auth(uid,report,site)["incidents"] if x.get("operations_incident_id")==str(incident)]
             assert len(linked(a))==1
