@@ -48,7 +48,11 @@ test("incidents: customer titles, text and the review's verdict in plain words",
   assert.equal(m.incidentText({ incident_type: "restricted_area_activity", camera: "Armory Gate" }), "Seen at Armory Gate, a restricted area, after working hours.");
   assert.equal(m.settledLine({ settled: "normal", moments: [{}] }).title, "Checked: normal activity");
   assert.equal(m.settledLine({ settled: "high", moments: [{}] }).tone, "bad");
-  assert.equal(m.settledLine({ moments: [] }).title, "Being checked");
+  assert.equal(m.settledLine({ moments: [] }).title, "No completed review");
+  assert.equal(m.settledLine({ unavailable: true }).title, "Review unavailable");
+  const {evidenceLabel}=await pick("incidents/customer-workspace.js",["evidenceLabel"]);
+  assert.equal(evidenceLabel({lifecycle_state:"report_ready",summary:{footage_status:"not_requested"}}), "Activity ended");
+  assert.equal(evidenceLabel({summary:{footage_status:"ready"}}), "Evidence ready");
   assert.equal(m.momentTitle({ verdict: "real", attention: "low" }), "Normal activity");
   assert.equal(m.momentTitle({ verdict: "real", attention: "medium", title: "Person at gate after closing" }), "Person at gate after closing");
   assert.equal(m.momentText({ verdict: "real", people: 2 }), "2 people were seen.");
@@ -114,10 +118,10 @@ test("customer pages keep internal camera rows and developer notes out", async (
   assert.doesNotMatch(read("site-control/recorder-control.js"), /note:cap\.constraints/);
 });
 
-test("0202: incidents being checked are not urgent and not counted as needing review", () => {
+test("0202: incidents awaiting review are not urgent and not counted as needing review", () => {
   const src = read("incidents/customer-workspace.js");
   assert.match(src, /function isChecking\(r\)/);
-  assert.match(src, /x==="candidate"\?"Being checked"/);
+  assert.match(src, /x==="candidate"\?"Awaiting review"/);
   assert.match(src, /needsReview\(selected\)&&<Status tone=\{severityTone/);
   assert.match(src, /return !isChecking\(r\)&&/);
 });
