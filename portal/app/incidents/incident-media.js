@@ -98,16 +98,25 @@ function SavedStill({row,tz}){
 export default function IncidentMedia({site,id,camera,tz,stills}){
  const [media,set]=useState(null),[index,choose]=useState(0),[attempt,retry]=useState(0);
  useEffect(()=>{
-   let active=true;set(null);choose(0);
+   let active=true,timer;set(null);choose(0);
    (async()=>{try{
-     const r=await read("wl_incident_media",{p_site:site,p_incident:id});
+     let r;
+     for(let pass=0;pass<3;pass++){
+       r=await read("wl_incident_media",{p_site:site,p_incident:id});
+       if(!active)return;
+       if(!r||r.restricted||r.site_id!==site||String(r.incident_id)!==String(id)||!camera||r.camera_id!==camera||
+          !Array.isArray(r.frames)||!Array.isArray(r.clips)||r.frames.length||r.clips.length||!r.events||
+          !(Date.parse(r.end_at)>Date.now()-120000)||pass===2)break;
+       await new Promise(resolve=>{timer=setTimeout(resolve,1200*(pass+1))});
+       if(!active)return;
+     }
      if(!active)return;
      if(r?.site_id!==site||String(r.incident_id)!==String(id)||(!r.restricted&&camera&&r.camera_id!==camera)||!Array.isArray(r.frames)||!Array.isArray(r.clips)||
        r.frames.some(f=>!f.event_id||!sources[f.source]||!Number.isFinite(Date.parse(f.at))||Date.parse(f.at)<Date.parse(r.start_at)||Date.parse(f.at)>Date.parse(r.end_at))||
        new Set(r.frames.map(f=>f.event_id)).size!==r.frames.length||r.clips.some(c=>!c.request_id)||new Set(r.clips.map(c=>c.request_id)).size!==r.clips.length)throw Error();
      set(r);
    }catch{if(active)set({failed:true})}})();
-   return()=>{active=false};
+   return()=>{active=false;clearTimeout(timer)};
  },[site,id,camera,attempt]);
  if(!media)return <p role="status">Checking saved evidence…</p>;
  const button=<button type="button" className="ow-btn quiet small" onClick={()=>retry(n=>n+1)}>Refresh evidence</button>;
@@ -125,7 +134,7 @@ export default function IncidentMedia({site,id,camera,tz,stills}){
      </nav>}</>:!saved.length&&<p>No eligible saved image is available. Check the camera mapping, access and retention for this time.</p>}
    {saved.map(row=><SavedStill key={row.id} row={row} tz={tz}/>)}
    {clips.map(c=><Footage key={c.request_id} clip={c} tz={tz}/>)}
-   {!clips.length&&<p>No matching recording is attached. Ask the site administrator to check the saved recordings for this time.</p>}
+   {!clips.length&&<p>No matching recording is attached. This does not confirm whether the recorder saved footage. Ask the site administrator to check recordings for this time.</p>}
    {button}
  </>;
 }
