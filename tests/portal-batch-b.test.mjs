@@ -158,14 +158,15 @@ test("Insights page defines every value it renders (6 Nov crash: configured is n
   assert.match(page, /const configured=\(data\?\.by_rule\|\|\[\]\)\.length>0;/);
 });
 
-test("0205 audit: alerts the review closed are folded away and say what the review found", async () => {
+test("0205 audit: closed alerts stay folded without asserting a completed review", async () => {
   const src = read("incidents/customer-workspace.js");
-  assert.match(src, /checked and closed by WatchLog/);
-  assert.match(src, /alert\{closed\.length===1\?"":"s"\} WatchLog checked and closed/);
+  assert.doesNotMatch(src, /checked and closed by WatchLog|WatchLog checked and closed|nobody there\. A light change/);
+  assert.match(src, /alert\{closed\.length===1\?"":"s"\} in closed history/);
   assert.doesNotMatch(src, /incident\{rows\.length===1\?"":"s"\} in the \{periodLabel\}/);
   const { closedTitle, closedText } = await pick("incidents/customer-workspace.js", ["human", "incidentTitle", "closedTitle", "closedText"], ["TITLES"]);
-  assert.equal(closedTitle({ review_status: "dismissed", incident_type: "restricted_area_activity" }), "False alarm");
-  assert.equal(closedText({ review_status: "resolved", camera: "Armory Gate" }), "Checked at Armory Gate: nothing that needs your action.");
+  assert.equal(closedTitle({ review_status: "dismissed", incident_type: "restricted_area_activity" }), "Dismissed incident");
+  assert.equal(closedText({ review_status: "resolved", camera: "Entry" }), "Marked resolved at Entry.");
+  assert.match(closedText({ review_status: "dismissed", camera: "Entry" }), /Dismissed at Entry/);
   assert.doesNotMatch(read("owner/closing-check.js"), /has not been completed/);
   assert.match(read("owner/room-occupancy.js"), /allMetrics\.filter\(m => Object\.values\(m\.hours \|\| \{\}\)\.some\(v => typeof v === "number"\)\)/);
 });

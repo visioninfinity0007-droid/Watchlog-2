@@ -66,15 +66,15 @@ function needsReview(r){return !isChecking(r)&&(Boolean(r?.review_required)||["o
 export function isClosed(r){return !needsReview(r)&&!isChecking(r)}
 export function closedTitle(r){
   if(r?.detail?.auto_closed==="not_checked_3_days")return incidentTitle(r?.incident_type)+" · closed without a check";
-  return String(r?.review_status||"").toLowerCase()==="dismissed"?"False alarm":incidentTitle(r?.incident_type)}
+  return String(r?.review_status||"").toLowerCase()==="dismissed"?"Dismissed incident":incidentTitle(r?.incident_type)}
 export function closedText(r){
   const x=String(r?.review_status||"").toLowerCase(),cam=r?.camera||"this site";
   // 0226: closed by WatchLog, not by a check
   if(r?.detail?.auto_closed==="not_checked_3_days")return"Nobody checked this at "+cam+" within 3 days, so it left Attention. Open it to look at what was seen.";
   if(r?.detail?.auto_closed==="outside_current_rules")return"Closed: with the current working days and the 30 minutes after closing, this at "+cam+" is not after hours.";
-  if(x==="dismissed")return"Checked at "+cam+": nobody there. A light change or movement set off the alert.";
-  if(x==="resolved")return"Checked at "+cam+": nothing that needs your action.";
-  return"Checked at "+cam+".";
+  if(x==="dismissed")return"Dismissed at "+cam+". Check the evidence and history for the reason.";
+  if(x==="resolved")return"Marked resolved at "+cam+".";
+  return"Closed at "+cam+".";
 }
 function summaryText(r){const s=r?.summary||{};return noCh(s.headline||s.summary||s.description||r?.detail?.summary||r?.detail?.description||incidentText(r))}
 function evidenceLabel(r){
@@ -147,6 +147,7 @@ export default function CustomerIncidents(){
   const[moment,setMoment]=useState(null);
   const rowRevision=useRef(0);
   const [returnFilter,setReturnFilter]=useState("");
+  const [reportDay,setReportDay]=useState("");
   const [missing,setMissing]=useState(false);
   function selectIncident(row){
     if(busy)return;
@@ -157,14 +158,24 @@ export default function CustomerIncidents(){
     history.replaceState(null,"","/incidents/?"+q.toString());showDetail();
   }
 
-  const loadRows=useCallback(async(id,windowDays,keepId=null,exact=false)=>{
+  const loadRows=useCallback(async(id,windowDays,keepId=null,exact=false,day="",zone="")=>{
     if(!id)return null;
     const revision=++rowRevision.current;setViews({});
     setRows(null);setSelected(null);setDetail(null);setReview(null);setError("");
     const r=await Promise.resolve(supabase().rpc("wl_operations_incidents_v2",{p_site_id:id,p_days:windowDays,p_review_status:null})).catch(error=>({error}));
     if(revision!==rowRevision.current)return null;
     if(r.error||!Array.isArray(r.data)||r.data.some(x=>!x?.id||x.site_id!==id)){setError(r.error?say(r.error):"Security information could not be confirmed.");setRows([]);return null}
-    const list=r.data;
+    let list=r.data;
+    if(day){
+      try{
+        if(!zone)throw Error();
+        const fmt=new Intl.DateTimeFormat("sv-SE",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit"});
+        list=list.filter(row=>{
+          const from=row.started_at||row.opened_at,to=row.ended_at||row.last_activity_at||from;
+          return !!from&&fmt.format(new Date(from))<=day&&fmt.format(new Date(to))>=day;
+        });
+      }catch{setRows([]);setError("The site time for this report could not be confirmed.");return null}
+    }
     setRows(list);
     const kept=keepId&&list.find(x=>String(x.id)===String(keepId));
     const next=kept||(exact?null:list.find(needsReview)||list[0]||null);
@@ -196,9 +207,13 @@ export default function CustomerIncidents(){
       if(initial!==rowRevision.current)return;
       if(!m.error&&m.data?.site_id===id&&String(m.data.id)===momentId){if(m.data.incident_id)want=String(m.data.incident_id);else{standalone=true;setMoment(m.data)}}
     }
-    const linked=!!(want||momentId),requestedDays=Number(q.get("days")),period=linked?30:[1,7,30].includes(requestedDays)?requestedDays:days;
+    const raw=q.get("reportDay");
+    const day=q.get("site")===id&&q.getAll("site").length===1&&q.getAll("reportDay").length===1&&/^\d{4}-\d{2}-\d{2}$/.test(raw)&&!momentId?raw:"";
+    if(raw&&!day){setRows([]);setError("The report link could not be verified.");return}
+    setReportDay(day);
+    const linked=!!(want||momentId),requestedDays=Number(q.get("days")),period=day?90:linked?30:[1,7,30].includes(requestedDays)?requestedDays:days;
     setDays(period);
-    const found=await loadRows(id,period,want,linked);
+    const found=await loadRows(id,period,want,linked||!!day,day,list.find(x=>x.id===id)?.timezone);
     if(initial+1!==rowRevision.current)return;
     if(linked&&!found&&!standalone)setMissing(true);
     if(found||standalone)setTimeout(()=>{if(initial+1!==rowRevision.current)return;document.querySelector("[aria-pressed=true]")?.scrollIntoView({block:"nearest"});showDetail()},300);
@@ -233,16 +248,16 @@ export default function CustomerIncidents(){
 
   async function changeDays(value){
     if(!siteId)return;
-    const q=new URLSearchParams(location.search);q.delete("moment");q.delete("incident");q.set("days",value);
+    const q=new URLSearchParams(location.search);q.delete("moment");q.delete("incident");q.delete("reportDay");setReportDay("");q.set("days",value);
     history.replaceState(null,"","/incidents/?"+q.toString());
     setMissing(false);setMoment(null);setDays(value);setNote("");await loadRows(siteId,value,selected?.id)
   }
   async function chooseSite(id){
-    setMissing(false);setReturnFilter("");setSiteId(id);setDetail(null);setMoment(null);setReview(null);setViews({});setNote("");
+    setMissing(false);setReturnFilter("");setReportDay("");if(reportDay)setDays(7);setSiteId(id);setDetail(null);setMoment(null);setReview(null);setViews({});setNote("");
     const row=sites.find(x=>String(x.id)===String(id));
     rememberSite(id,row?.name||"");
     history.replaceState(null,"","/incidents/?site="+encodeURIComponent(id));
-    await loadRows(id,days);
+    await loadRows(id,reportDay?7:days);
   }
 
   async function act(fn,reason){
@@ -255,7 +270,7 @@ export default function CustomerIncidents(){
     setBusy("");
     if(r.error){setError(say(r.error));return}
     setNote(fn.includes("acknowledge")?"Incident acknowledged.":fn.includes("dismiss")?"Incident dismissed.":"Incident resolved.");
-    await loadRows(siteId,days,selected.id);
+    await loadRows(siteId,days,selected.id,true,reportDay,sites.find(x=>x.id===siteId)?.timezone);
   }
 
   const site=sites.find(s=>String(s.id)===String(siteId));
@@ -268,7 +283,7 @@ export default function CustomerIncidents(){
   const canManage=role==="owner"||role==="admin";
   const actionable=selected&&["candidate","open","acknowledged"].includes(String(selected.review_status||"").toLowerCase());
   const canAcknowledge=selected&&["candidate","open"].includes(String(selected.review_status||"").toLowerCase());
-  const periodLabel=days===1?"last 24 hours":"last "+days+" days";
+  const periodLabel=reportDay?"report for "+reportDay:days===1?"last 24 hours":"last "+days+" days";
 
   // Exception queue first, then what is being checked; what the review closed is folded away.
   const ordered=useMemo(()=>(rows||[]).filter(r=>!isClosed(r)).sort((a,b)=>(needsReview(a)?0:1)-(needsReview(b)?0:1)),[rows]);
@@ -285,7 +300,7 @@ export default function CustomerIncidents(){
         <span className={styles.itemMeta}><span>{r.camera||"Site"}</span><span>{when(r.started_at||r.opened_at,tz)}</span></span>
         <span className={styles.itemSummary}>{done?closedText(r):summaryText(r)}</span>
       </span>
-      <span className={styles.itemSide}><Status tone={reviewTone(r.review_status)}>{done&&String(r.review_status).toLowerCase()==="resolved"?"Checked":statusLabel(r.review_status||"Open")}</Status></span>
+      <span className={styles.itemSide}><Status tone={reviewTone(r.review_status)}>{done&&String(r.review_status).toLowerCase()==="resolved"?"Resolved":statusLabel(r.review_status||"Open")}</Status></span>
     </button>;
   }
 
@@ -295,7 +310,7 @@ export default function CustomerIncidents(){
       const first=queue[0];
       lead={tone:urgentCount?"bad":"warn",title:reviewCount+" incident"+(reviewCount===1?" needs":"s need")+" review",body:"Start with "+incidentTitle(first.incident_type)+" at "+(first.camera||"this site")+" · "+when(first.started_at||first.opened_at,tz)};
     }else{
-      lead={tone:"unknown",title:"No listed incident needs review",body:"WatchLog checked "+closed.length+" alert"+(closed.length===1?"":"s")+" in the "+periodLabel+(checkingCount?" and is checking "+checkingCount+" more":"")+". None needs your action."};
+      lead={tone:"unknown",title:"No listed incident needs review",body:closed.length+" closed alert"+(closed.length===1?"":"s")+" in the "+periodLabel+(checkingCount?" and "+checkingCount+" awaiting review":"")+". None needs your action."};
     }
   }
 
@@ -304,10 +319,11 @@ export default function CustomerIncidents(){
     title={"Security review for "+(site?.name||"this site")}
     actions={<>
       <SiteSelect sites={sites} value={siteId} onChange={chooseSite}/>
-      <select aria-label="Review period" value={days} onChange={e=>changeDays(Number(e.target.value))}><option value={1}>24 hours</option><option value={7}>7 days</option><option value={30}>30 days</option></select>
+      <select aria-label="Review period" value={days} onChange={e=>changeDays(Number(e.target.value))}>{reportDay&&<option value={90}>Report date</option>}<option value={1}>24 hours</option><option value={7}>7 days</option><option value={30}>30 days</option></select>
     </>}>
+    {reportDay&&siteId&&<Notice>Report date {reportDay} · site time. Only incidents from the last 90 days can appear. Select the matching incident to check its evidence. <a href={withSite("/reports/?view=yesterday&date="+reportDay,siteId)}>Return to report</a></Notice>}
     {returnFilter&&siteId&&<a className="ow-btn quiet small" href={withSite("/notifications/?filter="+returnFilter,siteId)}>Return to alerts</a>}
-    {missing&&!error&&<Notice>The requested item was not found for this site in the last 30 days. Choose another incident from the list.</Notice>}
+    {missing&&!error&&<Notice>The requested item was not found for this site {reportDay?"on this report date":"in the last 30 days"}. Choose another incident from the list.</Notice>}
     {error&&<Notice tone="bad">{error} <button type="button" className="ow-btn quiet small" onClick={()=>location.reload()}>Retry incident review</button></Notice>}
     {note&&<Notice>{note}</Notice>}
     <CustomerTicketStatus key={siteId} siteId={siteId}/>
@@ -315,11 +331,11 @@ export default function CustomerIncidents(){
       {lead&&<Lead tone={lead.tone} title={lead.title} body={lead.body}/>}
       <section className={styles.layout}>
         <div className={styles.queue}>
-          <div className="ow-sec-head"><div><h2>Needs review<em>{reviewCount}</em></h2><p>{[checkingCount?checkingCount+" being checked":null,closed.length+" checked and closed by WatchLog"].filter(Boolean).join(" · ")} · {periodLabel}</p></div></div>
+          <div className="ow-sec-head"><div><h2>Needs review<em>{reviewCount}</em></h2><p>{[checkingCount?checkingCount+" awaiting review":null,closed.length+" closed"].filter(Boolean).join(" · ")} · {periodLabel}</p></div></div>
           {ordered.length?<div className={styles.list}>{ordered.map(r=>item(r,false))}</div>:<p className="ow-muted" style={{padding:"10px 0"}}>Nothing waiting for you.</p>}
           {closed.length>0&&<div className={styles.closedWrap}>
             <button type="button" className={styles.closedToggle} aria-expanded={closedOpen} onClick={()=>setShowClosed(!closedOpen)}>
-              {closedOpen?"Hide":"Show"} {closed.length} alert{closed.length===1?"":"s"} WatchLog checked and closed
+              {closedOpen?"Hide":"Show"} {closed.length} alert{closed.length===1?"":"s"} in closed history
             </button>
             {closedOpen&&<div className={styles.list}>{closed.map(r=>item(r,true))}</div>}
           </div>}

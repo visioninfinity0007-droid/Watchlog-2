@@ -158,6 +158,18 @@ export function securityCards(items=[]){
   return [...titled,...grouped];
 }
 
+function ReportIncidents({items,siteId,snapshot}){
+  const date=snapshot?.report_date||snapshot?.payload?.report_date;
+  const scoped=siteId&&(!snapshot?.site_id||snapshot.site_id===siteId)&&/^\d{4}-\d{2}-\d{2}$/.test(date);
+  const ids=[...new Set(items.filter(x=>x&&(!x.site_id||x.site_id===siteId)).map(x=>String(x.operations_incident_id||x.incident_id||"")).filter(x=>/^[1-9]\d{0,14}$/.test(x)))];
+  return <><InsightCards items={securityCards(items)}/>
+    {scoped&&<div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+      {ids.map(id=><a key={id} className="ow-btn quiet small" href={withSite("/incidents/?incident="+id+"&reportDay="+date,siteId)}>Review incident {id}</a>)}
+      <a className="ow-btn quiet small" href={withSite("/incidents/?reportDay="+date,siteId)}>View incidents for {date}</a>
+    </div>}
+  </>;
+}
+
 function InsightCards({items=[]}){
   if(!items.length)return null;
   return <div className="ow-rows">{items.map((f,i)=><Row key={`${f.title}-${i}`} tone={sevTone(f.severity)} title={f.title} body={f.body} meta={f.value?[f.value]:[]}/>)}</div>;
@@ -337,7 +349,7 @@ function FrozenBusinessReport({snapshot,siteId,measurements,windowData}){
  const c=measurements.coverage,ratio=c?.known===true&&typeof c.coverage_ratio==="number"?c.coverage_ratio:null;
  return <>
   {(actions.length>0||priority.length>0)&&<PriorityActions items={actions} fallback={priority} siteId={siteId} reportId={snapshot.report_id} reportDate={measurements.date}/>}
-  <Section id="saved-security" title="Recorded security concerns">{concerns.message&&<p role="status">{concerns.message}</p>}{incidents.length?<InsightCards items={securityCards(incidents)}/>:!concerns.message?<Empty title="No individual concern details saved."/>:null}</Section>
+  <Section id="saved-security" title="Recorded security concerns">{concerns.message&&<p role="status">{concerns.message}</p>}{incidents.length?<ReportIncidents items={incidents} siteId={siteId} snapshot={snapshot}/>:!concerns.message?<Empty title="No individual concern details saved."/>:null}</Section>
   {explanation&&<Section title="What could not be verified"><div className="notice warn" role="status"><b>What is still missing</b>{explanation.map((line,i)=><p key={i}>{line}</p>)}</div></Section>}
   <Section title="Business activity we could verify" note={"Saved report for "+dateLabel(measurements.date)+". Figures describe represented observations, not unique people, attendance or complete site totals."}>
    {measurements.rows.length?<div className="ow-rows">{measurements.rows.map(r=><Row key={r.key} title={r.label} body={r.value+" "+r.unit} meta={[r.denominator+" "+r.denominator_unit]}/>)}</div>:<Empty title="No qualified measurements were available when this report was saved."/>}
@@ -356,7 +368,7 @@ function EvidenceReport({snapshot,siteId,activity}){
   const exceptions=incidents.filter(x=>sevTone(x.severity)==="warn"||sevTone(x.severity)==="bad");
   return <>
     <Section title="Security" count={securityCards(exceptions).length||null} first>
-      {incidents.length?<InsightCards items={securityCards(incidents)}/>:<Empty title="No security exception recorded in the available coverage."/>}
+      {incidents.length?<ReportIncidents items={incidents} siteId={siteId} snapshot={snapshot}/>:<Empty title="No security exception recorded in the available coverage."/>}
     </Section>
     {/* With structured day activity below, an empty saved-observations box would read as "nothing happened". */}
     {(insights.length>0||!activity)&&<Section title={restaurant?"Business":"Operations"}>

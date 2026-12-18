@@ -1035,6 +1035,7 @@ const scenarios = [
   {name:"pilot-role",overrides:{wl_my_role:"viewer",wl_my_association_pilot:pilotOK},routes:[{slug:"pilot-role",path:`/settings/?site=${SITE_ID}`,ready:"Only an account owner or admin can remove a site.",forbid:["Site Association pilot"]}]},
   {name:"media-match",overrides:incidentFixtures,routes:[{slug:"media-match",path:incidentPath,ready:"Saved after trigger",expect:["No completed review"],forbid:["Review ready","Being checked","No recording has been requested"]}]},
   {name:"media-clips",overrides:{...incidentFixtures,wl_incident_media:{site_id:SITE_ID,incident_id:872,camera_id:"fixture-cam",recorder_id:"box1",frames:[],clips:[{request_id:"clip-demo",status:"ready",bytes:3,sha256:"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",chunks:1,content_type:"application/octet-stream",start_at:evidenceRow.started_at,end_at:evidenceRow.ended_at},{request_id:"clip-old",status:"expired"}]},wl_incident_clip_chunk:{request_id:"clip-demo",sequence_no:0,data_b64:"YWJj"}},routes:[{slug:"media-clips",path:incidentPath,ready:"Prepare download",expect:["The temporary copy expired","Download verified footage"]}]},
+  {name:"report-day",overrides:{...incidentFixtures,wl_operations_incidents_v2:[evidenceRow,{...evidenceRow,id:873,camera:"Other day camera",started_at:"2026-09-29T05:00:00Z",ended_at:"2026-09-29T06:00:00Z"}]},routes:[{slug:"report-day",path:`/incidents/?site=${SITE_ID}&reportDay=2026-10-01`,ready:"Return to report",expect:["West door"],forbid:["Other day camera","Management action"]}]},
   {name:"media-denied",overrides:{...incidentFixtures,wl_incident_media:{site_id:SITE_2_ID,incident_id:872,frames:[],clips:[]}},routes:[{slug:"media-denied",path:incidentPath,ready:"Evidence could not be verified",forbid:["Review ready","No recording has been requested"]}]},
   {name:"equipment-board",overrides:opsFixture,routes:[{slug:"equipment-board",path:"/admin/operations/?view=equipment",ready:"2 mapped cameras",expect:["2 unresolved alerts"]}]},
   {name:"equipment-block",overrides:{...opsFixture,wl_platform_me:{role:"platform_support"}},routes:[{slug:"equipment-block",path:"/admin/operations/?view=equipment",ready:"All returned sites",forbid:["Customer equipment","Test office"]}]},
@@ -1263,6 +1264,11 @@ try {
         await page.goBack();
         await page.getByText("Review permanent removal",{exact:true}).waitFor({timeout:8000});
         if(new URL(page.url()).searchParams.get("site")!==SITE_2_ID||await page.getByText("Site Association pilot",{exact:true}).count())throw Error("Pilot scope leaked on browser Back");
+      }
+      if(route.slug==="report-day"){
+        await page.getByRole("button").filter({hasText:"West door"}).first().waitFor({timeout:6000});
+        const url=new URL(await page.getByRole("link",{name:"Return to report"}).evaluate(a=>a.href));
+        if(url.searchParams.get("site")!==SITE_ID||url.searchParams.get("date")!=="2026-10-01"||url.pathname!=="/reports/")throw Error("Report scope lost");
       }
       if(route.slug==="media-clips"){
         await page.getByRole("button",{name:"Prepare download",exact:true}).click();
