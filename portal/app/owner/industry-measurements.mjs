@@ -26,3 +26,25 @@ export function industryMetrics(profile,data){
   return {label,value:best?best.value:null,note:best?"People seen at once in "+best.room+" (one view)":rooms.some(r=>purposes.includes(r.purpose))?"Area mapped; no verified count for this period":"No matching measured camera role returned"};
  });
 }
+
+export function dateKey(value){
+ if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+ const time=Date.parse(value+"T00:00:00Z");
+ return Number.isFinite(time)&&new Date(time).toISOString().slice(0,10)===value;
+}
+export function safeRows(data,siteId,days,end){
+ if(!dateKey(end)||![7,30].includes(days)||data?.schema!=="room-occupancy-period-v2"||data.site_id!==siteId||
+   typeof data.schedule_configured!=="boolean"||!Array.isArray(data.days)||data.days.length>days)return false;
+ const scoped=r=>r&&typeof r==="object"&&!Array.isArray(r)&&(!("site_id" in r)||r.site_id===siteId);
+ return (!data.end_date||data.end_date===data.days.at(-1)?.date)&&data.days.every((row,i)=>
+   scoped(row)&&dateKey(row.date)&&row.date<=end&&(!i||row.date>data.days[i-1].date)&&Array.isArray(row.views)&&
+   row.views.every(v=>scoped(v)&&(v.peak===null||Number.isSafeInteger(v.peak)&&v.peak>=0)&&
+    (v.confirmed_hours===undefined||Number.isSafeInteger(v.confirmed_hours)&&v.confirmed_hours>=0&&
+      (v.confirmed_hours>0)===(v.peak!==null)))&&
+   new Set(row.views.map(v=>v.camera_id).filter(Boolean)).size===row.views.filter(v=>v.camera_id).length);
+}
+
+export function periodRows(rows,days,end,calendar){
+ const start=calendar?new Date(Date.parse(end+"T00:00:00Z")-(days-1)*86400000).toISOString().slice(0,10):"";
+ return {start,rows:rows.filter(row=>row.date<=end&&(!calendar||row.date>=start))};
+}

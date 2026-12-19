@@ -678,6 +678,11 @@ async function installFixture(page, overrides = {}, discovery) {
           data={schema:"room-occupancy-period-v2",site_id:SITE_ID,schedule_configured:true,end_date:dayKey,days:rows};
         }
         if(discovery.mode.startsWith("analytics-journey")){
+          if(name==="wl_platform_site_profile"){
+            discovery.profileRead=(discovery.profileRead||0)+1;
+            data=discovery.profileRead===1?null:{site_id:SITE_ID,site_type:"office",working_days:[1,2,3,4,5],open_time:"09:00",close_time:"17:00",overnight:false};
+          }
+          if(name==="wl_platform_set_site_profile")throw Error("Unexpected profile write");
           if(name==="wl_platform_start_support_mode")throw Error("Unexpected support start");
           if(name==="wl_platform_site_history"&&req.postDataJSON().p_kind==="analytics"){
             const a=req.postDataJSON();
@@ -845,6 +850,17 @@ async function installFixture(page, overrides = {}, discovery) {
         }
       }
       if(discovery?.mode==="equipment-block"&&name==="wl_recorder_board")discovery.unscoped=true;
+      if(discovery?.mode?.startsWith("report-pin-")&&name==="wl_platform_site_history"&&req.method()==="POST"){
+        const args=req.postDataJSON();
+        if(args.p_tenant_id!==TENANT_ID||args.p_site_id!==SITE_ID)throw Error("Wrong report scope");
+        if(args.p_kind==="report"){
+          discovery.detailHit=true;
+          data={id:args.p_record_id,site_id:SITE_ID,date:"2026-08-31",revision:4,summary:"Different revision"};
+        }else if(args.p_kind==="reports"){
+          discovery.libraryHit=args.p_offset;
+          data={site_id:SITE_ID,total:31,items:[{id:"older",report_date:"2026-08-31",revision:4}]};
+        }
+      }
       if(discovery?.mode==="library-return"&&name==="wl_platform_site_history"&&req.method()==="POST"){
         const args=req.postDataJSON();
         if(args.p_tenant_id!==TENANT_ID||args.p_site_id!==SITE_ID)throw Error("Wrong report scope");
@@ -1300,6 +1316,9 @@ const scenarios = [
   {name:"media-denied",overrides:{...incidentFixtures,wl_incident_media:{site_id:SITE_2_ID,incident_id:872,frames:[],clips:[]}},routes:[{slug:"media-denied",path:incidentPath,ready:"Evidence could not be verified",forbid:["Review ready","No recording has been requested"]}]},
   {name:"equipment-board",overrides:opsFixture,routes:[{slug:"equipment-board",path:"/admin/operations/?view=equipment",ready:"2 mapped cameras",expect:["2 unresolved alerts"]}]},
   {name:"equipment-block",overrides:{...opsFixture,wl_platform_me:{role:"platform_support"}},routes:[{slug:"equipment-block",path:"/admin/operations/?view=equipment",ready:"All returned sites",forbid:["Customer equipment","Test office"]}]},
+  {name:"report-pin-drift",overrides:accountView,routes:[{slug:"report-pin-drift",path:"/admin/tenants/?tenant="+TENANT_ID+"&site="+SITE_ID+"&tab=reports&report=older&reportDay=2026-08-31&reportRevision=3&reportOffset=30",ready:"Return to report library",forbid:["Different revision"]}]},
+  {name:"report-pin-duplicate",overrides:accountView,routes:[{slug:"report-pin-duplicate",path:"/admin/tenants/?tenant="+TENANT_ID+"&site="+SITE_ID+"&tab=reports&report=one&report=two",ready:"Choose a single saved report",forbid:["Different revision"]}]},
+  {name:"ambiguous-archive",overrides:accountView,routes:[{slug:"ambiguous-archive",path:"/admin/reports/?tenant="+TENANT_ID+"&site="+SITE_ID+"&site="+SITE_2_ID,ready:"Choose an authorized site",forbid:["Reports by customer site"]}]},
   {name:"library-return",overrides:accountView,routes:[{slug:"library-return",path:`/admin/tenants/?tenant=${TENANT_ID}&site=${SITE_ID}&tab=reports`,ready:"1–30 of 31"}]},
   ...["recipient","stale","unconfirmed","restricted","cycle","drift"].map(key=>({name:"account-check-"+key,overrides:{...accountView,
     wl_platform_tenant:{...accountView.wl_platform_tenant,members:[{role:"owner",email:"example@example.invalid",user_id:"expected"}]},
@@ -1658,6 +1677,8 @@ try {
           await page.getByRole("button",{name:"Retry",exact:true}).first().click({timeout:5000});
         }
         await page.getByText("Scoped camera",{exact:true}).first().waitFor({timeout:5000});
+        await page.getByRole("button",{name:"Reload site profile",exact:true}).click({timeout:5000});
+        await page.getByRole("button",{name:"Save business profile",exact:true}).waitFor({timeout:5000});
         const link=page.getByRole("link",{name:/Open support workflow/}).first();
         await link.click({timeout:5000});
         await page.getByText("Support Mode and internal notes apply to the whole customer account.",{exact:false}).first().waitFor({timeout:5000});
@@ -1805,6 +1826,12 @@ try {
         await page.getByRole("button",{name:"Refresh inventory"}).click();
         await page.getByText("Discovery count unknown",{exact:false}).first().waitFor({state:"attached",timeout:5000});
       }
+      if(route.slug==="report-pin-duplicate"&&discovery.detailHit)throw Error("Read ambiguous report");
+      if(route.slug==="report-pin-drift"){
+        await page.getByRole("button",{name:"Return to report library",exact:true}).click({timeout:5000});
+        await page.getByText("31–31 of 31").waitFor({timeout:5000});
+        if(discovery.libraryHit!==30||new URL(page.url()).searchParams.has("reportRevision"))throw Error("Lost library page");
+      }
       if(route.slug==="library-return"){
         const button=name=>page.getByRole("button",{name,exact:true}).first();
         await button("Next").click({timeout:5000});
@@ -1818,6 +1845,10 @@ try {
         await button("Retry").click();
         await page.getByText("Daily report · 2026-08-31").waitFor({timeout:5000});
         await page.getByText("Full-day observation coverage is unconfirmed here.",{exact:false}).waitFor({timeout:5000});
+        const pin=new URL(page.url()).searchParams;
+        if(pin.get("reportRevision")!=="3"||pin.get("reportDay")!=="2026-08-31"||pin.get("reportOffset")!=="30")throw Error("Missing report pin");
+        await page.reload();
+        await page.getByText("Daily report · 2026-08-31").waitFor({timeout:5000});
         await button("← Report library").click();
         await page.getByText("31–31 of 31").waitFor({timeout:5000});
         if(new URL(page.url()).searchParams.has("report")||discovery.pages!==3)throw Error("Report return lost page");
@@ -1922,6 +1953,7 @@ try {
         }else if(route.slug==="account-check-restricted"){
           await page.getByPlaceholder("Reason for pausing access").fill("Fixture only",{timeout:5000});
           if(!await action.isDisabled())throw Error("Support could suspend account");
+          if(!await page.getByRole("button",{name:"Send owner password reset",exact:true}).isDisabled())throw Error("Support could reset owner");
         }else{
           const reset=route.slug==="account-check-recipient";
           discovery.confirmingAccess=true;

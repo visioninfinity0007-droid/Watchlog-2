@@ -25,7 +25,7 @@ test("Home, Insights and Reports show room counts instead of the episode timelin
 
 test("Insights hides detection trends and empty rule panels for business sites", () => {
   const src = read("analytics/page.js");
-  assert.match(src, /<IndustryPeriod siteId=\{siteId\} profile=\{profile.key\} days=\{days\}\/>/);
+  assert.match(src, /<IndustryPeriod siteId=\{siteId\} profile=\{profile.key\} days=\{days\} endDate=\{reportDate\|\|siteDayDate\} calendar=\{days===30\|\|restaurantComposer\}\/>/);
   assert.doesNotMatch(src, /<LegacyCharts|<DetectionTrend|<Section title="What changed"/);
   assert.match(src, /They are not combined into one business total/);
 });
@@ -59,4 +59,21 @@ test("0192: a count that could not be confirmed shows a dash, never a false zero
   const report = read("reports/customer-workspace.js");
   assert.match(report, /typeof x\.value==="number"\|\|x\.value===null/);
   assert.match(report, /title="Not confirmed">—<\/b>/);
+});
+
+import {safeRows,periodRows,industryMetrics} from "../portal/app/owner/industry-measurements.mjs";
+
+test("calendar comparisons bound scheduled dates and retain measured zero",()=>{
+ const end="2026-03-01";
+ const row=(date,peak)=>({date,views:[{camera_id:"a",purpose:"reception",peak,confirmed_hours:peak===null?0:1}]});
+ const days=[row("2026-01-30",9),row("2026-01-31",0),row(end,null)];
+ const data={schema:"room-occupancy-period-v2",site_id:"example",schedule_configured:true,days};
+ const valid=items=>safeRows({...data,days:items},"example",30,end);
+ assert.ok(valid(days));
+ const {start,rows}=periodRows(days,30,end,true);
+ assert.equal(start,"2026-01-31");
+ assert.deepEqual(rows.map(r=>r.date),[start,end]);
+ assert.deepEqual(rows.map(r=>industryMetrics("office",{hour_slots:[{key:"day"}],rooms:r.views.map(v=>({...v,hours:{day:{max:v.peak}}}))})[0].value),[0,null]);
+ assert.equal(periodRows(days,7,end,false).rows.length,3);
+ for(const bad of [[...days,days[2]],[row("2026-02-30",1)],[row("2026-03-02",1)],[row(end,1.5)],[{...days[0],site_id:"other"}],[{date:end,views:[{peak:0,confirmed_hours:0}]}]])assert.equal(valid(bad),false);
 });
