@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 import { chromium } from "@playwright/test";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -1039,7 +1040,11 @@ const incidentFixtures={wl_operations_incidents_v2:[evidenceRow],wl_operations_i
 const incidentPath=`/incidents/?site=${SITE_ID}&incident=872`;
 const opsFixture={...accountView,wl_platform_operations:{sites:[]},wl_recorder_board:{as_of:now,sites:[{site_id:SITE_ID,tenant_id:TENANT_ID,customer:"Example business",site:"Test office",open:2,unassigned:0,recorders:[true,false].map((primary,i)=>({id:"box"+i,name:"Recorder "+i,primary,connected:primary?true:null,checked:null,discovered:primary?1:null,cameras:[{id:"view"+i,name:"Channel view "+i,channel:"1",monitored:primary,open:i?2:0}]}))}]}};
 const ticketAccess={...accountView,wl_ticket_workspace:{sites:[{site_id:SITE_ID,site:"Office",tenant:"Sample",role:"operator"}]},wl_my_ticket_alerts:[],wl_ticket_sla_get:[]};
+const clipScope={site_id:SITE_ID,incident_id:872,camera_id:"fixture-cam",recorder_id:"box1",start_at:evidenceRow.started_at,end_at:evidenceRow.ended_at,frames:[],clips:[]};
 const scenarios = [
+  {name:"video-play",overrides:incidentFixtures,routes:[{slug:"video-play",path:incidentPath,ready:"Load video"}]},
+  {name:"media-no-time",overrides:{...incidentFixtures,wl_incident_media:{...clipScope,frames:[{event_id:"1",source:"event_time",type:"image/jpeg",at:null}]}},routes:[{slug:"media-no-time",path:incidentPath,ready:"Check capture times",forbid:["Event-time image"]}]},
+  {name:"review-pending",overrides:{...peopleOps,wl_my_people:[{id:"pending",name:"Example employee",role:"staff",enrol_status:"pending",created_at:now,active:false}],wl_review_self_enrolment:null},routes:[{slug:"review-pending",path:`/people/?site=${SITE_ID}&tab=people`,ready:"Waiting for your approval",forbid:["Example employee approved."]}]},
   {name:"ticket-site",overrides:ticketAccess,routes:[{slug:"ticket-site",path:"/admin/tickets/?site=unavailable",ready:"Choose an authorized site"}]},
   {name:"ticket-denied",overrides:ticketAccess,routes:[{slug:"ticket-denied",path:`/admin/tickets/?site=${SITE_ID}`,ready:"Tickets could not be verified",forbid:["Foreign ticket"]}]},
   {name:"billing-scope",overrides:{...accountView,wl_platform_commercial:{support_notes:[],payments:[],invoices:[{tenant_id:"other"}],contracts:[]}},routes:[{slug:"billing-scope",path:`/admin/tenants/?tenant=${TENANT_ID}&tab=billing&billing=payments`,ready:"Billing and support details could not be loaded",forbid:["Invoice (optional)"]}]},
@@ -1052,7 +1057,7 @@ const scenarios = [
     {type:"invalid",site_id:SITE_2_ID,operations_incident_id:"874"}
   ]}}},routes:[{slug:"report-link",path:`/reports/?site=${SITE_ID}&view=yesterday&date=${dayKey}`,ready:"Review incident 872",forbid:["Review incident 873","Review incident 874"]}]},
   {name:"media-match",overrides:incidentFixtures,routes:[{slug:"media-match",path:incidentPath,ready:"Saved after trigger",expect:["No completed review"],forbid:["Review ready","Being checked","No recording has been requested"]}]},
-  {name:"media-clips",overrides:{...incidentFixtures,wl_incident_media:{site_id:SITE_ID,incident_id:872,camera_id:"fixture-cam",recorder_id:"box1",frames:[],clips:[{request_id:"clip-demo",status:"ready",bytes:3,sha256:"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",chunks:1,content_type:"application/octet-stream",start_at:evidenceRow.started_at,end_at:evidenceRow.ended_at},{request_id:"clip-old",status:"expired"},{request_id:"clip-failure",status:"failed"},{request_id:"clip-pending",status:"pending"}]},wl_incident_clip_chunk:{request_id:"clip-demo",sequence_no:0,data_b64:"YWJj"}},routes:[{slug:"media-clips",path:incidentPath,ready:"Prepare download",expect:["The temporary copy expired","The recorder could not supply this segment","Requested. Check again shortly.","Download verified footage"]}]},
+  {name:"media-clips",overrides:{...incidentFixtures,wl_incident_media:{site_id:SITE_ID,incident_id:872,camera_id:"fixture-cam",recorder_id:"box1",start_at:evidenceRow.started_at,end_at:evidenceRow.ended_at,frames:[],clips:[{request_id:"clip-demo",expires_at:"2026-10-02T08:00:00Z",status:"ready",bytes:3,sha256:"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",chunks:1,content_type:"application/octet-stream",start_at:evidenceRow.started_at,end_at:evidenceRow.ended_at},{request_id:"clip-old",status:"expired"},{request_id:"clip-failure",status:"failed"},{request_id:"clip-pending",status:"pending"}]},wl_incident_clip_chunk:{request_id:"clip-demo",sequence_no:0,data_b64:"YWJj"}},routes:[{slug:"media-clips",path:incidentPath,ready:"Prepare download",expect:["The temporary copy expired","The recorder could not supply this segment","Requested. Check again shortly.","Download verified footage"]}]},
   {name:"report-day",overrides:{...incidentFixtures,wl_operations_incidents_v2:[evidenceRow,{...evidenceRow,id:873,camera:"Other day camera",started_at:"2026-09-29T05:00:00Z",ended_at:"2026-09-29T06:00:00Z"}]},routes:[{slug:"report-day",path:`/incidents/?site=${SITE_ID}&reportDay=2026-10-01`,ready:"Return to report",expect:["West door"],forbid:["Other day camera","Management action"]}]},
   {name:"media-denied",overrides:{...incidentFixtures,wl_incident_media:{site_id:SITE_2_ID,incident_id:872,frames:[],clips:[]}},routes:[{slug:"media-denied",path:incidentPath,ready:"Evidence could not be verified",forbid:["Review ready","No recording has been requested"]}]},
   {name:"equipment-board",overrides:opsFixture,routes:[{slug:"equipment-board",path:"/admin/operations/?view=equipment",ready:"2 mapped cameras",expect:["2 unresolved alerts"]}]},
@@ -1193,7 +1198,30 @@ try {
     let release;
     const discovery={mode:scenario.routes[0].slug,calls:0,fallback:0,gate:new Promise(resolve=>{release=resolve})};
     if(["invite-review","invite-resume"].includes(discovery.mode))await page.addInitScript(()=>sessionStorage.setItem("wl_invite","fixture-only"));
-    await installFixture(page, scenario.overrides,discovery);
+    let overrides=scenario.overrides;
+    if(discovery.mode==="video-play"){
+      // Generate a short local test pattern in the hosted browser. No camera input.
+      const generator=await contextBrowser.newPage();
+      const data_b64=await generator.evaluate(async()=>{
+        const canvas=document.createElement("canvas");canvas.width=96;canvas.height=64;
+        const context=canvas.getContext("2d"),stream=canvas.captureStream(15);
+        const recorder=new MediaRecorder(stream,{mimeType:"video/webm;codecs=vp8"});
+        const chunks=[];recorder.ondataavailable=e=>chunks.push(e.data);
+        const stopped=new Promise(resolve=>recorder.onstop=resolve);
+        recorder.start();
+        for(let i=0;i<12;i++){
+          context.fillStyle=i%2?"#ffffff":"#000000";context.fillRect(0,0,96,64);
+          await new Promise(r=>setTimeout(r,80));
+        }
+        recorder.stop();await stopped;stream.getTracks().forEach(t=>t.stop());
+        return btoa(String.fromCharCode(...new Uint8Array(await new Blob(chunks).arrayBuffer())));
+      });
+      await generator.close();
+      const bytes=Buffer.from(data_b64,"base64");
+      const clip={request_id:"test-pattern",status:"ready",start_at:clipScope.start_at,end_at:clipScope.end_at,expires_at:"2026-10-02T08:00:00Z",chunks:1,bytes:bytes.length,sha256:createHash("sha256").update(bytes).digest("hex"),content_type:"video/webm",file_extension:"webm"};
+      overrides={...overrides,wl_incident_media:{...clipScope,clips:[clip]},wl_incident_clip_chunk:{request_id:clip.request_id,sequence_no:0,data_b64}};
+    }
+    await installFixture(page, overrides,discovery);
 
     for (const route of scenario.routes) {
       const target = BASE + route.path;
@@ -1296,6 +1324,10 @@ try {
         await page.getByText("No matching tickets in the returned queue.").first().waitFor({timeout:6000});
         if(discovery.ticketSite!==SITE_ID)throw Error("Wrong site on recovery");
       }
+      if(route.slug==="review-pending"){
+        await page.getByRole("button",{name:"Approve",exact:true}).first().click({timeout:5000});
+        await page.getByText("The updated state could not be confirmed.",{exact:false}).first().waitFor({timeout:6000});
+      }
       if(route.slug==="pilot-switch"){
         await page.getByText("Prepare association pilot",{exact:true}).click();
         await page.locator('article[role="button"]').filter({hasText:"North Warehouse"}).first().click();
@@ -1322,6 +1354,11 @@ try {
         await page.getByRole("button").filter({hasText:"West door"}).first().waitFor({timeout:6000});
         const url=new URL(await page.getByRole("link",{name:"Return to report"}).evaluate(a=>a.href));
         if(url.searchParams.get("site")!==SITE_ID||url.searchParams.get("date")!=="2026-10-01"||url.pathname!=="/reports/")throw Error("Report scope lost");
+      }
+      if(route.slug==="video-play"){
+        await page.getByRole("button",{name:"Load video"}).click({timeout:5000});
+        await page.locator("video").first().evaluate(v=>v.play(),null,{timeout:6000});
+        await page.waitForFunction(()=>{const v=document.querySelector("video");return v?.videoWidth===96&&v.currentTime>0},null,{timeout:5000});
       }
       if(route.slug==="media-clips"){
         await page.getByRole("button",{name:"Prepare download",exact:true}).click();
