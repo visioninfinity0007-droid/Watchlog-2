@@ -638,6 +638,9 @@ async function installFixture(page, overrides = {}, discovery) {
     const req = route.request();
     const url = new URL(req.url());
 
+    if(discovery?.mode?.startsWith("account-check-")&&url.pathname==="/auth/v1/recover"){
+      discovery.resetRequested=true;await route.abort();return;
+    }
     if (url.pathname.startsWith("/rest/v1/rpc/")) {
       const name = rpcName(url);
       if(discovery&&req.method()==="POST"){
@@ -661,14 +664,30 @@ async function installFixture(page, overrides = {}, discovery) {
       }
       let data = Object.prototype.hasOwnProperty.call(fixture, name) ? fixture[name] : null;
       if(discovery&&req.method()==="POST"){
+        if(discovery.mode.startsWith("account-check-")){
+          const args=req.postDataJSON();
+          if(name==="wl_platform_tenant"&&discovery.mode==="account-check-recipient"){
+            discovery.detailReads=(discovery.detailReads||0)+1;
+            if(discovery.confirmingAccess)data={...data,members:[{...data.members[0],user_id:"replacement"}]};
+          }
+          if(name==="wl_platform_customer_lifecycle"){
+            discovery.lifecycleReads=(discovery.lifecycleReads||0)+1;
+            if(discovery.mode==="account-check-stale"&&discovery.confirmingAccess)data={...data,account_status:"suspended"};
+          }
+          if(name==="wl_platform_set_account_status"){
+            discovery.accessWrite=true;
+            if(discovery.mode!=="account-check-unconfirmed"||args.p_tenant_id!==TENANT_ID||args.p_status!=="suspended")throw Error("Unexpected access action");
+            data={role:"platform_admin",tenant_id:TENANT_ID,account_status:"suspended"};
+          }
+        }
         if(discovery.mode.startsWith("remove-case-")){
           if(name==="wl_my_role"){
             discovery.roleReads=(discovery.roleReads||0)+1;
-            if(discovery.mode==="remove-case-role"&&discovery.roleReads>1)data="viewer";
+            if(discovery.mode==="remove-case-role"&&discovery.confirmingRemoval)data="viewer";
           }
           if(name==="wl_sites"){
             discovery.inventoryReads=(discovery.inventoryReads||0)+1;
-            if(discovery.mode==="remove-case-stale"&&discovery.inventoryReads>1)data=[{...sites[0],cameras:8},sites[1]];
+            if(discovery.mode==="remove-case-stale"&&discovery.confirmingRemoval)data=[{...sites[0],cameras:8},sites[1]];
             if(discovery.removed&&discovery.mode==="remove-case-success")data=[sites[1]];
           }
           if(name==="wl_remove_site"){
@@ -1254,6 +1273,12 @@ const scenarios = [
   {name:"equipment-board",overrides:opsFixture,routes:[{slug:"equipment-board",path:"/admin/operations/?view=equipment",ready:"2 mapped cameras",expect:["2 unresolved alerts"]}]},
   {name:"equipment-block",overrides:{...opsFixture,wl_platform_me:{role:"platform_support"}},routes:[{slug:"equipment-block",path:"/admin/operations/?view=equipment",ready:"All returned sites",forbid:["Customer equipment","Test office"]}]},
   {name:"library-return",overrides:accountView,routes:[{slug:"library-return",path:`/admin/tenants/?tenant=${TENANT_ID}&site=${SITE_ID}&tab=reports`,ready:"1–30 of 31"}]},
+  ...["recipient","stale","unconfirmed","restricted"].map(key=>({name:"account-check-"+key,overrides:{...accountView,
+    wl_platform_tenant:{...accountView.wl_platform_tenant,members:[{role:"owner",email:"example@example.invalid",user_id:"expected"}]},
+    wl_platform_me:{role:key==="restricted"?"platform_support":"platform_admin"},
+    wl_platform_commercial:{payments:[],contracts:[],support_notes:[],invoices:[]},
+    wl_platform_customer_lifecycle:{tenant_id:TENANT_ID,role:key==="restricted"?"platform_support":"platform_admin",account_status:"active",plan:"standard",subscription_status:"active"}},
+    routes:[{slug:"account-check-"+key,path:"/admin/tenants/?tenant="+TENANT_ID+"&tab=support",ready:"Suspend customer",forbid:["Customer access suspended.","Password reset requested for"]}]})),
   ...["success","stale","role","receipt","readback"].map(key=>({name:"remove-case-"+key,overrides:{},routes:[{slug:"remove-case-"+key,path:"/settings/?site="+SITE_ID,ready:"Review permanent removal",expect:[key==="success"?"The site list was rechecked.":key==="receipt"?"Removal could not be confirmed":key==="readback"?"The site still appears":"Nothing was removed."],forbid:["Review permanent removal"]}]})),
   {name:"settings-duplicate-site",overrides:{},routes:[{slug:"settings-duplicate-site",path:"/settings/?site="+SITE_ID+"&site="+SITE_2_ID,ready:"Choose a site to continue.",forbid:["Review permanent removal","Ask WatchLog privacy"]}]},
   {name:"archive-review",overrides:{...accountView,wl_platform_tenant:{...accountView.wl_platform_tenant,sites}},routes:[{slug:"archive-review",path:"/admin/tenants/?tenant="+TENANT_ID+"&site="+SITE_ID+"&tab=sites",ready:"Review archive or recovery options"}]},
@@ -1828,14 +1853,30 @@ try {
         if(q.get("site")!==SITE_ID||q.get("filter")!=="security")throw Error("Lost alert queue");
       }
       if(["missing-incident","wrong-moment","invalid-alert","ambiguous-alert"].includes(route.slug)&&discovery.followup)throw Error(route.slug+" unexpected followup "+discovery.followup);
+      if(route.slug.startsWith("account-check-")){
+        const action=page.getByRole("button",{name:"Suspend customer",exact:true});
+        if(route.slug==="account-check-restricted"){
+          if(!await action.isDisabled())throw Error("Support could suspend account");
+        }else{
+          const reset=route.slug==="account-check-recipient";
+          discovery.confirmingAccess=true;
+          if(!reset)await page.getByPlaceholder("Reason for pausing access").fill("Fixture only",{timeout:5000});
+          page.once("dialog",d=>d.accept());
+          await (reset?page.getByRole("button",{name:"Send owner password reset",exact:true}):action).click({timeout:5000});
+          const message=reset?"No reset email was requested.":route.slug==="account-check-stale"?"No change was sent.":"Could not confirm the result.";
+          await page.getByText(message,{exact:false}).first().waitFor({timeout:5000});
+        }
+        if(discovery.resetRequested||Boolean(discovery.accessWrite)!==(route.slug==="account-check-unconfirmed"))throw Error("Unexpected account mutation");
+      }
       if(route.slug.startsWith("remove-case-")){
         const key=route.slug.slice("remove-case-".length);
         await page.getByRole("button",{name:"Review permanent removal"}).click({timeout:5000});
         const form=page.getByRole("group",{name:"Remove site",exact:true});
         await form.getByRole("textbox").fill(sites[0].name);
+        discovery.confirmingRemoval=true;
         await form.getByRole("button",{name:"Remove site",exact:true}).click({timeout:5000});
         await page.getByText(key==="success"?"The site list was rechecked.":"Reload site list",{exact:false}).first().waitFor({timeout:5000});
-        if(Boolean(discovery.removed)===["role","stale"].includes(key))throw Error("Removal gate failed");
+        if(Boolean(discovery.removed)===["role","stale"].includes(key))throw Error("Removal gate failed "+key+" "+discovery.roleReads+" "+discovery.inventoryReads);
         if(key==="success"&&new URL(page.url()).searchParams.has("site"))throw Error("Unrelated site selected after removal");
       }
       if(route.slug==="access-test-duplicate"&&discovery.opened)throw Error("Ambiguous session read");
