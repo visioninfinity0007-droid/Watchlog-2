@@ -76,7 +76,11 @@ export default function CustomerNotifications(){
     setEmail(g.session.user.email||"");
     const r=await supabase().rpc("wl_sites");
     if(r.error){setError(say(r.error));setBusy(false);return}
-    const list=r.data||[];setSites(list);
+    const list=r.data;
+    if(!Array.isArray(list)||list.some(s=>!s?.id)||new Set(list.map(s=>s.id)).size!==list.length){setError("Assigned sites could not be verified.");setBusy(false);return}
+    setSites(list);
+    const links=new URLSearchParams(location.search).getAll("site");
+    if(links.length>1||links.length===1&&!links[0]){setError("Choose one site to review alerts.");setBusy(false);return}
     const requested=new URLSearchParams(location.search).get("site")||selectedSiteId()||list[0]?.id||"";
     if(new URLSearchParams(location.search).get("site")&&!list.some(s=>String(s.id)===String(requested))){setError("Requested site unavailable. Choose an assigned site.");setBusy(false);return}
     const id=list.some(x=>String(x.id)===String(requested))?requested:(list[0]?.id||"");
@@ -87,6 +91,7 @@ export default function CustomerNotifications(){
   })().catch(()=>{setBusy(false);setError("Could not load alerts.")})},[load]);
 
   async function choose(id){
+    if(!id||!sites.some(s=>s.id===id))return;
     setSiteId(id);
     const row=sites.find(x=>String(x.id)===String(id));
     if(id)rememberSite(id,row?.name||"");
