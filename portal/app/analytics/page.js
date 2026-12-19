@@ -184,7 +184,7 @@ export default function Analytics(){
     const r=await supabase().rpc("wl_sites");
     if(!live)return;
     if(r.error){setError(say(r.error));setBusy(false);return}
-    if(!Array.isArray(r.data)){setBusy(false);setError("Your sites could not be confirmed.");return}
+    if(!Array.isArray(r.data)||r.data.some(s=>!s?.id||!s.name)||new Set(r.data.map(s=>s.id)).size!==r.data.length){setBusy(false);setError("Your sites could not be confirmed.");return}
     const list=r.data;
     setSites(list);
     const query=new URLSearchParams(location.search);if(query.has("days")&&(query.getAll("days").length!==1||!["1","7","30"].includes(query.get("days")))){
@@ -251,7 +251,16 @@ export default function Analytics(){
         periodRpc?sb.rpc(periodRpc,{p_site_id:siteId,p_days:days,p_working_only:days!==30}):Promise.resolve({data:null,error:null})
       ]);
       if(!live)return;
-      if(!op.error&&op.data?.enabled)setOfficePeriod(op.data);
+      if(!op.error&&op.data?.enabled&&days!==1){
+        const p=op.data;
+        const fits=row=>row&&(!Object.hasOwn(row,"site_id")||row.site_id===siteId);
+        if(!fits(p)||!acceptPeriod(selected,p)||p.window_type!==(days===30?"completed_calendar_days":"completed_working_days")||
+           !Array.isArray(p.daily)||p.daily.length>days||!p.daily.every(fits)||
+           new Set(p.daily.map(row=>row.date)).size!==p.daily.length){
+          setError("Insights did not match the selected site and period.");setBusy(false);return;
+        }
+        setOfficePeriod(p);
+      }
       // 0201: a failed or slow load says so; it is never shown as "not configured".
       if(op.error||resolved.error)setLoadFailed(true);
       const dayDate=!resolved.error&&resolved.data?String(resolved.data):"";
@@ -308,9 +317,9 @@ export default function Analytics(){
     actions={<><SiteSelect sites={sites} value={siteId} onChange={choose}/>{<select aria-label="Choose insight period" value={days} onChange={e=>{if(siteId)setBusy(true);setDays(Number(e.target.value));history.replaceState(null,"","/analytics/?"+new URLSearchParams({site:siteId,days:e.target.value}))}}><option value={1}>Latest business day</option><option value={7}>7 completed days</option><option value={30}>30 completed calendar days</option></select>}<a className="ow-btn quiet" href={withSite("/analytics/studio/",siteId)}>What to measure</a></>}
     rail={<RailSection label="System health" action={<a href={withSite("/site-health/",siteId)}>Open</a>}><p className="ow-rail-note">Check connection and monitoring coverage separately.</p></RailSection>}>
     {!busy&&(error||loadFailed)&&<Notice tone="bad">{error||"Some measurements are unavailable. Check the source before drawing conclusions."} <button className="ow-btn quiet small" onClick={()=>location.reload()}>Retry insights</button> <a href={freshView("/analytics/?days=7")}>Open seven days</a></Notice>}
-    {!busy&&!error&&siteId&&days!==1&&<p role="status">{days===30?"Last 30 completed calendar days":restaurantComposer?"Last 7 completed calendar days":"Last 7 completed business days"}{op?.daily?.length?" · "+op.daily.at(-1).date+" / "+op.daily[0].date:""} · Site time. Gaps mean the result could not be verified.</p>}
+    {!busy&&!error&&siteId&&days!==1&&<p role="status">{days===30?"Last 30 completed calendar days":restaurantComposer?"Last 7 completed calendar days":"Last 7 completed business days"}{op?.daily?.length?" · "+op.daily[0].date+" to "+op.daily.at(-1).date:""} · Site time. Gaps mean the result could not be verified.</p>}
     {!busy&&!error&&siteId&&<nav className="ow-next" aria-label="Insight actions"><a href={withSite(days===1?"/reports/?view=yesterday"+((reportDate||siteDayDate)?"&date="+encodeURIComponent(reportDate||siteDayDate):""):"/reports/?view="+(days===30?"monthly":"week"),siteId)}>Check report status</a><a href={withSite("/site-health/",siteId)}>Check coverage</a></nav>}
-    {!busy&&!error&&siteId&&(days===1?((reportDate||siteDayDate)?<RoomOccupancy key={siteId+":"+String(reportDate||siteDayDate)} siteId={siteId} date={reportDate||siteDayDate||undefined} profile={profile.key} first/>:<Section title="Latest completed business day"><Empty title="No completed business date could be established">Check the operating calendar in Settings.</Empty></Section>):<IndustryPeriod siteId={siteId} profile={profile.key} days={days}/>)}
+    {!busy&&!error&&siteId&&(days===1?((reportDate||siteDayDate)?<RoomOccupancy key={siteId+":"+String(reportDate||siteDayDate)} siteId={siteId} date={reportDate||siteDayDate||undefined} profile={profile.key} first/>:<Section title="Latest completed business day"><Empty title="No completed business date could be established">Check the operating calendar in Settings.</Empty></Section>):<IndustryPeriod siteId={siteId} profile={profile.key} days={days} endDate={reportDate||siteDayDate} calendar={days===30||restaurantComposer}/>)}
     {!busy&&!error&&siteId&&<WarehouseSourceHealth key={siteId} siteId={siteId} profile={profile.key} timezone={site?.timezone}/>}
     {!busy&&!error&&restaurantComposer&&siteId&&(days!==1||reportDate)&&<RestaurantSessions siteId={siteId} date={reportDate||undefined} days={days}/>}
     {busy?<Loading label="Preparing management insights"/>:!siteId?error?null:<Empty title="No sites available"><a href="/setup/">Set up a site</a></Empty>:error?null:restaurantComposer?<Section title="Service-day reports" note="The historical restaurant summaries remain available. Combined customer totals require validated table calibration."><Row title="Open completed service day" body={reportDate||"No completed date available"} action={<a href={withSite("/reports/?view=yesterday"+(reportDate?"&date="+encodeURIComponent(reportDate):""),siteId)}>Open report</a>}/></Section>:<GenericInsights siteId={siteId} data={data} period={officePeriod} days={days} profile={profile} siteDay={siteDay} dayDate={siteDayDate} failed={loadFailed}/>}

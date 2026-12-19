@@ -664,6 +664,29 @@ async function installFixture(page, overrides = {}, discovery) {
       }
       let data = Object.prototype.hasOwnProperty.call(fixture, name) ? fixture[name] : null;
       if(discovery&&req.method()==="POST"){
+        if(discovery.mode.startsWith("history-check-")&&name==="wl_my_room_occupancy_period_v2"){
+          discovery.historyReads=(discovery.historyReads||0)+1;
+          const args=req.postDataJSON();
+          if(args.p_site_id!==SITE_ID||args.p_end_date!==dayKey||args.p_days!==30)throw Error("Calendar scope lost");
+          const row=(date,peak)=>({date,views:[{camera_id:"one",purpose:"reception",room:"Reception",confirmed_hours:peak===null?0:1,peak}]});
+          const rows=[row("2026-08-31",999),row("2026-09-01",0),row(dayKey,null)];
+          if(discovery.historyReads===1){
+            if(discovery.mode==="history-check-duplicate")rows[0].date=rows[1].date;
+            if(discovery.mode==="history-check-site")rows[1].views[0].site_id=SITE_2_ID;
+            if(discovery.mode==="history-check-hours")rows[1].views[0].confirmed_hours=0;
+          }
+          data={schema:"room-occupancy-period-v2",site_id:SITE_ID,schedule_configured:true,end_date:dayKey,days:rows};
+        }
+        if(discovery.mode.startsWith("analytics-journey")){
+          if(name==="wl_platform_start_support_mode")throw Error("Unexpected support start");
+          if(name==="wl_platform_site_history"&&req.postDataJSON().p_kind==="analytics"){
+            const a=req.postDataJSON();
+            if(a.p_tenant_id!==TENANT_ID||a.p_site_id!==SITE_ID)throw Error("History scope changed");
+            discovery.analyticsReads=(discovery.analyticsReads||0)+1;
+            const wrong=discovery.mode==="analytics-journey-retry"&&discovery.analyticsReads===1;
+            data={site_id:SITE_ID,rules:[],metrics:[],cameras:[{id:"fixture",site_id:wrong?SITE_2_ID:SITE_ID,name:wrong?"Forbidden camera":"Scoped camera"}]};
+          }
+        }
         if(discovery.mode.startsWith("account-check-")){
           const args=req.postDataJSON();
           if(name==="wl_platform_tenant"&&discovery.mode==="account-check-recipient"){
@@ -1310,6 +1333,9 @@ const scenarios = [
   {name:"camera-scope",overrides:cameraAccount,routes:[{slug:"camera-scope",path:approvalPath+"door",ready:"No recorded approvals for this camera.",forbid:["Entry camera","Read-only review","Enroll site","Record or change authorization"]}]},
   {name:"camera-denied",overrides:cameraAccount,routes:[{slug:"camera-denied",path:approvalPath+"unknown",ready:"This camera could not be verified",forbid:["Entry camera","Enroll site","Record or change authorization"]}]},
   {name:"equipment-role",overrides:{...cameraAccount,wl_platform_me:{role:"platform_support"}},routes:[{slug:"equipment-role",path:"/admin/tenants/?tenant="+TENANT_ID+"&site="+SITE_ID+"&tab=sites",ready:"Only platform administrators and owners can inspect equipment",forbid:["Issue enrollment code","Review computers","Refresh site checks","Review site removal and recovery","Installation and site history"]}]},
+  ...["duplicate","site","hours"].map(k=>({name:"history-check-"+k,overrides:{wl_office_period:{enabled:false}},routes:[{slug:"history-check-"+k,path:"/analytics/?site="+SITE_ID+"&days=30",ready:"Retry daily counts",expect:["2026-09-01 to 2026-09-30","2 scheduled days returned","Reception peak"],forbid:["Retry daily counts","08-31"]}]})),
+  {name:"wrong-office-site",overrides:{wl_office_period:{...officePeriod,site_id:SITE_2_ID}},routes:[{slug:"wrong-office-site",path:"/analytics/?site="+SITE_ID,ready:"Insights did not match the selected site and period.",forbid:["Reception peak"]}]},
+  ...["link","retry"].map(k=>({name:"analytics-journey-"+k,overrides:{...accountView,wl_platform_commercial:{payments:[],invoices:[],support_notes:[],contracts:[]}},routes:[{slug:"analytics-journey-"+k,path:"/admin/tenants/?tenant="+TENANT_ID+"&site="+SITE_ID+"&tab=analytics",ready:k==="retry"?"Retry":"Scoped camera",forbid:["Forbidden camera"]}]})),
   {name:"month-scope",overrides:{...restaurantOverrides,wl_my_report_window:{site_id:SITE_ID,days:30,period:{start_service_date:"2026-09-01",end_service_date:dayKey},saved_reports:[]}},routes:[{slug:"month-scope",path:`/analytics/?site=${SITE_ID}&days=30`,ready:"Service-day reports",expect:["Last 30 completed calendar days"],forbid:["Retry insights"]}]},
   {name:"period-mismatch",overrides:{...restaurantOverrides,wl_my_report_window:{...restaurantOverrides.wl_my_report_window,site_id:SITE_2_ID}},routes:[{slug:"period-mismatch",path:`/analytics/?site=${SITE_ID}&days=7`,ready:"Insights did not match the selected site and period.",forbid:["Service-day reports","Completed service days"]}]},
   {name:"wrong-day",overrides:{...restaurantOverrides,wl_restaurant_day:{enabled:true,service_date:"2025-04-22"}},routes:[{slug:"wrong-day",path:`/reports/?site=${SITE_ID}&view=yesterday&date=${dayKey}`,ready:"Service-day records did not match this site and date.",forbid:["When was it busiest?"]}]},
@@ -1620,6 +1646,26 @@ try {
         await page.getByRole("button",{name:"Retry site summary",exact:true}).click({timeout:5000});
         await page.getByText("Latest saved report ·",{exact:false}).first().waitFor({timeout:6000});
         if(discovery.homeReads!==2)throw Error("Report recovery changed scope");
+      }
+      if(route.slug.startsWith("history-check-")){
+        await page.getByRole("button",{name:"Retry daily counts",exact:true}).click({timeout:5000});
+        await page.getByText("2 scheduled days returned",{exact:false}).first().waitFor({timeout:5000});
+        if(discovery.historyReads!==2)throw Error("Daily count retry changed scope");
+      }
+      if(route.slug.startsWith("analytics-journey")){
+        if(route.slug==="analytics-journey-retry"){
+          if(await page.getByText("Forbidden camera",{exact:true}).count())throw Error("Unrelated camera appeared");
+          await page.getByRole("button",{name:"Retry",exact:true}).first().click({timeout:5000});
+        }
+        await page.getByText("Scoped camera",{exact:true}).first().waitFor({timeout:5000});
+        const link=page.getByRole("link",{name:/Open support workflow/}).first();
+        await link.click({timeout:5000});
+        await page.getByText("Support Mode and internal notes apply to the whole customer account.",{exact:false}).first().waitFor({timeout:5000});
+        const q=new URL(page.url()).searchParams;
+        if(q.get("tenant")!==TENANT_ID||q.get("site")!==SITE_ID||q.get("tab")!=="support")throw Error("Lost support scope");
+        if(!await page.getByRole("button",{name:"Open Support Mode",exact:true}).isDisabled())throw Error("Support requires reason");
+        await page.goBack();
+        await page.getByText("Scoped camera",{exact:true}).first().waitFor({timeout:7000});
       }
       if(route.slug==="month-scope"){
         const link=new URL(await page.getByRole("link",{name:"Check report status",exact:true}).getAttribute("href"),page.url());

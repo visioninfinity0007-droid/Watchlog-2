@@ -45,6 +45,7 @@ export function SiteHistory({tenantId,siteId,kind="reports",initialReport=null,a
      return scoped(result.business_evidence||{})&&(!result.deliveries||Array.isArray(result.deliveries)&&result.deliveries.every(d=>scoped(d)&&(!d.report_date||d.report_date===result.date)))&&day(result.date)&&Number.isSafeInteger(result.revision)&&result.revision>0&&(!row||(row.report_date===result.date&&row.revision===result.revision));
    }
    if(type==="chat")return unique(result.messages)&&result.messages.every(m=>["user","assistant"].includes(m.role)&&(m.conversation_id==null||m.conversation_id===id));
+   if(type==="analytics")return ["rules","metrics","cameras"].every(key=>unique(result[key]));
    if(type==="delivery")return [result.items,result.recipients].every(rows=>Array.isArray(rows)&&rows.every(scoped));
    return true;
  }
