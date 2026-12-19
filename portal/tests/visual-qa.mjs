@@ -661,6 +661,7 @@ async function installFixture(page, overrides = {}, discovery) {
       }
       let data = Object.prototype.hasOwnProperty.call(fixture, name) ? fixture[name] : null;
       if(discovery&&req.method()==="POST"){
+        if(invalidLinks.some(([slug,,,,,rpc])=>discovery.mode===slug&&name===rpc))discovery.wrongRead=true;
         if(discovery.mode.startsWith("ticket-")&&name==="wl_ticket_workspace"&&req.postDataJSON()?.p_site){
           discovery.ticketSite=req.postDataJSON().p_site;
           data={role:"operator",staff:[],candidates:[],assignees:[],tickets:discovery.mode==="ticket-denied"&&!discovery.retryTicket?[{id:1,site_id:"wrong",title:"Foreign ticket"}]:[]};
@@ -1041,7 +1042,16 @@ const incidentPath=`/incidents/?site=${SITE_ID}&incident=872`;
 const opsFixture={...accountView,wl_platform_operations:{sites:[]},wl_recorder_board:{as_of:now,sites:[{site_id:SITE_ID,tenant_id:TENANT_ID,customer:"Example business",site:"Test office",open:2,unassigned:0,recorders:[true,false].map((primary,i)=>({id:"box"+i,name:"Recorder "+i,primary,connected:primary?true:null,checked:null,discovered:primary?1:null,cameras:[{id:"view"+i,name:"Channel view "+i,channel:"1",monitored:primary,open:i?2:0}]}))}]}};
 const ticketAccess={...accountView,wl_ticket_workspace:{sites:[{site_id:SITE_ID,site:"Office",tenant:"Sample",role:"operator"}]},wl_my_ticket_alerts:[],wl_ticket_sla_get:[]};
 const clipScope={site_id:SITE_ID,incident_id:872,camera_id:"fixture-cam",recorder_id:"box1",start_at:evidenceRow.started_at,end_at:evidenceRow.ended_at,frames:[],clips:[]};
+const invalidLinks=[
+  ["invalid-date","reports","view=yesterday&date=2026-02-29","single valid report period","Open latest completed day","wl_my_report_window"],
+  ["duplicate-date","people","date=2026-09-30&date=2026-10-01","register date is invalid","Open the current register","wl_my_visit_day"],
+  ["invalid-checks","people","tab=checks&date=2026-04-31","People date is invalid","Open today’s observations","wl_my_people_checks"],
+  ["duplicate-range","analytics","days=1&days=30","single Insights period","Open seven days","wl_analytics_overview"],
+  ["duplicate-incident","incidents","incident=872&incident=873","single incident or report day","Open incident list","wl_operations_incidents_v2"],
+  ["mixed-target","incidents","incident=872&moment=77","single incident or report day","Open incident list","wl_my_moment_detail"]
+];
 const scenarios = [
+  ...invalidLinks.map(([slug,path,query,ready,recovery])=>({name:slug,overrides:{...incidentFixtures,...peopleOps},routes:[{slug,path:"/"+path+"/?site="+SITE_ID+"&"+query,ready,recovery,forbid:["Management action"]}]})),
   {name:"goal-period",overrides:{wl_my_management_goals:{site_id:SITE_ID,schema:"management-goals-v1",goals:[{id:"sample",revision:2,active:true,period_days:7,period_start:"2026-09-24",period_end:"2026-09-30",metric:"register_closed_days",target:6,actual:2,status:"below_target",responsibility:"owner"}]},wl_my_goal_ticket_status:{site_id:SITE_ID,tickets:[{goal_id:"sample",ticket_id:"82",state:"open",revision:1,period_end:"2026-09-23"}]}},routes:[{slug:"goal-period",path:`/home/?site=${SITE_ID}`,ready:"Earlier target or period",forbid:["Request service review"]}]},
   {name:"bad-total",overrides:{wl_my_site_quotes:{site_id:SITE_ID,quotes:[{site_id:SITE_ID,id:"bad-total",camera_ids:["c1"],features:[],base_rate_minor:350,monthly_minor:300,currency:"PKR",state:"offered"}]}},routes:[{slug:"bad-total",path:`/settings/?site=${SITE_ID}`,ready:"Proposals could not be verified.",forbid:["Acknowledge proposal"]}]},
   {name:"scope-repeat",overrides:{},routes:[{slug:"scope-repeat",path:`/analytics/?site=${SITE_ID}&site=${SITE_2_ID}`,ready:"Requested site unavailable",forbid:["Business measurements"]}]},
@@ -1326,6 +1336,11 @@ try {
         }
         await page.getByText("No matching tickets in the returned queue.").first().waitFor({timeout:6000});
         if(discovery.ticketSite!==SITE_ID)throw Error("Wrong site on recovery");
+      }
+      if(route.recovery){
+        const href=await page.getByRole("link",{name:route.recovery,exact:true}).first().getAttribute("href",{timeout:5000});
+        const recovery=new URL(href,BASE);
+        if(discovery.wrongRead||recovery.searchParams.get("site")!==SITE_ID||recovery.searchParams.getAll("site").length!==1||["date","moment","incident","reportDay"].some(k=>recovery.searchParams.has(k)))throw Error("Ambiguous link caused a data read or unsafe recovery: "+route.slug);
       }
       if(route.slug==="goal-period"){
         const href=await page.locator("#management-goals").getByRole("link",{name:"Review register",exact:true}).getAttribute("href");

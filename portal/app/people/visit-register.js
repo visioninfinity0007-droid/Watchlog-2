@@ -2,7 +2,7 @@
 import {useEffect,useState,useRef} from "react";
 import {supabase} from "../../lib/supabase";
 import {requireTenant} from "../shell";
-import {rememberSite,selectedSiteId} from "../site-context";
+import {invalidCalendarLink,freshView,rememberSite,selectedSiteId} from "../site-context";
 import {OwnerPage,SiteSelect,Section,Summary,Notice,Empty,Loading} from "../owner/ui";
 import {calendarDate,siteDateTime} from "../time";
 import StaffAttendanceRegister from "./staff-attendance-register";
@@ -24,6 +24,7 @@ export default function VisitRegister(){
     setRole(me.data);setSites(ss.data);const q=new URLSearchParams(location.search),want=q.get("site")||selectedSiteId();
     const explicitSites=q.getAll("site");
     if(explicitSites.length&&(explicitSites.length!==1||!explicitSites[0]||!ss.data.some(s=>s.id===want))){setError("Requested site unavailable. Choose an assigned site.");setLoading(false);return}
+    if(invalidCalendarLink(q)){setError("The requested register date is invalid or repeated.");setLoading(false);return}
     setSiteId(ss.data.some(s=>s.id===want)?want:ss.data[0]?.id||"");setDay(dateText(q.get("date")));setLoading(false);
   }catch{if(!cancelled){setError("Account access could not be loaded.");setLoading(false);}}})();return()=>{cancelled=true;};},[]);
   useEffect(()=>{let cancelled=false;setData(null);if(!siteId||!manager)return;setLoading(true);setError("");
@@ -53,8 +54,8 @@ export default function VisitRegister(){
   return <OwnerPage active="People" email={email} siteId={siteId} kicker={["People",site?.name]} title={"People at "+(site?.name||"this site")}
     actions={<SiteSelect sites={sites} value={siteId} onChange={selectSite}/>}>
     <nav className="ow-tabs" aria-label="People views"><a className="ow-tab active" aria-current="page" href={href("daily")}>Daily register</a><a className="ow-tab" href={href("people")}>Approved recognition settings</a><a className="ow-tab" href={href("today")}>Camera observations</a></nav>
-    {error&&<Notice tone="bad">{error}</Notice>}{note&&<Notice>{note}</Notice>}
-    {role!==null&&!manager?<Notice>Only an owner or administrator can view and manage the visit register.</Notice>:loading&&!scope?<Loading label="Loading daily register"/>:!siteId?<Empty title="Choose a site."/>:<>
+    {error&&<Notice tone="bad">{error} {!siteId&&<a href={freshView("/people/")}>Open the current register</a>}</Notice>}{note&&<Notice>{note}</Notice>}
+    {role!==null&&!manager?<Notice>Only an owner or administrator can view and manage the visit register.</Notice>:loading&&!scope?<Loading label="Loading daily register"/>:!siteId?error?null:<Empty title="Choose a site."/>:<>
       <Section first title="Daily People register" note="One date at a time. Entries are recorded by authorized staff, not inferred from camera views.">
         <div className="ow-filter" aria-label="Choose register date"><button type="button" className="ow-btn quiet small" disabled={busy} onClick={()=>selectDay(null)}>Current business date</button>
         <label className="ow-field">Business date<input type="date" value={day||scope?.date||""} disabled={busy} onChange={e=>dateText(e.target.value)&&selectDay(e.target.value)}/></label>

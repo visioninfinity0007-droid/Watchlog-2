@@ -3,7 +3,7 @@ import {scopedWindow,scopedReport} from "./report-readiness.mjs";
 import {useEffect,useState} from "react";
 import {supabase,say} from "../../lib/supabase";
 import {requireTenant} from "../shell";
-import {rememberSite,selectedSiteId} from "../site-context";
+import {invalidCalendarLink,rememberSite,selectedSiteId} from "../site-context";
 import {siteProfile,selectSiteProfile} from "../owner/site-profiles";
 
 const REPORT_STYLE="Write this as a finished customer-facing management brief in plain, natural business language. Lead with what management needs to know and what needs action. Do not describe WatchLog's internal process or implementation. Do not use internal terms such as canonical dataset, frozen report, snapshot, frame, detector event, pixel verification, evidence class, RPC, provenance, pipeline, or tool result. Routine movement is not an incident.";
@@ -109,6 +109,9 @@ export default function useReport(){
     if(!Array.isArray(sitesResult.data)){setError("Sites could not be confirmed.");setBusy(false);return}
     const sites=sitesResult.data;
     const params=new URLSearchParams(location.search),requestedView=params.get("view");
+    if(params.getAll("view").length>1||(params.has("view")&&!VALID_VIEWS.has(requestedView))||invalidCalendarLink(params)||(params.has("date")&&requestedView&&requestedView!=="yesterday")){
+      setError("This link does not identify a single valid report period. Choose the latest completed day or check the original link.");setBusy(false);return
+    }
     if(VALID_VIEWS.has(requestedView))setView(requestedView);
     const requestedDate=params.get("date")||"";
     if(/^\d{4}-\d{2}-\d{2}$/.test(requestedDate))setRequestedReportDate(requestedDate);

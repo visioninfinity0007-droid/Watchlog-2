@@ -5,7 +5,7 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {supabase,say} from "../../lib/supabase";
 import {requireTenant} from "../shell";
-import {rememberSite,selectedSiteId} from "../site-context";
+import {invalidCalendarLink,freshView,rememberSite,selectedSiteId} from "../site-context";
 import {OwnerPage,SiteSelect,Lead,Section,Row,Status,Empty,Loading,Notice,Summary,Bars} from "../owner/ui";
 import {fileToJpegB64} from "../../lib/face-photo";
 import {siteDateTime,calendarDate,clock12} from "../time";
@@ -214,6 +214,7 @@ export default function CustomerPeople(){
     const want=new URLSearchParams(location.search).get("site")||selectedSiteId()||list[0]?.id||"";
     const explicitSites=new URLSearchParams(location.search).getAll("site");
     if(explicitSites.length&&(explicitSites.length!==1||!explicitSites[0]||!list.some(s=>String(s.id)===String(want)))){setError("Requested site unavailable. Choose an assigned site.");return}
+    if(invalidCalendarLink(new URLSearchParams(location.search))){setError("The requested People date is invalid or repeated.");return}
     setSiteId(list.some(s=>String(s.id)===String(want))?want:(list[0]?.id||""));
   })().catch(()=>setError("People could not be loaded."))},[]);
 
@@ -393,7 +394,7 @@ export default function CustomerPeople(){
     summary={summary}>
     <nav className="ow-tabs" aria-label="People workspace"><a className="ow-tab" href={"/people/?site="+encodeURIComponent(siteId)+(day?"&date="+encodeURIComponent(day):"")}>Daily register</a><span className="ow-tab active">Camera observations and approved recognition</span></nav>
     <Notice>Camera observations are not validated attendance, hours worked or unique visitor records.</Notice>
-    {error&&<Notice tone="bad">{error} <button type="button" className="ow-btn quiet small" onClick={()=>location.reload()}>Reload People</button></Notice>}
+    {error&&<Notice tone="bad">{error} <button type="button" className="ow-btn quiet small" onClick={()=>location.reload()}>Reload People</button> <a href={freshView("/people/?tab=today")}>Open today’s observations</a></Notice>}
     {note&&<Notice>{note}</Notice>}
     {role&&!canManage?<Notice>Only an owner or admin can see and manage people.</Notice>:empty?<Empty title="No assigned sites" action={<a href="/setup/">Open setup</a>}/>:!settings?error?null:<Loading label="Loading people"/>:!enabled?<>
       <Lead tone="unknown" title="Review staff observations and manage approved recognition"

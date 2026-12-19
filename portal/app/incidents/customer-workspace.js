@@ -3,7 +3,7 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {supabase,say} from "../../lib/supabase";
 import {requireTenant} from "../shell";
-import {rememberSite,selectedSiteId,withSite} from "../site-context";
+import {invalidCalendarLink,freshView,rememberSite,selectedSiteId,withSite} from "../site-context";
 import {OwnerPage,SiteSelect,Lead,Status,Empty,Loading,Notice} from "../owner/ui";
 import styles from "./review.module.css";
 import IncidentMedia from "./incident-media";
@@ -203,6 +203,11 @@ export default function CustomerIncidents(){
     const initial=++rowRevision.current;
     let want=q.get("incident"),standalone=false;
     const momentId=q.get("moment");
+    if(["incident","moment"].some(k=>q.has(k)&&(q.getAll(k).length!==1||!q.get(k).trim()))||
+       (q.has("moment")&&(q.has("incident")||q.has("reportDay")||!/^\d+$/.test(momentId)||!Number.isSafeInteger(Number(momentId))||Number(momentId)<1))||
+       invalidCalendarLink(q,"reportDay")){
+      setRows([]);setError("The link does not identify a single incident or report day. Check the original link.");return
+    }
     if(!want&&momentId){
       const m=await supabase().rpc("wl_my_moment_detail",{p_moment_id:Number(momentId)});
       if(initial!==rowRevision.current)return;
@@ -325,7 +330,7 @@ export default function CustomerIncidents(){
     {reportDay&&siteId&&<Notice>Report date {reportDay} · site time. Only incidents from the last 90 days can appear. Select the matching incident to check its evidence. <a href={withSite("/reports/?view=yesterday&date="+reportDay,siteId)}>Return to report</a></Notice>}
     {returnFilter&&siteId&&<a className="ow-btn quiet small" href={withSite("/notifications/?filter="+returnFilter,siteId)}>Return to alerts</a>}
     {missing&&!error&&<Notice>The requested item was not found for this site {reportDay?"on this report date":"in the last 30 days"}. Choose another incident from the list.</Notice>}
-    {error&&<Notice tone="bad">{error} <button type="button" className="ow-btn quiet small" onClick={()=>location.reload()}>Retry incident review</button></Notice>}
+    {error&&<Notice tone="bad">{error} <button type="button" className="ow-btn quiet small" onClick={()=>location.reload()}>Retry incident review</button> <a href={freshView("/incidents/")}>Open incident list</a></Notice>}
     {note&&<Notice>{note}</Notice>}
     <CustomerTicketStatus key={siteId} siteId={siteId}/>
     {rows===null?<Loading label="Checking recent incidents"/>:rows.length===0&&error?<Empty title="Security information is unavailable.">Check monitoring coverage and try again.</Empty> :rows.length===0&&!moment?<Empty title={"No incidents listed in the "+periodLabel+"."} action={<a className="ow-btn quiet small" href={withSite("/site-health/",siteId)}>Check monitoring coverage</a>}>Check monitoring coverage before treating this as a complete security picture.</Empty>:<>

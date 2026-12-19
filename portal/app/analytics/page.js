@@ -4,7 +4,7 @@ import {scopedWindow,scopedReport} from "../reports/report-readiness.mjs";
 import {useEffect,useMemo,useState} from "react";
 import {supabase,say} from "../../lib/supabase";
 import {requireTenant} from "../shell";
-import {rememberSite,selectedSiteId,withSite} from "../site-context";
+import {freshView,rememberSite,selectedSiteId,withSite} from "../site-context";
 import {selectSiteProfile,deriveSiteDay,eligible,askQuestions,acceptPeriod,periodMeasure,periodAreas} from "../owner/site-profiles";
 import RoomOccupancy from "../owner/room-occupancy";
 import IndustryPeriod from "../owner/industry-period";
@@ -187,7 +187,10 @@ export default function Analytics(){
     if(!Array.isArray(r.data)){setBusy(false);setError("Your sites could not be confirmed.");return}
     const list=r.data;
     setSites(list);
-    const query=new URLSearchParams(location.search);if(["1","7","30"].includes(query.get("days")))setDays(Number(query.get("days")));
+    const query=new URLSearchParams(location.search);if(query.has("days")&&(query.getAll("days").length!==1||!["1","7","30"].includes(query.get("days")))){
+      setError("Choose a single Insights period of 1, 7 or 30 days.");setBusy(false);return
+    }
+    if(["1","7","30"].includes(query.get("days")))setDays(Number(query.get("days")));
     const requested=new URLSearchParams(location.search).get("site")||selectedSiteId()||list[0]?.id||"";
     const explicitSites=new URLSearchParams(location.search).getAll("site");
     if(explicitSites.length&&(explicitSites.length!==1||!explicitSites[0]||!list.some(x=>String(x.id)===String(requested)))){setError("Requested site unavailable. Choose a site from navigation.");setBusy(false);return}
@@ -304,7 +307,7 @@ export default function Analytics(){
     title="Business Insights"
     actions={<><SiteSelect sites={sites} value={siteId} onChange={choose}/>{<select aria-label="Choose insight period" value={days} onChange={e=>{if(siteId)setBusy(true);setDays(Number(e.target.value));history.replaceState(null,"","/analytics/?"+new URLSearchParams({site:siteId,days:e.target.value}))}}><option value={1}>Latest business day</option><option value={7}>7 completed days</option><option value={30}>30 completed calendar days</option></select>}<a className="ow-btn quiet" href={withSite("/analytics/studio/",siteId)}>What to measure</a></>}
     rail={<RailSection label="System health" action={<a href={withSite("/site-health/",siteId)}>Open</a>}><p className="ow-rail-note">Check connection and monitoring coverage separately.</p></RailSection>}>
-    {!busy&&(error||loadFailed)&&<Notice tone="bad">{error||"Some measurements are unavailable. Check the source before drawing conclusions."} <button className="ow-btn quiet small" onClick={()=>location.reload()}>Retry insights</button></Notice>}
+    {!busy&&(error||loadFailed)&&<Notice tone="bad">{error||"Some measurements are unavailable. Check the source before drawing conclusions."} <button className="ow-btn quiet small" onClick={()=>location.reload()}>Retry insights</button> <a href={freshView("/analytics/?days=7")}>Open seven days</a></Notice>}
     {!busy&&!error&&siteId&&days!==1&&<p role="status">{days===30?"Last 30 completed calendar days":restaurantComposer?"Last 7 completed calendar days":"Last 7 completed business days"}{op?.daily?.length?" · "+op.daily.at(-1).date+" / "+op.daily[0].date:""} · Site time. Gaps mean the result could not be verified.</p>}
     {!busy&&!error&&siteId&&<nav className="ow-next" aria-label="Insight actions"><a href={withSite("/reports/?view=yesterday"+(days===1&&(reportDate||siteDayDate)?"&date="+encodeURIComponent(reportDate||siteDayDate):""),siteId)}>Check report status</a><a href={withSite("/site-health/",siteId)}>Check coverage</a></nav>}
     {!busy&&!error&&siteId&&(days===1?((reportDate||siteDayDate)?<RoomOccupancy key={siteId+":"+String(reportDate||siteDayDate)} siteId={siteId} date={reportDate||siteDayDate||undefined} profile={profile.key} first/>:<Section title="Latest completed business day"><Empty title="No completed business date could be established">Check the operating calendar in Settings.</Empty></Section>):<IndustryPeriod siteId={siteId} profile={profile.key} days={days}/>)}
