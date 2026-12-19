@@ -55,7 +55,12 @@ export function momentText(m){
 }
 function momentTone(m){return m?.attention==="high"?"bad":m?.attention==="medium"?"warn":m?.verdict==="false_alarm"||m?.verdict==="unclear"?"unknown":"ok"}
 function when(v,timeZone){if(!v)return"Not recorded";try{return new Intl.DateTimeFormat("en-PK",{timeZone:timeZone||"Asia/Karachi",day:"numeric",month:"short",hour:"numeric",minute:"2-digit",hour12:true}).format(new Date(v))+" · site time"}catch{return String(v)}}
-function duration(v){const n=Math.max(0,Math.round(Number(v||0)));if(!n)return"Under a minute";if(n<60)return n+"s";const m=Math.floor(n/60),s=n%60;return s?m+"m "+s+"s":m+"m"}
+function incidentTime(row,tz){
+  if(Number.isFinite(Date.parse(row.started_at)))return when(row.started_at,tz);
+  if(Number.isFinite(Date.parse(row.opened_at)))return "Opened "+when(row.opened_at,tz);
+  return "Time not recorded";
+}
+function duration(v){if(v==null||v===""||!Number.isFinite(Number(v))||Number(v)<0)return "Unknown";const n=Math.round(Number(v));if(!n)return"Under a second";if(n<60)return n+"s";const m=Math.floor(n/60),s=n%60;return s?m+"m "+s+"s":m+"m"}
 function severityTone(v){const x=String(v||"").toLowerCase();return x==="critical"?"bad":x==="warning"||x==="high"?"warn":"info"}
 function reviewTone(v){const x=String(v||"open").toLowerCase();return x==="resolved"?"ok":x==="dismissed"||x==="candidate"?"unknown":"warn"}
 // 0202: a new incident is "being checked" until WatchLog's review has looked at it; it is not counted as needing review.
@@ -325,7 +330,7 @@ export default function CustomerIncidents(){
       <i className={styles.tick+" "+(styles[needsReview(r)?severityTone(r.severity):"unknown"]||"")} aria-hidden="true"/>
       <span className={styles.itemMain}>
         <span className={styles.itemTitle}>{done?closedTitle(r):incidentTitle(r.incident_type)}</span>
-        <span className={styles.itemMeta}><span>{r.camera||"Site"}</span><span>{when(r.started_at||r.opened_at,tz)}</span></span>
+        <span className={styles.itemMeta}><span>{r.camera||"Site"}</span><span>{incidentTime(r,tz)}</span></span>
         <span className={styles.itemSummary}>{done?closedText(r):summaryText(r)}</span>
       </span>
       <span className={styles.itemSide}><Status tone={reviewTone(r.review_status)}>{done&&String(r.review_status).toLowerCase()==="resolved"?"Resolved":statusLabel(r.review_status||"Open")}</Status></span>
@@ -336,7 +341,7 @@ export default function CustomerIncidents(){
   if(rows&&rows.length){
     if(reviewCount){
       const first=queue[0];
-      lead={tone:urgentCount?"bad":"warn",title:reviewCount+" incident"+(reviewCount===1?" needs":"s need")+" review",body:"Start with "+incidentTitle(first.incident_type)+" at "+(first.camera||"this site")+" · "+when(first.started_at||first.opened_at,tz)};
+      lead={tone:urgentCount?"bad":"warn",title:reviewCount+" incident"+(reviewCount===1?" needs":"s need")+" review",body:"Start with "+incidentTitle(first.incident_type)+" at "+(first.camera||"this site")+" · "+incidentTime(first,tz)};
     }else{
       lead={tone:"unknown",title:"No listed incident needs review",body:closed.length+" closed alert"+(closed.length===1?"":"s")+" in the "+periodLabel+(checkingCount?" and "+checkingCount+" awaiting review":"")+". None needs your action."};
     }
@@ -381,8 +386,8 @@ export default function CustomerIncidents(){
           </div>
           <dl className={styles.facts}>
             <div><dt>Camera</dt><dd>{selected.camera||"Site-wide"}</dd></div>
-            <div><dt>Started</dt><dd>{when(selected.started_at||selected.opened_at,tz)}</dd></div>
-            <div><dt>Duration</dt><dd>{duration(selected.duration_seconds)}</dd></div>
+            <div><dt>{Number.isFinite(Date.parse(selected.started_at))?"Started":"Start time unknown"}</dt><dd>{incidentTime(selected,tz)}</dd></div>
+            <div><dt>Duration</dt><dd>{duration(Number.isFinite(Date.parse(selected.started_at))?selected.duration_seconds:null)}</dd></div>
           </dl>
           <p className={styles.summary}>{isClosed(selected)?closedText(selected):summaryText(selected)}</p>
           <ReviewBlock review={review} views={views} loadView={loadView} tz={tz}/>
