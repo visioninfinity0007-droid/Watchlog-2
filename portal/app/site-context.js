@@ -46,3 +46,17 @@ export function siteDestination(route,id,search){
   q.set("site",id);
   return path+"?"+q.toString();
 }
+
+export function invalidCalendarLink(params,key="date"){
+  const dates=params.getAll(key);
+  if(!dates.length)return false;
+  if(dates.length!==1||!/^\d{4}-\d{2}-\d{2}$/.test(dates[0]))return true;
+  const instant=new Date(dates[0]+"T00:00:00Z");
+  return !Number.isFinite(instant.valueOf())||instant.toISOString().slice(0,10)!==dates[0];
+}
+
+export function freshView(path){
+  if(typeof window==="undefined")return path;
+  const ids=new URLSearchParams(window.location.search).getAll("site");
+  return ids.length===1&&ids[0]?withSite(path,ids[0]):path;
+}
