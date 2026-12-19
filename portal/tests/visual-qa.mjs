@@ -661,6 +661,16 @@ async function installFixture(page, overrides = {}, discovery) {
       }
       let data = Object.prototype.hasOwnProperty.call(fixture, name) ? fixture[name] : null;
       if(discovery&&req.method()==="POST"){
+        if(discovery.mode.startsWith("recipient-")){
+          if(name==="wl_set_recipient"){
+            const args=req.postDataJSON();
+            if(args.p_id!==scopedRecipient.id||typeof args.p_enabled!=="boolean"||discovery.mode==="recipient-viewer")throw Error("Unexpected delivery scope");
+            if(discovery.mode==="recipient-cycle")discovery.enabled=args.p_enabled;
+            data={ok:true};
+          }
+          if(name==="wl_recipients")data=[{...scopedRecipient,enabled:discovery.enabled??true}];
+          if(name==="wl_my_delivery_history_v2")data={...siteDelivery.wl_my_delivery_history_v2,site_id:req.postDataJSON().p_site_id};
+        }
         if(discovery.mode.startsWith("signup-")){
           if(name==="wl_platform_pending_signups"){
             discovery.signups=(discovery.signups||0)+1;
@@ -1105,7 +1115,14 @@ const invalidLinks=[
 ];
 const signupRow={user_id:USER_ID,email:"pending@example.test",signed_up_at:now};
 const computerRow={id:"computer-1",tenant_id:TENANT_ID,tenant:"Example office",site_id:SITE_ID,site:"Lobby",hostname:"Desk fixture",agent_version:"test",connected:true,last_seen_at:now,bound_recorders:1};
+const scopedRecipient={id:"fixture-recipient",site_id:SITE_ID,site:"Harbour Branch",name:"Operations desk",channel:"email",enabled:true};
+const siteDelivery={wl_recipients:[scopedRecipient],wl_my_delivery_history_v2:{site_id:SITE_ID,schema:"delivery-history-v2",timezone:"Asia/Karachi",items:[]}};
+const boardSample=opsFixture.wl_recorder_board.sites[0];
 const scenarios = [
+  {name:"board-unmapped",overrides:{...opsFixture,wl_recorder_board:{as_of:now,sites:[{...boardSample,open:3,unassigned:1,recorders:boardSample.recorders.map(r=>({...r,checked:r.primary?"2026-09-01T08:00:00Z":null,cameras:r.cameras.map(c=>({...c,open:0}))}))}]}},routes:[{slug:"board-unmapped",path:"/admin/operations/?view=equipment",ready:"3 unresolved alerts outside the mapped channels",expect:["1 stale · 1 unknown"]}]},
+  {name:"board-overcount",overrides:{...opsFixture,wl_recorder_board:{as_of:now,sites:[{...boardSample,open:1}]}},routes:[{slug:"board-overcount",path:"/admin/operations/?view=equipment",ready:"Recorder inventory could not be verified",forbid:["2 mapped cameras"]}]},
+  ...["recipient-cycle","recipient-stale","recipient-viewer","recipient-switch"].map(slug=>({name:slug,overrides:{...siteDelivery,wl_my_role:slug==="recipient-viewer"?"viewer":"owner"},routes:[{slug,path:`/reports/delivery/?site=${SITE_ID}&view=yesterday&date=${dayKey}`,ready:"Operations desk",forbid:slug==="recipient-viewer"?["Add a recipient","Remove"]:[]}]})),
+  {name:"alerts-duplicate",overrides:{},routes:[{slug:"alerts-duplicate",path:`/notifications/?site=${SITE_ID}&site=${SITE_2_ID}`,ready:"Choose one site to review alerts.",forbid:["No alerts yet"]}]},
   ...["signup-confirm","signup-stale","signup-retry","signup-support"].map(slug=>({name:slug,overrides:{...accountView,wl_platform_me:{role:slug==="signup-support"?"platform_support":"platform_admin"}},routes:[{slug,path:"/admin/tenants/",ready:slug==="signup-retry"?"Sign-ups could not be confirmed":"Waiting for activation",forbid:slug==="signup-stale"?["pending@example.test email confirmed"]:[]}]})),
   {name:"inventory-unknown",overrides:{...opsFixture,wl_platform_installer_inventory:{as_of:now,total:2,items:[computerRow,{...computerRow,id:"computer-2",site_id:null,site:null,hostname:"Unknown installation",connected:null,last_seen_at:null}]}},routes:[{slug:"inventory-unknown",path:"/admin/operations/?view=installations",ready:"Unknown installation"}]},
   {name:"inventory-retry",overrides:opsFixture,routes:[{slug:"inventory-retry",path:"/admin/operations/?view=installations",ready:"Registered computers could not be verified",forbid:["No registered installations yet."]}]},
@@ -1514,6 +1531,33 @@ try {
           if(await panel.getByText("Desk fixture").count())throw Error("Connected installation in unknown filter");
           const href=await panel.getByRole("link",{name:"Example office"}).getAttribute("href",{timeout:5000});
           if(href!=="/admin/tenants/?tenant="+TENANT_ID+"&tab=overview")throw Error("Unconfirmed site linked as selected");
+        }
+      }
+      if(route.slug==="board-unmapped"){
+        const filter=page.getByLabel("Equipment filter");
+        for(const key of ["alerts","unassigned"]){
+          await filter.selectOption(key);
+          await page.getByText("3 unresolved alerts outside",{exact:false}).waitFor({timeout:5000});
+          if(await page.getByText("No equipment matches these filters.").count())throw Error("Unassigned equipment hidden");
+        }
+        await page.getByRole("button",{name:"Clear equipment filters"}).click();
+        await page.getByText("Showing 1 site · 2 recorders",{exact:false}).waitFor({timeout:5000});
+      }
+      if(route.slug==="recipient-switch"){
+        await page.locator("select").filter({has:page.locator('option[value="'+SITE_2_ID+'"]')}).first().selectOption(SITE_2_ID,{timeout:6000});
+        await page.getByText("No report recipients yet",{exact:false}).first().waitFor({timeout:5000});
+        const u=new URL(page.url());
+        if(u.searchParams.has("date")||u.searchParams.get("site")!==SITE_2_ID||await page.getByText("Operations desk").count())throw Error("Recipient scope carried across sites");
+      }
+      if(route.slug==="recipient-cycle"||route.slug==="recipient-stale"){
+        await page.getByRole("button",{name:"Pause",exact:true}).click({timeout:5000});
+        if(route.slug==="recipient-stale"){
+          await page.getByText("Recipient change unconfirmed.",{exact:false}).waitFor({timeout:5000});
+          if(await page.getByText("Recipient paused.",{exact:true}).count())throw Error("False pause confirmation");
+        }else{
+          await page.getByText("Recipient paused.",{exact:true}).waitFor({timeout:5000});
+          await page.getByRole("button",{name:"Resume",exact:true}).click({timeout:5000});
+          await page.getByText("Recipient resumed.",{exact:true}).waitFor({timeout:5000});
         }
       }
       if(route.slug==="equipment-board"){
