@@ -6,6 +6,20 @@ import { AdminNav, requirePlatformAdmin } from "../admin-shell";
 import { adminDateTime } from "../../time";
 import styles from "../admin.module.css";
 
+const roles=["platform_admin","platform_owner","platform_support"];
+const numericId=id=>/^[1-9]\d*$/.test(String(id))&&Number.isSafeInteger(Number(id));
+function sessionScope(data,query,role){
+  const tenant=data?.tenant_id,customer=data?.customer,site=query.get("site");
+  if(!roles.includes(role)||data?.role!==role||!tenant||customer?.tenant?.id!==tenant||
+    (query.has("tenant")&&query.get("tenant")!==tenant)||data.ended_at||
+    !(Date.parse(data.started_at)<=Date.now()&&Date.parse(data.expires_at)>Date.now())||
+    typeof data.reason!=="string"||data.reason.trim().length<4)return false;
+  const scoped=row=>row&&(!Object.hasOwn(row,"tenant_id")||row.tenant_id===tenant);
+  const valid=(rows,key)=>Array.isArray(rows)&&rows.every(x=>scoped(x)&&x[key])&&new Set(rows.map(x=>x[key])).size===rows.length;
+  return valid(customer.sites,"id")&&valid(customer.members,"user_id")&&
+    (!site||customer.sites.some(s=>s.id===site))&&scoped(data.commercial)&&
+    valid(data.commercial.invoices,"id")&&valid(data.commercial.support_notes,"id");
+}
 const fmt=v=>adminDateTime(v,"—");
 const money=(n,c="PKR")=>n==null?"-":`${c} ${(Number(n)/100).toLocaleString("en-PK")}`;
 
@@ -18,7 +32,7 @@ export default function Support(){
     setUnavailable(false);setCustomers([]);setReason("");setSelected("");
     try{
       const {data,error}=await supabase().rpc("wl_platform_tenants",{p_search:q||null,p_status:null,p_limit:100,p_offset:0});
-      if(error||!Array.isArray(data?.items))throw Error();
+      if(error||!Array.isArray(data?.items)||data.items.some(c=>!c?.id||!c.name)||new Set(data.items.map(c=>c.id)).size!==data.items.length)throw Error();
       setCustomers(data.items);
     }catch{setUnavailable(true);setError("Customer search could not be completed. Try the search again.")}
   },[]);
@@ -28,12 +42,13 @@ export default function Support(){
     (async()=>{
       const guard=await requirePlatformAdmin();if(!guard||!live)return;setAdmin(guard.admin);
       const q=new URLSearchParams(location.search),id=q.get("session");
+      if(!roles.includes(guard.admin?.role)||["session","site","tenant"].some(k=>q.has(k)&&(q.getAll(k).length!==1||!q.get(k).trim()))||
+         (q.has("site")&&!q.has("session")))throw Error();
       if(q.has("session")){
         if(!/^[1-9]\d*$/.test(id)||!Number.isSafeInteger(Number(id)))throw Error();
         const {data,error}=await supabase().rpc("wl_platform_support_session",{p_session_id:Number(id)});
         if(!live)return;
-        if(error||String(data?.id)!==id||!data.tenant_id||data.customer?.tenant?.id!==data.tenant_id||
-          !(Date.parse(data.expires_at)>Date.now()))throw Error();
+        if(error||String(data?.id)!==id||!sessionScope(data,q,guard.admin.role))throw Error();
         setCtx(data);setLoading(false);return;
       }
       await loadCustomers();if(live){setSelected(q.get("tenant")||"");setLoading(false)}
@@ -50,7 +65,10 @@ export default function Support(){
       else if(document.visibilityState==="visible")location.reload();
     };
     document.addEventListener("visibilitychange",check);
-    return()=>{clearTimeout(timer);document.removeEventListener("visibilitychange",check)};
+    const restored=e=>{if(e.persisted)expire()};
+    window.addEventListener("pageshow",restored);
+    window.addEventListener("popstate",expire);
+    return()=>{clearTimeout(timer);document.removeEventListener("visibilitychange",check);window.removeEventListener("pageshow",restored);window.removeEventListener("popstate",expire)};
   },[ctx]);
 
   async function searchCustomers(e){e.preventDefault();setLoading(true);setError("");await loadCustomers(search.trim());setLoading(false);}
@@ -59,16 +77,19 @@ export default function Support(){
     setBusy(true);setError("");
     try{
       const {data,error}=await supabase().rpc("wl_platform_start_support_mode",{p_tenant_id:selected,p_reason:reason.trim()});
-      if(error||data?.tenant_id!==selected||!data.id||!(Date.parse(data.expires_at)>Date.now()))throw Error();
-      location.href="/admin/support/?session="+encodeURIComponent(data.id);
+      if(error||data?.tenant_id!==selected||data.role!==admin.role||!numericId(data.id)||!(Date.parse(data.expires_at)>Date.now()))throw Error();
+      location.href="/admin/support/?"+new URLSearchParams({session:String(data.id),tenant:selected});
     }catch{setError("The support session could not be confirmed. Check customer access before trying again.")}
     finally{setBusy(false)}
   }
-  async function endSession(){if(!ctx?.id||busy)return;setBusy(true);try{const{error}=await supabase().rpc("wl_platform_end_support_mode",{p_session_id:ctx.id,p_reason:"Support session completed"});if(error)throw error;location.href=customerUrl}catch{setCtx(null);setSessionFailed(true);setError("Session closure could not be confirmed. Check your support access before continuing.")}finally{setBusy(false)}}
+  async function endSession(){if(!ctx?.id||busy)return;setBusy(true);try{const{data,error}=await supabase().rpc("wl_platform_end_support_mode",{p_session_id:ctx.id,p_reason:"Support session completed"});if(error||data?.ok!==true||data.role!==ctx.role)throw Error();location.href=customerUrl}catch{setCtx(null);setSessionFailed(true);setError("Session closure could not be confirmed. Check your support access before continuing.")}finally{setBusy(false)}}
 
-  const customer=ctx?.customer||{},tenant=customer.tenant||{},commercial=ctx?.commercial||{},sites=customer.sites||[],members=customer.members||[];
+  const customer=ctx?.customer||{},tenant=customer.tenant||{},commercial=ctx?.commercial||{},accountSites=customer.sites||[],members=customer.members||[];
   const requestedSite=typeof window==="undefined"?"":new URLSearchParams(location.search).get("site");
-  const focus=sites.find(s=>s.id===requestedSite);
+  const focus=accountSites.find(s=>s.id===requestedSite);
+  const sites=focus?[focus]:accountSites;
+  const accountScope=!requestedSite;
+  const operating=admin?.role==="platform_admin"||admin?.role==="platform_owner";
   const customerUrl="/admin/tenants/?"+new URLSearchParams({tenant:tenant.id||"",tab:"support",...(focus?{site:focus.id}:{})});
   const selectedCustomer=useMemo(()=>customers.find(c=>c.id===selected),[customers,selected]);
 
@@ -84,10 +105,10 @@ export default function Support(){
       <section className={styles.card}><h2>Support principles</h2><div className={styles.detailGrid}><div className={styles.kv}><small>Identity</small><strong>Always your WatchLog admin identity</strong></div><div className={styles.kv}><small>Access</small><strong>Reason-bound and time-limited</strong></div><div className={styles.kv}><small>Audit</small><strong>Start and exit are recorded</strong></div><div className={styles.kv}><small>Customer login</small><strong>Never replaced or shared</strong></div></div></section>
     </>:<>
       <section className={styles.card} style={{marginBottom:18}}><div className={styles.actions} style={{justifyContent:"space-between",alignItems:"flex-start"}}><div><div className={styles.role}>WATCHLOG SUPPORT MODE</div><h1 style={{margin:"6px 0"}}>{tenant.name||"Customer workspace"}</h1><p style={{margin:0}}>You are viewing this customer as WatchLog Support. You have not become the customer user. Your platform identity and every supported action remain auditable.</p></div><button className="btn-danger" disabled={busy} onClick={endSession}>Exit Support Mode</button></div><div className={styles.detailGrid} style={{marginTop:16}}><div className={styles.kv}><small>Reason</small><strong>{ctx.reason}</strong></div><div className={styles.kv}><small>Started</small><strong>{fmt(ctx.started_at)}</strong></div><div className={styles.kv}><small>Expires</small><strong>{fmt(ctx.expires_at)}</strong></div><div className={styles.kv}><small>Your role</small><strong>{ctx.role}</strong></div></div></section>
-      <div className={styles.grid4}><div className={styles.metric}><div className={styles.metricLabel}>Plan</div><div className={styles.metricValue} style={{fontSize:24,textTransform:"capitalize"}}>{tenant.plan||"-"}</div><div className={styles.metricHint}>{tenant.subscription_status||"-"}</div></div><div className={styles.metric}><div className={styles.metricLabel}>Sites</div><div className={styles.metricValue}>{sites.length}</div><div className={styles.metricHint}>{sites.reduce((n,s)=>n+Number(s.cameras||0),0)} cameras</div></div><div className={styles.metric}><div className={styles.metricLabel}>People</div><div className={styles.metricValue}>{members.length}</div><div className={styles.metricHint}>with customer access</div></div><div className={styles.metric}><div className={styles.metricLabel}>Open invoices</div><div className={styles.metricValue}>{(commercial.invoices||[]).filter(i=>!['paid','void'].includes(i.status)).length}</div><div className={styles.metricHint}>commercial follow-up</div></div></div>
-      <div className={styles.twoCol}><section className={styles.card}><div className={styles.actions} style={{justifyContent:"space-between"}}><div><h2>Customer sites</h2>{requestedSite&&<p role="status">{focus?"Selected site · "+focus.name:"The requested site is not assigned to this account."}</p>}<p className="muted">Current location and connection state.</p></div><a className={styles.link} href={customerUrl}>Open Customer 360</a></div><div className={styles.stack}>{sites.map(s=><div className={styles.row} key={s.id}><div><a className={styles.link} href={"/admin/tenants/?"+new URLSearchParams({tenant:tenant.id,site:s.id,tab:"sites"})}>{s.name}</a><small>{s.cameras} camera records including history · {s.analytics_rules||0} analytics setups</small></div><div style={{textAlign:"right"}}><span className={`${styles.badge} ${s.agents_online?styles.ok:styles.bad}`}>{s.agents_online?"Connected":"Offline"}</span><small style={{display:"block",marginTop:4}}>Last contact {fmt(s.last_seen_at)}</small></div></div>)}{!sites.length&&<div className={styles.empty}>No sites yet.</div>}</div></section><section className={styles.card}><h2>Customer access</h2><div className={styles.stack}>{members.map(m=><div className={styles.row} key={m.user_id}><div><strong>{m.email}</strong><small>Joined {fmt(m.joined_at)}</small></div><span className={styles.badge}>{m.role}</span></div>)}{!members.length&&<div className={styles.empty}>No customer users.</div>}</div></section></div>
-      <div className={styles.twoCol}><section className={styles.card}><h2>Commercial summary</h2><div className={styles.stack}>{(commercial.invoices||[]).slice(0,6).map(i=><a className={styles.row} href={`/admin/invoices/?invoice=${i.id}`} key={i.id} style={{textDecoration:"none"}}><div><strong>{i.invoice_number}</strong><small>{i.status} · due {i.due_date}</small></div><span>{money(i.total_minor,i.currency)}</span></a>)}{!(commercial.invoices||[]).length&&<div className={styles.empty}>No invoices.</div>}</div></section><section className={styles.card}><h2>Internal support history</h2><div className={styles.stack}>{(commercial.support_notes||[]).slice(0,8).map(n=><div className={styles.row} key={n.id}><div><strong>{n.note}</strong><small>{n.created_by||"WatchLog team"} · {fmt(n.created_at)}</small></div></div>)}{!(commercial.support_notes||[]).length&&<div className={styles.empty}>No internal notes.</div>}</div></section></div>
-      <section className={styles.card}><h2>Continue working</h2><p>Use Customer 360 for plan, trial, billing profile, invoices, contracts, payments, password recovery, account lifecycle and internal notes.</p><div className={styles.actions}><a className={styles.link} href={customerUrl}>Open Customer 360</a><a className={styles.link} href="/admin/operations/">Open Operations</a><a className={styles.link} href="/admin/billing/">Open Commercial</a></div></section>
+      {accountScope&&<div className={styles.grid4}><div className={styles.metric}><div className={styles.metricLabel}>Plan</div><div className={styles.metricValue} style={{fontSize:24,textTransform:"capitalize"}}>{tenant.plan||"-"}</div><div className={styles.metricHint}>{tenant.subscription_status||"-"}</div></div><div className={styles.metric}><div className={styles.metricLabel}>Sites</div><div className={styles.metricValue}>{sites.length}</div><div className={styles.metricHint}>{sites.reduce((n,s)=>n+Number(s.cameras||0),0)} cameras</div></div><div className={styles.metric}><div className={styles.metricLabel}>People</div><div className={styles.metricValue}>{members.length}</div><div className={styles.metricHint}>with customer access</div></div><div className={styles.metric}><div className={styles.metricLabel}>Open invoices</div><div className={styles.metricValue}>{(commercial.invoices||[]).filter(i=>!['paid','void'].includes(i.status)).length}</div><div className={styles.metricHint}>commercial follow-up</div></div></div>}
+      <div className={styles.twoCol}><section className={styles.card}><div className={styles.actions} style={{justifyContent:"space-between"}}><div><h2>Customer sites</h2>{requestedSite&&<p role="status">{focus?"Selected site · "+focus.name:"The requested site is not assigned to this account."}</p>}<p className="muted">{focus?"Showing the selected site only. The support session covers the customer account.":"All locations in this customer account."}</p></div><a className={styles.link} href={customerUrl}>Open Customer 360</a></div><div className={styles.stack}>{sites.map(s=><div className={styles.row} key={s.id}><div>{operating?<a className={styles.link} href={"/admin/tenants/?"+new URLSearchParams({tenant:tenant.id,site:s.id,tab:"sites"})}>{s.name}</a>:<strong>{s.name}</strong>}<small>{s.cameras} camera records including history · {s.analytics_rules??"Unknown"} analytics setups</small></div><div style={{textAlign:"right"}}><span className={`${styles.badge} ${s.agents_online?styles.ok:styles.bad}`}>{s.agents_online?"Connected":s.last_seen_at?"Previously connected":"Connection unknown"}</span><small style={{display:"block",marginTop:4}}>Last contact {fmt(s.last_seen_at)}</small></div></div>)}{!sites.length&&<div className={styles.empty}>No sites yet.</div>}</div></section>{accountScope&&<section className={styles.card}><h2>Customer access</h2><div className={styles.stack}>{members.map(m=><div className={styles.row} key={m.user_id}><div><strong>{m.email}</strong><small>Joined {fmt(m.joined_at)}</small></div><span className={styles.badge}>{m.role}</span></div>)}{!members.length&&<div className={styles.empty}>No customer users.</div>}</div></section>}</div>
+      {accountScope&&<div className={styles.twoCol}><section className={styles.card}><h2>Commercial summary</h2><div className={styles.stack}>{(commercial.invoices||[]).slice(0,6).map(i=><a className={styles.row} href={`/admin/invoices/?invoice=${i.id}`} key={i.id} style={{textDecoration:"none"}}><div><strong>{i.invoice_number}</strong><small>{i.status} · due {i.due_date}</small></div><span>{money(i.total_minor,i.currency)}</span></a>)}{!(commercial.invoices||[]).length&&<div className={styles.empty}>No invoices.</div>}</div></section><section className={styles.card}><h2>Internal support history</h2><div className={styles.stack}>{(commercial.support_notes||[]).slice(0,8).map(n=><div className={styles.row} key={n.id}><div><strong>{n.note}</strong><small>{n.created_by||"WatchLog team"} · {fmt(n.created_at)}</small></div></div>)}{!(commercial.support_notes||[]).length&&<div className={styles.empty}>No internal notes.</div>}</div></section></div>}
+      <section className={styles.card}><h2>Continue working</h2><p>Customer 360 shows account-level access and records. Check the selected customer before continuing.</p><div className={styles.actions}><a className={styles.link} href={customerUrl}>Open Customer 360</a>{accountScope&&operating&&<><a className={styles.link} href="/admin/operations/">Open Operations</a><a className={styles.link} href="/admin/billing/">Open Commercial</a></>}</div></section>
     </>}
   </main></div>;
 }
