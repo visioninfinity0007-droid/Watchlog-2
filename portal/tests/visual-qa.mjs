@@ -666,6 +666,45 @@ async function installFixture(page, overrides = {}, discovery) {
           discovery.ticketSite=req.postDataJSON().p_site;
           data={role:"operator",staff:[],candidates:[],assignees:[],tickets:discovery.mode==="ticket-denied"&&!discovery.retryTicket?[{id:1,site_id:"wrong",title:"Foreign ticket"}]:[]};
         }
+        if(["ticket-cycle","ticket-stale","ticket-wrong-state","ticket-self"].includes(discovery.mode)){
+          const self=discovery.mode==="ticket-self";
+          const row=discovery.row||{id:71,site_id:SITE_ID,source_kind:"service_fault",title:"Service example",state:self?"resolution_submitted":"assigned",revision:1,assignee:USER_ID,submitted_by:self?USER_ID:null};
+          if(name==="wl_ticket_workspace"&&req.postDataJSON()?.p_site)data={role:self?"supervisor":"operator",staff:[],candidates:[],assignees:[],tickets:[row]};
+          if(name==="wl_platform_ticket_transition"){
+            const a=req.postDataJSON();
+            const next={acknowledge:"acknowledged",start:"in_progress",submit:"resolution_submitted"}[a.p_action];
+            if(!next||a.p_ticket!=="71"||a.p_revision!==row.revision||a.p_reason!=="Checked locally")throw Error("Unexpected transition scope");
+            if(discovery.mode==="ticket-stale"){
+              await route.fulfill({status:409,contentType:"application/json",headers:{"access-control-allow-origin":"*"},body:JSON.stringify({code:"40001",message:"Stale ticket revision"})});return;
+            }
+            data={...row,state:discovery.mode==="ticket-wrong-state"?row.state:next,revision:row.revision+1,submitted_by:next==="resolution_submitted"?USER_ID:null};
+            discovery.row=data;
+          }
+        }
+        if(["visit-cycle","visit-recover","visit-inconsistent","visit-viewer"].includes(discovery.mode)&&["wl_register_visit","wl_depart_visit","wl_close_visit_day","wl_my_visit_day"].includes(name)){
+          const a=req.postDataJSON(),id="88888888-8888-4888-8888-888888888888";
+          if(a.p_site!==SITE_ID||discovery.mode==="visit-viewer")throw Error("Wrong register scope");
+          const day=discovery.day||{...rpcData.wl_my_visit_day,can_close:true};
+          if(name==="wl_my_visit_day")data=discovery.mode==="visit-inconsistent"?{...day,open_visits:3}:day;
+          if(name==="wl_register_visit"){
+            if(a.p_category!=="visitor"||a.p_expected_date!==day.date||!a.p_request)throw Error("Arrival scope");
+            const duplicate=!!discovery.request;
+            if(duplicate&&a.p_request!==discovery.request)throw Error("Lost retry key");
+            discovery.request=a.p_request;
+            discovery.day={...day,records:[{id,category:a.p_category,arrived_at:"2026-09-30T08:00:00Z",departed_at:null}],recorded_visits:1,open_visits:1};
+            data=discovery.mode==="visit-recover"&&!duplicate?null:{id,date:day.date,duplicate};
+          }
+          if(name==="wl_depart_visit"){
+            if(a.p_visit!==id)throw Error("Departure scope");
+            const departed_at="2026-09-30T08:15:00Z";
+            discovery.day={...day,records:[{...day.records[0],departed_at}],open_visits:0};
+            data={id,departed_at,changed:true};
+          }
+          if(name==="wl_close_visit_day"){
+            if(a.p_date!==day.date||a.p_completeness!=="reviewed"||day.open_visits!==0)throw Error("Closing scope");
+            discovery.day=data={...day,status:"closed",can_close:false,can_register:false,closed_at:now,completeness:"reviewed"};
+          }
+        }
         if(["views-denied","health-denied","control-denied"].includes(discovery.mode)&&["wl_ai_context","wl_my_site_recorders","wl_my_site_diagnosis","wl_camera_config_snapshot","wl_request_config_snapshot"].includes(name))discovery.unscoped=true;
         if(discovery.mode==="camera-first"){
           if(name==="wl_onboarding_advance")discovery.advanced=true;
@@ -1051,6 +1090,8 @@ const invalidLinks=[
   ["mixed-target","incidents","incident=872&moment=77","single incident or report day","Open incident list","wl_my_moment_detail"]
 ];
 const scenarios = [
+  ...["visit-cycle","visit-recover","visit-inconsistent","visit-viewer"].map(slug=>({name:slug,overrides:slug==="visit-viewer"?{wl_my_role:"viewer"}:{},routes:[{slug,path:`/people/?site=${SITE_ID}`,ready:slug==="visit-viewer"?"Only an owner or administrator":slug==="visit-inconsistent"?"register could not be confirmed":"Record arrival",forbid:slug==="visit-viewer"||slug==="visit-inconsistent"?["Record arrival","No visit records for this date"]:[]}]})),
+  ...["ticket-cycle","ticket-stale","ticket-wrong-state","ticket-self"].map(slug=>({name:slug,overrides:{...ticketAccess,wl_ticket_history:[],wl_ticket_evidence_list:[]},routes:[{slug,path:`/admin/tickets/?site=${SITE_ID}`,ready:"Service example"}]})),
   ...invalidLinks.map(([slug,path,query,ready,recovery])=>({name:slug,overrides:{...incidentFixtures,...peopleOps},routes:[{slug,path:"/"+path+"/?site="+SITE_ID+"&"+query,ready,recovery,forbid:["Management action"]}]})),
   {name:"goal-period",overrides:{wl_my_management_goals:{site_id:SITE_ID,schema:"management-goals-v1",goals:[{id:"sample",revision:2,active:true,period_days:7,period_start:"2026-09-24",period_end:"2026-09-30",metric:"register_closed_days",target:6,actual:2,status:"below_target",responsibility:"owner"}]},wl_my_goal_ticket_status:{site_id:SITE_ID,tickets:[{goal_id:"sample",ticket_id:"82",state:"open",revision:1,period_end:"2026-09-23"}]}},routes:[{slug:"goal-period",path:`/home/?site=${SITE_ID}`,ready:"Earlier target or period",forbid:["Request service review"]}]},
   {name:"bad-total",overrides:{wl_my_site_quotes:{site_id:SITE_ID,quotes:[{site_id:SITE_ID,id:"bad-total",camera_ids:["c1"],features:[],base_rate_minor:350,monthly_minor:300,currency:"PKR",state:"offered"}]}},routes:[{slug:"bad-total",path:`/settings/?site=${SITE_ID}`,ready:"Proposals could not be verified.",forbid:["Acknowledge proposal"]}]},
@@ -1336,6 +1377,42 @@ try {
         }
         await page.getByText("No matching tickets in the returned queue.").first().waitFor({timeout:6000});
         if(discovery.ticketSite!==SITE_ID)throw Error("Wrong site on recovery");
+      }
+      if(["visit-cycle","visit-recover"].includes(route.slug)){
+        const click=name=>page.getByRole("button",{name,exact:true}).click({timeout:5000});
+        await click("Record arrival");
+        if(route.slug==="visit-recover"){
+          await page.getByText("The change could not be confirmed.",{exact:false}).first().waitFor({timeout:5000});
+          await click("Refresh register");await click("Retry same arrival");
+          await page.getByText("No duplicate was added.",{exact:false}).first().waitFor({timeout:5000});
+        }
+        await page.getByRole("button",{name:"Record departure"}).waitFor({timeout:5000});
+        if(!await page.getByRole("button",{name:"Close reviewed register"}).isDisabled())throw Error("Open departure allowed reviewed closure");
+        await click("Record departure");await page.getByText("Departure recorded.",{exact:true}).waitFor({timeout:5000});
+        page.once("dialog",d=>d.accept());await click("Close reviewed register");
+        await page.getByText("Visit register closed.",{exact:true}).waitFor({timeout:5000});
+        if(await page.getByRole("button",{name:"Record arrival"}).count()||discovery.day.records.length!==1)throw Error("Invalid closed register");
+      }
+      if(["ticket-cycle","ticket-stale","ticket-wrong-state","ticket-self"].includes(route.slug)){
+        await page.getByRole("row").filter({hasText:"Service example"}).getByRole("button",{name:"Open",exact:true}).click({timeout:5000});
+        await page.getByText("Action history",{exact:true}).waitFor({timeout:5000});
+        const action=page.locator('select').filter({has:page.locator('option',{hasText:"Select action"})});
+        if(route.slug==="ticket-self"){
+          await page.getByText("No evidence references",{exact:false}).first().waitFor({timeout:5000});
+          if(await action.locator('option[value="verify"]').count())throw Error("Self verification available");
+        }else{
+          for(const [i,value] of ["acknowledge","start","submit"].entries()){
+            await action.selectOption(value,{timeout:6000});
+            await page.getByLabel("Reason or resolution details").fill("Checked locally");
+            await page.getByRole("button",{name:"Save action",exact:true}).click({timeout:5000});
+            if(route.slug!=="ticket-cycle"){
+              await page.getByText(route.slug==="ticket-stale"?"Ticket changed.":"Change could not be confirmed.",{exact:false}).first().waitFor({timeout:5000});
+              if(await page.getByText("Change saved.",{exact:true}).count())throw Error("False ticket receipt");
+              break;
+            }
+            await page.getByText("Revision "+(i+2),{exact:false}).first().waitFor({timeout:6000});
+          }
+        }
       }
       if(route.recovery){
         const href=await page.getByRole("link",{name:route.recovery,exact:true}).first().getAttribute("href",{timeout:5000});
