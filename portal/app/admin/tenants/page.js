@@ -28,8 +28,19 @@ export default function Customers(){
   const[error,setError]=useState(""),[note,setNote]=useState(""),[busy,setBusy]=useState(false),[trialDays,setTrialDays]=useState(14),[trialReason,setTrialReason]=useState("");
   const[plan,setPlan]=useState(""),[subStatus,setSubStatus]=useState(""),[billingReason,setBillingReason]=useState(""),[supportReason,setSupportReason]=useState(""),[supportNote,setSupportNote]=useState(""),[accountReason,setAccountReason]=useState("");
   // 0233: sign-ups whose confirmation email never arrived; owners and admins activate them here.
-  const[pending,setPending]=useState([]);
-  const loadPending=useCallback(async()=>{const{data,error}=await supabase().rpc("wl_platform_pending_signups");if(!error)setPending(Array.isArray(data)?data:[]);},[]);
+  const[pending,setPending]=useState([]),[signupState,setSignupState]=useState("loading");
+  const signupRequest=useRef(0);
+  const loadPending=useCallback(async()=>{
+    const rev=++signupRequest.current;
+    setSignupState("loading");setPending([]);
+    try{
+      const {data,error}=await supabase().rpc("wl_platform_pending_signups");
+      if(rev!==signupRequest.current)return;
+      if(error||!Array.isArray(data)||data.some(x=>!x?.user_id||typeof x.email!=="string"||!x.email.trim())||
+        new Set(data.map(x=>x.user_id)).size!==data.length)throw Error();
+      setPending(data);setSignupState("ready");return data;
+    }catch{if(rev===signupRequest.current)setSignupState("failed")}
+  },[]);
   const[profile,setProfile]=useState({legal_name:"",billing_email:"",billing_address:"",tax_id:"",currency:"PKR",payment_terms_days:14,reason:""});
   const[invoice,setInvoice]=useState({description:"WatchLog subscription",quantity:1,unit_amount:"",tax_amount:"0",due_date:inDays(14),notes:"",reason:""});
   const[contract,setContract]=useState({title:"WatchLog service agreement",starts_on:today(),ends_on:"",value:"",currency:"PKR",terms:"",reason:""});
@@ -58,8 +69,22 @@ export default function Customers(){
       if(new URLSearchParams(location.search).has("tenant")){location.reload();return}
       returnToList();
     };window.addEventListener("popstate",restore);return()=>window.removeEventListener("popstate",restore)},[]); // eslint-disable-line react-hooks/exhaustive-deps
-  async function activateSignup(u){if(!confirm(`Activate ${u.email}? They can sign in straight away.`))return;await run(async()=>{const{error}=await supabase().rpc("wl_platform_activate_user",{p_user_id:u.user_id});if(error){setError(say(error));return;}setNote(`${u.email} is active. They can now sign in and finish setting up.`);await loadPending();});}
-  async function choose(id){if(!shown.some(x=>x.id===id)||listPending||failed)return;setSearch(list.q);setStatus(list.st);setTab("overview");setBillingPane("subscription");setSiteFocus("");setNote("");setTrialReason("");setBillingReason("");setSupportReason("");setSupportNote("");setNoteReason("");setAccountReason("");setInvoice({description:"WatchLog subscription",quantity:1,unit_amount:"",tax_amount:"0",due_date:inDays(14),notes:"",reason:""});setContract({title:"WatchLog service agreement",starts_on:today(),ends_on:"",value:"",currency:"PKR",terms:"",reason:""});setPayment({invoice_id:"",amount:"",currency:"PKR",method:"Bank transfer",reference:"",note:"",reason:""});history.pushState({},"",`/admin/tenants/?tenant=${id}`);await loadDetail(id);}
+  async function activateSignup(u){
+    if(busy||selected||!canOperate(admin?.role)||signupState!=="ready"||!pending.includes(u))return;
+    if(!confirm("Confirm email access for "+u.email+"? Verify the identity and request first. This is recorded in the activity log and does not create a customer or site."))return;
+    await run(async()=>{
+      let receipt;
+      try{receipt=await supabase().rpc("wl_platform_activate_user",{p_user_id:u.user_id})}catch{}
+      const fresh=await loadPending();
+      if(currentCustomer.current)return;
+      if(!fresh||receipt?.error||receipt?.data?.ok!==true||receipt.data.email!==u.email||
+        fresh.some(x=>x.user_id===u.user_id||x.email.toLowerCase()===u.email.toLowerCase())){
+        setError("Activation could not be confirmed. Check the sign-up list and account activity before retrying.");return;
+      }
+      setNote(u.email+" email confirmed. Check for an existing customer before setting up a first site.");
+    });
+  }
+  async function choose(id){if(busy||!shown.some(x=>x.id===id)||listPending||failed)return;setSearch(list.q);setStatus(list.st);setTab("overview");setBillingPane("subscription");setSiteFocus("");setNote("");setTrialReason("");setBillingReason("");setSupportReason("");setSupportNote("");setNoteReason("");setAccountReason("");setInvoice({description:"WatchLog subscription",quantity:1,unit_amount:"",tax_amount:"0",due_date:inDays(14),notes:"",reason:""});setContract({title:"WatchLog service agreement",starts_on:today(),ends_on:"",value:"",currency:"PKR",terms:"",reason:""});setPayment({invoice_id:"",amount:"",currency:"PKR",method:"Bank transfer",reference:"",note:"",reason:""});history.pushState({},"",`/admin/tenants/?tenant=${id}`);await loadDetail(id);}
   function returnToList(){
     currentCustomer.current=null;setSelected(null);setDetail(null);setLoadingDetail(false);
     setCommercial(null);setLifecycle(null);setError("");setNote("");setSiteFocus("");
@@ -113,9 +138,10 @@ export default function Customers(){
     {!selected&&<div className={styles.head}><div><h1>Customers</h1><p>Run each WatchLog account from one place: access, plan, sites, people, billing, documents and support history.</p></div></div>}{error&&<div className="err">{error}</div>}{note&&<div className="ok-note">{note}</div>}
     {!selected&&<CustomerSetup admin={admin} onCreated={async()=>{setDirectoryFilter("setup");await Promise.all([loadList(),management.load(),loadPending()])}}/>}
     {!selected&&<>
+    {signupState==="loading"?<p role="status">Checking sign-ups…</p>:signupState==="failed"?<p role="alert">Sign-ups could not be confirmed. <button className="ghost small" disabled={busy} onClick={loadPending}>Retry sign-ups</button></p>:<p role="status">{pending.length?"Review pending sign-ups separately from customers.":"No sign-ups awaiting confirmation."} <button className="ghost small" disabled={busy} onClick={loadPending}>Refresh sign-ups</button></p>}
     {pending.length>0&&<section className={styles.card} style={{borderTop:0,paddingTop:0,marginBottom:18}} aria-labelledby="pending-h">
       <h2 id="pending-h">Waiting for activation ({pending.length})</h2>
-      <p>New sign-ups that could not confirm their email. Activate the ones you recognise; they can sign in straight away.</p>
+      <p>These addresses have not been confirmed. Verify the requester’s identity before activating an account. This does not create a customer or grant site access.</p>
       <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>Email</th><th>Signed up</th><th>Last asked for a link</th><th></th></tr></thead><tbody>{pending.map(u=><tr key={u.user_id}>
         <td><strong style={{color:"var(--ow-ink)"}}>{u.email}</strong>{(u.name||u.company)&&<div className="muted">{[u.name,u.company].filter(Boolean).join(" · ")}</div>}</td>
         <td>{fmt(u.signed_up_at)}</td><td>{fmt(u.last_confirmation_request_at)}</td>
