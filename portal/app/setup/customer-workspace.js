@@ -40,7 +40,7 @@ export default function CustomerSetup(){
   const monitored=b.cameras.filter(c=>c.monitor).length;
   const known=Boolean(ctx);
   const editing=b.stage>=4&&known&&typeof window!=="undefined"&&new URLSearchParams(window.location.search).get("step")==="cameras";
-  const connection=!known?null:online?"Connected":"Waiting";
+  const connection=!known?null:online==null?"Unknown":online?"Connected":"Waiting";
   const cameraSystem=!known?null:recorder.label;
   const found=!known?null:b.cameras.length?String(b.cameras.length):"None yet";
   const stepNo=b.stage>=1&&b.stage<=5?b.stage:null;
@@ -50,7 +50,8 @@ export default function CustomerSetup(){
   if(b.stage===6){
     leadTone=online&&recorder.ready&&approved&&monitored?"ok":"warn";
     if(!recorder.ready||!monitored)leadBody="Check recorder connections and camera selection before relying on coverage.";
-    if(!online)leadBody="Monitoring was set up, but the site connection is not responding right now. Check System Health.";
+    if(online==null)leadBody="Connection status is unavailable. Check System Health before relying on monitoring.";
+    else if(!online)leadBody="Monitoring was set up, but the site connection is not responding right now. Check System Health.";
   }
 
   const rail=b.siteId&&known?<>
@@ -101,6 +102,7 @@ export default function CustomerSetup(){
         {!b.canManage&&b.stage<6&&<div style={{marginTop:16}}><Notice>Only an account owner or admin can change this site's setup.</Notice></div>}
       </>}
     {known&&b.siteId&&<section className="ow-sec"><h2>From setup to daily use</h2>
+      <p role="status">{online==null?"Connection unconfirmed. Check System Health.":!online?"Restore the site connection first.":!recorder.ready?"Check each recorder before relying on coverage.":!monitored?"Choose monitored cameras before checking results.":!approved?"Review the monitoring plan with an owner or admin.":"Setup approved. Check the latest completed day for measured results."}</p>
       <p>Confirm your business priorities and hours, connect the installation and name each monitored area. Choose measurements for eligible cameras. Review the quote before approving service.</p>
       <nav aria-label="Setup follow-up" className="ow-next">
         {b.canManage&&<a href={withSite("/business-profile/",b.siteId)}>Profile and hours</a>}
@@ -109,6 +111,7 @@ export default function CustomerSetup(){
         {b.canManage&&<a href={withSite("/settings/#service-proposals",b.siteId)}>Quotes and approval</a>}
         <a href={withSite("/site-health/",b.siteId)}>Verify connection</a>
         <a href={withSite("/home/#management-goals",b.siteId)}>Daily goals</a>
+        {approved&&monitored>0&&<a href={withSite("/analytics/?days=1",b.siteId)}>Check measured results</a>}
       </nav><p>Approval does not confirm that measurements have been recorded. Check results in Insights.</p>
     </section>}
   </OwnerPage>;

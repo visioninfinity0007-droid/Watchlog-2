@@ -19,7 +19,8 @@ export default function useSetupBase(){
   if(!Array.isArray(s.data))throw Error("Sites could not be confirmed.");
   const list=s.data;setSites(list);setRole(r.data||"viewer");
   const requested=selected.current||selectedSiteId();
-  if(new URLSearchParams(location.search).get("site")&&!list.some(s=>String(s.id)===String(requested)))throw Error("Requested site unavailable. Choose another site.");
+  const explicitSites=new URLSearchParams(location.search).getAll("site");
+    if(explicitSites.length&&(explicitSites.length!==1||!explicitSites[0]||!list.some(s=>String(s.id)===String(requested))))throw Error("Requested site unavailable. Choose another site.");
   const next=list.find(x=>String(x.id)===String(requested))||list[0];
   const id=next?.id||"";selected.current=id;setSiteId(id);
   if(id)rememberSite(id,next.name||"");setResolved(true);

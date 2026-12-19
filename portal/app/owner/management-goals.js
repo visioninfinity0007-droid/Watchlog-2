@@ -36,7 +36,8 @@ export default function ManagementGoals({siteId}){
   if(!Object.hasOwn(METRICS,draft.metric)||![1,7,30].includes(period)||!Number.isInteger(target)||target<1||target>period||draft.reason.trim().length<4)return;
   setBusy(true);setError("");setNote("");
   try{const r=await supabase().rpc("wl_save_management_goal",{p_site:siteId,p_metric:draft.metric,p_expected_revision:draft.revision,p_period:period,p_target:target,p_responsibility:draft.responsibility,p_active:draft.active,p_reason:draft.reason.trim()});
-   if(r.error||!scoped(r.data,siteId)){setError(r.error?.code==="40001"?"This goal changed elsewhere. Refresh before editing.":"Goal change could not be confirmed. Refresh before retrying.");setData(null);setDraft(null);}
+   const saved=scoped(r.data,siteId)?.goals.filter(x=>x?.metric===draft.metric);
+   if(r.error||saved?.length!==1||!saved[0].id||(draft.id&&saved[0].id!==draft.id)||saved[0].revision!==Number(draft.revision)+1||saved[0].target!==target||saved[0].period_days!==period||saved[0].responsibility!==draft.responsibility||saved[0].active!==draft.active){setError(r.error?.code==="40001"?"This goal changed elsewhere. Refresh before editing.":"Goal change could not be confirmed. Refresh before retrying.");setData(null);setDraft(null);}
    else{setData(r.data);setDraft(null);setNote("Goal saved. Any automatic review approval for a changed goal must be renewed.");setPolicies(null);const a=await supabase().rpc("wl_my_goal_automation",{p_site:siteId});if(!a.error&&a.data?.site_id===siteId&&Array.isArray(a.data.policies))setPolicies(a.data.policies);}
   }catch{setError("Goal change could not be confirmed. Refresh before retrying.");setData(null);setDraft(null);}finally{setBusy(false);}
  }
@@ -70,7 +71,7 @@ export default function ManagementGoals({siteId}){
  function ticketAction(g){
   if(!Array.isArray(tickets))return <small>Service review status unavailable</small>;
   const t=tickets.find(t=>t.goal_id===g.id);
-  if(t&&(!["closed","cancelled"].includes(t.state)||(t.revision===g.revision&&t.period_end===g.period_end)))return <small>Service ticket {t.ticket_id} · {t.state.replaceAll("_"," ")}</small>;
+  if(t&&(!["closed","cancelled"].includes(t.state)||(t.revision===g.revision&&t.period_end===g.period_end)))return <small>Service ticket {t.ticket_id} · {t.state.replaceAll("_"," ")} · {t.period_end?"period ending "+t.period_end:"period unconfirmed"}{(t.revision!==g.revision||t.period_end!==g.period_end)?" · Earlier target or period. Follow up on this open ticket before requesting another.":""}</small>;
   return g.status==="below_target"&&g.period_end?<button type="button" className="ow-btn quiet small" disabled={busy} onClick={()=>requestReview(g)}>Request service review</button>:null;
  }
  return <Section id="management-goals" title="Management goals" note="Targets use the recorded visit register for completed business dates. The responsible role should check missed days and record follow-up. Camera sightings do not count toward these goals."
@@ -83,7 +84,7 @@ export default function ManagementGoals({siteId}){
      tone={g.status==="below_target"?"warn":g.status==="met"?"ok":"unknown"}
      body={(g.actual==null?"Not measured":g.actual+" of "+g.period_days+" completed business days")+" · target "+g.target+" · "+(g.responsibility==="owner"?"Owner":"Administrator")}
      meta={[STATES[g.status]||"Status unavailable",g.period_start&&g.period_end?g.period_start+" to "+g.period_end:"Starts "+g.starts_on]}
-     action={<span style={{display:"flex",gap:8,flexWrap:"wrap"}}>{g.status==="below_target"&&<a href={withSite("/people/",siteId)}>Review register</a>}{ticketAction(g)}{automationAction(g)}<button type="button" className="ow-btn quiet small" disabled={busy} onClick={()=>edit(g)}>Edit goal</button></span>}/>)}</div>
+     action={<span style={{display:"flex",gap:8,flexWrap:"wrap"}}>{g.status==="below_target"&&<a href={withSite("/people/"+(g.period_end?"?date="+encodeURIComponent(g.period_end):"")+"#register-closing",siteId)}>Review register</a>}{ticketAction(g)}{automationAction(g)}<button type="button" className="ow-btn quiet small" disabled={busy} onClick={()=>edit(g)}>Edit goal</button></span>}/>)}</div>
    {!existing.length&&<p className="ow-muted">No measurable goals configured yet.</p>}
    {available.length>0&&!draft&&<button className="ow-btn quiet small" type="button" onClick={()=>edit(null)}>Add management goal</button>}
    {automationDraft&&<form className="ow-form" onSubmit={saveAutomation}>

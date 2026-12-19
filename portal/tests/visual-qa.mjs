@@ -1042,6 +1042,9 @@ const opsFixture={...accountView,wl_platform_operations:{sites:[]},wl_recorder_b
 const ticketAccess={...accountView,wl_ticket_workspace:{sites:[{site_id:SITE_ID,site:"Office",tenant:"Sample",role:"operator"}]},wl_my_ticket_alerts:[],wl_ticket_sla_get:[]};
 const clipScope={site_id:SITE_ID,incident_id:872,camera_id:"fixture-cam",recorder_id:"box1",start_at:evidenceRow.started_at,end_at:evidenceRow.ended_at,frames:[],clips:[]};
 const scenarios = [
+  {name:"goal-period",overrides:{wl_my_management_goals:{site_id:SITE_ID,schema:"management-goals-v1",goals:[{id:"sample",revision:2,active:true,period_days:7,period_start:"2026-09-24",period_end:"2026-09-30",metric:"register_closed_days",target:6,actual:2,status:"below_target",responsibility:"owner"}]},wl_my_goal_ticket_status:{site_id:SITE_ID,tickets:[{goal_id:"sample",ticket_id:"82",state:"open",revision:1,period_end:"2026-09-23"}]}},routes:[{slug:"goal-period",path:`/home/?site=${SITE_ID}`,ready:"Earlier target or period",forbid:["Request service review"]}]},
+  {name:"bad-total",overrides:{wl_my_site_quotes:{site_id:SITE_ID,quotes:[{site_id:SITE_ID,id:"bad-total",camera_ids:["c1"],features:[],base_rate_minor:350,monthly_minor:300,currency:"PKR",state:"offered"}]}},routes:[{slug:"bad-total",path:`/settings/?site=${SITE_ID}`,ready:"Proposals could not be verified.",forbid:["Acknowledge proposal"]}]},
+  {name:"scope-repeat",overrides:{},routes:[{slug:"scope-repeat",path:`/analytics/?site=${SITE_ID}&site=${SITE_2_ID}`,ready:"Requested site unavailable",forbid:["Business measurements"]}]},
   {name:"video-play",overrides:incidentFixtures,routes:[{slug:"video-play",path:incidentPath,ready:"Load video"}]},
   {name:"media-no-time",overrides:{...incidentFixtures,wl_incident_media:{...clipScope,frames:[{event_id:"1",source:"event_time",type:"image/jpeg",at:null}]}},routes:[{slug:"media-no-time",path:incidentPath,ready:"Check capture times",forbid:["Event-time image"]}]},
   {name:"review-pending",overrides:{...peopleOps,wl_my_people:[{id:"pending",name:"Example employee",role:"staff",enrol_status:"pending",created_at:now,active:false}],wl_review_self_enrolment:null},routes:[{slug:"review-pending",path:`/people/?site=${SITE_ID}&tab=people`,ready:"Waiting for your approval",forbid:["Example employee approved."]}]},
@@ -1323,6 +1326,11 @@ try {
         }
         await page.getByText("No matching tickets in the returned queue.").first().waitFor({timeout:6000});
         if(discovery.ticketSite!==SITE_ID)throw Error("Wrong site on recovery");
+      }
+      if(route.slug==="goal-period"){
+        const href=await page.locator("#management-goals").getByRole("link",{name:"Review register",exact:true}).getAttribute("href");
+        const target=new URL(href,BASE);
+        if(target.pathname!=="/people/"||target.hash!=="#register-closing"||target.searchParams.get("date")!=="2026-09-30"||target.searchParams.has("tab")||target.searchParams.get("site")!==SITE_ID)throw Error("Register must match the missed goal period and site");
       }
       if(route.slug==="review-pending"){
         await page.getByRole("button",{name:"Approve",exact:true}).first().click({timeout:5000});

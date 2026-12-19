@@ -212,7 +212,8 @@ export default function CustomerPeople(){
     if(!Array.isArray(r.data)){setError("Sites could not be verified.");return}
     const list=r.data;setSites(list);if(!list.length&&!new URLSearchParams(location.search).get("site")){setEmpty(true);return}
     const want=new URLSearchParams(location.search).get("site")||selectedSiteId()||list[0]?.id||"";
-    if(new URLSearchParams(location.search).get("site")&&!list.some(s=>String(s.id)===String(want))){setError("Requested site unavailable. Choose an assigned site.");return}
+    const explicitSites=new URLSearchParams(location.search).getAll("site");
+    if(explicitSites.length&&(explicitSites.length!==1||!explicitSites[0]||!list.some(s=>String(s.id)===String(want)))){setError("Requested site unavailable. Choose an assigned site.");return}
     setSiteId(list.some(s=>String(s.id)===String(want))?want:(list[0]?.id||""));
   })().catch(()=>setError("People could not be loaded."))},[]);
 
@@ -305,7 +306,7 @@ export default function CustomerPeople(){
     const a=await supabase().rpc("wl_my_people_accuracy",{p_site_id:siteId,p_days:30}).then(r=>r,()=>({error:true}));if(ticket===requests.current.checks&&!a.error)setAccuracy(a.data);
   }
   const setStrictness=level=>act("strict",()=>supabase().rpc("wl_set_people_strictness",{p_site_id:siteId,p_level:level}),
-    "Recognition is now "+(LEVELS.find(l=>l[0]===level)?.[1]||level).toLowerCase()+" at this site.",snapshot=>snapshot.settings.strictness===level);
+    "Recognition is now "+(LEVELS.find(l=>l[0]===level)?.[1]||level).toLowerCase()+" at this site.",confirmed=>confirmed.settings.strictness===level);
   useEffect(()=>{if(tab==="today"&&settings?.enabled)loadToday();return()=>{requests.current.today++}},[tab,loadToday,settings]);
   useEffect(()=>{if(tab==="checks"&&settings?.enabled)loadChecks();return()=>{requests.current.checks++}},[tab,loadChecks,settings]);
   useEffect(()=>{if(tab==="productivity"&&settings?.enabled)loadProductivity();return()=>{requests.current.productivity++}},[tab,loadProductivity,settings]);
@@ -313,12 +314,12 @@ export default function CustomerPeople(){
   async function act(label,fn,done,verify){
     if(busy)return;
     setBusy(label);setError("");setNote("");
-    try{const r=await fn();if(r?.error){setError(say(r.error));return}const snapshot=await loadSite(siteId);if(!snapshot||verify&&!verify(snapshot)){setError("The updated state could not be confirmed. Reload People and check before repeating this action.");return}if(done)setNote(done)}
+    try{const r=await fn();if(r?.error){setError(say(r.error));return}const confirmed=await loadSite(siteId);if(!confirmed||verify&&!verify(confirmed)){setError("The updated state could not be confirmed. Reload People and check before repeating this action.");return}if(done)setNote(done)}
     catch(e){setError(e.message||"That did not work.")}
     finally{setBusy("")}
   }
   const setModule=on=>act("module",()=>supabase().rpc("wl_set_people_module",{p_site_id:siteId,p_enabled:on,p_signage_confirmed:signage}),
-    on?"People recognition is on for this site.":"People recognition is off for this site.",snapshot=>snapshot.settings.enabled===on);
+    on?"People recognition is on for this site.":"People recognition is off for this site.",confirmed=>confirmed.settings.enabled===on);
   async function addPerson(e){
     e.preventDefault();
     if(!form.photos.length){setError("Add at least one clear photo of "+(form.name||"the person")+"'s face.");return}
@@ -362,8 +363,8 @@ export default function CustomerPeople(){
     setSentPhotos(x=>({...x,[p.id]:!r.data.length?"none":r.data.map(f=>({id:f.id,status:f.status,src:"data:"+(f.content_type||"image/jpeg")+";base64,"+f.image_b64}))}));
   }
   const approve=p=>act("review:"+p.id,()=>supabase().rpc("wl_review_self_enrolment",{p_person_id:p.id,p_approve:true,p_work_camera_ids:null}),
-    p.name+" approved. Review their photos and work area before relying on matches.",snapshot=>snapshot.people.some(x=>x.id===p.id&&x.enrol_status==="approved"&&x.active===true));
-  const reject=p=>{if(window.confirm("Reject "+p.name+"? What they sent, photos included, is deleted."))act("review:"+p.id,()=>supabase().rpc("wl_review_self_enrolment",{p_person_id:p.id,p_approve:false,p_work_camera_ids:null}),p.name+" removed from the approval queue.",snapshot=>!snapshot.people.some(x=>x.id===p.id))};
+    p.name+" approved. Review their photos and work area before relying on matches.",confirmed=>confirmed.people.some(x=>x.id===p.id&&x.enrol_status==="approved"&&x.active===true));
+  const reject=p=>{if(window.confirm("Reject "+p.name+"? What they sent, photos included, is deleted."))act("review:"+p.id,()=>supabase().rpc("wl_review_self_enrolment",{p_person_id:p.id,p_approve:false,p_work_camera_ids:null}),p.name+" removed from the approval queue.",confirmed=>!confirmed.people.some(x=>x.id===p.id))};
   const saveArea=()=>act("area:"+area.id,()=>supabase().rpc("wl_update_person",{p_person_id:area.id,p_work_camera_ids:area.cams}),
     "Work area saved.").then(()=>setArea(null));
   async function copySign(){try{await navigator.clipboard.writeText(SIGN_TEXT);setNote("Sign text copied.")}catch{setNote("Select the text and copy it.")}}

@@ -22,7 +22,8 @@ export default function VisitRegister(){
     const [me,ss]=await Promise.all([supabase().rpc("wl_my_role"),supabase().rpc("wl_sites")]);
     if(cancelled)return;if(me.error||ss.error||!Array.isArray(ss.data)){setError("Account or site access could not be verified.");setLoading(false);return;}
     setRole(me.data);setSites(ss.data);const q=new URLSearchParams(location.search),want=q.get("site")||selectedSiteId();
-    if(q.get("site")&&!ss.data.some(s=>s.id===want)){setError("Requested site unavailable. Choose an assigned site.");setLoading(false);return}
+    const explicitSites=q.getAll("site");
+    if(explicitSites.length&&(explicitSites.length!==1||!explicitSites[0]||!ss.data.some(s=>s.id===want))){setError("Requested site unavailable. Choose an assigned site.");setLoading(false);return}
     setSiteId(ss.data.some(s=>s.id===want)?want:ss.data[0]?.id||"");setDay(dateText(q.get("date")));setLoading(false);
   }catch{if(!cancelled){setError("Account access could not be loaded.");setLoading(false);}}})();return()=>{cancelled=true;};},[]);
   useEffect(()=>{let cancelled=false;setData(null);if(!siteId||!manager)return;setLoading(true);setError("");
