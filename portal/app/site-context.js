@@ -6,7 +6,7 @@ const KEY_NAME="watchlog:selected-site-name";
 export function selectedSiteId(){
   if(typeof window==="undefined")return "";
   const params=new URLSearchParams(window.location.search);
-  if(params.get("site"))return params.get("site");
+  if(params.has("site"))return params.getAll("site").length===1?params.get("site"):"";
   try{return window.localStorage.getItem(KEY_ID)||""}catch{return ""}
 }
 
@@ -30,6 +30,7 @@ export function clearRememberedSite(){
 export function withSite(href,id=selectedSiteId()){
   if(!id||!href||href.startsWith("http"))return href;
   const [path,hash=""]=href.split("#");
+  if(new URLSearchParams(path.split("?")[1]||"").has("site"))return href;
   const join=path.includes("?")?"&":"?";
   return `${path}${join}site=${encodeURIComponent(id)}${hash?`#${hash}`:""}`;
 }

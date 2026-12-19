@@ -151,7 +151,7 @@ export default function SiteProgress({tenant,site,expanded,refreshKey}){
             </ChangeReview></div>
         </div>)}
       </>}
-      <div className={styles.actions}><a href={url("analytics")}>Review camera roles</a><a href={url("billing")+"&billing=features"}>Check camera approvals</a><a href={url("support")}>Review site with support</a></div>
+      <div className={styles.actions}><a href={url("analytics")}>Review camera roles</a><a href={url("billing")+"&billing=features"}>Check camera approvals</a><a href={url("support")}>Review site with support</a><a href={"/admin/tickets/?site="+encodeURIComponent(site.id)}>Check site tickets</a></div>
     </div>}
   </section>;
 }

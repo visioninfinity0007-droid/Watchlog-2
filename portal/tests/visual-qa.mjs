@@ -660,6 +660,10 @@ async function installFixture(page, overrides = {}, discovery) {
       }
       let data = Object.prototype.hasOwnProperty.call(fixture, name) ? fixture[name] : null;
       if(discovery&&req.method()==="POST"){
+        if(discovery.mode.startsWith("ticket-")&&name==="wl_ticket_workspace"&&req.postDataJSON()?.p_site){
+          discovery.ticketSite=req.postDataJSON().p_site;
+          data={role:"operator",staff:[],candidates:[],assignees:[],tickets:discovery.mode==="ticket-denied"&&!discovery.retryTicket?[{id:1,site_id:"wrong",title:"Foreign ticket"}]:[]};
+        }
         if(["views-denied","health-denied","control-denied"].includes(discovery.mode)&&["wl_ai_context","wl_my_site_recorders","wl_my_site_diagnosis","wl_camera_config_snapshot","wl_request_config_snapshot"].includes(name))discovery.unscoped=true;
         if(discovery.mode==="camera-first"){
           if(name==="wl_onboarding_advance")discovery.advanced=true;
@@ -1034,7 +1038,11 @@ const evidenceRow={id:872,site_id:SITE_ID,camera_id:"fixture-cam",camera:"West d
 const incidentFixtures={wl_operations_incidents_v2:[evidenceRow],wl_operations_incident_detail:{incident:evidenceRow,evidence:{stills:[],clips:[]},lifecycle:[]},wl_my_incident_review:{incident_id:872,moments:[]}};
 const incidentPath=`/incidents/?site=${SITE_ID}&incident=872`;
 const opsFixture={...accountView,wl_platform_operations:{sites:[]},wl_recorder_board:{as_of:now,sites:[{site_id:SITE_ID,tenant_id:TENANT_ID,customer:"Example business",site:"Test office",open:2,unassigned:0,recorders:[true,false].map((primary,i)=>({id:"box"+i,name:"Recorder "+i,primary,connected:primary?true:null,checked:null,discovered:primary?1:null,cameras:[{id:"view"+i,name:"Channel view "+i,channel:"1",monitored:primary,open:i?2:0}]}))}]}};
+const ticketAccess={...accountView,wl_ticket_workspace:{sites:[{site_id:SITE_ID,site:"Office",tenant:"Sample",role:"operator"}]},wl_my_ticket_alerts:[],wl_ticket_sla_get:[]};
 const scenarios = [
+  {name:"ticket-site",overrides:ticketAccess,routes:[{slug:"ticket-site",path:"/admin/tickets/?site=unavailable",ready:"Choose an authorized site"}]},
+  {name:"ticket-denied",overrides:ticketAccess,routes:[{slug:"ticket-denied",path:`/admin/tickets/?site=${SITE_ID}`,ready:"Tickets could not be verified",forbid:["Foreign ticket"]}]},
+  {name:"billing-scope",overrides:{...accountView,wl_platform_commercial:{support_notes:[],payments:[],invoices:[{tenant_id:"other"}],contracts:[]}},routes:[{slug:"billing-scope",path:`/admin/tenants/?tenant=${TENANT_ID}&tab=billing&billing=payments`,ready:"Billing and support details could not be loaded",forbid:["Invoice (optional)"]}]},
   {name:"pilot-switch",overrides:{wl_my_association_pilot:pilotOK},routes:[{slug:"pilot-switch",path:`/settings/?site=${SITE_ID}`,ready:"Prepare association pilot"}]},
   {name:"pilot-role",overrides:{wl_my_role:"viewer",wl_my_association_pilot:pilotOK},routes:[{slug:"pilot-role",path:`/settings/?site=${SITE_ID}`,ready:"Only an account owner or admin can remove a site.",forbid:["Site Association pilot"]}]},
   {name:"media-late",overrides:incidentFixtures,routes:[{slug:"media-late",path:incidentPath,ready:"Saved after trigger",forbid:["No eligible saved image","Review ready"]}]},
@@ -1110,7 +1118,7 @@ const scenarios = [
     routes:[{slug:"finance-denied",path:"/admin/billing/",ready:"Financial reports require",forbid:["Loading commercial status","No follow-up matches"]}]},
   {name:"finance-scope",overrides:{wl_platform_me:{role:"platform_admin"},wl_platform_tenants:{total:1,items:[{id:TENANT_ID,name:"Example account",subscription_status:"past_due",requested_plan:"standard"}]},wl_platform_management_overview:{sites:[],finance:null},wl_platform_billing:{by_plan:[],by_status:[{status:"past_due",tenants:1}],trials_expiring:[],transactions:[]}},
     routes:[{slug:"finance-scope",path:"/admin/billing/",ready:"Commercial action queue"}]},
-  {name:"payment-access",overrides:{wl_platform_me:{role:"platform_support"},wl_platform_tenants:{items:[]},wl_platform_tenant:{tenant:{id:TENANT_ID,name:"Example account"},sites,members:[]},wl_platform_commercial:{payments:[],invoices:[],contracts:[]},wl_platform_management_overview:{sites:[],finance:null}},
+  {name:"payment-access",overrides:{wl_platform_me:{role:"platform_support"},wl_platform_tenants:{items:[]},wl_platform_tenant:{tenant:{id:TENANT_ID,name:"Example account"},sites,members:[]},wl_platform_commercial:{support_notes:[],payments:[],invoices:[],contracts:[]},wl_platform_management_overview:{sites:[],finance:null}},
     routes:[{slug:"payment-access",path:`/admin/tenants/?tenant=${TENANT_ID}&tab=billing&billing=payments`,ready:"Only a platform owner or administrator can record payments.",forbid:["Invoice (optional)"]}]},
   {name:"missing-incident",overrides:{wl_operations_incidents_v2:[{id:101,site_id:SITE_ID,camera:"Entrance",incident_type:"after_hours",review_status:"open",severity:"warning",started_at:"2026-10-01T06:55:00Z"}]},
     routes:[{slug:"missing-incident",path:`/incidents/?site=${SITE_ID}&incident=999&attention=security`,ready:"The requested item was not found",expect:["Return to alerts","Select an incident to review it."]}]},
@@ -1276,6 +1284,17 @@ try {
         if(!await submit.isDisabled())throw Error("Support note would supply its own audit reason");
         await page.getByLabel("Reason for the activity log").fill("Case 720",{timeout:5000});
         if(!await submit.isEnabled())throw Error("Separate note reason not accepted");
+      }
+      if(route.slug==="ticket-site"||route.slug==="ticket-denied"){
+        if(route.slug==="ticket-site"){
+          if(discovery.ticketSite)throw Error("Unexpected fallback to another queue");
+          await page.locator("select").filter({has:page.locator('option[value="'+SITE_ID+'"]')}).first().selectOption(SITE_ID);
+        }else{
+          discovery.retryTicket=true;
+          await page.getByRole("button",{name:"Refresh",exact:true}).first().click();
+        }
+        await page.getByText("No matching tickets in the returned queue.").first().waitFor({timeout:6000});
+        if(discovery.ticketSite!==SITE_ID)throw Error("Wrong site on recovery");
       }
       if(route.slug==="pilot-switch"){
         await page.getByText("Prepare association pilot",{exact:true}).click();

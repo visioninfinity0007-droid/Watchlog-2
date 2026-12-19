@@ -47,6 +47,12 @@ export default function SiteList({settings}){
     {current&&<>
       <Section title={current.name+" settings"} note="Settings below apply to this site only.">
         <div className="ow-rows">
+          <details key={current.id} style={{overflowWrap:"anywhere",padding:"12px 0"}}>
+            <summary>Review site name and time zone</summary>
+            <p>{current.name} · {current.timezone||"Time zone unconfirmed"} · Site ID {current.id}</p>
+            <p>For a correction, give support this site ID, the existing and proposed details, and when the change should take effect. Check operating hours and saved report dates before changing the time zone. No request is sent here.</p>
+            <a href={withSite("/reports/",current.id)}>Check report dates</a>
+          </details>
           <Row compact tone="neutral" title="Setup & Support" body={current.online?"Review or change the current WatchLog setup.":"Connect WatchLog and choose what to monitor."} action={<a href={withSite("/setup/",current.id)}>{current.online?"Review setup":"Continue setup"}</a>}/>
           <Row compact tone="neutral" title="Cameras and areas" body="Check recorder channels, monitored cameras and area names. Owners and admins can change these choices." action={<a href={withSite("/setup/?step=cameras",current.id)}>Review cameras</a>}/>
           <Row compact tone="neutral" title="System Health" body="Connection, camera health and recording verification." action={<a href={withSite("/site-health/",current.id)}>Open</a>}/>
