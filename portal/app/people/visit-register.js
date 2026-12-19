@@ -10,11 +10,32 @@ import StaffAttendanceRegister from "./staff-attendance-register";
 const CATEGORIES={visitor:"Visitor",temporary_worker:"Temporary worker",contractor:"Contractor",recruitment:"Recruitment visitor",other:"Other approved visit"};
 const STATUS={provisional:"Provisional",awaiting_close:"Awaiting day close",not_closed:"Historical day · not closed",closed:"Closed register"};
 const dateText=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||"")?d:null;
+function confirmedRegister(data,site,date){
+  if(data?.site_id!==site||data.schema!=="visit-day-v1"||!dateText(data.date)||(date&&data.date!==date)||
+    !Array.isArray(data.records)||!Object.hasOwn(STATUS,data.status)||typeof data.can_register!=="boolean"||typeof data.can_close!=="boolean"||
+    (data.can_register&&data.active_date!==data.date)||(data.status==="closed"&&(data.can_register||data.can_close||!["reviewed","incomplete"].includes(data.completeness))))return false;
+  const seen=new Set();
+  for(const row of data.records){
+    if(!row?.id||seen.has(row.id)||!Object.hasOwn(CATEGORIES,row.category)||!Number.isFinite(Date.parse(row.arrived_at))||
+       (row.departed_at!==null&&!(Date.parse(row.departed_at)>=Date.parse(row.arrived_at))))return false;
+    seen.add(row.id);
+  }
+  return seen.size===data.recorded_visits&&data.open_visits===data.records.filter(r=>!r.departed_at).length&&
+    !(data.status==="closed"&&data.completeness==="reviewed"&&data.open_visits);
+}
+function matchesChange(rpc,args,receipt,current){
+  if(rpc==="wl_close_visit_day")return [receipt,current].every(day=>day.status==="closed"&&day.completeness===args.p_completeness);
+  const row=current.records.find(v=>v.id===receipt?.id);
+  if(!row)return false;
+  if(rpc==="wl_register_visit")return receipt.date===args.p_expected_date&&typeof receipt.duplicate==="boolean"&&row.category===args.p_category;
+  return rpc==="wl_depart_visit"&&row.id===args.p_visit&&typeof receipt.changed==="boolean"&&
+    Number.isFinite(Date.parse(row.departed_at))&&Date.parse(row.departed_at)===Date.parse(receipt.departed_at);
+}
 export default function VisitRegister(){
   const [email,setEmail]=useState(""),[role,setRole]=useState(null),[sites,setSites]=useState([]),[siteId,setSiteId]=useState("");
   const [day,setDay]=useState(null),[data,setData]=useState(null),[error,setError]=useState(""),[note,setNote]=useState("");
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0),[category,setCategory]=useState("visitor");
-  const request=useRef(null);
+  const request=useRef(null),sending=useRef(false);
   const [pendingOnly,setPendingOnly]=useState(false);
   const [showAttendance,setShowAttendance]=useState(false);
   const site=sites.find(s=>s.id===siteId),manager=role==="owner"||role==="admin";
@@ -29,7 +50,7 @@ export default function VisitRegister(){
   }catch{if(!cancelled){setError("Account access could not be loaded.");setLoading(false);}}})();return()=>{cancelled=true;};},[]);
   useEffect(()=>{let cancelled=false;setData(null);if(!siteId||!manager)return;setLoading(true);setError("");
     supabase().rpc("wl_my_visit_day",{p_site:siteId,p_date:day}).then(({data,error})=>{
-      if(cancelled)return;if(error||data?.site_id!==siteId||data?.schema!=="visit-day-v1"||!dateText(data.date)||(day&&data.date!==day)||!Array.isArray(data.records)){setError("This day's register could not be confirmed.");}
+      if(cancelled)return;if(error||!confirmedRegister(data,siteId,day)){setError("This day's register could not be confirmed.");}
       else setData(data);setLoading(false);
     }).catch(()=>{if(!cancelled){setError("This day's register could not be loaded.");setLoading(false);}});
     return()=>{cancelled=true;};
@@ -37,13 +58,22 @@ export default function VisitRegister(){
   const scope=data?.site_id===siteId&&(!day||data.date===day)?data:null;
   const href=tab=>"/people/?site="+encodeURIComponent(siteId)+"&tab="+tab+((day||scope?.date)?"&date="+encodeURIComponent(day||scope.date):"");
   function selectSite(id){if(busy||id===siteId)return;setLoading(true);setPendingOnly(false);setShowAttendance(false);setCategory("visitor");setSiteId(id);setDay(null);setData(null);setNote("");request.current=null;rememberSite(id,sites.find(s=>s.id===id)?.name||"");history.replaceState(null,"","/people/?site="+encodeURIComponent(id));}
-  function selectDay(d){if(busy||d===day)return;setLoading(true);setPendingOnly(false);setShowAttendance(false);setCategory("visitor");setDay(d);setData(null);setNote("");const q=new URLSearchParams(location.search);if(d)q.set("date",d);else q.delete("date");history.replaceState(null,"","/people/?"+q.toString());}
+  function selectDay(d){if(busy||d===day)return;setLoading(true);setPendingOnly(false);setShowAttendance(false);setCategory(request.current?.date===d?request.current.category:"visitor");setDay(d);setData(null);setNote("");const q=new URLSearchParams(location.search);if(d)q.set("date",d);else q.delete("date");history.replaceState(null,"","/people/?"+q.toString());}
   async function mutate(rpc,args,message,onSuccess){
-    if(busy||!manager||!scope)return;setBusy(true);setError("");setNote("");
-    try{const r=await supabase().rpc(rpc,args);if(r.error){setError("The change was not confirmed. Refresh the register before retrying.");setData(null);}else{onSuccess?.(r.data);setNote(message);setRefresh(n=>n+1);}}
-    catch{setError("The change could not be confirmed. Refresh before retrying.");setData(null);}finally{setBusy(false);}
+    if(busy||sending.current||!manager||!scope||args.p_site!==siteId)return;
+    sending.current=true;setBusy(true);setError("");setNote("");
+    try{
+      const r=await supabase().rpc(rpc,args);
+      if(r.error||!r.data||(rpc==="wl_close_visit_day"&&!confirmedRegister(r.data,siteId,scope.date)))throw Error();
+      const check=await supabase().rpc("wl_my_visit_day",{p_site:siteId,p_date:scope.date});
+      if(check.error||!confirmedRegister(check.data,siteId,scope.date)||!matchesChange(rpc,args,r.data,check.data))throw Error();
+      setData(check.data);onSuccess?.(r.data);
+      setNote(r.data.duplicate?"This arrival was already recorded. No duplicate was added.":r.data.changed===false?"Departure was already recorded.":message);
+    }catch{
+      setError("The change could not be confirmed. Refresh the register and check the entry before retrying.");setData(null);
+    }finally{sending.current=false;setBusy(false);}
   }
-  function register(e){e.preventDefault();if(!scope?.can_register||!Object.hasOwn(CATEGORIES,category))return;
+  function register(e){e.preventDefault();if(request.current?.date===scope?.date&&request.current.category!==category)return;if(!scope?.can_register||!Object.hasOwn(CATEGORIES,category))return;
     if(!request.current||request.current.site!==siteId||request.current.category!==category||request.current.date!==scope.date)request.current={site:siteId,category,date:scope.date,id:crypto.randomUUID()};
     mutate("wl_register_visit",{p_site:siteId,p_request:request.current.id,p_category:category,p_expected_date:scope.date},"Visit recorded.",()=>{request.current=null;});
   }
@@ -70,8 +100,9 @@ export default function VisitRegister(){
         <a href="#recorded-visits">Recorded visits</a><a href="#register-closing">Daily closing</a>
         <a href={"/reports/?view=yesterday&site="+encodeURIComponent(siteId)+"&date="+encodeURIComponent(scope.date)}>Report for {scope.date}</a></nav>
       <Section title="Register a visit" note="No face photos, names, contact details or identity documents are collected here.">
-        {scope.can_register?<form className="ow-form" onSubmit={register}><label className="ow-field">Visit category<select disabled={busy} value={category} onChange={e=>setCategory(e.target.value)}>{Object.entries(CATEGORIES).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><div><button type="submit" className="ow-btn" disabled={busy}>Record arrival</button></div></form>:<p className="ow-muted">Arrivals can only be recorded for the current unclosed register.</p>}
+        {scope.can_register?<form className="ow-form" onSubmit={register}><label className="ow-field">Visit category<select disabled={busy||Boolean(request.current?.site===siteId&&request.current.date===scope.date)} value={category} onChange={e=>setCategory(e.target.value)}>{Object.entries(CATEGORIES).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><div><button type="submit" className="ow-btn" disabled={busy}>{request.current?.site===siteId&&request.current.date===scope.date&&request.current.category===category?"Retry same arrival":"Record arrival"}</button></div></form>:<p className="ow-muted">Arrivals can only be recorded for the current unclosed register.</p>}
       </Section>
+      {!busy&&request.current?.site===siteId&&request.current.date===scope.date&&<Notice>Previous arrival unconfirmed. Check the register first. Retry the same category to reuse its reference, or start a different arrival after checking. <button type="button" className="ow-btn quiet small" onClick={()=>{request.current=null;setNote("Ready for a new arrival.");setRefresh(n=>n+1)}}>Start a new arrival</button></Notice>}
       <Section id="recorded-visits" title="Recorded visits" count={scope.records.length} note="Departure times must be recorded by an authorized operator. Missing departures remain unconfirmed.">
         {scope.records.length>0&&<button type="button" className="ow-btn quiet" aria-pressed={pendingOnly} onClick={()=>setPendingOnly(v=>!v)}>{pendingOnly?"Show all visits":"Show missing departures"}</button>}
         {scope.records.length?pendingOnly&&!scope.records.some(r=>!r.departed_at)?<p role="status">Every listed visit has a departure.</p>:<div className="ow-scroll-x ow-register"><table className="ow-table"><thead><tr><th>Visit reference</th><th>Category</th><th>Recorded arrival</th><th>Recorded departure</th><th>Action</th></tr></thead><tbody>{scope.records.filter(r=>!pendingOnly||!r.departed_at).map(r=><tr key={r.id}><td data-label="Visit reference">{r.id}</td><td data-label="Category">{CATEGORIES[r.category]||"Other visit"}</td><td data-label="Recorded arrival">{siteDateTime(r.arrived_at,scope.timezone)}</td><td data-label="Recorded departure">{r.departed_at?siteDateTime(r.departed_at,scope.timezone):"Not recorded"}</td><td data-label="Action">{!r.departed_at&&scope.status!=="closed"&&<button className="ow-btn quiet small" disabled={busy} onClick={()=>mutate("wl_depart_visit",{p_site:siteId,p_visit:r.id},"Departure recorded.")}>Record departure</button>}</td></tr>)}</tbody></table></div>:<Empty title="No visit records for this date.">This does not establish that nobody visited.</Empty>}

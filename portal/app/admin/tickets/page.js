@@ -17,8 +17,8 @@ function actions(t,user,role,platformRole){
  if(t.state==="assigned"&&mine)a.push("acknowledge");
  if(t.state==="acknowledged"&&mine)a.push("start");
  if(t.state==="in_progress"&&mine)a.push("submit");
- if(sup&&t.state==="resolution_submitted"&&t.submitted_by!==user)a.push("verify","reject");
- if(sup&&t.state==="verified"&&t.verified_by===user)a.push("close");
+ if(sup&&t.state==="resolution_submitted"&&t.submitted_by&&t.submitted_by!==user)a.push("verify","reject");
+ if(sup&&t.state==="verified"&&t.verified_by===user&&t.submitted_by&&t.submitted_by!==user)a.push("close");
  if(sup&&t.state==="closed")a.push("reopen");
  if(platformRole==="platform_owner"&&active.includes(t.state))a.push("cancel");
  return a;
@@ -37,7 +37,7 @@ export default function TicketOperations(){
    window.history.replaceState(window.history.state,"","/admin/tickets/?"+q);
  }
  function safe(r){return Promise.resolve(r).catch(()=>({error:true}))}
- async function load(id,requestedTicket=null){
+ async function load(id,requestedTicket=null,receipt=null){
   const n=++seq.current;hs.current++;
   setIssue("");setRules(false);setEventId("");setEventNote("");setCustomerSummary("");setPublishReason("");setManualKind("service_fault");setManualSeverity("attention");setStaffRole("operator");
   setAck("15");setResolution("120");setPolicyAck("15");setPolicyResolution("120");
@@ -47,7 +47,14 @@ export default function TicketOperations(){
   const d=r.data;
   if(r.error||!["platform","supervisor","operator"].includes(d?.role)||!Array.isArray(d.tickets)||d.tickets.some(t=>!t?.id||t.site_id!==id)||!["staff","candidates","assignees"].every(k=>Array.isArray(d[k]))){
     setError("Tickets could not be verified for this site. Refresh to try again.");setLoading(false);return false
-  }else {setData(d);if(requestedTicket){const match=(r.data?.tickets||[]).find(t=>ticketMatchesId(t.id,requestedTicket));if(match)choose(match);else {const detail=await safe(supabase().rpc("wl_ticket_link_detail",{p_site:id,p_ticket:requestedTicket}));if(n!==seq.current)return;if(detail.error||!detail.data||detail.data.site_id!==id||!ticketMatchesId(detail.data.id,requestedTicket))setNotice("Requested ticket is not available to this account.");else setLinkedDetail(detail.data);}}}if(a.error||!Array.isArray(a.data))setAlertError("Internal alerts are unavailable.");else setAlerts(a.data||[]);if(!p.error&&Array.isArray(p.data)){setRules(true);setPolicies(p.data||[]);const current=(p.data||[]).find(x=>x.severity==="attention");if(current){setPolicyAck(String(current.ack_minutes));setPolicyResolution(String(current.resolution_minutes));setAck(String(current.ack_minutes));setResolution(String(current.resolution_minutes));}setPolicySeverity("attention");}else setError("Site SLA policy is unavailable.");setLoading(false);return true;
+  }else {
+    if(receipt){
+      const latest=d.tickets.find(t=>String(t.id)===String(receipt.id));
+      if(!latest||latest.state!==receipt.state||latest.revision!==receipt.revision||latest.assignee!==receipt.assignee){
+        setError("The ticket changed or left this queue. Refresh and check its history before repeating the action.");setLoading(false);return false;
+      }
+    }
+    setData(d);if(requestedTicket){const match=(r.data?.tickets||[]).find(t=>ticketMatchesId(t.id,requestedTicket));if(match)choose(match);else {const detail=await safe(supabase().rpc("wl_ticket_link_detail",{p_site:id,p_ticket:requestedTicket}));if(n!==seq.current)return;if(detail.error||!detail.data||detail.data.site_id!==id||!ticketMatchesId(detail.data.id,requestedTicket))setNotice("Requested ticket is not available to this account.");else setLinkedDetail(detail.data);}}}if(a.error||!Array.isArray(a.data))setAlertError("Internal alerts are unavailable.");else setAlerts(a.data||[]);if(!p.error&&Array.isArray(p.data)){setRules(true);setPolicies(p.data||[]);const current=(p.data||[]).find(x=>x.severity==="attention");if(current){setPolicyAck(String(current.ack_minutes));setPolicyResolution(String(current.resolution_minutes));setAck(String(current.ack_minutes));setResolution(String(current.resolution_minutes));}setPolicySeverity("attention");}else setError("Site SLA policy is unavailable.");setLoading(false);return true;
  }
  useEffect(()=>{let cancelled=false;(async()=>{
   const sb=supabase(),{data:{session}}=await sb.auth.getSession();
@@ -73,15 +80,20 @@ export default function TicketOperations(){
  async function write(name,args){
   if(busy)return;
   setBusy(true);setError("");setNotice("");
-  try{const r=await supabase().rpc(name,args);if(r.error){setError(r.error.code==="40001"?"Ticket changed. Refresh and try again.":say(r.error));return;}if(r.data===false){setError("No change was saved. The reference may already exist.");return;}
+  try{const r=await supabase().rpc(name,args);if(r.error){if(r.error.code==="40001"){setAction("");setReason("");setData(null)}setError(r.error.code==="40001"?"Ticket changed. Refresh and try again.":say(r.error));return;}if(r.data===false){setError("No change was saved. The reference may already exist.");return;}
    const returnsTicket=["wl_platform_ticket_transition","wl_ticket_publish_resolution","wl_platform_ticket_create","wl_ticket_create_manual"].includes(name);
    const row=r.data;
    if(returnsTicket&&(!row?.id||row.site_id!==site||(args.p_ticket&&String(row.id)!==args.p_ticket)||(args.p_incident&&String(row.source_incident_id)!==String(args.p_incident))||(args.p_revision!=null&&Number(row.revision)!==Number(args.p_revision)+1))||name==="wl_ticket_evidence_add"&&row!==true)throw Error();
+   if(name==="wl_platform_ticket_transition"){
+     const target={assign:"assigned",acknowledge:"acknowledged",start:"in_progress",submit:"resolution_submitted",verify:"verified",reject:"in_progress",close:"closed",reopen:"reopened",defer:"deferred",escalate:"escalated",cancel:"cancelled"}[args.p_action];
+     if(!target||row.state!==target||(args.p_action==="assign"&&row.assignee!==args.p_assignee)||
+       (args.p_action==="submit"&&row.submitted_by!==identity)||(args.p_action==="verify"&&row.verified_by!==identity))throw Error();
+   }
    const next=returnsTicket?row.id:args.p_ticket;
    address(site,next);setFilter("all");
-   if(await load(site,next?String(next):null))setNotice(returnsTicket?"Change saved.":"Request processed. Check the updated details.");
+   if(await load(site,next?String(next):null,returnsTicket?row:null))setNotice(returnsTicket?"Change saved.":"Request processed. Check the updated details.");
    else setNotice("Refresh and check history before repeating this action.");
-  }catch{setError("Change could not be confirmed. Refresh and check history before retrying.")}finally{setBusy(false);}
+  }catch{setData(null);setError("Change could not be confirmed. Refresh and check history before retrying.")}finally{setBusy(false);}
  }
  async function readAlert(id){
   if(busy)return;setBusy(true);setAlertError("");
