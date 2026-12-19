@@ -64,6 +64,13 @@ export default function RecorderBoard({site=null}){
     {rows.map(s=><section key={s.site_id} style={{borderTop:"1px solid currentColor",paddingBlock:10}}>
       <h3>{s.customer} / {s.site}</h3>
       <p>{s.shown.length} of {s.recorders.length} recorders shown · {s.open} unresolved alerts · {s.unassigned} cameras without an active recorder link</p>
+      {s.open>0&&(site?<a className="ow-btn quiet small" href={withSite("/incidents/?queue=unresolved",site)}>View unresolved incidents · 90 days</a>:<details>
+        <summary>Trace unresolved alerts</summary>
+        <p>All open and acknowledged incidents for this site, including older incidents. Customer notifications show open incidents only. Incident evidence stays in the authorized customer workspace.</p>
+        <ul>{s.recorders.filter(r=>r.cameras.some(c=>c.open)).map(r=><li key={r.id}>{r.name} · {r.cameras.reduce((n,c)=>n+c.open,0)} unresolved
+          <ul>{r.cameras.filter(c=>c.open).map(c=><li key={c.id}>Input {c.channel} · {c.name||"Unnamed camera"} · {c.open}</li>)}</ul>
+        </li>)}{unmatched(s)>0&&<li>Outside mapped channels · {unmatched(s)}</li>}</ul>
+      </details>)}
       {unmatched(s)>0&&<p>{unmatched(s)} unresolved alerts outside the mapped channels. Check site alerts before relying on camera totals.</p>}
       <a className="ow-btn quiet small" href={site?withSite("/setup/?step=cameras",site):"/admin/tenants/?"+new URLSearchParams({tenant:s.tenant_id,site:s.site_id,tab:"sites"})}>{site?"Review camera choices":"Open site equipment"}</a>
       {!s.recorders.length&&<p>No configured recorder. Check installation before assuming there are no cameras.</p>}
@@ -74,6 +81,7 @@ export default function RecorderBoard({site=null}){
         {r.shown.map(c=><div key={c.id} style={{display:"flex",justifyContent:"space-between",flexWrap:"wrap",gap:6,paddingBlock:10}}>
           <strong>Channel {c.channel} · {c.name||"Unnamed camera"}</strong>
           <span>{c.monitored?"Monitored":"Not monitored"} · {c.expected==null?"Signal expectation unknown":c.expected?"Signal expected":"Signal not expected"} · {c.open} unresolved alerts</span>
+          {site&&c.open>0&&<a href={withSite("/incidents/?queue=unresolved&camera="+encodeURIComponent(c.id),site)}>Review channel {c.channel} incidents · 90 days</a>}
           <span>{c.excluded?"Image review excluded":retained(c)?"Latest saved image "+stamp(c.capture):"No retained image confirmed"}{gap(c)?" · Check capture":""}</span>
         </div>)}
       </details>)}

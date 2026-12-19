@@ -243,7 +243,7 @@ export default function CustomerNotifications(){
   return <OwnerPage active="Notifications" email={email} siteId={siteId}
     kicker={["Attention",site?.name]}
     title="What needs your attention"
-    actions={<><SiteSelect sites={sites} value={siteId} onChange={choose}/><button type="button" className="ow-btn quiet" onClick={markAll} disabled={busy||!siteId||filter!=="all"||!!pinned||!listReady||!unread.length}>Mark all read</button></>}
+    actions={<><SiteSelect sites={sites} value={siteId} onChange={choose}/>{siteId&&listReady&&<a className="ow-btn quiet" href={withSite("/incidents/?queue=unresolved",siteId)}>Open and acknowledged incidents</a>}<button type="button" className="ow-btn quiet" onClick={markAll} disabled={busy||!siteId||filter!=="all"||!!pinned||!listReady||!unread.length}>Mark all read</button></>}
     rail={rail}
     summary={busy||!listReady?null:<Summary items={[{value:String(urgent.length),label:"Urgent"},{value:String(attention.length),label:"Needs attention"}]}/>}>
     {error&&<Notice tone="bad">{error} <button className="ow-btn quiet small" onClick={()=>siteId?load(siteId):location.reload()}>Retry</button></Notice>}
