@@ -105,8 +105,8 @@ function ReviewBlock({review,views,loadView,tz}){
         <h3>{momentTitle(m)}</h3>
         <p>{momentText(m)}</p>
         <div className="ow-row-meta"><span>{m.camera||"Camera"}</span><span>{when(m.started_at,tz)}</span></div>
-        {views[m.id]&&views[m.id]!=="loading"&&views[m.id]!=="none"&&<ZoomImage className={styles.evidenceImg} src={views[m.id]} alt={"Camera view at "+(m.camera||"the site")} caption={m.camera||undefined}/>}
-        {views[m.id]==="none"&&<p className="ow-muted" style={{fontSize:12.5}}>The camera view is no longer available.</p>}
+        {views[m.id]&&views[m.id]!=="loading"&&views[m.id]!=="none"&&<ZoomImage className={styles.evidenceImg} src={views[m.id].src} alt={"Camera view at "+(m.camera||"the site")} caption={(m.camera||"Camera")+" · "+when(views[m.id].at,tz)}/>}
+        {views[m.id]==="none"&&<p className="ow-muted" style={{fontSize:12.5}}>This image or its capture time could not be verified. <button type="button" className="ow-btn quiet small" onClick={()=>loadView(m)}>Retry camera view</button></p>}
       </div>
       <div className="ow-row-act">{m.has_view&&!views[m.id]&&<button type="button" className="ow-btn small quiet" onClick={()=>loadView(m)}>Show camera view</button>}{views[m.id]==="loading"&&<span className="ow-muted" style={{fontSize:12.5}}>Loading…</span>}</div>
     </div>)}</div>}
@@ -153,7 +153,7 @@ export default function CustomerIncidents(){
   function selectIncident(row){
     if(busy)return;
     setMissing(false);setMoment(null);setError("");setNote("");
-    if(row.id!==selected?.id){setViews({});setDetail(null);setReview(null);setSelected(row)}
+    if(row.id!==selected?.id){rowRevision.current++;setViews({});setDetail(null);setReview(null);setSelected(row)}
     const q=new URLSearchParams(location.search);
     q.set("site",siteId);q.set("incident",row.id);q.delete("moment");
     history.replaceState(null,"","/incidents/?"+q.toString());showDetail();
@@ -244,17 +244,21 @@ export default function CustomerIncidents(){
     const r=await supabase().rpc("wl_operations_incident_detail",{p_incident_id:selected.id});
     if(!live)return;
     if(r.error){setError(say(r.error));return}
-    if(r.data?.incident?.site_id!==siteId||String(r.data.incident.id)!==String(selected.id)){setError("Incident details could not be confirmed for this site.");return}
+    if(r.data?.incident?.site_id!==siteId||String(r.data.incident.id)!==String(selected.id)||r.data.incident.camera_id!==selected.camera_id||r.data.incident.status&&r.data.incident.status!==selected.review_status){setError("Incident details could not be confirmed for this site.");return}
     setDetail(r.data);
-  })();return()=>{live=false}},[selected?.id,siteId]);
+  })();return()=>{live=false}},[selected,siteId]);
 
   async function loadView(m){
-    if(!m?.id||views[m.id])return;
+    if(!m?.id||!m.has_view||views[m.id]&&views[m.id]!=="none")return;
     const revision=rowRevision.current;
     setViews(v=>({...v,[m.id]:"loading"}));
-    const r=await supabase().rpc("wl_my_moment_view",{p_moment_id:m.id});
+    const r=await Promise.resolve(supabase().rpc("wl_my_moment_view",{p_moment_id:m.id})).catch(error=>({error}));
     if(revision!==rowRevision.current)return;
-    setViews(v=>({...v,[m.id]:r.data?.image_b64?"data:"+(r.data.content_type||"image/jpeg")+";base64,"+r.data.image_b64:"none"}));
+    const d=r.data,at=Date.parse(d?.captured_at);
+    const valid=!r.error&&String(d?.moment_id)===String(m.id)&&d?.image_b64&&
+      ["image/jpeg","image/png","image/webp"].includes(d.content_type)&&
+      at>=Date.parse(m.started_at)&&at<=Date.parse(m.ended_at||m.started_at);
+    setViews(v=>({...v,[m.id]:valid?{src:"data:"+d.content_type+";base64,"+d.image_b64,at:d.captured_at}:"none"}));
   }
   useEffect(()=>{if(!selected?.id){setReview(null);return}let live=true;(async()=>{
     setReview(null);
@@ -262,10 +266,9 @@ export default function CustomerIncidents(){
     if(!live)return;
     const data=r.error||String(r.data?.incident_id)!==String(selected.id)?null:r.data;
     setReview(data||{unavailable:true});
-    const first=(data?.moments||[]).find(m=>m.has_view);
-    if(first)loadView(first);
+
   })();return()=>{live=false}},[selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(()=>{if(moment?.has_view)loadView(moment)},[moment?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
 
   async function changeDays(value){
     if(!siteId)return;
@@ -306,7 +309,7 @@ export default function CustomerIncidents(){
   const reviewCount=queue.length;
   const urgentCount=useMemo(()=>queue.filter(x=>String(x.severity||"").toLowerCase()==="critical").length,[queue]);
   const canManage=role==="owner"||role==="admin";
-  const actionable=selected&&["candidate","open","acknowledged"].includes(String(selected.review_status||"").toLowerCase());
+  const actionable=detail&&selected&&["candidate","open","acknowledged"].includes(String(selected.review_status||"").toLowerCase());
   const canAcknowledge=selected&&["candidate","open"].includes(String(selected.review_status||"").toLowerCase());
   const periodLabel=reportDay?"report for "+reportDay:days===1?"last 24 hours":"last "+days+" days";
 
@@ -386,7 +389,7 @@ export default function CustomerIncidents(){
 
           <section className={styles.block} aria-label="Supporting evidence">
             <h3>Supporting evidence</h3>
-            <IncidentMedia key={siteId+":"+selected.id} site={siteId} id={selected.id} camera={detail?.incident?.camera_id||selected.camera_id} tz={tz} stills={evidence.stills||[]}/>
+            <IncidentMedia key={siteId+":"+selected.id} site={siteId} id={selected.id} camera={selected.camera_id} tz={tz} stills={evidence.stills||[]}/>
           </section>
 
           {actionable&&<section className={styles.block} aria-label="Management action">

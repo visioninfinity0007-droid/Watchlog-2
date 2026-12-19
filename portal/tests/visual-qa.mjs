@@ -747,6 +747,19 @@ async function installFixture(page, overrides = {}, discovery) {
           if(name==="wl_ai_context"&&discovery.saved)data={...data,cameras:data.cameras.map(c=>discovery.mode==="secondary-choice"?(c.id==="c3"?{...c,monitor:true}:c):c.id==="c1"?{...c,name:"Front door"}:c)};
         }
       }
+      if(req.method()==="POST"&&discovery?.mode==="queue-cycle"){
+        const args=req.postDataJSON();
+        if(name==="wl_operations_incidents_v2"){
+          if(args.p_site_id!==SITE_ID||args.p_days!==90)throw Error("Wrong queue scope");
+          data=[{...evidenceRow,review_status:discovery.outcome||"open"}];
+        }
+        if(name==="wl_operations_incident_detail")data={...incidentFixtures.wl_operations_incident_detail,incident:{...evidenceRow,status:discovery.outcome||"open"}};
+        if(name==="wl_acknowledge_operations_incident"||name==="wl_resolve_operations_incident"){
+          if(args.p_id!==872||name.includes("resolve")!==(discovery.outcome==="acknowledged"))throw Error("Wrong queue action");
+          discovery.outcome=discovery.outcome?"resolved":"acknowledged";
+          data={...evidenceRow,status:discovery.outcome};
+        }
+      }
       if(req.method()==="POST"&&["media-match","media-late"].includes(discovery?.mode)&&name==="wl_incident_media"){
         const args=req.postDataJSON();
         const frame={event_id:"1",at:evidenceRow.started_at,source:"live_after_event",type:"image/png",total:2};
@@ -1137,6 +1150,9 @@ const scenarios = [
   {name:"bad-total",overrides:{wl_my_site_quotes:{site_id:SITE_ID,quotes:[{site_id:SITE_ID,id:"bad-total",camera_ids:["c1"],features:[],base_rate_minor:350,monthly_minor:300,currency:"PKR",state:"offered"}]}},routes:[{slug:"bad-total",path:`/settings/?site=${SITE_ID}`,ready:"Proposals could not be verified.",forbid:["Acknowledge proposal"]}]},
   {name:"scope-repeat",overrides:{},routes:[{slug:"scope-repeat",path:`/analytics/?site=${SITE_ID}&site=${SITE_2_ID}`,ready:"Requested site unavailable",forbid:["Business measurements"]}]},
   {name:"video-play",overrides:incidentFixtures,routes:[{slug:"video-play",path:incidentPath,ready:"Load video"}]},
+  {name:"detail-wrong-camera",overrides:{...incidentFixtures,wl_operations_incident_detail:{incident:{...evidenceRow,camera_id:"different"}}},routes:[{slug:"detail-wrong-camera",path:incidentPath,ready:"Incident details could not be confirmed",forbid:["Management action"]}]},
+  ...["moment-missing-time","moment-wrong-id"].map(slug=>({name:slug,overrides:{...incidentFixtures,wl_my_incident_review:{incident_id:872,moments:[{id:71,has_view:true,started_at:evidenceRow.started_at,ended_at:evidenceRow.ended_at,camera:"Example door",verdict:"real"}]},wl_my_moment_view:{moment_id:slug==="moment-wrong-id"?72:71,image_b64:"YWJj",content_type:"image/jpeg",captured_at:slug==="moment-missing-time"?null:evidenceRow.started_at}},routes:[{slug,path:incidentPath,ready:"Show camera view",expect:["Retry camera view"]}]})),
+  {name:"queue-cycle",overrides:incidentFixtures,routes:[{slug:"queue-cycle",path:incidentPath+"&queue=unresolved",ready:"Acknowledge",expect:["Incident resolved.","No matching unresolved incidents"],forbid:["Management action"]}]},
   {name:"queue-camera",overrides:{...incidentFixtures,wl_operations_incidents_v2:queueRows,wl_my_role:"viewer"},routes:[{slug:"queue-camera",path:queueUrl,ready:"Unresolved incidents",expect:["West door","Acknowledged","Show all recent incidents"],forbid:["Other input","Old incident","Resolve"]}]},
   {name:"queue-empty",overrides:incidentFixtures,routes:[{slug:"queue-empty",path:queueUrl+"&incident=872",ready:"No matching unresolved incidents",forbid:["West door","Supporting evidence"]}]},
   {name:"queue-invalid",overrides:incidentFixtures,routes:[{slug:"queue-invalid",path:queueUrl+"&camera="+queueCamera,ready:"incomplete or ambiguous",forbid:["West door"]}]},
@@ -1500,6 +1516,17 @@ try {
         await page.getByRole("button").filter({hasText:"West door"}).first().waitFor({timeout:6000});
         const url=new URL(await page.getByRole("link",{name:"Return to report"}).evaluate(a=>a.href));
         if(url.searchParams.get("site")!==SITE_ID||url.searchParams.get("date")!=="2026-10-01"||url.pathname!=="/reports/")throw Error("Report scope lost");
+      }
+      if(["moment-missing-time","moment-wrong-id"].includes(route.slug)){
+        await page.getByRole("button",{name:"Show camera view"}).click({timeout:5000});
+        await page.getByRole("button",{name:"Retry camera view"}).waitFor({timeout:5000});
+        if(await page.locator('img[alt^="Camera view at"]').count())throw Error("Unverified review image");
+      }
+      if(route.slug==="queue-cycle"){
+        await page.getByRole("button",{name:"Acknowledge",exact:true}).click({timeout:5000});
+        await page.getByText("Incident acknowledged.",{exact:false}).waitFor({timeout:5000});
+        await page.getByRole("button",{name:"Resolve",exact:true}).click({timeout:5000});
+        await page.getByText("Incident resolved.",{exact:false}).waitFor({timeout:5000});
       }
       if(route.slug==="media-gap"){
         await page.locator("summary").filter({hasText:"Intervals without ready footage"}).click({timeout:5000});
