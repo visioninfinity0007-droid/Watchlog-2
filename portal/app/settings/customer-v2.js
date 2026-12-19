@@ -18,14 +18,17 @@ export default function CustomerSettingsV2(){
     kicker={["Account",s.current?.name]}
     title="Account and sites"
     actions={<a className="ow-btn quiet" href={billingHref}>Billing & account</a>}>
+    {s.error&&!s.siteId&&s.sitesLoaded&&<Notice>Missing a site? Check your account and access with the owner. Use the original site ID and last known report date when requesting help. Creating another site will not restore the previous history.</Notice>}
     {s.error&&<Notice tone="bad">{s.error} <button className="ow-btn quiet small" type="button" onClick={()=>location.reload()}>Retry account</button></Notice>}
+    {s.removed&&<Notice tone="ok"><span role="status">Site removed · {s.removed.name} · {s.removed.id}. The site list was rechecked. Confirm device disconnection and billing separately. Choose a remaining site to continue.</span></Notice>}
+    {s.reviewRequired&&<Notice><span>Do not repeat removal while the outcome is uncertain. Check the original site ID with support before creating a replacement.</span> <button type="button" className="ow-btn quiet" onClick={()=>location.reload()}>Reload site list</button></Notice>}
     {loading?<Loading label="Loading account and sites"/>:!s.sitesLoaded?null:<>
       <Section first title="Sites" count={s.sites.length||null} note="Choose a site to manage its settings. Guided Setup connects a new site's cameras.">
-        <AddSite role={s.role} sites={s.sites}/>
+        {!s.reviewRequired&&!s.removing&&<AddSite role={s.role} sites={s.sites}/>}
         <SiteList key={s.siteId} settings={s}/>
       </Section>
 
-      <BusinessCalendar key={s.siteId} siteId={s.siteId}/>
+      {s.siteId&&<BusinessCalendar key={s.siteId} siteId={s.siteId}/>}
       {s.siteId&&["owner","admin"].includes(s.role)&&<SiteQuotes key={"quotes:"+s.siteId} siteId={s.siteId} siteName={s.current?.name} role={s.role}/>}
       {s.siteId&&["owner","admin"].includes(s.role)&&<PosSource key={"pos:"+s.siteId} siteId={s.siteId} role={s.role}/>}
       {s.sitesLoaded&&s.current?.id===s.siteId&&s.siteId&&["owner","admin"].includes(s.role)&&<AssociationPilot key={"association:"+s.siteId+":"+s.role} siteId={s.siteId} role={s.role}/>}

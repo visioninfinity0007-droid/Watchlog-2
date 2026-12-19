@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useState} from "react";
+import SiteRecovery from "../site-recovery";
 import {setupPill} from "../shell";
 import {withSite} from "../site-context";
 import {Section,Row,Status,Empty,Notice} from "../owner/ui";
@@ -11,14 +12,14 @@ function setupTone(cls){return cls==="s-ok"?"ok":cls==="s-warn"?"warn":cls==="s-
 export default function SiteList({settings}){
   const[target,setTarget]=useState(null);
   const[confirmName,setConfirmName]=useState("");
-  const[result,setResult]=useState("");
+
 
   useEffect(()=>{setTarget(null);setConfirmName("")},[settings.siteId,settings.current?.name,settings.role]);
   async function remove(){
     if(!target||target.id!==settings.siteId||confirmName!==target.name)return;
     const out=await settings.removeSite(target);
     if(!out){setConfirmName("");setTarget(null);return}
-    setResult(`${target.name} was removed from WatchLog. Check the remaining sites and confirm the old installation is disconnected.`);
+
     setTarget(null);setConfirmName("");
   }
 
@@ -39,10 +40,10 @@ export default function SiteList({settings}){
         </article>
       })}
     </div>
-    {settings.reviewRequired&&<button type="button" className="ow-btn quiet" onClick={()=>location.reload()}>Reload site list</button>}
+
     {!settings.sites.length&&(settings.sitesLoaded?<Empty title="No sites yet.">Add your first site above.</Empty>:<p className="ow-muted">Loading your sites…</p>)}
 
-    {result&&<div style={{marginTop:12}}><Notice tone="ok"><span><b>Site removed.</b> {result}</span></Notice></div>}
+
 
     {current&&<>
       <Section title={current.name+" settings"} note="Settings below apply to this site only.">
@@ -75,6 +76,9 @@ export default function SiteList({settings}){
         {settings.privacyNote&&<div style={{marginTop:10}}><Notice>{settings.privacyNote}</Notice></div>}
       </Section>
 
+      <Section title="Keep this site and its history">
+        <SiteRecovery key={current.id} site={current}/>
+      </Section>
       <Section title="What do you want to change?">
         <p style={{overflowWrap:"anywhere"}}><strong>{current.name}</strong> · {current.timezone||"Time zone unconfirmed"} · Site ID {current.id}</p>
         <div className="ow-rows">
@@ -86,12 +90,13 @@ export default function SiteList({settings}){
       {settings.canManage&&settings.sitesLoaded&&!settings.reviewRequired&&<Section title="Permanently remove this site">
         <div className="ow-rows">
           <Row tone="neutral" title={"Remove "+current.name} body="Disconnect WatchLog from this location and remove its cameras, monitoring history, reports, incidents and site chats from this account."
-            action={target?null:<button type="button" className="ow-btn danger small" onClick={()=>{setTarget(current);setConfirmName("");setResult("")}}>Review permanent removal</button>}/>
+            action={target?null:<button type="button" className="ow-btn danger small" onClick={()=>{setTarget(current);setConfirmName("")}}>Review permanent removal</button>}/>
         </div>
         {target?.id===current.id&&target.name===current.name&&<div className={styles.confirm} role="group" aria-label="Remove site">
           <Notice tone="bad"><span><b>Remove {target.name}?</b> This permanently removes the site from WatchLog and disconnects the existing WatchLog site connection. It will no longer be able to connect to this account.</span></Notice>
           <p>This can also remove unused connection codes, visit records, goals, scheduled work, service proposals and site-level authorizations. Check retention requirements, billing and any outstanding work before continuing. For a temporary outage or replacement computer, cancel and use Setup &amp; Support.</p>
           <p style={{overflowWrap:"anywhere"}}>Site ID {target.id} · {target.timezone||"Time zone unconfirmed"}. There is no undo in Settings. Removing this site does not confirm cancellation of billing.</p>
+          <p><b>Saved reports and incident history can be deleted with this site.</b> If you need these records, cancel and review archive options first.</p>
           <a href={withSite("/reports/",target.id)}>Check saved reports before deciding</a>
           <label className="ow-field">Type {target.name} to confirm
             <input autoComplete="off" disabled={settings.removing} value={confirmName} onChange={e=>setConfirmName(e.target.value)}/>

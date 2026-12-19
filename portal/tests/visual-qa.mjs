@@ -661,6 +661,31 @@ async function installFixture(page, overrides = {}, discovery) {
       }
       let data = Object.prototype.hasOwnProperty.call(fixture, name) ? fixture[name] : null;
       if(discovery&&req.method()==="POST"){
+        if(discovery.mode.startsWith("remove-case-")){
+          if(name==="wl_my_role"){
+            discovery.roleReads=(discovery.roleReads||0)+1;
+            if(discovery.mode==="remove-case-role"&&discovery.roleReads>1)data="viewer";
+          }
+          if(name==="wl_sites"){
+            discovery.inventoryReads=(discovery.inventoryReads||0)+1;
+            if(discovery.mode==="remove-case-stale"&&discovery.inventoryReads>1)data=[{...sites[0],cameras:8},sites[1]];
+            if(discovery.removed&&discovery.mode==="remove-case-success")data=[sites[1]];
+          }
+          if(name==="wl_remove_site"){
+            const args=req.postDataJSON();
+            if(args.p_site_id!==SITE_ID||args.p_confirm_name!==sites[0].name||discovery.removed||discovery.roleReads<2||discovery.inventoryReads<2)throw Error("Unsafe removal fixture");
+            discovery.removed=true;
+            data={ok:true,site_id:discovery.mode==="remove-case-receipt"?SITE_2_ID:SITE_ID,site_name:sites[0].name};
+          }
+        }
+        if(discovery.mode.startsWith("access-test-")){
+          if(name==="wl_platform_support_session")discovery.opened=true;
+          if(name==="wl_platform_start_support_mode")throw Error("Unexpected session creation");
+          if(name==="wl_platform_end_support_mode"){
+            if(req.postDataJSON().p_session_id!==71||discovery.ended)throw Error("Invalid exit");
+            discovery.ended=true;data={ok:false,role:"platform_support"};
+          }
+        }
         if(discovery.mode.startsWith("recipient-")){
           if(name==="wl_set_recipient"){
             const args=req.postDataJSON();
@@ -1152,6 +1177,10 @@ for(const delta of [
   {structured_restaurant_metrics:{period:{start_service_date:"2024-02-24",end_service_date:"2024-03-01"}}},
   {period:{...leapWeek.period,start_service_date:"2024-02-24"}}
 ])assert.equal(scopedWindow({...leapWeek,...delta},SITE_ID,7),false);
+const supportSample={id:71,tenant_id:TENANT_ID,role:"platform_support",reason:"Example request",started_at:"2026-10-01T07:58:00Z",expires_at:"2026-10-01T08:14:00Z",
+ customer:{tenant:{id:TENANT_ID,name:"Example customer"},sites,members:[{user_id:"example",email:"hidden@example.test"}]},
+ commercial:{invoices:[],support_notes:[{id:"note",note:"Private example"}]}};
+const focusedSupport="/admin/support/?session=71&tenant="+TENANT_ID+"&site="+SITE_ID;
 const pilotOK={schema:"association-pilot-v1",site_id:SITE_ID,applicable:true,can_edit:true,inventory:[],revision:0,mapping:{},checks:{},activation:"not_performed",status:"not_prepared"};
 const evidenceRow={id:872,site_id:SITE_ID,camera_id:"fixture-cam",camera:"West door",incident_type:"restricted_area_activity",review_status:"open",severity:"critical",lifecycle_state:"report_ready",summary:{footage_status:"not_requested"},started_at:"2026-10-01T06:15:00Z",ended_at:"2026-10-01T06:38:32Z"};
 const incidentFixtures={wl_operations_incidents_v2:[evidenceRow],wl_operations_incident_detail:{incident:evidenceRow,evidence:{stills:[],clips:[]},lifecycle:[]},wl_my_incident_review:{incident_id:872,moments:[]}};
@@ -1225,6 +1254,13 @@ const scenarios = [
   {name:"equipment-board",overrides:opsFixture,routes:[{slug:"equipment-board",path:"/admin/operations/?view=equipment",ready:"2 mapped cameras",expect:["2 unresolved alerts"]}]},
   {name:"equipment-block",overrides:{...opsFixture,wl_platform_me:{role:"platform_support"}},routes:[{slug:"equipment-block",path:"/admin/operations/?view=equipment",ready:"All returned sites",forbid:["Customer equipment","Test office"]}]},
   {name:"library-return",overrides:accountView,routes:[{slug:"library-return",path:`/admin/tenants/?tenant=${TENANT_ID}&site=${SITE_ID}&tab=reports`,ready:"1–30 of 31"}]},
+  ...["success","stale","role","receipt","readback"].map(key=>({name:"remove-case-"+key,overrides:{},routes:[{slug:"remove-case-"+key,path:"/settings/?site="+SITE_ID,ready:"Review permanent removal",expect:[key==="success"?"The site list was rechecked.":key==="receipt"?"Removal could not be confirmed":key==="readback"?"The site still appears":"Nothing was removed."],forbid:["Review permanent removal"]}]})),
+  {name:"settings-duplicate-site",overrides:{},routes:[{slug:"settings-duplicate-site",path:"/settings/?site="+SITE_ID+"&site="+SITE_2_ID,ready:"Choose a site to continue.",forbid:["Review permanent removal","Ask WatchLog privacy"]}]},
+  {name:"archive-review",overrides:{...accountView,wl_platform_tenant:{...accountView.wl_platform_tenant,sites}},routes:[{slug:"archive-review",path:"/admin/tenants/?tenant="+TENANT_ID+"&site="+SITE_ID+"&tab=sites",ready:"Review archive or recovery options"}]},
+  ...["focus","duplicate","tenant","wrong-site","role","nested","exit"].map(key=>({name:"access-test-"+key,overrides:{wl_platform_me:{role:"platform_support"},wl_platform_support_session:key==="nested"?{...supportSample,customer:{...supportSample.customer,sites:[{...sites[0],tenant_id:SITE_2_ID}]}}:key==="role"?{...supportSample,role:"platform_owner"}:supportSample},routes:[{slug:"access-test-"+key,
+    path:key==="duplicate"?focusedSupport+"&site="+SITE_ID:key==="tenant"?focusedSupport.replace(TENANT_ID,SITE_2_ID):key==="wrong-site"?focusedSupport.replace(SITE_ID,"unknown"):focusedSupport,
+    ready:["focus","exit"].includes(key)?"Selected site · Harbour Branch":"Support session unavailable",
+    expect:key==="exit"?["Session closure could not be confirmed"]:[],forbid:["North Warehouse","hidden@example.test","Private example",...(key==="focus"?[]:["Example customer","WATCHLOG SUPPORT MODE"])]}]})),
   {name:"removal-review",overrides:{},routes:[{slug:"removal-review",path:`/settings/?site=${SITE_ID}`,ready:"Review permanent removal"}]},
   {name:"removal-viewer",overrides:{wl_my_role:"viewer"},routes:[{slug:"removal-viewer",path:`/settings/?site=${SITE_ID}`,ready:"Only an account owner or admin can remove a site.",forbid:["Review permanent removal","Review camera selection"]}]},
   {name:"directory-return",overrides:accountView,routes:[{slug:"directory-return",path:"/admin/tenants/",ready:"No matches on this page"}]},
@@ -1792,6 +1828,38 @@ try {
         if(q.get("site")!==SITE_ID||q.get("filter")!=="security")throw Error("Lost alert queue");
       }
       if(["missing-incident","wrong-moment","invalid-alert","ambiguous-alert"].includes(route.slug)&&discovery.followup)throw Error(route.slug+" unexpected followup "+discovery.followup);
+      if(route.slug.startsWith("remove-case-")){
+        const key=route.slug.slice("remove-case-".length);
+        await page.getByRole("button",{name:"Review permanent removal"}).click({timeout:5000});
+        const form=page.getByRole("group",{name:"Remove site",exact:true});
+        await form.getByRole("textbox").fill(sites[0].name);
+        await form.getByRole("button",{name:"Remove site",exact:true}).click({timeout:5000});
+        await page.getByText(key==="success"?"The site list was rechecked.":"Reload site list",{exact:false}).first().waitFor({timeout:5000});
+        if(Boolean(discovery.removed)===["role","stale"].includes(key))throw Error("Removal gate failed");
+        if(key==="success"&&new URL(page.url()).searchParams.has("site"))throw Error("Unrelated site selected after removal");
+      }
+      if(route.slug==="access-test-duplicate"&&discovery.opened)throw Error("Ambiguous session read");
+      if(route.slug==="access-test-focus"){
+        const href=await page.getByRole("link",{name:"Open Customer 360",exact:true}).first().getAttribute("href");
+        const q=new URL(href,page.url()).searchParams;
+        if(q.get("tenant")!==TENANT_ID||q.get("site")!==SITE_ID||q.get("tab")!=="support")throw Error("Support scope lost");
+      }
+      if(route.slug==="access-test-exit"){
+        await page.getByRole("button",{name:"Exit Support Mode"}).click({timeout:5000});
+        await page.getByText("Support session unavailable",{exact:true}).waitFor({timeout:5000});
+      }
+      if(["archive-review","removal-review"].includes(route.slug)){
+        const panel=page.locator("details").filter({has:page.locator("summary").filter({hasText:"Review archive or recovery options"})}).last();
+        await panel.locator("summary").click({timeout:5000});
+        await panel.getByRole("combobox").selectOption("restore");
+        await panel.getByText("Before restoring service",{exact:true}).waitFor({timeout:5000});
+        if(!(await panel.innerText()).includes(SITE_ID))throw Error("Wrong recovery site");
+        if(route.slug==="archive-review"){
+          await page.getByLabel("Selected site for",{exact:false}).selectOption(SITE_2_ID);
+          await panel.locator("summary").click({timeout:5000});
+          if((await panel.getByRole("combobox").inputValue())!=="archive"||(await panel.innerText()).includes(SITE_ID))throw Error("Stale recovery context");
+        }else await panel.locator("summary").click();
+      }
       if(route.slug==="removal-review"){
         const open=page.getByRole("button",{name:"Review permanent removal"});
         const form=page.getByRole("group",{name:"Remove site",exact:true});
