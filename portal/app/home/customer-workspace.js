@@ -164,6 +164,7 @@ export default function CustomerHome(){
   const[analytics,setAnalytics]=useState(null);
   const[restaurantConfig,setRestaurantConfig]=useState(null);
   const[latestReport,setLatestReport]=useState(null);
+  const[reportState,setReportState]=useState("loading");
   const[latestReportDate,setLatestReportDate]=useState("");
   const[reportWindow,setReportWindow]=useState(null);
   const[officePeriod,setOfficePeriod]=useState(null);
@@ -179,7 +180,7 @@ export default function CustomerHome(){
     try{
     setBusy(true);setPartial(false);setError("");setDaily(null);setCtx(null);setItems([]);setAttentionKnown(false);setAnalytics(null);
     const sb=supabase();
-    setRestaurantConfig(null);setLatestReport(null);setLatestReportDate("");setReportWindow(null);setOfficePeriod(null);setSavedComparison(null);
+    setRestaurantConfig(null);setReportState("loading");setLatestReport(null);setLatestReportDate("");setReportWindow(null);setOfficePeriod(null);setSavedComparison(null);
     // 0223: the day summary can take a few seconds to work out; the page shows without waiting for it.
     const dailyLoad=sb.rpc("wl_my_daily_intelligence",{p_site_id:id,p_date:null});
     const results=await Promise.all([
@@ -204,7 +205,7 @@ export default function CustomerHome(){
     if(!current())return;
     const reportDate=!resolved.error&&resolved.data?String(resolved.data):"";
     let displayedDate="";
-    if(resolved.error){setPartial(true)}
+    if(!reportDate){setPartial(true);setReportState("failed")}
     if(reportDate){
       const[snap,windowResult]=await Promise.all([
         sb.rpc("wl_my_report_snapshot",{p_site_id:id,p_date:reportDate}),
@@ -213,14 +214,17 @@ export default function CustomerHome(){
       if(!current())return;
       const verifiedWindow=!windowResult.error&&scopedWindow(windowResult.data,id,7,reportDate)?windowResult.data:null;
       if(snap.error||!verifiedWindow)setPartial(true);
-      if(!snap.error&&scopedReport(snap.data,id,reportDate)){setLatestReport(snap.data);setLatestReportDate(reportDate);displayedDate=reportDate}
+      if(!snap.error&&scopedReport(snap.data,id,reportDate)){setLatestReport(snap.data);setLatestReportDate(reportDate);displayedDate=reportDate;setReportState("current")}
+      else if(snap.error||snap.data!==null){setPartial(true);setReportState("failed")}
       else{
+        setReportState(verifiedWindow?"missing":"failed");
         // The last day's report is compiled the next morning: until then, the most recent saved report.
-        const last=(verifiedWindow?.saved_reports||[]).map(x=>String(x?.service_date||"")).filter(Boolean).sort().pop();
+        const last=(verifiedWindow?.saved_reports||[]).map(x=>String(x?.service_date||"")).filter(d=>d&&d<reportDate).sort().pop();
         if(last){
           const prev=await sb.rpc("wl_my_report_snapshot",{p_site_id:id,p_date:last});
           if(!current())return;
-          if(!prev.error&&scopedReport(prev.data,id,last)){setLatestReport(prev.data);setLatestReportDate(last);displayedDate=last}
+          if(!prev.error&&scopedReport(prev.data,id,last)){setLatestReport(prev.data);setLatestReportDate(last);displayedDate=last;setReportState("older")}
+          else{setPartial(true);setReportState("failed")}
         }
       }
       if(isRestaurant)setReportWindow(verifiedWindow);
@@ -236,7 +240,7 @@ export default function CustomerHome(){
       if(!current())return;
       if(!op.error)setOfficePeriod(op.data||null);
     }
-    }catch{if(current()){setBusy(false);setPartial(true)}}
+    }catch{if(current()){setBusy(false);setPartial(true);setReportState(s=>s==="loading"?"failed":s)}}
   },[]);
 
   useEffect(()=>{let live=true;(async()=>{
@@ -356,7 +360,7 @@ export default function CustomerHome(){
   const describe=item=>{const s=String(item.body||"");return item.kind==="health"&&!/\.\s*$/.test(s)?faultLabel({reason:s.trim().toLowerCase().replace(/\s+/g,"_")}):s};
 
   const readiness=reportReadiness(latestReport,siteId,latestReportDate);
-  const needsSetup=setupNeeded(site,readiness);
+  const needsSetup=reportState!=="loading"&&reportState!=="failed"&&setupNeeded(site,readiness);
   const reportHref=needsSetup?withSite("/setup/",siteId):withSite("/reports/?view=yesterday"+(latestReportDate?"&date="+encodeURIComponent(latestReportDate):""),siteId);
   const brief=savedHomeBrief(latestReport,siteId,latestReportDate,savedComparison);
   const nameless=unnamedCameras(cams);
@@ -406,11 +410,13 @@ export default function CustomerHome(){
 
       {siteId&&<ManagementGoals key={siteId} siteId={siteId}/>}
       <Section title="What changed" note="Only confirmed business observations support comparisons." action={<a href={reportHref}>{needsSetup?"Finish site setup":readiness?"Open saved report":"Check report status"}</a>}>
-        <Row title={needsSetup?"Reporting hasn’t started for this site.":readiness?"Latest saved report · "+reportDayLabel(latestReportDate):"Report status"} body={needsSetup?"Confirm the site connection and monitored cameras.":readiness?readiness.title+" "+readiness.availability:"A saved report has not been confirmed."}/>
-        {!needsSetup&&brief.explanation.map((line,i)=><p key={i}>{line}</p>)}
+        {reportState==="older"&&<p role="status">The latest completed day has no saved report yet. Showing an earlier date.</p>}
+        {reportState==="failed"&&<p role="alert">The latest report could not be verified. <button type="button" className="ow-btn quiet small" onClick={()=>loadSite(siteId,site?.site_type)}>Retry site summary</button></p>}
+        {reportState==="loading"?<p role="status">Checking the latest completed day…</p>:<Row title={needsSetup?"Reporting hasn’t started for this site.":readiness?"Latest saved report · "+reportDayLabel(latestReportDate):"Report status"} body={needsSetup?"Confirm the site connection and monitored cameras.":readiness?readiness.title+" "+readiness.availability :"A saved report has not been confirmed."}/> }
+        {!needsSetup&&reportState!=="loading"&&brief.explanation.map((line,i)=><p key={i}>{line}</p>)}
         {brief.rows.map((r,i)=><Row key={i} title={r.label} body={r.value+" "+r.unit+" ("+r.denominator+" "+r.denominator_unit+")"}/>)}
         {brief.pairs.map((r,i)=><Row key={"pair"+i} title={r.label+" — saved comparison"} body={r.current+" "+r.unit+" on "+brief.date+"; "+r.previous+" "+r.unit+" on "+brief.previousDate+" ("+r.denominator+" "+r.denominator_unit+" each)."}/>)}
-        {!needsSetup&&!brief.pairs.length&&<p>Change versus the preceding operating day is not verified.</p>}
+        {!needsSetup&&reportState!=="loading"&&!brief.pairs.length&&<p>Change versus the preceding operating day is not verified.</p>}
       </Section>
       <RoomOccupancy key={"occupancy:"+siteId} siteId={siteId} profile={profile.key} trim/>
       {management.state==="confirmed"&&<Section title="Management priorities" note="Your confirmed business priorities, not measured goal results." action={<a href={withSite("/business-profile/",siteId)}>View profile</a>}>

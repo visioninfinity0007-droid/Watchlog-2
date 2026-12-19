@@ -74,6 +74,10 @@ export function scopedWindow(w,site,days,requestedEnd){
   if(!inside(w.saved_reports,start,end))return false;
   if(w.previous_saved_reports!=null&&(!inside(w.previous_saved_reports,start-days,start-1)||
     serviceDay(p.previous_start_service_date)!==start-days||serviceDay(p.previous_end_service_date)!==start-1))return false;
+  if(new Set(w.saved_reports.map(r=>r.service_date)).size!==w.saved_reports.length)return false;
   const metrics=w.structured_restaurant_metrics;
+  if(metrics?.period&&(
+    metrics.period.start_service_date!==p.start_service_date||metrics.period.end_service_date!==p.end_service_date))return false;
+  if(metrics?.daily!=null&&(!inside(metrics.daily,start,end)||new Set(metrics.daily.map(r=>r.service_date)).size!==metrics.daily.length))return false;
   return (metrics?.days==null||metrics.days===days)&&(metrics?.site_id==null||metrics.site_id===site);
 }

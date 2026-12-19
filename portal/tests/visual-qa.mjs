@@ -3,7 +3,7 @@ import { chromium } from "@playwright/test";
 import fs from "node:fs/promises";
 import path from "node:path";
 import assert from "node:assert/strict";
-import {scopedWindow} from "../app/reports/report-readiness.mjs";
+import {scopedWindow,savedDayStatus} from "../app/reports/report-readiness.mjs";
 
 const BASE = process.env.VISUAL_QA_BASE || "http://127.0.0.1:3100";
 const SUPABASE = "https://visual-qa.supabase.co";
@@ -783,7 +783,7 @@ async function installFixture(page, overrides = {}, discovery) {
             [{id:"older",site_id:discovery.pages===1?SITE_2_ID:SITE_ID,report_date:"2026-08-31",revision:3}]};
         }else if(args.p_kind==="report"){
           discovery.opens=(discovery.opens||0)+1;
-          data={id:args.p_record_id,site_id:SITE_ID,date:"2026-08-31",revision:discovery.opens===1?2:3,summary:discovery.opens===1?"Unverified revision":"Confirmed report"};
+          data={id:args.p_record_id,site_id:SITE_ID,date:"2026-08-31",revision:discovery.opens===1?2:3,business_evidence:{has_measurements:true},summary:discovery.opens===1?"Unverified revision":"Confirmed report"};
         }
       }
       if(discovery?.mode==="conversation-scope"&&name==="wl_platform_site_history"&&req.method()==="POST"){
@@ -794,6 +794,11 @@ async function installFixture(page, overrides = {}, discovery) {
       if(discovery?.mode?.startsWith("invite-")&&["wl_accept_invite","wl_bootstrap_tenant","wl_bootstrap_tenant_with_crm"].includes(name))discovery.unscoped=true;
       if(discovery?.mode==="people-viewer"&&/^wl_my_(people|face|attendance|headcount)/.test(name))discovery.unscoped=true;
       if(discovery?.mode==="plan-viewer"&&["wl_customer_documents","wl_billing_overview"].includes(name))discovery.unscoped=true;
+      if(req.method()==="POST"&&discovery?.mode==="home-scope-retry"&&name==="wl_my_report_snapshot"){
+        if(req.postDataJSON().p_date!==dayKey)throw Error("Unrequested report fallback");
+        discovery.homeReads=(discovery.homeReads||0)+1;
+        data=discovery.homeReads===1?{...gapSnapshot,site_id:SITE_2_ID}:gapSnapshot;
+      }
       if(req.method()==="POST"&&discovery?.mode?.startsWith("saved-day-")&&name==="wl_my_report_snapshot"){
         const args=req.postDataJSON();
         if(args.p_site_id!==SITE_ID||args.p_date!==dayKey)throw Error("Saved day changed scope");
@@ -1109,6 +1114,16 @@ const zeroMeasure={key:"queue",label:"Observed queue",unit:"people",value:0,deno
 const revisedReport={...gapSnapshot,revision:3,payload:{...gapSnapshot.payload,
   review_completeness:{...gapSnapshot.payload.review_completeness,saved_hours:2,complete_quarter_hours:1},
   business_measurements:{...gapSnapshot.payload.business_measurements,measurements:[zeroMeasure]}}};
+assert.equal(savedDayStatus(gapSnapshot,SITE_ID,dayKey),"empty");
+assert.equal(savedDayStatus(revisedReport,SITE_ID,dayKey),"partial");
+assert.equal(savedDayStatus(revisedReport,SITE_2_ID,dayKey),"unknown");
+const fullDay={...revisedReport.payload.review_completeness,status:"reviewed",saved_hours:11,qualified_hours:11,complete_quarter_hours:44};
+const classify=delta=>savedDayStatus({...revisedReport,payload:{...revisedReport.payload,review_completeness:{...fullDay,...delta}}},SITE_ID,dayKey);
+assert.equal(classify({}),"reviewed");
+assert.equal(classify({qualified_hours:12}),"unknown");
+assert.equal(classify({complete_quarter_hours:43}),"partial");
+assert.equal(classify({source_basis:"saved_interval_hours",source_available:false}),"partial");
+assert.equal(classify({status:"not_eligible"}),"ineligible");
 const periodFixture={schema:"saved-report-period-v1",site_id:SITE_ID,end_date:dayKey,days_requested:7,saved_days:2,qualified_days:1,completed_scheduled_days:5,
   days:Array.from({length:7},(_,i)=>({date:"2026-09-"+(30-i),calendar_state:"scheduled",report_id:i<2?"daily"+i:null,revision:i<2?3:null,status:i===0?"provisional":i===1?"unqualified":"missing",measurements:i===0?[zeroMeasure]:[]}))};
 const setupSteps=["map_cameras","recommendation","approval"].map(key=>({key,done:true}));
@@ -1131,6 +1146,10 @@ for(const delta of [
   {previous_saved_reports:[{service_date:"2024-02-25"}]},
   {previous_saved_reports:[{service_date:"2024-02-24",site_id:SITE_2_ID}]},
   {structured_restaurant_metrics:{days:7,site_id:SITE_2_ID}},
+  {saved_reports:[...leapWeek.saved_reports,...leapWeek.saved_reports]},
+  {structured_restaurant_metrics:{daily:[{service_date:"2024-03-03"}]}},
+  {structured_restaurant_metrics:{daily:[{service_date:"2024-03-01",site_id:SITE_2_ID}]}},
+  {structured_restaurant_metrics:{period:{start_service_date:"2024-02-24",end_service_date:"2024-03-01"}}},
   {period:{...leapWeek.period,start_service_date:"2024-02-24"}}
 ])assert.equal(scopedWindow({...leapWeek,...delta},SITE_ID,7),false);
 const pilotOK={schema:"association-pilot-v1",site_id:SITE_ID,applicable:true,can_edit:true,inventory:[],revision:0,mapping:{},checks:{},activation:"not_performed",status:"not_prepared"};
@@ -1191,6 +1210,7 @@ const scenarios = [
   {name:"pilot-role",overrides:{wl_my_role:"viewer",wl_my_association_pilot:pilotOK},routes:[{slug:"pilot-role",path:`/settings/?site=${SITE_ID}`,ready:"Only an account owner or admin can remove a site.",forbid:["Site Association pilot"]}]},
   {name:"media-late",overrides:incidentFixtures,routes:[{slug:"media-late",path:incidentPath,ready:"Saved after trigger",forbid:["No eligible saved image","Review ready"]}]},
   ...["saved-day-site","saved-day-date","saved-day-stale","saved-day-id","saved-day-missing"].map(slug=>({name:slug,overrides:{},routes:[{slug,path:reportPath,ready:"Check for updates",expect:["Showing saved revision 3","Limited business results","0 people","2 observations"],forbid:["No operating observations were saved.","All expected operating periods are represented"]}]})),
+  {name:"home-scope-retry",overrides:{wl_my_report_window:{site_id:SITE_ID,days:7,period:{start_service_date:"2026-09-24",end_service_date:dayKey},saved_reports:[{service_date:"2026-09-29"}]}},routes:[{slug:"home-scope-retry",path:"/home/?site="+SITE_ID,ready:"Retry site summary",expect:["Latest saved report ·","Business results unavailable for"],forbid:["Showing an earlier date"]}]},
   {name:"saved-scope",overrides:{wl_my_report_snapshot:{...revisedReport,payload:{...revisedReport.payload,review_completeness:{...revisedReport.payload.review_completeness,site_id:SITE_2_ID}}}},routes:[{slug:"saved-scope",path:reportPath,ready:"The saved report date could not be verified.",forbid:["Observed queue"]}]},
   {name:"period-retry",overrides:restaurantOverrides,routes:[{slug:"period-retry",path:"/reports/?site="+SITE_ID+"&view=week",ready:"Compare saved reports",expect:["1 provisional","5 missing","No saved report for this date."],forbid:["0 people"]}]},
   {name:"report-link",overrides:{wl_my_report_snapshot:{...gapSnapshot,payload:{...gapSnapshot.payload,incidents:[
@@ -1529,6 +1549,16 @@ try {
         await page.getByText("Review permanent removal",{exact:true}).waitFor({timeout:8000});
         if(new URL(page.url()).searchParams.get("site")!==SITE_2_ID||await page.getByText("Site Association pilot",{exact:true}).count())throw Error("Pilot scope leaked on browser Back");
       }
+      if(route.slug==="home-scope-retry"){
+        if(discovery.homeReads!==1||await page.getByText("Open saved report",{exact:true}).count())throw Error("Unverified report offered");
+        await page.getByRole("button",{name:"Retry site summary",exact:true}).click({timeout:5000});
+        await page.getByText("Latest saved report ·",{exact:false}).first().waitFor({timeout:6000});
+        if(discovery.homeReads!==2)throw Error("Report recovery changed scope");
+      }
+      if(route.slug==="month-scope"){
+        const link=new URL(await page.getByRole("link",{name:"Check report status",exact:true}).getAttribute("href"),page.url());
+        if(link.searchParams.get("site")!==SITE_ID||link.searchParams.get("view")!=="monthly")throw Error("Monthly report route lost scope");
+      }
       if(route.slug.startsWith("saved-day-")){
         const check=page.getByRole("button",{name:"Check for updates",exact:true});
         await check.click({timeout:5000});
@@ -1675,6 +1705,7 @@ try {
         if(await page.getByText("Unverified revision").count())throw Error("Wrong revision visible");
         await button("Retry").click();
         await page.getByText("Daily report · 2026-08-31").waitFor({timeout:5000});
+        await page.getByText("Full-day observation coverage is unconfirmed here.",{exact:false}).waitFor({timeout:5000});
         await button("← Report library").click();
         await page.getByText("31–31 of 31").waitFor({timeout:5000});
         if(new URL(page.url()).searchParams.has("report")||discovery.pages!==3)throw Error("Report return lost page");
