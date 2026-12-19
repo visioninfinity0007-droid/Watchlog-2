@@ -26,9 +26,26 @@ async function read(fn,args){
 function Footage({clip,tz}){
  const [player,setPlayer]=useState(null),[busy,setBusy]=useState(false),[failed,setFailed]=useState(false);
  const [token]=useState(()=>({live:true}));
- useEffect(()=>{token.live=true;return()=>{token.live=false;if(token.url)URL.revokeObjectURL(token.url)}},[token]);
+ const [expired,expire]=useState(false),[unsupported,unsupportedVideo]=useState(false);
+ const until=Date.parse(clip.expires_at);
+ useEffect(()=>{
+   token.live=true;
+   let timer;
+   function dispose(){
+     token.live=false;
+     if(token.url){URL.revokeObjectURL(token.url);token.url=null}
+   }
+   function check(){
+     if(clip.status!=="ready")return;
+     const remaining=until-Date.now();
+     if(!(remaining>0)){dispose();expire(true);setPlayer(null);return}
+     timer=setTimeout(check,Math.min(2147483647,remaining));
+   }
+   check();
+   return()=>{clearTimeout(timer);dispose()};
+ },[token,until,clip.status]);
  async function prepare(){
-   if(busy)return;
+   if(busy||!(until>Date.now()))return;
    setBusy(true);setFailed(false);
    try{
      if(!Number.isSafeInteger(clip.chunks)||clip.chunks<1||clip.chunks>4096||!clip.bytes||!clip.sha256)throw Error();
@@ -41,15 +58,16 @@ function Footage({clip,tz}){
      }
      const blob=new Blob(parts,{type:clip.content_type||"application/octet-stream"});
      if(blob.size!==Number(clip.bytes)||await digestHex(blob)!==clip.sha256)throw Error();
-     if(!token.live)return;
+     if(!token.live||until<=Date.now())return;
      token.url=URL.createObjectURL(blob);setPlayer(token.url);
    }catch{if(token.live)setFailed(true)}finally{if(token.live)setBusy(false)}
  }
  const playable=["video/mp4","video/webm","video/ogg"].includes(clip.content_type);
  return <div style={{paddingBlock:12}}>
    <strong>Recorder footage</strong> · {time(clip.start_at,tz)} – {time(clip.end_at,tz)}
-   {clip.status!=="ready"?<p>{{expired:"The temporary copy expired.",failed:"The recorder could not supply this segment.",unsupported:"Footage is unsupported on this recorder.",pending:"Requested. Check again shortly.",processing:"Retrieving this segment."}[clip.status]||"Footage unavailable."} Check the saved recordings with the site administrator.</p>:player?<div>
-     {playable&&<video controls playsInline preload="metadata" style={{maxWidth:"100%"}} src={player}/>}
+   {expired?<p>The temporary copy expired or its expiry could not be verified. Refresh evidence to check current availability.</p>:clip.status!=="ready"?<p>{{expired:"The temporary copy expired.",failed:"The recorder could not supply this segment.",unsupported:"Footage is unsupported on this recorder.",pending:"Requested. Check again shortly.",processing:"Retrieving this segment."}[clip.status]||"Footage unavailable."} Check the saved recordings with the site administrator.</p>:player?<div>
+     {unsupported&&<p role="alert">This browser cannot play the recording. Download the verified copy and open it in the recorder’s player.</p>}
+     {playable&&!unsupported&&<video onError={()=>unsupportedVideo(true)} controls playsInline preload="metadata" style={{maxWidth:"100%"}} src={player}/>}
      <a className="ow-btn quiet small" href={player} download={"recording-"+clip.request_id+"."+(clip.file_extension||"dav")}>Download verified footage</a>
      <p>For unsupported formats, use the recorder’s player.</p>
    </div>:<div><button type="button" className="ow-btn quiet small" onClick={prepare} disabled={busy}>{busy?"Checking footage…":failed?"Retry footage":playable?"Load video":"Prepare download"}</button>
@@ -112,15 +130,16 @@ export default function IncidentMedia({site,id,camera,tz,stills}){
      }
      if(!active)return;
      if(r?.site_id!==site||String(r.incident_id)!==String(id)||(!r.restricted&&camera&&r.camera_id!==camera)||!Array.isArray(r.frames)||!Array.isArray(r.clips)||
-       r.frames.some(f=>!f.event_id||!sources[f.source]||!Number.isFinite(Date.parse(f.at))||Date.parse(f.at)<Date.parse(r.start_at)||Date.parse(f.at)>Date.parse(r.end_at))||
-       new Set(r.frames.map(f=>f.event_id)).size!==r.frames.length||r.clips.some(c=>!c.request_id)||new Set(r.clips.map(c=>c.request_id)).size!==r.clips.length)throw Error();
+       (!r.restricted&&(!camera||!r.recorder_id||!(Date.parse(r.end_at)>=Date.parse(r.start_at))))||
+       r.frames.some(f=>!f.event_id||!Object.hasOwn(sources,f.source)||!Number.isFinite(Date.parse(f.at))||Date.parse(f.at)<Date.parse(r.start_at)||Date.parse(f.at)>Date.parse(r.end_at))||
+       new Set(r.frames.map(f=>f.event_id)).size!==r.frames.length||r.clips.some(c=>!c.request_id||c.status==="ready"&&(!(Date.parse(c.start_at)<Date.parse(c.end_at))||Date.parse(c.end_at)<Date.parse(r.start_at)||Date.parse(c.start_at)>Date.parse(r.end_at)))||new Set(r.clips.map(c=>c.request_id)).size!==r.clips.length)throw Error();
      set(r);
    }catch{if(active)set({failed:true})}})();
    return()=>{active=false;clearTimeout(timer)};
  },[site,id,camera,attempt]);
  if(!media)return <p role="status">Checking saved evidence…</p>;
  const button=<button type="button" className="ow-btn quiet small" onClick={()=>retry(n=>n+1)}>Refresh evidence</button>;
- if(media.failed)return <p role="alert">Evidence could not be verified for this incident. {button}</p>;
+ if(media.failed)return <p role="alert">Evidence could not be verified for this incident. Check capture times and camera mapping. {button}</p>;
  if(media.restricted)return <p>Camera evidence is restricted or its recorder mapping is unconfirmed. Ask the site owner to check access.</p>;
  const {frames,clips}=media;
  const saved=stills.filter(s=>s.camera_id===media.camera_id&&s.id&&(s.status!=="ready"||
@@ -132,6 +151,7 @@ export default function IncidentMedia({site,id,camera,tz,stills}){
      {frames.length>1&&<nav aria-label="Incident timeline" style={{display:"flex",gap:6,flexWrap:"wrap"}}>
        {frames.map((f,n)=><button type="button" key={f.event_id} aria-pressed={index===n} className={"ow-btn small"+(index===n?"":" quiet")} onClick={()=>choose(n)}>{n===0?"Start":n===frames.length-1?"Last":"+"+Math.round((Date.parse(f.at)-Date.parse(frames[0].at))/1000)+"s"} · {n+1}</button>)}
      </nav>}</>:!saved.length&&<p>No eligible saved image is available. Check the camera mapping, access and retention for this time.</p>}
+   {stills.some(s=>s.camera_id===media.camera_id&&s.status==="ready"&&!Number.isFinite(Date.parse(s.captured_at)))&&<p>A saved image has no verified capture time. It cannot be shown as incident evidence.</p>}
    {saved.map(row=><SavedStill key={row.id} row={row} tz={tz}/>)}
    {clips.map(c=><Footage key={c.request_id} clip={c} tz={tz}/>)}
    {!clips.length&&<p>No matching recording is attached. This does not confirm whether the recorder saved footage. Ask the site administrator to check recordings for this time.</p>}

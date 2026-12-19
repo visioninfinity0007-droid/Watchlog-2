@@ -113,7 +113,8 @@ export default function useReport(){
     const requestedDate=params.get("date")||"";
     if(/^\d{4}-\d{2}-\d{2}$/.test(requestedDate))setRequestedReportDate(requestedDate);
     const requestedSite=params.get("site")||selectedSiteId()||"";
-    if(params.get("site")&&!allowedSite(sites,requestedSite)){setError("Requested site unavailable. Choose a site in navigation.");setBusy(false);return}
+    const explicitSites=params.getAll("site");
+    if(explicitSites.length&&(explicitSites.length!==1||!explicitSites[0]||!allowedSite(sites,requestedSite))){setError("Requested site unavailable. Choose a site in navigation.");setBusy(false);return}
     const resolvedSite=allowedSite(sites,requestedSite)?requestedSite:(sites[0]?.id||"");
     if(!resolvedSite){setBusy(false);return}
     const resolved=sites.find(s=>String(s.id)===String(resolvedSite))||null;

@@ -248,7 +248,8 @@ export default function CustomerHome(){
     const list=r.data||[];
     setSites(list);
     const requested=new URLSearchParams(location.search).get("site")||selectedSiteId()||(list[0]&&list[0].id)||"";
-    if(new URLSearchParams(location.search).get("site")&&!list.some(x=>String(x.id)===String(requested))){setError("Requested site unavailable. Choose another site in navigation.");setBusy(false);return}
+    const explicitSites=new URLSearchParams(location.search).getAll("site");
+    if(explicitSites.length&&(explicitSites.length!==1||!explicitSites[0]||!list.some(x=>String(x.id)===String(requested)))){setError("Requested site unavailable. Choose another site in navigation.");setBusy(false);return}
     const id=list.some(function(x){return String(x.id)===String(requested)})?requested:((list[0]&&list[0].id)||"");
     setSiteId(id);
     if(id){

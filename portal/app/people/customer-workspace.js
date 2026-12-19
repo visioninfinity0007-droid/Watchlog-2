@@ -166,7 +166,7 @@ function RecognitionPanel({rec,label}){
 export default function CustomerPeople(){
   const[email,setEmail]=useState("");
   const[sites,setSites]=useState([]);
-  const requests=useRef({today:0,productivity:0,checks:0});
+  const requests=useRef({site:0,today:0,productivity:0,checks:0});
   const[siteId,setSiteId]=useState("");
   const[role,setRole]=useState(null);
   const[empty,setEmpty]=useState(false);
@@ -212,26 +212,30 @@ export default function CustomerPeople(){
     if(!Array.isArray(r.data)){setError("Sites could not be verified.");return}
     const list=r.data;setSites(list);if(!list.length&&!new URLSearchParams(location.search).get("site")){setEmpty(true);return}
     const want=new URLSearchParams(location.search).get("site")||selectedSiteId()||list[0]?.id||"";
-    if(new URLSearchParams(location.search).get("site")&&!list.some(s=>String(s.id)===String(want))){setError("Requested site unavailable. Choose an assigned site.");return}
+    const explicitSites=new URLSearchParams(location.search).getAll("site");
+    if(explicitSites.length&&(explicitSites.length!==1||!explicitSites[0]||!list.some(s=>String(s.id)===String(want)))){setError("Requested site unavailable. Choose an assigned site.");return}
     setSiteId(list.some(s=>String(s.id)===String(want))?want:(list[0]?.id||""));
   })().catch(()=>setError("People could not be loaded."))},[]);
 
   const loadSite=useCallback(async id=>{
     if(!id||!canManage)return;
-    setError("");setPeople(null);setSettings(null);setInvites([]);setCameras([]);
+    const generation=++requests.current.site;setSentPhotos({});setViews({});setError("");setPeople(null);setSettings(null);setInvites([]);setCameras([]);
     const sb=supabase();
     const [st,pp,ctx]=await Promise.all([sb.rpc("wl_my_people_settings",{p_site_id:id}),sb.rpc("wl_my_people",{p_site_id:id}),sb.rpc("wl_ai_context",{p_site_id:id})]);
+    if(generation!==requests.current.site)return;
     if(st.error||st.data?.site_id!==id||typeof st.data.enabled!=="boolean"||pp.error||!Array.isArray(pp.data)||ctx.error||
       !Array.isArray(ctx.data?.cameras)||(ctx.data.site?.id&&ctx.data.site.id!==id)){
       setError("People and camera settings could not be verified for this site.");return
     }
     if(st.data.enabled){
       const iv=await sb.rpc("wl_my_people_invites",{p_site_id:id});
+      if(generation!==requests.current.site)return;
       if(iv.error||!Array.isArray(iv.data)){setError("People invitations could not be verified for this site.");return}
       setInvites(iv.data);
     }
     setSettings(st.data);setPeople(pp.data);
     setCameras(((ctx.data?.cameras)||[]).filter(c=>c.monitor!==false&&c.id).map(c=>({id:c.id,name:c.name||("Camera "+c.channel)})));
+    return {settings:st.data,people:pp.data};
   },[canManage]);
   useEffect(()=>{if(siteId){rememberSite(siteId,site?.name||"");let q=null;try{q=new URLSearchParams(location.search)}catch{}
     const wantDay=q&&/^\d{4}-\d{2}-\d{2}$/.test(q.get("date")||"")?q.get("date"):null;if(q&&["today","productivity","checks","people"].includes(q.get("tab")))setTab(q.get("tab"));
@@ -288,32 +292,34 @@ export default function CustomerPeople(){
     const ticket=requests.current.checks;
     if(views[s.id])return;
     setViews(v=>({...v,[s.id]:"loading"}));
-    const r=await supabase().rpc("wl_my_face_view",{p_sighting_id:s.id});
+    const r=await supabase().rpc("wl_my_face_view",{p_sighting_id:s.id}).then(r=>r,()=>({error:true}));
     if(ticket!==requests.current.checks)return;
+    if(r.error){setViews(v=>({...v,[s.id]:null}));setError("Image unavailable. Try Show again.");return}
     setViews(v=>({...v,[s.id]:r.data?.image_b64?{src:"data:"+(r.data.content_type||"image/jpeg")+";base64,"+r.data.image_b64,box:r.data.face_box}:"none"}));
   }
   async function checkSighting(s,personId){
     const ticket=requests.current.checks;
     setBusy("s:"+s.id);setError("");
-    const r=await supabase().rpc("wl_confirm_face_sighting",{p_sighting_id:s.id,p_person_id:personId});
+    const r=await supabase().rpc("wl_confirm_face_sighting",{p_sighting_id:s.id,p_person_id:personId}).then(r=>r,()=>({error:{message:"Refresh and check the sighting before trying again."}}));
     setBusy("");if(ticket!==requests.current.checks)return;if(r.error){setError(say(r.error));return}
     setChecks(c=>c&&({...c,possible:c.possible.filter(x=>x.id!==s.id),names:c.names.filter(x=>x.id!==s.id),visitors:c.visitors.filter(x=>x.id!==s.id),body:(c.body||[]).filter(x=>x.id!==s.id)}));
-    const a=await supabase().rpc("wl_my_people_accuracy",{p_site_id:siteId,p_days:30});if(ticket===requests.current.checks&&!a.error)setAccuracy(a.data);
+    const a=await supabase().rpc("wl_my_people_accuracy",{p_site_id:siteId,p_days:30}).then(r=>r,()=>({error:true}));if(ticket===requests.current.checks&&!a.error)setAccuracy(a.data);
   }
   const setStrictness=level=>act("strict",()=>supabase().rpc("wl_set_people_strictness",{p_site_id:siteId,p_level:level}),
-    "Recognition is now "+(LEVELS.find(l=>l[0]===level)?.[1]||level).toLowerCase()+" at this site.");
+    "Recognition is now "+(LEVELS.find(l=>l[0]===level)?.[1]||level).toLowerCase()+" at this site.",confirmed=>confirmed.settings.strictness===level);
   useEffect(()=>{if(tab==="today"&&settings?.enabled)loadToday();return()=>{requests.current.today++}},[tab,loadToday,settings]);
   useEffect(()=>{if(tab==="checks"&&settings?.enabled)loadChecks();return()=>{requests.current.checks++}},[tab,loadChecks,settings]);
   useEffect(()=>{if(tab==="productivity"&&settings?.enabled)loadProductivity();return()=>{requests.current.productivity++}},[tab,loadProductivity,settings]);
 
-  async function act(label,fn,done){
+  async function act(label,fn,done,verify){
+    if(busy)return;
     setBusy(label);setError("");setNote("");
-    try{const r=await fn();if(r?.error){setError(say(r.error));return}if(done)setNote(done);await loadSite(siteId)}
+    try{const r=await fn();if(r?.error){setError(say(r.error));return}const confirmed=await loadSite(siteId);if(!confirmed||verify&&!verify(confirmed)){setError("The updated state could not be confirmed. Reload People and check before repeating this action.");return}if(done)setNote(done)}
     catch(e){setError(e.message||"That did not work.")}
     finally{setBusy("")}
   }
   const setModule=on=>act("module",()=>supabase().rpc("wl_set_people_module",{p_site_id:siteId,p_enabled:on,p_signage_confirmed:signage}),
-    on?"People recognition is on for this site.":"People recognition is off for this site.");
+    on?"People recognition is on for this site.":"People recognition is off for this site.",confirmed=>confirmed.settings.enabled===on);
   async function addPerson(e){
     e.preventDefault();
     if(!form.photos.length){setError("Add at least one clear photo of "+(form.name||"the person")+"'s face.");return}
@@ -350,12 +356,15 @@ export default function CustomerPeople(){
   async function showSent(p){
     if(sentPhotos[p.id])return;
     setSentPhotos(x=>({...x,[p.id]:"loading"}));
-    const r=await supabase().rpc("wl_my_person_photos",{p_person_id:p.id});
-    setSentPhotos(x=>({...x,[p.id]:r.error?"none":(r.data||[]).map(f=>({id:f.id,status:f.status,src:"data:"+(f.content_type||"image/jpeg")+";base64,"+f.image_b64}))}));
+    const generation=requests.current.site;
+    const r=await supabase().rpc("wl_my_person_photos",{p_person_id:p.id}).then(r=>r,()=>({error:true}));
+    if(generation!==requests.current.site)return;
+    if(r.error||!Array.isArray(r.data)){setSentPhotos(x=>({...x,[p.id]:null}));setError("Could not load submitted photos. Try Show photos again.");return}
+    setSentPhotos(x=>({...x,[p.id]:!r.data.length?"none":r.data.map(f=>({id:f.id,status:f.status,src:"data:"+(f.content_type||"image/jpeg")+";base64,"+f.image_b64}))}));
   }
   const approve=p=>act("review:"+p.id,()=>supabase().rpc("wl_review_self_enrolment",{p_person_id:p.id,p_approve:true,p_work_camera_ids:null}),
-    p.name+" approved. WatchLog recognises them from now; set their work area from their row.");
-  const reject=p=>{if(window.confirm("Reject "+p.name+"? What they sent, photos included, is deleted."))act("review:"+p.id,()=>supabase().rpc("wl_review_self_enrolment",{p_person_id:p.id,p_approve:false,p_work_camera_ids:null}),p.name+" rejected and deleted.")};
+    p.name+" approved. Review their photos and work area before relying on matches.",confirmed=>confirmed.people.some(x=>x.id===p.id&&x.enrol_status==="approved"&&x.active===true));
+  const reject=p=>{if(window.confirm("Reject "+p.name+"? What they sent, photos included, is deleted."))act("review:"+p.id,()=>supabase().rpc("wl_review_self_enrolment",{p_person_id:p.id,p_approve:false,p_work_camera_ids:null}),p.name+" removed from the approval queue.",confirmed=>!confirmed.people.some(x=>x.id===p.id))};
   const saveArea=()=>act("area:"+area.id,()=>supabase().rpc("wl_update_person",{p_person_id:area.id,p_work_camera_ids:area.cams}),
     "Work area saved.").then(()=>setArea(null));
   async function copySign(){try{await navigator.clipboard.writeText(SIGN_TEXT);setNote("Sign text copied.")}catch{setNote("Select the text and copy it.")}}

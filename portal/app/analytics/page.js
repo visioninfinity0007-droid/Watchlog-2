@@ -189,7 +189,8 @@ export default function Analytics(){
     setSites(list);
     const query=new URLSearchParams(location.search);if(["1","7","30"].includes(query.get("days")))setDays(Number(query.get("days")));
     const requested=new URLSearchParams(location.search).get("site")||selectedSiteId()||list[0]?.id||"";
-    if(query.get("site")&&!list.some(x=>String(x.id)===String(requested))){setError("Requested site unavailable. Choose a site from navigation.");setBusy(false);return}
+    const explicitSites=new URLSearchParams(location.search).getAll("site");
+    if(explicitSites.length&&(explicitSites.length!==1||!explicitSites[0]||!list.some(x=>String(x.id)===String(requested)))){setError("Requested site unavailable. Choose a site from navigation.");setBusy(false);return}
     const id=list.some(x=>String(x.id)===String(requested))?requested:(list[0]?.id||"");
     setSiteId(id);if(!id)setBusy(false);
     if(id)rememberSite(id,list.find(x=>String(x.id)===String(id))?.name||"");
