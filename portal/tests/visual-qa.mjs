@@ -123,7 +123,7 @@ const notifications = [
     site_name: "Harbour Branch",
     href: `/reports/?view=yesterday&site=${SITE_ID}&date=2026-09-30`,
   },
-];
+].map(n=>({...n,site_id:SITE_ID}));
 
 const analytics = {
   summary: { visitor_in: 42, vehicles_in: 7, zone_entries: 58, after_hours: 1 },
@@ -1272,6 +1272,11 @@ const scenarios = [
   {name:"board-unmapped",overrides:{...opsFixture,wl_recorder_board:{as_of:now,sites:[{...boardSample,open:3,unassigned:1,recorders:boardSample.recorders.map(r=>({...r,checked:r.primary?"2026-09-01T08:00:00Z":null,cameras:r.cameras.map(c=>({...c,open:0}))}))}]}},routes:[{slug:"board-unmapped",path:"/admin/operations/?view=equipment",ready:"3 unresolved alerts outside the mapped channels",expect:["1 stale · 1 unknown"]}]},
   {name:"board-overcount",overrides:{...opsFixture,wl_recorder_board:{as_of:now,sites:[{...boardSample,open:1}]}},routes:[{slug:"board-overcount",path:"/admin/operations/?view=equipment",ready:"Recorder inventory could not be verified",forbid:["2 mapped cameras"]}]},
   ...["recipient-cycle","recipient-stale","recipient-viewer","recipient-switch"].map(slug=>({name:slug,overrides:{...siteDelivery,wl_my_role:slug==="recipient-viewer"?"viewer":"owner"},routes:[{slug,path:`/reports/delivery/?site=${SITE_ID}&view=yesterday&date=${dayKey}`,ready:"Operations desk",forbid:slug==="recipient-viewer"?["Add a recipient","Remove"]:[]}]})),
+  {name:"mixed-home",overrides:{wl_notifications:[notifications[0],{...notifications[1],title:"Conflicting event",href:"/incidents/?site="+SITE_2_ID+"&incident=n2"}]},routes:[{slug:"mixed-home",path:"/home/?site="+SITE_ID,ready:"The alert list could not be fully verified.",forbid:["Conflicting event","No items currently awaiting review"]}]},
+  {name:"duplicate-home-sites",overrides:{wl_sites:[sites[0],sites[0]]},routes:[{slug:"duplicate-home-sites",path:"/home/?site="+SITE_ID,ready:"Retry overview",forbid:["Set up your first site"]}]},
+  {name:"duplicate-notice",overrides:{wl_notifications:[notifications[1],notifications[1]]},routes:[{slug:"duplicate-notice",path:"/notifications/?site="+SITE_ID,ready:"Alert information could not be confirmed for this site.",forbid:["Review evidence","No alerts yet"]}]},
+  {name:"mixed-people",overrides:{...peopleOps,wl_my_people:[{id:"example",name:"Unrelated name",site_id:SITE_2_ID}]},routes:[{slug:"mixed-people",path:"/people/?site="+SITE_ID+"&tab=people",ready:"People and camera settings could not be verified",forbid:["Unrelated name","Turn on people recognition"]}]},
+  {name:"mixed-checks",overrides:{...peopleOps,wl_my_people_checks:{site_id:SITE_ID,date:dayKey,names:[],possible:[{id:"other",site_id:SITE_2_ID}],visitors:[]}},routes:[{slug:"mixed-checks",path:"/people/?site="+SITE_ID+"&tab=checks&date="+dayKey,ready:"Sightings could not be verified for this day.",forbid:["Show image"]}]},
   {name:"alerts-duplicate",overrides:{},routes:[{slug:"alerts-duplicate",path:`/notifications/?site=${SITE_ID}&site=${SITE_2_ID}`,ready:"Choose one site to review alerts.",forbid:["No alerts yet"]}]},
   ...["signup-confirm","signup-stale","signup-retry","signup-support"].map(slug=>({name:slug,overrides:{...accountView,wl_platform_me:{role:slug==="signup-support"?"platform_support":"platform_admin"}},routes:[{slug,path:"/admin/tenants/",ready:slug==="signup-retry"?"Sign-ups could not be confirmed":"Waiting for activation",forbid:slug==="signup-stale"?["pending@example.test email confirmed"]:[]}]})),
   {name:"inventory-unknown",overrides:{...opsFixture,wl_platform_installer_inventory:{as_of:now,total:2,items:[computerRow,{...computerRow,id:"computer-2",site_id:null,site:null,hostname:"Unknown installation",connected:null,last_seen_at:null}]}},routes:[{slug:"inventory-unknown",path:"/admin/operations/?view=installations",ready:"Unknown installation"}]},

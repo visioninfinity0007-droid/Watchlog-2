@@ -120,7 +120,7 @@ export function HistoryWorkspace({mode}){
     (q.has("report")&&(!q.has("site")||mode!=="reports"))){setInvalidLink(true);return}
  setChosen(q.get("site")||"");setInitial(q.get("report")||null);await model.load()})()},[]);
  const sites=(model.data?.sites||[]).filter(s=>s.account_group!=="test");
- const tenant=typeof window==="undefined"?null:new URLSearchParams(location.search).get("tenant");
+ const tenant=!admin||typeof window==="undefined"?null:new URLSearchParams(location.search).get("tenant");
  const matches=sites.filter(r=>r.site_id===chosen&&(!tenant||tenant===r.tenant_id));
  const s=matches.length===1?matches[0]:null;const listed=sites.filter(r=>!tenant||tenant===r.tenant_id).filter(r=>[customerName(r),r.site].some(v=>String(v||"").toLowerCase().includes(query.toLowerCase()))&&(reportFilter==="all"||reportFilter==="missing"&&!r.latest_report||reportFilter==="recorded"&&!!r.latest_report));
  const title=mode==="reports"?"Reports & intelligence":mode==="communications"?"Communications":"Analytics & setup";
