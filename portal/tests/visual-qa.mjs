@@ -672,12 +672,17 @@ async function installFixture(page, overrides = {}, discovery) {
           }
           if(name==="wl_platform_customer_lifecycle"){
             discovery.lifecycleReads=(discovery.lifecycleReads||0)+1;
+            if(discovery.accountState)data={...data,account_status:discovery.accountState};
+            if(discovery.mode==="account-check-drift"&&discovery.accessWrite)data={...data,plan:"unexpected"};
             if(discovery.mode==="account-check-stale"&&discovery.confirmingAccess)data={...data,account_status:"suspended"};
           }
           if(name==="wl_platform_set_account_status"){
             discovery.accessWrite=true;
-            if(discovery.mode!=="account-check-unconfirmed"||args.p_tenant_id!==TENANT_ID||args.p_status!=="suspended")throw Error("Unexpected access action");
-            data={role:"platform_admin",tenant_id:TENANT_ID,account_status:"suspended"};
+            const wanted=discovery.accountState==="suspended"?"active":"suspended";
+            discovery.accessCount=(discovery.accessCount||0)+1;
+            if(!["account-check-unconfirmed","account-check-cycle","account-check-drift"].includes(discovery.mode)||args.p_tenant_id!==TENANT_ID||args.p_status!==wanted||args.p_reason!=="Fixture only")throw Error("Unexpected access action");
+            if(discovery.mode!=="account-check-unconfirmed")discovery.accountState=wanted;
+            data={role:"platform_admin",tenant_id:TENANT_ID,account_status:wanted};
           }
         }
         if(discovery.mode.startsWith("remove-case-")){
@@ -1273,7 +1278,7 @@ const scenarios = [
   {name:"equipment-board",overrides:opsFixture,routes:[{slug:"equipment-board",path:"/admin/operations/?view=equipment",ready:"2 mapped cameras",expect:["2 unresolved alerts"]}]},
   {name:"equipment-block",overrides:{...opsFixture,wl_platform_me:{role:"platform_support"}},routes:[{slug:"equipment-block",path:"/admin/operations/?view=equipment",ready:"All returned sites",forbid:["Customer equipment","Test office"]}]},
   {name:"library-return",overrides:accountView,routes:[{slug:"library-return",path:`/admin/tenants/?tenant=${TENANT_ID}&site=${SITE_ID}&tab=reports`,ready:"1–30 of 31"}]},
-  ...["recipient","stale","unconfirmed","restricted"].map(key=>({name:"account-check-"+key,overrides:{...accountView,
+  ...["recipient","stale","unconfirmed","restricted","cycle","drift"].map(key=>({name:"account-check-"+key,overrides:{...accountView,
     wl_platform_tenant:{...accountView.wl_platform_tenant,members:[{role:"owner",email:"example@example.invalid",user_id:"expected"}]},
     wl_platform_me:{role:key==="restricted"?"platform_support":"platform_admin"},
     wl_platform_commercial:{payments:[],contracts:[],support_notes:[],invoices:[]},
@@ -1855,7 +1860,21 @@ try {
       if(["missing-incident","wrong-moment","invalid-alert","ambiguous-alert"].includes(route.slug)&&discovery.followup)throw Error(route.slug+" unexpected followup "+discovery.followup);
       if(route.slug.startsWith("account-check-")){
         const action=page.getByRole("button",{name:"Suspend customer",exact:true});
-        if(route.slug==="account-check-restricted"){
+        if(route.slug==="account-check-cycle"){
+          for(const [label,next,field] of [["Suspend customer","Reactivate customer","pausing"],["Reactivate customer","Suspend customer","restoring"]]){
+            const control=page.getByRole("button",{name:label,exact:true});
+            const reason=page.getByPlaceholder("Reason for "+field+" access");
+            await reason.waitFor({timeout:5000});
+            if(await reason.inputValue()||!await control.isDisabled())throw Error("Missing account reason guard");
+            await reason.fill("Fixture only");
+            page.once("dialog",d=>d.accept());
+            await control.click({timeout:5000});
+            await page.getByRole("button",{name:next,exact:true}).waitFor({timeout:5000});
+          }
+          await page.getByText("Customer access reactivated.",{exact:false}).first().waitFor({timeout:5000});
+          if(discovery.accessCount!==2||discovery.accountState!=="active")throw Error("Access cycle incomplete");
+        }else if(route.slug==="account-check-restricted"){
+          await page.getByPlaceholder("Reason for pausing access").fill("Fixture only",{timeout:5000});
           if(!await action.isDisabled())throw Error("Support could suspend account");
         }else{
           const reset=route.slug==="account-check-recipient";
@@ -1866,7 +1885,7 @@ try {
           const message=reset?"No reset email was requested.":route.slug==="account-check-stale"?"No change was sent.":"Could not confirm the result.";
           await page.getByText(message,{exact:false}).first().waitFor({timeout:5000});
         }
-        if(discovery.resetRequested||Boolean(discovery.accessWrite)!==(route.slug==="account-check-unconfirmed"))throw Error("Unexpected account mutation");
+        if(discovery.resetRequested||Boolean(discovery.accessWrite)!==["account-check-unconfirmed","account-check-drift","account-check-cycle"].includes(route.slug))throw Error("Unexpected account mutation");
       }
       if(route.slug.startsWith("remove-case-")){
         const key=route.slug.slice("remove-case-".length);
