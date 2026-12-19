@@ -661,6 +661,20 @@ async function installFixture(page, overrides = {}, discovery) {
       }
       let data = Object.prototype.hasOwnProperty.call(fixture, name) ? fixture[name] : null;
       if(discovery&&req.method()==="POST"){
+        if(discovery.mode.startsWith("signup-")){
+          if(name==="wl_platform_pending_signups"){
+            discovery.signups=(discovery.signups||0)+1;
+            data=discovery.mode==="signup-retry"&&discovery.signups===1?null:discovery.mode==="signup-confirm"&&discovery.activation?[]:[signupRow];
+          }
+          if(name==="wl_platform_activate_user"){
+            if(discovery.activation||req.postDataJSON()?.p_user_id!==USER_ID||discovery.mode==="signup-support")throw Error("Unexpected activation");
+            discovery.activation=true;data={ok:true,email:signupRow.email};
+          }
+        }
+        if(discovery.mode==="inventory-retry"&&name==="wl_platform_installer_inventory"){
+          discovery.inventory=(discovery.inventory||0)+1;
+          data={as_of:now,total:2,items:[computerRow,discovery.inventory===1?computerRow:{...computerRow,id:"second",hostname:"Recovered computer"}]};
+        }
         if(invalidLinks.some(([slug,,,,,rpc])=>discovery.mode===slug&&name===rpc))discovery.wrongRead=true;
         if(discovery.mode.startsWith("ticket-")&&name==="wl_ticket_workspace"&&req.postDataJSON()?.p_site){
           discovery.ticketSite=req.postDataJSON().p_site;
@@ -1054,7 +1068,7 @@ const gapSnapshot={
 };
 const setupSteps=["map_cameras","recommendation","approval"].map(key=>({key,done:true}));
 const mappedSite={...multiRecorderOverrides.wl_ai_context,site:{id:SITE_ID},business_context:{captured:true},onboarding:{site_id:SITE_ID,steps:setupSteps}};
-const accountView={wl_platform_me:{role:"platform_admin"},wl_platform_management_overview:{sites:[],finance:null},wl_platform_tenants:{items:[],total:0},wl_platform_tenant:{tenant:{id:TENANT_ID,name:"QA account"},sites,members:[],audit:[{created_at:"2026-12-15T11:12:00Z",action:"customer_conversation_read",actor_role:"platform_admin"}]}};
+const accountView={wl_platform_pending_signups:[],wl_platform_me:{role:"platform_admin"},wl_platform_management_overview:{sites:[],finance:null},wl_platform_tenants:{items:[],total:0},wl_platform_tenant:{tenant:{id:TENANT_ID,name:"QA account"},sites,members:[],audit:[{created_at:"2026-12-15T11:12:00Z",action:"customer_conversation_read",actor_role:"platform_admin"}]}};
 const peopleOps={wl_my_people_settings:{site_id:SITE_ID,enabled:true},wl_my_people:[],wl_my_people_invites:[],wl_ai_context:mappedSite};
 const accountPlan={wl_trial_status:{status:"active",plan:"standard"},wl_billing_plans:[{plan:"example",amount_minor:100,currency:"PKR",interval:"month",is_draft:true}],wl_entitlement:{reporting_enabled:true},wl_billing_overview:{plan:"standard",transactions:[],subscription:{cancel_at_period_end:true,current_period_end:"2030-02-01T00:00:00Z"}},wl_customer_documents:{invoices:[],contracts:[]}};
 const cameraAccount={...accountView,wl_platform_tenant:{tenant:{id:TENANT_ID,name:"QA account"},sites,members:[]},wl_platform_camera_features:{tenant_id:TENANT_ID,site_id:SITE_ID,managed:true,cameras:[{id:"door",name:"Entry camera",channel:2,configured:true}],features:[],unreconciled:[]}};
@@ -1089,7 +1103,12 @@ const invalidLinks=[
   ["duplicate-incident","incidents","incident=872&incident=873","single incident or report day","Open incident list","wl_operations_incidents_v2"],
   ["mixed-target","incidents","incident=872&moment=77","single incident or report day","Open incident list","wl_my_moment_detail"]
 ];
+const signupRow={user_id:USER_ID,email:"pending@example.test",signed_up_at:now};
+const computerRow={id:"computer-1",tenant_id:TENANT_ID,tenant:"Example office",site_id:SITE_ID,site:"Lobby",hostname:"Desk fixture",agent_version:"test",connected:true,last_seen_at:now,bound_recorders:1};
 const scenarios = [
+  ...["signup-confirm","signup-stale","signup-retry","signup-support"].map(slug=>({name:slug,overrides:{...accountView,wl_platform_me:{role:slug==="signup-support"?"platform_support":"platform_admin"}},routes:[{slug,path:"/admin/tenants/",ready:slug==="signup-retry"?"Sign-ups could not be confirmed":"Waiting for activation",forbid:slug==="signup-stale"?["pending@example.test email confirmed"]:[]}]})),
+  {name:"inventory-unknown",overrides:{...opsFixture,wl_platform_installer_inventory:{as_of:now,total:2,items:[computerRow,{...computerRow,id:"computer-2",site_id:null,site:null,hostname:"Unknown installation",connected:null,last_seen_at:null}]}},routes:[{slug:"inventory-unknown",path:"/admin/operations/?view=installations",ready:"Unknown installation"}]},
+  {name:"inventory-retry",overrides:opsFixture,routes:[{slug:"inventory-retry",path:"/admin/operations/?view=installations",ready:"Registered computers could not be verified",forbid:["No registered installations yet."]}]},
   ...["visit-cycle","visit-recover","visit-inconsistent","visit-viewer"].map(slug=>({name:slug,overrides:slug==="visit-viewer"?{wl_my_role:"viewer"}:{},routes:[{slug,path:`/people/?site=${SITE_ID}`,ready:slug==="visit-viewer"?"Only an owner or administrator":slug==="visit-inconsistent"?"register could not be confirmed":"Record arrival",forbid:slug==="visit-viewer"||slug==="visit-inconsistent"?["Record arrival","No visit records for this date"]:[]}]})),
   ...["ticket-cycle","ticket-stale","ticket-wrong-state","ticket-self"].map(slug=>({name:slug,overrides:{...ticketAccess,wl_ticket_history:[],wl_ticket_evidence_list:[]},routes:[{slug,path:`/admin/tickets/?site=${SITE_ID}`,ready:"Service example"}]})),
   ...invalidLinks.map(([slug,path,query,ready,recovery])=>({name:slug,overrides:{...incidentFixtures,...peopleOps},routes:[{slug,path:"/"+path+"/?site="+SITE_ID+"&"+query,ready,recovery,forbid:["Management action"]}]})),
@@ -1470,6 +1489,32 @@ try {
         await page.locator('img[alt^="Incident image"]').first().waitFor({timeout:5000});
         const order=await page.locator('section[aria-label="Supporting evidence"],section[aria-label="Management action"]').first().getAttribute("aria-label");
         if(order!=="Supporting evidence")throw Error("Evidence follows management");
+      }
+      if(route.slug.startsWith("signup-")){
+        const activate=page.getByRole("button",{name:"Activate",exact:true});
+        if(route.slug==="signup-support"){
+          if(await activate.count())throw Error("Support can activate accounts");
+        }else if(route.slug==="signup-retry"){
+          await page.getByRole("button",{name:"Retry sign-ups"}).click({timeout:5000});
+          await activate.waitFor({timeout:5000});
+        }else{
+          page.once("dialog",d=>d.accept());await activate.click({timeout:5000});
+          await page.getByText(route.slug==="signup-confirm"?"pending@example.test email confirmed":"Activation could not be confirmed",{exact:false}).first().waitFor({timeout:6000});
+          if(discovery.signups!==2||!discovery.activation)throw Error("Missing activation readback");
+        }
+      }
+      if(route.slug.startsWith("inventory-")){
+        const panel=page.locator("section").filter({has:page.getByRole("heading",{name:"Installer inventory"})}).last();
+        if(route.slug==="inventory-retry"){
+          await panel.getByRole("button",{name:"Refresh",exact:true}).click({timeout:5000});
+          await page.getByText("Recovered computer",{exact:true}).waitFor({timeout:5000});
+        }else{
+          await panel.locator("select").selectOption("unknown",{timeout:5000});
+          await panel.getByText("1 matching of 2 returned.",{exact:false}).waitFor({timeout:5000});
+          if(await panel.getByText("Desk fixture").count())throw Error("Connected installation in unknown filter");
+          const href=await panel.getByRole("link",{name:"Example office"}).getAttribute("href",{timeout:5000});
+          if(href!=="/admin/tenants/?tenant="+TENANT_ID+"&tab=overview")throw Error("Unconfirmed site linked as selected");
+        }
       }
       if(route.slug==="equipment-board"){
         await page.getByLabel("Equipment filter").selectOption("unmonitored");

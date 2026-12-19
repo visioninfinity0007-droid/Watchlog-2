@@ -1,5 +1,5 @@
 "use client";
-import {useState,useEffect} from "react";
+import {useState,useEffect,useRef} from "react";
 import {supabase,say} from "../../lib/supabase";
 import {canOperate} from "./admin-shell";
 import {adminDateTime} from "../time";
@@ -8,8 +8,20 @@ import ui from "./management.module.css";
 
 export function EnrollmentCode({result}){
  const [copied,setCopied]=useState(false);
+ const [expired,setExpired]=useState(false);
+ const expiry=Date.parse(result?.expires_at);
+ useEffect(()=>{
+   setCopied(false);let timer;
+   function check(){
+     const remaining=expiry-Date.now();setExpired(!(remaining>0));
+     if(remaining>0)timer=setTimeout(check,Math.min(remaining,2147483647));
+   }
+   check();document.addEventListener("visibilitychange",check);
+   return()=>{clearTimeout(timer);document.removeEventListener("visibilitychange",check)};
+ },[expiry,result?.code]);
  if(!result?.code)return null;
- return <div className={ui.panel} style={{padding:16,marginTop:12}}><h3>Site enrollment code</h3><p className="muted">Single-use code valid until {adminDateTime(result.expires_at)}. Share privately with the installer.</p><div className={styles.actions}><strong style={{fontFamily:"monospace",fontSize:22}}>{result.code}</strong><button className="ghost small" onClick={async()=>{try{await navigator.clipboard.writeText(result.code);setCopied(true)}catch{setCopied(false)}}}>{copied?"Copied":"Copy code"}</button></div></div>
+ if(expired||!(expiry>Date.now()))return <p role="status">Enrollment code expired. Verify the selected site and check existing installations before issuing another.</p>;
+ return <div className={ui.panel} style={{padding:16,marginTop:12}}><h3>Site enrollment code</h3><p className="muted">Single-use code valid until {adminDateTime(result.expires_at)}. Share privately with the installer.</p><div className={styles.actions}><strong style={{fontFamily:"monospace",fontSize:22}}>{result.code}</strong><button className="ghost small" onClick={async()=>{if(!(expiry>Date.now())){setExpired(true);return}try{await navigator.clipboard.writeText(result.code);setCopied(true)}catch{setCopied(false)}}}>{copied?"Copied":"Copy code"}</button></div></div>
 }
 export function CustomerSetup({admin,onCreated}){
  const [open,setOpen]=useState(false),[form,setForm]=useState({owner_email:"",company:"",site_name:"Main site",timezone:"Asia/Karachi",reason:""}),[busy,setBusy]=useState(false),[error,setError]=useState(""),[result,setResult]=useState(null);
@@ -22,7 +34,7 @@ export function CustomerSetup({admin,onCreated}){
      const {data,error}=await supabase().rpc("wl_platform_tenant",{p_tenant_id:row.tenant_id});
      const target=data?.sites?.find(s=>s.id===row.site_id);
      const owner=data?.members?.find(m=>m.role==="owner"&&m.email?.toLowerCase()===form.owner_email.trim().toLowerCase());
-     if(error||!owner||data.tenant?.id!==row.tenant_id||data.tenant.name!==form.company.trim()||!target||target.name!==form.site_name.trim()||target.timezone!==form.timezone.trim()||Date.parse(row.expires_at)<=Date.now())throw Error();
+     if(error||!owner||data.tenant?.id!==row.tenant_id||data.tenant.name!==form.company.trim()||!target||data.sites.filter(s=>s.id===row.site_id).length!==1||(target.tenant_id&&target.tenant_id!==row.tenant_id)||target.name!==form.site_name.trim()||target.timezone!==form.timezone.trim()||Date.parse(row.expires_at)<=Date.now())throw Error();
      setResult(row);setReceipt(null);setRecover(false);
      try{await onCreated(row)}catch{setError("Customer verified. Refresh the directory to see the latest list.")}
    }catch{setRecover(true);setError("The owner and first site could not be confirmed. Check again without creating a second customer.")}
@@ -54,8 +66,31 @@ export function SiteEnrollment({admin,tenantId,sites,initialSite,onSiteChange,on
 }
 export function InstallerInventory({admin}){
  const [data,setData]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[filter,setFilter]=useState("all"),[query,setQuery]=useState("");
- async function load(){setBusy(true);setError("");try{const r=await supabase().rpc("wl_platform_installer_inventory");if(r.error)throw r.error;setData(r.data)}catch(e){setError(say(e))}finally{setBusy(false)}}
- useEffect(()=>{if(admin?.role)void load()},[admin?.role]);
- const rows=(data?.items||[]).filter(a=>(filter==="all"||filter==="connected"&&a.connected||filter==="historical"&&(!a.last_seen_at||Date.now()-Date.parse(a.last_seen_at)>30*86400000))&&[a.tenant,a.site,a.hostname,a.agent_version].some(x=>String(x||"").toLowerCase().includes(query.toLowerCase())));
- return <section className={ui.panel} style={{marginTop:24}}><div className={ui.panelHead}><div><h2>Installer inventory</h2><p>{data?data.total+" registered installations · "+data.items.filter(a=>a.connected).length+" recently connected among the "+data.items.length+" shown":"Actual registered site computers and their last contact."}</p></div><button className="ghost small" disabled={busy} onClick={load}>Refresh</button></div><div className={ui.history}><div className={ui.toolbar}><label>Search installations<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Customer, site, computer"/></label><label>Status<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All</option><option value="connected">Recently connected</option><option value="historical">No contact for 30 days</option></select></label></div>{error&&<div className="err">{error}</div>}{busy&&<p role="status">Loading inventory…</p>}{data&&!busy&&!error&&<><p className="muted">Historical registrations are not extra cameras or confirmed obsolete equipment. No automatic deletion.</p><div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>Customer/site</th><th>Computer</th><th>Version</th><th>Connection</th><th>Last contact</th><th>Bound recorders</th></tr></thead><tbody>{rows.map(a=><tr key={a.id}><td><a className={styles.link} href={"/admin/tenants/?tenant="+a.tenant_id+"&site="+a.site_id+"&tab=sites"}>{a.tenant}</a><small className={ui.secondary}>{a.site}</small></td><td>{a.hostname||"Not recorded"}</td><td>{a.agent_version||"Not recorded"}</td><td>{a.connected?"Connected":"No recent contact"}</td><td>{adminDateTime(a.last_seen_at,"Never")}</td><td>{a.bound_recorders}</td></tr>)}</tbody></table></div>{!rows.length&&<p>No registrations match the filters.</p>}</>}</div></section>
+ const generation=useRef(0);
+ const permitted=["platform_owner","platform_admin","platform_support"].includes(admin?.role);
+ async function load(){
+   if(!permitted)return;
+   const rev=++generation.current;
+   setBusy(true);setError("");setData(null);
+   try{
+     const r=await supabase().rpc("wl_platform_installer_inventory");
+     if(rev!==generation.current)return;
+     const v=r.data;
+     if(r.error||!Number.isSafeInteger(v?.total)||v.total<0||!Number.isFinite(Date.parse(v.as_of))||
+       !Array.isArray(v.items)||v.items.length!==Math.min(v.total,500)||
+       v.items.some(a=>!a?.id||!a.tenant_id||!a.tenant||!Number.isSafeInteger(a.bound_recorders)||a.bound_recorders<0||
+         a.last_seen_at!=null&&!Number.isFinite(Date.parse(a.last_seen_at)))||
+       new Set(v.items.map(a=>a.id)).size!==v.items.length)throw Error();
+     setData({...v,role:admin.role});
+   }catch{if(rev===generation.current)setError("Registered computers could not be verified. Refresh inventory to retry.")}
+   finally{if(rev===generation.current)setBusy(false)}
+ }
+ useEffect(()=>{if(permitted)void load();return()=>{generation.current++}},[admin?.role]);
+ if(!permitted)return null;
+ const view=data?.role===admin.role?data:null;
+ const state=a=>!a.last_seen_at||typeof a.connected!=="boolean"||Date.parse(a.last_seen_at)>Date.parse(view.as_of)?"unknown":a.connected?"connected":
+    Date.parse(view.as_of)-Date.parse(a.last_seen_at)>30*86400000?"historical":"recentlyOffline";
+ const rows=(view?.items||[]).filter(a=>(filter==="all"||filter===state(a))&&
+   [a.tenant,a.site,a.hostname,a.agent_version].some(x=>String(x||"").toLowerCase().includes(query.trim().toLowerCase())));
+ return <section className={ui.panel} style={{marginTop:24}}><div className={ui.panelHead}><div><h2>Installer inventory</h2><p>{view?view.total+" registered installations · "+view.items.filter(a=>state(a)==="connected").length+" contacted us in the previous five minutes among "+view.items.length+" returned · as of "+adminDateTime(view.as_of):"Registered site computers and their last contact."}</p></div><button className="ghost small" disabled={busy} onClick={load}>Refresh</button></div><div className={ui.history}><div className={ui.toolbar}><label>Search installations<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Customer, site, computer"/></label><label>Status<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All</option><option value="connected">Recently connected</option><option value="recentlyOffline">Last contact 5 minutes to 30 days ago</option><option value="historical">No contact for 30 days</option><option value="unknown">Contact unknown</option></select></label></div>{error&&<div className="err">{error}</div>}{busy&&<p role="status">Loading inventory…</p>}{view&&!busy&&!error&&<><p role="status">{rows.length} matching of {view.items.length} returned. {view.total>view.items.length?"Only the latest 500 registrations are searched.":""}</p><p className="muted">Historical registrations are not extra cameras or confirmed obsolete equipment. No automatic deletion.</p><div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>Customer/site</th><th>Computer</th><th>Version</th><th>Connection</th><th>Last contact</th><th>Bound recorders</th></tr></thead><tbody>{rows.map(a=><tr key={a.id}><td><a className={styles.link} href={"/admin/tenants/?tenant="+encodeURIComponent(a.tenant_id)+(a.site_id&&a.site?"&site="+encodeURIComponent(a.site_id)+"&tab=sites":"&tab=overview")}>{a.tenant}</a><small className={ui.secondary}>{a.site_id&&a.site?a.site:"Site unconfirmed"}</small></td><td>{a.hostname||"Not recorded"}</td><td>{a.agent_version||"Not recorded"}</td><td>{state(a)==="unknown"?"Contact unknown":state(a)==="connected"?"Connected at last check":"No recent contact"}</td><td>{adminDateTime(a.last_seen_at,"Unknown")}</td><td>{a.bound_recorders}</td></tr>)}</tbody></table></div>{!rows.length&&<p>{view.total?"No returned registrations match the filters.":"No registered installations yet."}</p>}</>}</div></section>
 }
