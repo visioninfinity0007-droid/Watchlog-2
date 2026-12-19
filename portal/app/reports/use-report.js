@@ -71,6 +71,37 @@ export default function useReport(){
   const[answer,setAnswer]=useState("");
   const[readingBusy,setReadingBusy]=useState(false);
   const[snapshot,setSnapshot]=useState(null);
+  const[resolvedDate,setResolvedDate]=useState("");
+  const[refresh,setRefresh]=useState({busy:false,message:""});
+  const[attempt,recheck]=useState(0);
+  function checkSavedDay(){
+    if(refresh.busy||busy||view!=="yesterday"||!siteId||!resolvedDate)return;
+    setRefresh({busy:true,message:""});recheck(n=>n+1);
+  }
+  useEffect(()=>{
+    if(!attempt||!refresh.busy||view!=="yesterday"||!resolvedDate)return;
+    let live=true;
+    (async()=>{
+      try{
+        const {data,error}=await supabase().rpc("wl_my_report_snapshot",{p_site_id:siteId,p_date:resolvedDate});
+        if(!live)return;
+        if(error&&["42501","PGRST301","PGRST303"].includes(error.code)){
+          setSnapshot(null);setRefresh({busy:false,message:""});setError("Access to this report could not be confirmed. Check your sign-in and try again.");return
+        }
+        if(error)throw Error();
+        if(data===null&&!snapshot){setRefresh({busy:false,message:"No saved report is available yet for this date."});return}
+        if(!scopedReport(data,siteId,resolvedDate)||data.site_id!==siteId||!data.report_id||
+          !Number.isSafeInteger(data.revision)||data.revision<1||
+          (snapshot&&(snapshot.report_id!==data.report_id||data.revision<snapshot.revision)))throw Error();
+        if(snapshot&&data.revision===snapshot.revision){
+          setRefresh({busy:false,message:"No newer revision is available for this date."});return
+        }
+        setSnapshot(data);setAnswer("");
+        setRefresh({busy:false,message:"Showing saved revision "+data.revision+" for "+resolvedDate+"."});
+      }catch{if(live)setRefresh({busy:false,message:"Could not confirm a newer report for this date. "+(snapshot?"The previous saved report is still shown.":"Try again shortly."),failed:true})}
+    })();
+    return()=>{live=false};
+  },[attempt,siteId,resolvedDate,view,refresh.busy,snapshot]);
   const[historyUnavailable,setHistoryUnavailable]=useState(false);
   const[reportWindow,setReportWindow]=useState(null);
   const[restaurant,setRestaurant]=useState(null);
@@ -134,7 +165,7 @@ export default function useReport(){
     if(!siteId)return;
     let live=true;
     (async()=>{
-      setBusy(true);setAnswer("");setReadingBusy(false);setSnapshot(null);setReportWindow(null);setHistoryUnavailable(false);setRestaurant(null);setRestaurantSecurity(null);setRestaurantPeriod(null);setRestaurantBusiness(null);setRestaurantBusinessPeriod(null);setOfficeDay(null);setOfficePeriod(null);setError("");
+      setBusy(true);setAnswer("");setReadingBusy(false);setRefresh({busy:false,message:""});setResolvedDate("");setSnapshot(null);setReportWindow(null);setHistoryUnavailable(false);setRestaurant(null);setRestaurantSecurity(null);setRestaurantPeriod(null);setRestaurantBusiness(null);setRestaurantBusinessPeriod(null);setOfficeDay(null);setOfficePeriod(null);setError("");
       // 0206 audit: the written reading takes ~15 s; the report's figures show first and the reading follows.
       const reading=(prompt)=>{
         setReadingBusy(true);
@@ -242,6 +273,7 @@ export default function useReport(){
           if(!resolved.error&&resolved.data)date=String(resolved.data);
           else {setBusy(false);setError("The last completed business date could not be established. Choose a saved report from the report history.");return;}
         }
+        setResolvedDate(date);
         if(restaurantEnabled){
           const [rr,securityDay,businessDay]=await Promise.all([
             sb.rpc("wl_restaurant_day",{p_site_id:siteId,p_date:date}),
@@ -269,7 +301,8 @@ export default function useReport(){
         }
         const report=await sb.rpc("wl_my_report_snapshot",{p_site_id:siteId,p_date:date});
         if(!live)return;
-        if(!report.error&&scopedReport(report.data,siteId,date))setSnapshot(report.data);
+        if(!report.error&&scopedReport(report.data,siteId,date)&&
+            (!report.data.payload.business_measurements||report.data.site_id===siteId))setSnapshot(report.data);
         else if(report.error||report.data){
           setRestaurant(null);setOfficeDay(null);setRestaurantBusiness(null);setRestaurantSecurity(null);
           setError(report.error?say(report.error):"The saved report date could not be verified.");setBusy(false);return;
@@ -329,5 +362,5 @@ export default function useReport(){
   // isOffice: the site uses the office-model working-day reports (office, warehouse, factory, retail).
   const siteType=profile.key;
   const isOffice=profile.composer==="business";
-  return{siteType,profile,siteAi,email,siteId,site,view,setView:selectView,requestedReportDate,answer,snapshot,historyUnavailable,reportWindow,restaurant,restaurantSecurity,restaurantPeriod,restaurantBusiness,restaurantBusinessPeriod,restaurantConfig,isRestaurant,isChaiWalaRestaurant,officeDay,officePeriod,siteContext,isOffice,busy,readingBusy,error};
+  return{siteType,profile,siteAi,email,siteId,site,view,setView:selectView,requestedReportDate,resolvedDate,refresh,checkSavedDay,answer,snapshot,historyUnavailable,reportWindow,restaurant,restaurantSecurity,restaurantPeriod,restaurantBusiness,restaurantBusinessPeriod,restaurantConfig,isRestaurant,isChaiWalaRestaurant,officeDay,officePeriod,siteContext,isOffice,busy,readingBusy,error};
 }

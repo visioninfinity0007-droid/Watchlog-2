@@ -3,9 +3,27 @@ import {frozenBusinessMeasurements,savedConcernStatus,requiresFrozenReport} from
 export function scopedReport(snapshot,site,date){
   const p=snapshot?.payload;
   if(!site||!p||typeof p!=="object"||Array.isArray(p)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||snapshot.report_date!==date)return false;
-  const ids=[snapshot.site_id,p.meta?.site_id,p.business_measurements?.site_id,p.site_id];
-  const dates=[p.report_date,p.meta?.date,p.business_measurements?.date];
+  if(!Number.isFinite(serviceDay(date)))return false;
+  const ids=[snapshot.site_id,p.meta?.site_id,p.business_measurements?.site_id,p.site_id,p.review_completeness?.site_id];
+  const dates=[p.report_date,p.meta?.date,p.business_measurements?.date,p.review_completeness?.date,p.review_completeness?.business_date];
   return ids.every(id=>id==null||id===site)&&dates.every(d=>d==null||d===date);
+}
+
+// A frozen measurement can be valid for its own denominator without qualifying the day.
+export function savedDayStatus(snapshot,site,date){
+  if(!scopedReport(snapshot,site,date))return "unknown";
+  const p=snapshot.payload,r=p.review_completeness,m=frozenBusinessMeasurements(snapshot,site);
+  if(!m||r?.schema!=="review-completeness-v1")return "unknown";
+  if(r.status==="not_eligible")return "ineligible";
+  if(!["reviewed","provisional"].includes(r.status))return "unknown";
+  const {expected_hours:h,saved_hours:s,qualified_hours:q,expected_quarter_hours:t,complete_quarter_hours:c}=r;
+  if(![h,s,q,t,c].every(n=>Number.isSafeInteger(n)&&n>=0)||q>s||s>h||c>t||
+     r.saved_quarter_hours!=null&&(!Number.isSafeInteger(r.saved_quarter_hours)||r.saved_quarter_hours<c||r.saved_quarter_hours>t))return "unknown";
+  if(!h||!t)return "unknown";
+  if(!s&&!c&&!r.saved_quarter_hours&&!m.rows.length&&!p.site_insights?.length)return "empty";
+  if(r.status!=="reviewed"||p.meta?.partial_day===true||q!==h||c!==t||r.source_available===false||
+    r.source_basis==="saved_interval_hours"&&(r.saved_quarter_hours!==4*s||r.source_available!==true))return "partial";
+  return m.rows.length?"reviewed":"unknown";
 }
 
 export function reportReadiness(snapshot,site,date){
@@ -13,8 +31,13 @@ export function reportReadiness(snapshot,site,date){
   const p=snapshot.payload,r=p.review_completeness,m=frozenBusinessMeasurements(snapshot,site);
   const label=new Date(date+"T12:00:00Z").toLocaleDateString("en-US",{timeZone:"UTC",month:"short",day:"numeric"});
   const security=savedConcernStatus(p).rows.length>0;
+  const state=savedDayStatus(snapshot,site,date);
   const measured=!!m?.rows.length;
-  const none=m&&!measured&&r?.schema==="review-completeness-v1"&&r.status==="provisional"&&
+  if(measured&&state!=="reviewed")return {state,measured:false,label,security,ineligible:state==="ineligible",
+    title:"Limited business results for "+label,
+    body:"Some measurements were saved. They describe only the observations shown below. Activity for the full day is unknown.",
+    availability:security?"Security events are available separately.":"Check the saved observations before comparing dates."};
+  const none=state==="empty"&&m&&!measured&&r?.schema==="review-completeness-v1"&&r.status==="provisional"&&
     Number.isSafeInteger(r.expected_hours)&&r.expected_hours>0&&r.saved_hours===0&&r.qualified_hours===0&&
     Number.isSafeInteger(r.expected_quarter_hours)&&r.expected_quarter_hours>0&&r.complete_quarter_hours===0&&
     !(r.saved_quarter_hours>0)&&!p.site_insights?.length;
@@ -24,7 +47,7 @@ export function reportReadiness(snapshot,site,date){
     none?"No operating observations were saved. Activity is unknown.":
     m?"No business measurements could be confirmed. Missing results do not mean there was no activity.":
     "Review the saved evidence before drawing conclusions.";
-  return {title,body,security,measured,label,ineligible:r?.status==="not_eligible",
+  return {state,title,body,security,measured,label,ineligible:r?.status==="not_eligible",
     availability:security?"Security events are available separately.":"Security events are a separate measure."};
 }
 
