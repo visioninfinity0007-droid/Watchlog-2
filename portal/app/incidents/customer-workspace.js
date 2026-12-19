@@ -55,7 +55,12 @@ export function momentText(m){
 }
 function momentTone(m){return m?.attention==="high"?"bad":m?.attention==="medium"?"warn":m?.verdict==="false_alarm"||m?.verdict==="unclear"?"unknown":"ok"}
 function when(v,timeZone){if(!v)return"Not recorded";try{return new Intl.DateTimeFormat("en-PK",{timeZone:timeZone||"Asia/Karachi",day:"numeric",month:"short",hour:"numeric",minute:"2-digit",hour12:true}).format(new Date(v))+" · site time"}catch{return String(v)}}
-function duration(v){const n=Math.max(0,Math.round(Number(v||0)));if(!n)return"Under a minute";if(n<60)return n+"s";const m=Math.floor(n/60),s=n%60;return s?m+"m "+s+"s":m+"m"}
+function incidentTime(row,tz){
+  if(Number.isFinite(Date.parse(row.started_at)))return when(row.started_at,tz);
+  if(Number.isFinite(Date.parse(row.opened_at)))return "Opened "+when(row.opened_at,tz);
+  return "Time not recorded";
+}
+function duration(v){if(v==null||v===""||!Number.isFinite(Number(v))||Number(v)<0)return "Unknown";const n=Math.round(Number(v));if(!n)return"Under a second";if(n<60)return n+"s";const m=Math.floor(n/60),s=n%60;return s?m+"m "+s+"s":m+"m"}
 function severityTone(v){const x=String(v||"").toLowerCase();return x==="critical"?"bad":x==="warning"||x==="high"?"warn":"info"}
 function reviewTone(v){const x=String(v||"open").toLowerCase();return x==="resolved"?"ok":x==="dismissed"||x==="candidate"?"unknown":"warn"}
 // 0202: a new incident is "being checked" until WatchLog's review has looked at it; it is not counted as needing review.
@@ -105,8 +110,8 @@ function ReviewBlock({review,views,loadView,tz}){
         <h3>{momentTitle(m)}</h3>
         <p>{momentText(m)}</p>
         <div className="ow-row-meta"><span>{m.camera||"Camera"}</span><span>{when(m.started_at,tz)}</span></div>
-        {views[m.id]&&views[m.id]!=="loading"&&views[m.id]!=="none"&&<ZoomImage className={styles.evidenceImg} src={views[m.id]} alt={"Camera view at "+(m.camera||"the site")} caption={m.camera||undefined}/>}
-        {views[m.id]==="none"&&<p className="ow-muted" style={{fontSize:12.5}}>The camera view is no longer available.</p>}
+        {views[m.id]&&views[m.id]!=="loading"&&views[m.id]!=="none"&&<ZoomImage className={styles.evidenceImg} src={views[m.id].src} alt={"Camera view at "+(m.camera||"the site")} caption={(m.camera||"Camera")+" · "+when(views[m.id].at,tz)}/>}
+        {views[m.id]==="none"&&<p className="ow-muted" style={{fontSize:12.5}}>This image or its capture time could not be verified. <button type="button" className="ow-btn quiet small" onClick={()=>loadView(m)}>Retry camera view</button></p>}
       </div>
       <div className="ow-row-act">{m.has_view&&!views[m.id]&&<button type="button" className="ow-btn small quiet" onClick={()=>loadView(m)}>Show camera view</button>}{views[m.id]==="loading"&&<span className="ow-muted" style={{fontSize:12.5}}>Loading…</span>}</div>
     </div>)}</div>}
@@ -147,18 +152,19 @@ export default function CustomerIncidents(){
   const[moment,setMoment]=useState(null);
   const rowRevision=useRef(0);
   const [returnFilter,setReturnFilter]=useState("");
+  const [scope,setScope]=useState(null);
   const [reportDay,setReportDay]=useState("");
   const [missing,setMissing]=useState(false);
   function selectIncident(row){
     if(busy)return;
     setMissing(false);setMoment(null);setError("");setNote("");
-    if(row.id!==selected?.id){setViews({});setDetail(null);setReview(null);setSelected(row)}
+    if(row.id!==selected?.id){rowRevision.current++;setViews({});setDetail(null);setReview(null);setSelected(row)}
     const q=new URLSearchParams(location.search);
     q.set("site",siteId);q.set("incident",row.id);q.delete("moment");
     history.replaceState(null,"","/incidents/?"+q.toString());showDetail();
   }
 
-  const loadRows=useCallback(async(id,windowDays,keepId=null,exact=false,day="",zone="")=>{
+  const loadRows=useCallback(async(id,windowDays,keepId=null,exact=false,day="",zone="",route=null,receipt=null)=>{
     if(!id)return null;
     const revision=++rowRevision.current;setViews({});
     setRows(null);setSelected(null);setDetail(null);setReview(null);setError("");
@@ -166,6 +172,12 @@ export default function CustomerIncidents(){
     if(revision!==rowRevision.current)return null;
     if(r.error||!Array.isArray(r.data)||r.data.some(x=>!x?.id||x.site_id!==id)){setError(r.error?say(r.error):"Security information could not be confirmed.");setRows([]);return null}
     let list=r.data;
+    if(receipt){
+      const target=list.filter(x=>String(x.id)===String(keepId));
+      if(target.length===1&&target[0].review_status===receipt.status&&target[0].camera_id===receipt.camera)setNote(receipt.message);
+      else setError("The incident change could not be confirmed. Refresh and check its status before trying again.");
+    }
+    if(route)list=list.filter(x=>["open","acknowledged"].includes(x.review_status)&&(!route.camera||route.camera===x.camera_id));
     if(day){
       try{
         if(!zone)throw Error();
@@ -198,6 +210,14 @@ export default function CustomerIncidents(){
     if(!id){setRows([]);setError("No site is available for incident review.");return}
     rememberSite(id,list.find(x=>String(x.id)===String(id))?.name||"");
     const q=new URLSearchParams(location.search);
+    const scoped=q.has("queue")||q.has("camera");
+    if(scoped&&(q.get("queue")!=="unresolved"||q.getAll("queue").length!==1||q.get("site")!==id||
+      q.has("reportDay")||q.has("moment")||q.has("days")||
+      q.has("camera")&&(q.getAll("camera").length!==1||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(q.get("camera"))))){
+      setRows([]);setError("This alert link is incomplete or ambiguous. Return to the equipment list.");return
+    }
+    const route=scoped?{camera:q.get("camera")}:null;
+    setScope(route);
     const attention=q.get("attention");
     if(["all","security","monitoring","reports","staff"].includes(attention))setReturnFilter(attention);
     const initial=++rowRevision.current;
@@ -217,9 +237,9 @@ export default function CustomerIncidents(){
     const day=q.get("site")===id&&q.getAll("site").length===1&&q.getAll("reportDay").length===1&&/^\d{4}-\d{2}-\d{2}$/.test(raw)&&!momentId?raw:"";
     if(raw&&!day){setRows([]);setError("The report link could not be verified.");return}
     setReportDay(day);
-    const linked=!!(want||momentId),requestedDays=Number(q.get("days")),period=day?90:linked?30:[1,7,30].includes(requestedDays)?requestedDays:days;
+    const linked=!!(want||momentId),requestedDays=Number(q.get("days")),period=day||route?90:linked?30:[1,7,30].includes(requestedDays)?requestedDays:days;
     setDays(period);
-    const found=await loadRows(id,period,want,linked||!!day,day,list.find(x=>x.id===id)?.timezone);
+    const found=await loadRows(id,period,want,linked||!!day||!!route,day,list.find(x=>x.id===id)?.timezone,route);
     if(initial+1!==rowRevision.current)return;
     if(linked&&!found&&!standalone)setMissing(true);
     if(found||standalone)setTimeout(()=>{if(initial+1!==rowRevision.current)return;document.querySelector("[aria-pressed=true]")?.scrollIntoView({block:"nearest"});showDetail()},300);
@@ -229,17 +249,21 @@ export default function CustomerIncidents(){
     const r=await supabase().rpc("wl_operations_incident_detail",{p_incident_id:selected.id});
     if(!live)return;
     if(r.error){setError(say(r.error));return}
-    if(r.data?.incident?.site_id!==siteId||String(r.data.incident.id)!==String(selected.id)){setError("Incident details could not be confirmed for this site.");return}
+    if(r.data?.incident?.site_id!==siteId||String(r.data.incident.id)!==String(selected.id)||r.data.incident.camera_id!==selected.camera_id||r.data.incident.status&&r.data.incident.status!==selected.review_status){setError("Incident details could not be confirmed for this site.");return}
     setDetail(r.data);
-  })();return()=>{live=false}},[selected?.id,siteId]);
+  })();return()=>{live=false}},[selected,siteId]);
 
   async function loadView(m){
-    if(!m?.id||views[m.id])return;
+    if(!m?.id||!m.has_view||views[m.id]&&views[m.id]!=="none")return;
     const revision=rowRevision.current;
     setViews(v=>({...v,[m.id]:"loading"}));
-    const r=await supabase().rpc("wl_my_moment_view",{p_moment_id:m.id});
+    const r=await Promise.resolve(supabase().rpc("wl_my_moment_view",{p_moment_id:m.id})).catch(error=>({error}));
     if(revision!==rowRevision.current)return;
-    setViews(v=>({...v,[m.id]:r.data?.image_b64?"data:"+(r.data.content_type||"image/jpeg")+";base64,"+r.data.image_b64:"none"}));
+    const d=r.data,at=Date.parse(d?.captured_at);
+    const valid=!r.error&&String(d?.moment_id)===String(m.id)&&d?.image_b64&&
+      ["image/jpeg","image/png","image/webp"].includes(d.content_type)&&
+      at>=Date.parse(m.started_at)&&at<=Date.parse(m.ended_at||m.started_at);
+    setViews(v=>({...v,[m.id]:valid?{src:"data:"+d.content_type+";base64,"+d.image_b64,at:d.captured_at}:"none"}));
   }
   useEffect(()=>{if(!selected?.id){setReview(null);return}let live=true;(async()=>{
     setReview(null);
@@ -247,10 +271,9 @@ export default function CustomerIncidents(){
     if(!live)return;
     const data=r.error||String(r.data?.incident_id)!==String(selected.id)?null:r.data;
     setReview(data||{unavailable:true});
-    const first=(data?.moments||[]).find(m=>m.has_view);
-    if(first)loadView(first);
+
   })();return()=>{live=false}},[selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(()=>{if(moment?.has_view)loadView(moment)},[moment?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
 
   async function changeDays(value){
     if(!siteId)return;
@@ -259,11 +282,11 @@ export default function CustomerIncidents(){
     setMissing(false);setMoment(null);setDays(value);setNote("");await loadRows(siteId,value,selected?.id)
   }
   async function chooseSite(id){
-    setMissing(false);setReturnFilter("");setReportDay("");if(reportDay)setDays(7);setSiteId(id);setDetail(null);setMoment(null);setReview(null);setViews({});setNote("");
+    setMissing(false);setReturnFilter("");setReportDay("");setScope(null);if(reportDay||scope)setDays(7);setSiteId(id);setDetail(null);setMoment(null);setReview(null);setViews({});setNote("");
     const row=sites.find(x=>String(x.id)===String(id));
     rememberSite(id,row?.name||"");
     history.replaceState(null,"","/incidents/?site="+encodeURIComponent(id));
-    await loadRows(id,reportDay?7:days);
+    await loadRows(id,reportDay||scope?7:days);
   }
 
   async function act(fn,reason){
@@ -275,8 +298,12 @@ export default function CustomerIncidents(){
     if(revision!==rowRevision.current){setBusy("");return}
     setBusy("");
     if(r.error){setError(say(r.error));return}
-    setNote(fn.includes("acknowledge")?"Incident acknowledged.":fn.includes("dismiss")?"Incident dismissed.":"Incident resolved.");
-    await loadRows(siteId,days,selected.id,true,reportDay,sites.find(x=>x.id===siteId)?.timezone);
+    const status=fn.includes("acknowledge")?"acknowledged":fn.includes("dismiss")?"dismissed":"resolved";
+    const result=r.data;
+    if(result?.site_id!==siteId||String(result.id)!==String(selected.id)||result.status!==status||result.camera_id!==selected.camera_id){
+      setError("The action receipt did not match this incident. Refresh and check its status before trying again.");return
+    }
+    await loadRows(siteId,days,selected.id,true,reportDay,sites.find(x=>x.id===siteId)?.timezone,scope,{status,camera:selected.camera_id,message:"Incident "+status+"."});
   }
 
   const site=sites.find(s=>String(s.id)===String(siteId));
@@ -287,7 +314,7 @@ export default function CustomerIncidents(){
   const reviewCount=queue.length;
   const urgentCount=useMemo(()=>queue.filter(x=>String(x.severity||"").toLowerCase()==="critical").length,[queue]);
   const canManage=role==="owner"||role==="admin";
-  const actionable=selected&&["candidate","open","acknowledged"].includes(String(selected.review_status||"").toLowerCase());
+  const actionable=detail&&selected&&["candidate","open","acknowledged"].includes(String(selected.review_status||"").toLowerCase());
   const canAcknowledge=selected&&["candidate","open"].includes(String(selected.review_status||"").toLowerCase());
   const periodLabel=reportDay?"report for "+reportDay:days===1?"last 24 hours":"last "+days+" days";
 
@@ -299,11 +326,11 @@ export default function CustomerIncidents(){
 
   function item(r,done){
     const isSel=selected?.id===r.id;
-    return <button type="button" key={r.id} className={styles.item+(done?" "+styles.done:"")} aria-pressed={isSel} onClick={()=>selectIncident(r)}>
+    return <button type="button" key={r.id} disabled={!!busy} className={styles.item+(done?" "+styles.done:"")} aria-pressed={isSel} onClick={()=>selectIncident(r)}>
       <i className={styles.tick+" "+(styles[needsReview(r)?severityTone(r.severity):"unknown"]||"")} aria-hidden="true"/>
       <span className={styles.itemMain}>
         <span className={styles.itemTitle}>{done?closedTitle(r):incidentTitle(r.incident_type)}</span>
-        <span className={styles.itemMeta}><span>{r.camera||"Site"}</span><span>{when(r.started_at||r.opened_at,tz)}</span></span>
+        <span className={styles.itemMeta}><span>{r.camera||"Site"}</span><span>{incidentTime(r,tz)}</span></span>
         <span className={styles.itemSummary}>{done?closedText(r):summaryText(r)}</span>
       </span>
       <span className={styles.itemSide}><Status tone={reviewTone(r.review_status)}>{done&&String(r.review_status).toLowerCase()==="resolved"?"Resolved":statusLabel(r.review_status||"Open")}</Status></span>
@@ -314,7 +341,7 @@ export default function CustomerIncidents(){
   if(rows&&rows.length){
     if(reviewCount){
       const first=queue[0];
-      lead={tone:urgentCount?"bad":"warn",title:reviewCount+" incident"+(reviewCount===1?" needs":"s need")+" review",body:"Start with "+incidentTitle(first.incident_type)+" at "+(first.camera||"this site")+" · "+when(first.started_at||first.opened_at,tz)};
+      lead={tone:urgentCount?"bad":"warn",title:reviewCount+" incident"+(reviewCount===1?" needs":"s need")+" review",body:"Start with "+incidentTitle(first.incident_type)+" at "+(first.camera||"this site")+" · "+incidentTime(first,tz)};
     }else{
       lead={tone:"unknown",title:"No listed incident needs review",body:closed.length+" closed alert"+(closed.length===1?"":"s")+" in the "+periodLabel+(checkingCount?" and "+checkingCount+" awaiting review":"")+". None needs your action."};
     }
@@ -325,15 +352,16 @@ export default function CustomerIncidents(){
     title={"Security review for "+(site?.name||"this site")}
     actions={<>
       <SiteSelect sites={sites} value={siteId} onChange={chooseSite}/>
-      <select aria-label="Review period" value={days} onChange={e=>changeDays(Number(e.target.value))}>{reportDay&&<option value={90}>Report date</option>}<option value={1}>24 hours</option><option value={7}>7 days</option><option value={30}>30 days</option></select>
+      {!scope&&<select aria-label="Review period" value={days} onChange={e=>changeDays(Number(e.target.value))}>{reportDay&&<option value={90}>Report date</option>}<option value={1}>24 hours</option><option value={7}>7 days</option><option value={30}>30 days</option></select>}
     </>}>
+    {scope&&siteId&&<Notice>Unresolved incidents · {scope.camera?rows?.[0]?.camera||"selected camera":"all site cameras and site alerts"} · open or acknowledged in the last 90 days by opening date. Equipment totals include older incidents. Reading an alert does not resolve it. <a href={withSite("/incidents/",siteId)}>Show all recent incidents</a> · <a href={withSite("/site-health/",siteId)}>Site health</a></Notice>}
     {reportDay&&siteId&&<Notice>Report date {reportDay} · site time. Only incidents from the last 90 days can appear. Select the matching incident to check its evidence. <a href={withSite("/reports/?view=yesterday&date="+reportDay,siteId)}>Return to report</a></Notice>}
     {returnFilter&&siteId&&<a className="ow-btn quiet small" href={withSite("/notifications/?filter="+returnFilter,siteId)}>Return to alerts</a>}
-    {missing&&!error&&<Notice>The requested item was not found for this site {reportDay?"on this report date":"in the last 30 days"}. Choose another incident from the list.</Notice>}
+    {missing&&!error&&<Notice>The requested item was not found for this site {scope?"in this unresolved list":reportDay?"on this report date":"in the last 30 days"}. Choose another incident from the list.</Notice>}
     {error&&<Notice tone="bad">{error} <button type="button" className="ow-btn quiet small" onClick={()=>location.reload()}>Retry incident review</button> <a href={freshView("/incidents/")}>Open incident list</a></Notice>}
     {note&&<Notice>{note}</Notice>}
     <CustomerTicketStatus key={siteId} siteId={siteId}/>
-    {rows===null?<Loading label="Checking recent incidents"/>:rows.length===0&&error?<Empty title="Security information is unavailable.">Check monitoring coverage and try again.</Empty> :rows.length===0&&!moment?<Empty title={"No incidents listed in the "+periodLabel+"."} action={<a className="ow-btn quiet small" href={withSite("/site-health/",siteId)}>Check monitoring coverage</a>}>Check monitoring coverage before treating this as a complete security picture.</Empty>:<>
+    {rows===null?<Loading label="Checking recent incidents"/>:rows.length===0&&error?<Empty title="Security information is unavailable.">Check monitoring coverage and try again.</Empty> :rows.length===0&&!moment?<Empty title={scope?"No matching unresolved incidents in the last 90 days.":"No incidents listed in the "+periodLabel+"."} action={<a className="ow-btn quiet small" href={withSite("/site-health/",siteId)}>Check monitoring coverage</a>}>Check monitoring coverage before treating this as a complete security picture.</Empty>:<>
       {lead&&<Lead tone={lead.tone} title={lead.title} body={lead.body}/>}
       <section className={styles.layout}>
         <div className={styles.queue}>
@@ -358,15 +386,15 @@ export default function CustomerIncidents(){
           </div>
           <dl className={styles.facts}>
             <div><dt>Camera</dt><dd>{selected.camera||"Site-wide"}</dd></div>
-            <div><dt>Started</dt><dd>{when(selected.started_at||selected.opened_at,tz)}</dd></div>
-            <div><dt>Duration</dt><dd>{duration(selected.duration_seconds)}</dd></div>
+            <div><dt>{Number.isFinite(Date.parse(selected.started_at))?"Started":"Start time unknown"}</dt><dd>{incidentTime(selected,tz)}</dd></div>
+            <div><dt>Duration</dt><dd>{duration(Number.isFinite(Date.parse(selected.started_at))?selected.duration_seconds:null)}</dd></div>
           </dl>
           <p className={styles.summary}>{isClosed(selected)?closedText(selected):summaryText(selected)}</p>
           <ReviewBlock review={review} views={views} loadView={loadView} tz={tz}/>
 
           <section className={styles.block} aria-label="Supporting evidence">
             <h3>Supporting evidence</h3>
-            <IncidentMedia key={siteId+":"+selected.id} site={siteId} id={selected.id} camera={detail?.incident?.camera_id||selected.camera_id} tz={tz} stills={evidence.stills||[]}/>
+            <IncidentMedia key={siteId+":"+selected.id} site={siteId} id={selected.id} camera={selected.camera_id} tz={tz} stills={evidence.stills||[]}/>
           </section>
 
           {actionable&&<section className={styles.block} aria-label="Management action">

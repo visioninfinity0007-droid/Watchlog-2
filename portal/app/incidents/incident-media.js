@@ -23,6 +23,32 @@ async function read(fn,args){
   }
   throw Error();
 }
+function RecordingWindow({media,tz}){
+ const [now,tick]=useState(()=>Date.now());
+ const lo=Date.parse(media.start_at),hi=Date.parse(media.end_at);
+ const ready=media.clips.filter(c=>c.status==="ready"&&Date.parse(c.expires_at)>now);
+ const expiry=Math.min(...ready.map(c=>Date.parse(c.expires_at)));
+ useEffect(()=>{
+   if(!Number.isFinite(expiry))return;
+   const timer=setTimeout(()=>tick(Date.now()),Math.min(2147483647,Math.max(0,expiry-Date.now())));
+   return()=>clearTimeout(timer);
+ },[expiry,now]);
+ const intervals=ready.map(c=>[Math.max(lo,Date.parse(c.start_at)),Math.min(hi,Date.parse(c.end_at))]).sort((a,b)=>a[0]-b[0]);
+ const gaps=[];
+ let end=lo;
+ for(const [start,stop] of intervals){
+   if(start>end)gaps.push([end,start]);
+   end=Math.max(end,stop);
+ }
+ if(end<hi)gaps.push([end,hi]);
+ return <div aria-label="Recording timeline">
+   <p>Evidence window · {time(media.start_at,tz)} – {time(media.end_at,tz)}</p>
+   <p>{ready.length} ready · {media.clips.length} requests. {ready.length===0?"No current recording confirmed.":hi===lo?"Check the recording at the event time.":gaps.length?"Some intervals have no ready recording.":"Ready segments span this window."} Request times can overlap. Each file is checked when opened.</p>
+   {!!ready.length&&!!gaps.length&&<details><summary>Intervals without ready footage ({gaps.length})</summary>
+     <ul>{gaps.map(([a,b])=><li key={a}>{time(new Date(a).toISOString(),tz)} – {time(new Date(b).toISOString(),tz)}</li>)}</ul>
+   </details>}
+ </div>;
+}
 function Footage({clip,tz}){
  const [player,setPlayer]=useState(null),[busy,setBusy]=useState(false),[failed,setFailed]=useState(false);
  const [token]=useState(()=>({live:true}));
@@ -131,9 +157,15 @@ export default function IncidentMedia({site,id,camera,tz,stills}){
      if(!active)return;
      if(r?.site_id!==site||String(r.incident_id)!==String(id)||(!r.restricted&&camera&&r.camera_id!==camera)||!Array.isArray(r.frames)||!Array.isArray(r.clips)||
        (!r.restricted&&(!camera||!r.recorder_id||!(Date.parse(r.end_at)>=Date.parse(r.start_at))))||
-       r.frames.some(f=>!f.event_id||!Object.hasOwn(sources,f.source)||!Number.isFinite(Date.parse(f.at))||Date.parse(f.at)<Date.parse(r.start_at)||Date.parse(f.at)>Date.parse(r.end_at))||
-       new Set(r.frames.map(f=>f.event_id)).size!==r.frames.length||r.clips.some(c=>!c.request_id||c.status==="ready"&&(!(Date.parse(c.start_at)<Date.parse(c.end_at))||Date.parse(c.end_at)<Date.parse(r.start_at)||Date.parse(c.start_at)>Date.parse(r.end_at)))||new Set(r.clips.map(c=>c.request_id)).size!==r.clips.length)throw Error();
-     set(r);
+       r.frames.some(f=>!f.event_id||!Object.hasOwn(sources,f.source))||
+       new Set(r.frames.map(f=>f.event_id)).size!==r.frames.length||r.clips.some(c=>!c.request_id)||new Set(r.clips.map(c=>c.request_id)).size!==r.clips.length)throw Error();
+     const lo=Date.parse(r.start_at),hi=Date.parse(r.end_at);
+     const frames=r.frames.filter(f=>Date.parse(f.at)>=lo&&Date.parse(f.at)<=hi);
+     const clips=r.clips.filter(c=>c.status!=="ready"||(
+       Date.parse(c.start_at)<Date.parse(c.end_at)&&Date.parse(c.end_at)>=lo&&Date.parse(c.start_at)<=hi&&
+       Number.isFinite(Date.parse(c.expires_at))&&Number.isSafeInteger(c.chunks)&&c.chunks>0&&c.chunks<=4096&&
+       Number.isSafeInteger(c.bytes)&&c.bytes>0&&/^[0-9a-f]{64}$/.test(c.sha256)));
+     set({...r,frames,clips,hidden:r.frames.length-frames.length+r.clips.length-clips.length});
    }catch{if(active)set({failed:true})}})();
    return()=>{active=false;clearTimeout(timer)};
  },[site,id,camera,attempt]);
@@ -146,6 +178,7 @@ export default function IncidentMedia({site,id,camera,tz,stills}){
    Date.parse(s.captured_at)>=Date.parse(media.start_at)&&Date.parse(s.captured_at)<=Date.parse(media.end_at)&&
    !frames.some(f=>f.at===s.captured_at)));
  return <>
+   {media.hidden>0&&<p role="alert">Check capture times and file details. Hidden items that could not be verified for this window · {media.hidden}. Ask the site administrator to check the original recording.</p>}
    {frames.length>0?<><p>{frames.length} of {frames[0].total} saved images · {media.events} linked events</p>
      <Frame key={frames[index].event_id} media={media} frame={frames[index]} tz={tz}/>
      {frames.length>1&&<nav aria-label="Incident timeline" style={{display:"flex",gap:6,flexWrap:"wrap"}}>
@@ -153,8 +186,9 @@ export default function IncidentMedia({site,id,camera,tz,stills}){
      </nav>}</>:!saved.length&&<p>No eligible saved image is available. Check the camera mapping, access and retention for this time.</p>}
    {stills.some(s=>s.camera_id===media.camera_id&&s.status==="ready"&&!Number.isFinite(Date.parse(s.captured_at)))&&<p>A saved image has no verified capture time. It cannot be shown as incident evidence.</p>}
    {saved.map(row=><SavedStill key={row.id} row={row} tz={tz}/>)}
+   {clips.length>0&&<RecordingWindow media={media} tz={tz}/>}
    {clips.map(c=><Footage key={c.request_id} clip={c} tz={tz}/>)}
-   {!clips.length&&<p>No matching recording is attached. This does not confirm whether the recorder saved footage. Ask the site administrator to check recordings for this time.</p>}
+   {!clips.length&&!media.hidden&&<p>No matching recording is attached. This does not confirm whether the recorder saved footage. Ask the site administrator to check recordings for this time.</p>}
    {button}
  </>;
 }
