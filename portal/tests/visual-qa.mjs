@@ -664,6 +664,25 @@ async function installFixture(page, overrides = {}, discovery) {
       }
       let data = Object.prototype.hasOwnProperty.call(fixture, name) ? fixture[name] : null;
       if(discovery&&req.method()==="POST"){
+        if(discovery.mode.startsWith("goal-check-")){
+          const kind=discovery.mode.slice(11);
+          if(name==="wl_my_goal_ticket"||name==="wl_set_goal_automation"){
+            const a=req.postDataJSON();
+            if(discovery.goalWrite||a.p_site!==SITE_ID||a.p_goal!=="sample")throw Error("Unexpected goal scope or duplicate write");
+            discovery.goalWrite=true;
+            if(name==="wl_my_goal_ticket"){
+              if(a.p_revision!==2||a.p_period_end!=="2026-09-30"||kind.startsWith("policy")||kind==="missing")throw Error("Goal period mismatch");
+              data={site_id:SITE_ID,goal_id:"sample",ticket_id:"83",created:kind!=="older",state:"open"};
+            }else{
+              if(!kind.startsWith("policy")||a.p_goal_revision!==2||a.p_expected_revision!==3||a.p_grace!==90||a.p_enabled!==(kind!=="policy-off")||a.p_reason!=="Fixture check")throw Error("Unexpected goal settings");
+              data={site_id:SITE_ID,policies:[{goal_id:"sample",revision:kind==="policy-stale"?3:4,enabled:a.p_enabled,current:a.p_enabled,grace_minutes:kind==="policy-grace"?60:90}]};
+            }
+          }
+          if(name==="wl_my_goal_ticket_status"&&discovery.goalWrite){
+            const t={goal_id:"sample",ticket_id:"83",state:"open",revision:["older","stale"].includes(kind)?1:2,period_end:["older","stale"].includes(kind)?"2026-09-23":"2026-09-30"};
+            data={site_id:kind==="scope"&&!discovery.wrongGoalSeen?(discovery.wrongGoalSeen=true,SITE_2_ID):SITE_ID,tickets:kind==="duplicate"?[t,t]:[t]};
+          }
+        }
         if(discovery.mode.startsWith("history-check-")&&name==="wl_my_room_occupancy_period_v2"){
           discovery.historyReads=(discovery.historyReads||0)+1;
           const args=req.postDataJSON();
@@ -1323,6 +1342,12 @@ const scenarios = [
   ...["assign","verify","reject","history","actor","evidence","missing","scope","duplicate"].map(k=>({name:"ticket-proof-"+k,overrides:ticketAccess,routes:[{slug:"ticket-proof-"+k,path:"/admin/tickets/?site="+SITE_ID,ready:k==="duplicate"?"Tickets could not be verified":"Repair example",forbid:["Other location",...(["history","actor","missing","scope"].includes(k)?["Change saved.","Evidence reference confirmed."]:[])]}]})),
   ...["ticket-cycle","ticket-stale","ticket-wrong-state","ticket-self"].map(slug=>({name:slug,overrides:{...ticketAccess,wl_ticket_history:[],wl_ticket_evidence_list:[]},routes:[{slug,path:`/admin/tickets/?site=${SITE_ID}`,ready:"Service example"}]})),
   ...invalidLinks.map(([slug,path,query,ready,recovery])=>({name:slug,overrides:{...incidentFixtures,...peopleOps},routes:[{slug,path:"/"+path+"/?site="+SITE_ID+"&"+query,ready,recovery,forbid:["Management action"]}]})),
+  ...["created","older","stale","scope","duplicate","missing","policy","policy-stale","policy-grace","policy-off"].map(kind=>({
+    name:"receipt-"+kind,overrides:{
+      wl_my_management_goals:{site_id:SITE_ID,schema:"management-goals-v1",goals:[{id:"sample",revision:2,active:true,period_days:7,period_start:"2026-09-24",period_end:"2026-09-30",metric:"register_closed_days",target:6,actual:kind==="missing"?null:0,status:"below_target",responsibility:"owner"}]},
+      wl_my_goal_automation:{site_id:SITE_ID,policies:[{goal_id:"sample",revision:3,enabled:kind==="policy-off",current:kind==="policy-off",grace_minutes:60}]}
+    },routes:[{slug:"goal-check-"+kind,path:"/home/?site="+SITE_ID,ready:"Automatic review settings"}]
+  })),
   {name:"goal-period",overrides:{wl_my_management_goals:{site_id:SITE_ID,schema:"management-goals-v1",goals:[{id:"sample",revision:2,active:true,period_days:7,period_start:"2026-09-24",period_end:"2026-09-30",metric:"register_closed_days",target:6,actual:2,status:"below_target",responsibility:"owner"}]},wl_my_goal_ticket_status:{site_id:SITE_ID,tickets:[{goal_id:"sample",ticket_id:"82",state:"open",revision:1,period_end:"2026-09-23"}]}},routes:[{slug:"goal-period",path:`/home/?site=${SITE_ID}`,ready:"Earlier target or period",forbid:["Request service review"]}]},
   {name:"bad-total",overrides:{wl_my_site_quotes:{site_id:SITE_ID,quotes:[{site_id:SITE_ID,id:"bad-total",camera_ids:["c1"],features:[],base_rate_minor:350,monthly_minor:300,currency:"PKR",state:"offered"}]}},routes:[{slug:"bad-total",path:`/settings/?site=${SITE_ID}`,ready:"Proposals could not be verified.",forbid:["Acknowledge proposal"]}]},
   {name:"scope-repeat",overrides:{},routes:[{slug:"scope-repeat",path:`/analytics/?site=${SITE_ID}&site=${SITE_2_ID}`,ready:"Requested site unavailable",forbid:["Business measurements"]}]},
@@ -1710,6 +1735,34 @@ try {
         const href=await page.getByRole("link",{name:route.recovery,exact:true}).first().getAttribute("href",{timeout:5000});
         const recovery=new URL(href,BASE);
         if(discovery.wrongRead||recovery.searchParams.get("site")!==SITE_ID||recovery.searchParams.getAll("site").length!==1||["date","moment","incident","reportDay"].some(k=>recovery.searchParams.has(k)))throw Error("Ambiguous link caused a data read or unsafe recovery: "+route.slug);
+      }
+      if(route.slug.startsWith("goal-check-")){
+        const kind=route.slug.slice(11),panel=page.locator("#management-goals");
+        const button=name=>panel.getByRole("button",{name,exact:true});
+        const see=text=>panel.getByText(text,{exact:false}).first().waitFor({state:"visible",timeout:5000});
+        if(kind==="missing"){
+          await see("Not measured");await see("0 met · 0 below target · 1 without a result");
+          if(await button("Request service review").count())throw Error("Missing result offered a service ticket");
+        }else if(kind.startsWith("policy")){
+          await button("Automatic review settings").click();
+          await panel.getByRole("checkbox").click();
+          await panel.getByRole("spinbutton").fill("90");
+          await panel.getByRole("textbox").fill("Fixture check");
+          if(kind!=="policy-off")page.once("dialog",d=>d.accept());
+          await button("Save automatic review").click();
+          await see(kind==="policy"?"Automatic review authorization saved.":kind==="policy-off"?"Automatic review disabled.":"Automatic review settings could not be confirmed");
+        }else{
+          await see("0 of 7 completed business days");
+          page.once("dialog",d=>d.accept());
+          await button("Request service review").click();
+          await see(kind==="created"?"Service review requested. Ticket 83.":kind==="older"?"An earlier service ticket is still open":"Request could not be confirmed");
+          if(kind==="older")await see("period ending 2026-09-23");
+          if(await button("Request service review").count())throw Error("Duplicate service ticket offered");
+          if(kind==="scope"){
+            await button("Refresh goals").click();
+            await see("Service ticket 83");
+          }
+        }
       }
       if(route.slug==="goal-period"){
         const href=await page.locator("#management-goals").getByRole("link",{name:"Review register",exact:true}).getAttribute("href");
