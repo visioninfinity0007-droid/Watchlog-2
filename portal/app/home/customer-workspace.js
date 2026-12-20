@@ -1,4 +1,5 @@
 "use client";
+import {alertDestination,alertList,sameSite,siteChoices,scopedRows} from "../owner/site-response.mjs";
 import {reportNotice} from "../owner/report-notice.mjs";
 
 import {useCallback,useEffect,useRef,useState} from "react";
@@ -190,16 +191,18 @@ export default function CustomerHome(){
       sb.rpc("wl_restaurant_site_config",{p_site_id:id})
     ]);
     if(!current())return;
-    const c=results[0],q=results[1],a=results[2],rc=results[3];
+    const checked=(result,keys=[])=>result.error||!sameSite(result.data,id)||keys.some(k=>result.data[k]!=null&&!scopedRows(result.data[k],id))?{error:true}:result;
+    const c=checked(results[0],["cameras","faults"]),q=results[1],a=checked(results[2],["by_rule"]),rc=checked(results[3]);
     setCtx(c.error?null:(c.data||null));
-    const verifiedList=!q.error&&Array.isArray(q.data);
-    setItems(verifiedList?q.data.map(reportNotice):[]);setAttentionKnown(verifiedList);
+    const alerts=!q.error&&alertList(q.data,id)?q.data.filter(item=>alertDestination(item,id,location.origin)):[];
+    const verifiedList=!q.error&&Array.isArray(q.data)&&alerts.length===q.data.length;
+    setItems(alerts.map(reportNotice));setAttentionKnown(verifiedList);
     setAnalytics(a.error?null:(a.data||null));
     const isRestaurant=!rc.error&&rc.data?.enabled===true;
     setRestaurantConfig(isRestaurant?(rc.data||null):null);
     if(c.error||!verifiedList||a.error||rc.error)setPartial(true);
     setBusy(false);
-    dailyLoad.then(d=>{if(!current())return;setDaily(d.error?null:(d.data||null));if(d.error)setPartial(true);},()=>{if(current())setPartial(true)});
+    dailyLoad.then(d=>{if(!current())return;const valid=!d.error&&sameSite(d.data,id)&&d.data.meta?.site_id===id;setDaily(valid?d.data:null);if(!valid)setPartial(true);},()=>{if(current())setPartial(true)});
     // Secondary, slower governed context loads after the first read is on screen.
     const resolved=await sb.rpc("wl_my_last_completed_business_date",{p_site_id:id});
     if(!current())return;
@@ -238,7 +241,7 @@ export default function CustomerHome(){
     if(loaded.composer==="business"&&loaded.period){
       const op=await sb.rpc(loaded.period.rpc,{p_site_id:id,p_days:7,p_working_only:true});
       if(!current())return;
-      if(!op.error)setOfficePeriod(op.data||null);
+      if(!op.error&&sameSite(op.data,id)&&(!op.data.enabled||scopedRows(op.data.daily,id)))setOfficePeriod(op.data);else if(op.error||op.data)setPartial(true);
     }
     }catch{if(current()){setBusy(false);setPartial(true);setReportState(s=>s==="loading"?"failed":s)}}
   },[]);
@@ -248,7 +251,7 @@ export default function CustomerHome(){
     setEmail(guard.session.user.email||"");
     const r=await supabase().rpc("wl_sites");
     if(!live)return;
-    if(r.error||!Array.isArray(r.data)){setError("WatchLog could not load your sites. Refresh and try again.");setBusy(false);return}
+    if(r.error||!siteChoices(r.data)){setError("WatchLog could not load your sites. Refresh and try again.");setBusy(false);return}
     const list=r.data||[];
     setSites(list);
     const requested=new URLSearchParams(location.search).get("site")||selectedSiteId()||(list[0]&&list[0].id)||"";
@@ -264,6 +267,7 @@ export default function CustomerHome(){
   })().catch(()=>{if(live){setBusy(false);setError("Unable to load your overview.")}});return function(){live=false;loadSequence.current++}},[loadSite]);
 
   async function choose(id){
+    if(!id||!sites.some(s=>s.id===id))return;
     setSiteId(id);
     const row=sites.find(function(x){return String(x.id)===String(id)});
     rememberSite(id,(row&&row.name)||"");
@@ -325,12 +329,12 @@ export default function CustomerHome(){
     leadTone="bad";
     cta=<a className="ow-btn" href={withSite("/site-health/",siteId)}>Check monitoring</a>;
   }else if(urgent.length){
-    title=urgent.length+" urgent "+(urgent.length===1?"item needs":"items need")+" review";
+    title=(attentionKnown?"":"At least ")+urgent.length+" urgent "+(urgent.length===1?"item needs":"items need")+" review";
     body="Unread items among the latest 100 for this site. "+(urgent[0].title||"")+(urgent[0].created_at?" · "+siteWhen(urgent[0],tz):"");
     leadTone="bad";
     cta=<a className="ow-btn" href={withSite("/notifications/",siteId)}>Review now</a>;
   }else if(attention.length){
-    title=attention.length+" "+(attention.length===1?"item needs":"items need")+" review";
+    title=(attentionKnown?"":"At least ")+attention.length+" "+(attention.length===1?"item needs":"items need")+" review";
     body=(attention[0].title||"")+(attention[0].created_at?" · "+siteWhen(attention[0],tz):"");
     leadTone="warn";
     cta=<a className="ow-btn" href={withSite("/notifications/",siteId)}>Review attention</a>;
@@ -400,6 +404,7 @@ export default function CustomerHome(){
     {busy?<Loading label="Loading WatchLog overview"/>:!siteId?error?null:<Section title="Set up your first site"><a className="ow-btn" href="/setup/">Start setup</a></Section>:<>
       <Lead tone={leadTone} title={title} body={body} action={cta} meta={coverageStatus}/>
       <Section first id="management-attention" title="Needs attention" count={attention.length||null} action={<a href={withSite("/notifications/",siteId)}>View all</a>}>
+        {!attentionKnown&&<p role="status">The alert list could not be fully verified. Check Safety &amp; Security before acting.</p>}
         {attention.length?<AttentionPanel items={attention} now={now} tz={tz}
           hours={{open:bh.open_time,close:bh.close_time,days:bh.working_days}} describe={describe}
           actionFor={item=>item.kind==="health"?"Check monitoring":item.kind==="report"?"Open report":"Review"}

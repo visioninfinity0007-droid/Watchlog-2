@@ -1,4 +1,5 @@
 "use client";
+import {alertDestination,alertList} from "../owner/site-response.mjs";
 import {reportNotice} from "../owner/report-notice.mjs";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {supabase,say} from "../../lib/supabase";
@@ -67,7 +68,7 @@ export default function CustomerNotifications(){
     if(revision!==loadRevision.current)return;
     setBusy(false);
     if(r.error){setError(say(r.error));return}
-    if(!Array.isArray(r.data)||r.data.some(n=>!n||(n.site_id&&String(n.site_id)!==String(id)))){setError("Alert information could not be confirmed for this site.");return}
+    if(!alertList(r.data,id)){setError("Alert information could not be confirmed for this site.");return}
     setItems(r.data.map(reportNotice));setListReady(true);
   },[]);
 
@@ -98,26 +99,7 @@ export default function CustomerNotifications(){
     setFilter("all");history.replaceState(null,"",id?"/notifications/?site="+encodeURIComponent(id):"/notifications/");
     await load(id);
   }
-  function destination(item){
-    if(!siteId||!item?.href||(item.site_id&&String(item.site_id)!==String(siteId)))return null;
-    try{
-      const dest=new URL(item.href,location.origin);
-      const paths={incident:"/incidents",review:"/incidents",report:"/reports",people:"/people",answer:"/ai",health:"/site-health"};
-      const single=key=>dest.searchParams.getAll(key).length===1&&dest.searchParams.get(key);
-      if(dest.origin!==location.origin||single("site")!==String(siteId)||!item.id||dest.pathname.replace(/\/$/,"")!==paths[item.kind])return null;
-      const field=item.kind==="incident"?"incident":item.kind==="review"?"moment":null;
-      if(field&&(single(field)!==String(item.id)||dest.searchParams.has(field==="incident"?"moment":"incident")))return null;
-      if(item.kind==="answer"&&!single("conversation"))return null;
-      if(item.kind==="report"||item.kind==="people"){
-        const date=single("date");
-        if(!date||!/^\d{4}-\d{2}-\d{2}$/.test(date)||new Date(date+"T00:00:00Z").toISOString().slice(0,10)!==date)return null;
-        if(item.kind==="report"?single("view")!=="yesterday":single("tab")!=="today"||!String(item.id).startsWith(siteId+"|")||!String(item.id).endsWith("|"+date))return null;
-      }
-      dest.searchParams.set("site",siteId);
-      if(dest.pathname.replace(/\/$/,"")==="/incidents")dest.searchParams.set("attention",filter);
-      return dest;
-    }catch{return null}
-  }
+  function destination(item){return alertDestination(item,siteId,location.origin,filter)}
   async function mark(item){
     if(!destination(item)){setError("This alert link is unavailable.");return false}
     if(item.read)return;

@@ -1,4 +1,5 @@
 "use client";
+import {sameSite,scopedRows,siteChoices} from "../owner/site-response.mjs";
 // People module (migration 0211): identifying people, attendance, headcount, productivity.
 // Owners and admins only. Faces are matched by WatchLog's own people worker against this tenant's
 // enrolled people; nobody is named without recorded consent, and everyone else is "Visitor".
@@ -209,11 +210,12 @@ export default function CustomerPeople(){
     const me=await supabase().rpc("wl_my_role");if(me.error||!me.data){setError("People access could not be checked.");return}
     setRole(String(me.data).toLowerCase());
     const r=await supabase().rpc("wl_sites");if(r.error){setError(say(r.error));return}
-    if(!Array.isArray(r.data)){setError("Sites could not be verified.");return}
+    if(!siteChoices(r.data)){setError("Sites could not be verified.");return}
     const list=r.data;setSites(list);if(!list.length&&!new URLSearchParams(location.search).get("site")){setEmpty(true);return}
     const want=new URLSearchParams(location.search).get("site")||selectedSiteId()||list[0]?.id||"";
     const explicitSites=new URLSearchParams(location.search).getAll("site");
     if(explicitSites.length&&(explicitSites.length!==1||!explicitSites[0]||!list.some(s=>String(s.id)===String(want)))){setError("Requested site unavailable. Choose an assigned site.");return}
+    if(new URLSearchParams(location.search).getAll("tab").length>1){setError("Choose a single People view.");return}
     if(invalidCalendarLink(new URLSearchParams(location.search))){setError("The requested People date is invalid or repeated.");return}
     setSiteId(list.some(s=>String(s.id)===String(want))?want:(list[0]?.id||""));
   })().catch(()=>setError("People could not be loaded."))},[]);
@@ -224,14 +226,14 @@ export default function CustomerPeople(){
     const sb=supabase();
     const [st,pp,ctx]=await Promise.all([sb.rpc("wl_my_people_settings",{p_site_id:id}),sb.rpc("wl_my_people",{p_site_id:id}),sb.rpc("wl_ai_context",{p_site_id:id})]);
     if(generation!==requests.current.site)return;
-    if(st.error||st.data?.site_id!==id||typeof st.data.enabled!=="boolean"||pp.error||!Array.isArray(pp.data)||ctx.error||
-      !Array.isArray(ctx.data?.cameras)||(ctx.data.site?.id&&ctx.data.site.id!==id)){
+    if(st.error||st.data?.site_id!==id||typeof st.data.enabled!=="boolean"||pp.error||!scopedRows(pp.data,id)||ctx.error||!sameSite(ctx.data,id)||
+      !scopedRows(ctx.data?.cameras,id)||(ctx.data.site?.id&&ctx.data.site.id!==id)){
       setError("People and camera settings could not be verified for this site.");return
     }
     if(st.data.enabled){
       const iv=await sb.rpc("wl_my_people_invites",{p_site_id:id});
       if(generation!==requests.current.site)return;
-      if(iv.error||!Array.isArray(iv.data)){setError("People invitations could not be verified for this site.");return}
+      if(iv.error||!scopedRows(iv.data,id)){setError("People invitations could not be verified for this site.");return}
       setInvites(iv.data);
     }
     setSettings(st.data);setPeople(pp.data);
@@ -258,7 +260,7 @@ export default function CustomerPeople(){
                                      sb.rpc("wl_my_face_sightings",{p_site_id:siteId,p_date:day,p_status:"possible"}),
                                      sb.rpc("wl_my_people_recognition",{p_site_id:siteId,p_from:day,p_to:day})]);
     if(ticket!==requests.current.today)return;
-    if(a.error||!Array.isArray(a.data?.people)||a.data.date!==day||h.error||h.data?.date!==day||s.error||!Array.isArray(s.data)||r.error||r.data?.from!==day||r.data?.to!==day){setError("Observations could not be verified for the selected day.");return}
+    if(![a,h,r].every(v=>sameSite(v.data,siteId))||!scopedRows(s.data,siteId)||a.error||!scopedRows(a.data?.people,siteId)||a.data.date!==day||h.error||h.data?.date!==day||s.error||!Array.isArray(s.data)||r.error||r.data?.from!==day||r.data?.to!==day){setError("Observations could not be verified for the selected day.");return}
     setAttendance(a.data);setHeadcount(h.data||null);setPossible((s.data||[]).filter(x=>!x.confirmed));setDayRec(r.error?null:r.data);
     }catch{if(ticket===requests.current.today)setError("Could not load the selected period.")}
   },[siteId,day]);
@@ -273,7 +275,7 @@ export default function CustomerPeople(){
     const [r,rec]=await Promise.all([sb.rpc("wl_my_people_productivity",{p_site_id:siteId,p_from:from,p_to:to}),
                                      sb.rpc("wl_my_people_recognition",{p_site_id:siteId,p_from:from,p_to:to})]);
     if(ticket!==requests.current.productivity)return;
-    if(r.error||!Array.isArray(r.data?.people)||r.data.from!==from||r.data?.to!==to||rec.error||rec.data?.from!==from||rec.data?.to!==to){setError("Presence history could not be verified for these dates.");return}
+    if(!sameSite(r.data,siteId)||!sameSite(rec.data,siteId)||r.error||!scopedRows(r.data?.people,siteId)||r.data.from!==from||r.data?.to!==to||rec.error||rec.data?.from!==from||rec.data?.to!==to){setError("Presence history could not be verified for these dates.");return}
     setProductivity(r.data);setRangeRec(rec.error?null:rec.data);
     }catch{if(ticket===requests.current.productivity)setError("Could not load the selected period.")}
   },[siteId,range.from,range.to,tz]);
@@ -285,8 +287,8 @@ export default function CustomerPeople(){
     const sb=supabase();
     const [c,a]=await Promise.all([sb.rpc("wl_my_people_checks",{p_site_id:siteId,p_date:day}),sb.rpc("wl_my_people_accuracy",{p_site_id:siteId,p_days:30})]);
     if(ticket!==requests.current.checks)return;
-    if(c.error||c.data?.date!==day||["possible","names","visitors"].some(k=>!Array.isArray(c.data[k]))){setError("Sightings could not be verified for this day.");return}
-    setChecks({possible:[],names:[],visitors:[],body:[],...(c.data||{})});setAccuracy(a.error?null:a.data);
+    if(c.error||!sameSite(c.data,siteId)||c.data?.date!==day||["possible","names","visitors"].some(k=>!scopedRows(c.data[k],siteId))||c.data.body!=null&&!scopedRows(c.data.body,siteId)){setError("Sightings could not be verified for this day.");return}
+    setChecks({possible:[],names:[],visitors:[],body:[],...(c.data||{})});setAccuracy(a.error||!sameSite(a.data,siteId)?null:a.data);
     }catch{if(ticket===requests.current.checks)setError("Could not load the selected period.")}
   },[siteId,day]);
   async function showView(s){
