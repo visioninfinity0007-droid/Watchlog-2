@@ -52,7 +52,12 @@ test("incidents: customer titles, text and the review's verdict in plain words",
   assert.equal(m.settledLine({ unavailable: true }).title, "Review unavailable");
   const {evidenceLabel}=await pick("incidents/customer-workspace.js",["evidenceLabel"]);
   assert.equal(evidenceLabel({lifecycle_state:"report_ready",summary:{footage_status:"not_requested"}}), "Activity ended");
-  assert.equal(evidenceLabel({summary:{footage_status:"ready"}}), "Evidence ready");
+  // A request status alone cannot establish that a retained clip can be opened.
+  assert.equal(evidenceLabel({summary:{footage_status:"ready"}}), "Check saved footage");
+  assert.equal(evidenceLabel({summary:{footage_status:"retrieving"}}), "Retrieving evidence");
+  assert.equal(evidenceLabel({summary:{footage_status:"incomplete"}}), "Evidence incomplete");
+  assert.equal(evidenceLabel({summary:{footage_status:"not_available"}}), "Video not available");
+  assert.equal(m.settledLine({moments:[],footage_status:"ready"}).title,"No completed review");
   assert.equal(m.momentTitle({ verdict: "real", attention: "low" }), "Normal activity");
   assert.equal(m.momentTitle({ verdict: "real", attention: "medium", title: "Person at gate after closing" }), "Person at gate after closing");
   assert.equal(m.momentText({ verdict: "real", people: 2 }), "2 people were seen.");
