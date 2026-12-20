@@ -12,6 +12,17 @@ function time(value,tz){
   catch{return new Date(value).toISOString()}
 }
 const sources={event_time:"Event-time image",recorder_archive:"Recorded image",live_after_event:"Saved after trigger"};
+async function imageSource(type,encoded){
+ const src="data:"+type+";base64,"+encoded;
+ const probe=new Image();
+ probe.src=src;
+ await probe.decode();
+ if(!probe.naturalWidth||!probe.naturalHeight)throw Error();
+ return src;
+}
+function matchesScope(item,media){
+ return item&&["site_id","incident_id","recorder_id","camera_id"].every(key=>!Object.hasOwn(item,key)||String(item[key])===String(media[key]));
+}
 async function read(fn,args){
   for(let attempt=0;attempt<2;attempt++){
     try{
@@ -107,13 +118,15 @@ function Frame({frame,media,tz}){
    (async()=>{try{
      const r=await read("wl_incident_media",{p_site:media.site_id,p_incident:media.incident_id,p_event:frame.event_id});
      if(!active)return;
-     if(!r?.image_b64||r.site_id!==media.site_id||String(r.incident_id)!==String(media.incident_id)||r.camera_id!==media.camera_id||r.recorder_id!==media.recorder_id||r.event_id!==frame.event_id||r.at!==frame.at||r.type!==frame.type||!["image/jpeg","image/png","image/webp"].includes(r.type))throw Error();
-     setImage("data:"+r.type+";base64,"+r.image_b64);
+     if(!r?.image_b64||r.restricted||r.site_id!==media.site_id||String(r.incident_id)!==String(media.incident_id)||r.camera_id!==media.camera_id||r.recorder_id!==media.recorder_id||r.event_id!==frame.event_id||r.at!==frame.at||r.type!==frame.type||!["image/jpeg","image/png","image/webp"].includes(r.type))throw Error();
+     if(r.source!=null&&r.source!==frame.source)throw Error();
+     const src=await imageSource(r.type,r.image_b64);
+     if(active)setImage(src);
    }catch{if(active)fail(true)}})();
    return()=>{active=false};
  },[frame,media,attempt]);
  return <figure style={{margin:"12px 0"}}>
-   <figcaption>{sources[frame.source]} · {time(frame.at,tz)} · Channel {media.channel}</figcaption>
+   <figcaption>{sources[frame.source]} · {time(frame.at,tz)} · Channel {media.channel??"unknown"}</figcaption>
    {failed?<p role="alert">This image could not be verified or is no longer retained. <button onClick={()=>retry(n=>n+1)}>Retry image</button></p>:image?<ZoomImage className={styles.evidenceImg} src={image} alt={"Incident image at "+time(frame.at,tz)}/>:<p role="status">Loading saved image…</p>}
  </figure>;
 }
@@ -129,7 +142,8 @@ function SavedStill({row,tz}){
      const r=await read("wl_operations_incident_still_image",{p_still_id:row.id});
      if(!r?.image_b64||r.status!=="ready"||!row.sha256||r.sha256!==row.sha256||r.captured_at!==row.captured_at||
        !["image/jpeg","image/png","image/webp"].includes(r.content_type)||await digestHex(new Blob([decodeB64(r.image_b64)]))!==row.sha256)throw Error();
-     if(active)set("data:"+r.content_type+";base64,"+r.image_b64);
+     const image=await imageSource(r.content_type,r.image_b64);
+     if(active&&Date.parse(row.expires_at)>Date.now())set(image);
    }catch{if(active)set("failed")}})();
    return()=>{active=false;clearTimeout(timer)};
  },[attempt,ready,row]);
@@ -160,11 +174,12 @@ export default function IncidentMedia({site,id,camera,tz,stills}){
        r.frames.some(f=>!f.event_id||!Object.hasOwn(sources,f.source))||
        new Set(r.frames.map(f=>f.event_id)).size!==r.frames.length||r.clips.some(c=>!c.request_id)||new Set(r.clips.map(c=>c.request_id)).size!==r.clips.length)throw Error();
      const lo=Date.parse(r.start_at),hi=Date.parse(r.end_at);
-     const frames=r.frames.filter(f=>Date.parse(f.at)>=lo&&Date.parse(f.at)<=hi);
-     const clips=r.clips.filter(c=>c.status!=="ready"||(
-       Date.parse(c.start_at)<Date.parse(c.end_at)&&Date.parse(c.end_at)>=lo&&Date.parse(c.start_at)<=hi&&
+     const frames=r.frames.filter(f=>matchesScope(f,r)&&typeof f.at==="string"&&Date.parse(f.at)>=lo&&Date.parse(f.at)<=hi&&
+       ["image/png","image/jpeg","image/webp"].includes(f.type)).sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
+     const clips=r.clips.filter(c=>matchesScope(c,r)&&Date.parse(c.start_at)<Date.parse(c.end_at)&&
+       Date.parse(c.end_at)>=lo&&Date.parse(c.start_at)<=hi&&(c.status!=="ready"||(
        Number.isFinite(Date.parse(c.expires_at))&&Number.isSafeInteger(c.chunks)&&c.chunks>0&&c.chunks<=4096&&
-       Number.isSafeInteger(c.bytes)&&c.bytes>0&&/^[0-9a-f]{64}$/.test(c.sha256)));
+       Number.isSafeInteger(c.bytes)&&c.bytes>0&&/^[0-9a-f]{64}$/.test(c.sha256))));
      set({...r,frames,clips,hidden:r.frames.length-frames.length+r.clips.length-clips.length});
    }catch{if(active)set({failed:true})}})();
    return()=>{active=false;clearTimeout(timer)};
@@ -174,17 +189,20 @@ export default function IncidentMedia({site,id,camera,tz,stills}){
  if(media.failed)return <p role="alert">Evidence could not be verified for this incident. Check capture times and camera mapping. {button}</p>;
  if(media.restricted)return <p>Camera evidence is restricted or its recorder mapping is unconfirmed. Ask the site owner to check access.</p>;
  const {frames,clips}=media;
- const saved=stills.filter(s=>s.camera_id===media.camera_id&&s.id&&(s.status!=="ready"||
+ const saved=(Array.isArray(stills)?stills:[]).filter(s=>matchesScope(s,media)&&s.camera_id===media.camera_id&&s.id&&(s.status!=="ready"||
    Date.parse(s.captured_at)>=Date.parse(media.start_at)&&Date.parse(s.captured_at)<=Date.parse(media.end_at)&&
    !frames.some(f=>f.at===s.captured_at)));
  return <>
+   {!clips.length&&<p>Evidence window · {time(media.start_at,tz)} – {time(media.end_at,tz)}</p>}
+   {frames.length>0&&frames.every(f=>f.source==="live_after_event")&&<p role="status">These images were saved after the alert. They may miss what triggered it. Check the original recording for the start of the incident.</p>}
+   {!!frames.length&&frames.some(f=>f.source==="live_after_event")&&frames.some(f=>f.source!=="live_after_event")&&<p>Use the time and source on each image to distinguish recorded footage from a later view.</p>}
    {media.hidden>0&&<p role="alert">Check capture times and file details. Hidden items that could not be verified for this window · {media.hidden}. Ask the site administrator to check the original recording.</p>}
-   {frames.length>0?<><p>{frames.length} of {frames[0].total} saved images · {media.events} linked events</p>
+   {frames.length>0?<><p>{frames.length} shown{Number.isSafeInteger(frames[0].total)&&frames[0].total>=frames.length?" of "+frames[0].total+" saved images":""}{Number.isSafeInteger(media.events)?" · "+media.events+" linked events":""}</p>
      <Frame key={frames[index].event_id} media={media} frame={frames[index]} tz={tz}/>
      {frames.length>1&&<nav aria-label="Incident timeline" style={{display:"flex",gap:6,flexWrap:"wrap"}}>
-       {frames.map((f,n)=><button type="button" key={f.event_id} aria-pressed={index===n} className={"ow-btn small"+(index===n?"":" quiet")} onClick={()=>choose(n)}>{n===0?"Start":n===frames.length-1?"Last":"+"+Math.round((Date.parse(f.at)-Date.parse(frames[0].at))/1000)+"s"} · {n+1}</button>)}
+       {frames.map((f,n)=><button type="button" key={f.event_id} aria-pressed={index===n} className={"ow-btn small"+(index===n?"":" quiet")} onClick={()=>choose(n)}>{n===0?"First image":n===frames.length-1?"Last image":"+"+Math.round((Date.parse(f.at)-Date.parse(frames[0].at))/1000)+"s"} · {n+1}</button>)}
      </nav>}</>:!saved.length&&<p>No eligible saved image is available. Check the camera mapping, access and retention for this time.</p>}
-   {stills.some(s=>s.camera_id===media.camera_id&&s.status==="ready"&&!Number.isFinite(Date.parse(s.captured_at)))&&<p>A saved image has no verified capture time. It cannot be shown as incident evidence.</p>}
+   {Array.isArray(stills)&&stills.some(s=>s?.camera_id===media.camera_id&&s.status==="ready"&&!Number.isFinite(Date.parse(s.captured_at)))&&<p>A saved image has no verified capture time. It cannot be shown as incident evidence.</p>}
    {saved.map(row=><SavedStill key={row.id} row={row} tz={tz}/>)}
    {clips.length>0&&<RecordingWindow media={media} tz={tz}/>}
    {clips.map(c=><Footage key={c.request_id} clip={c} tz={tz}/>)}

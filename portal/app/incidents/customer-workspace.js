@@ -84,7 +84,7 @@ export function closedText(r){
 function summaryText(r){const s=r?.summary||{};return noCh(s.headline||s.summary||s.description||r?.detail?.summary||r?.detail?.description||incidentText(r))}
 function evidenceLabel(r){
   const s=r?.summary||{},footage=String(s.footage_status||"").toLowerCase();
-  if(footage==="ready")return"Evidence ready";
+  if(footage==="ready")return"Check saved footage";
   if(footage==="retrieving")return"Retrieving evidence";
   if(footage==="incomplete")return"Evidence incomplete";
   if(footage==="not_available")return"Video not available";
@@ -94,7 +94,7 @@ function evidenceLabel(r){
   if(life==="report_ready")return"Activity ended";
   return human(life||"Recorded");
 }
-function evidenceLabelTone(r){const x=evidenceLabel(r);return x==="Evidence ready"?"verified":x==="Evidence incomplete"||x==="Incident active"?"warn":"unknown"}
+function evidenceLabelTone(r){const x=evidenceLabel(r);return x==="Evidence incomplete"||x==="Incident active"?"warn":"unknown"}
 function showDetail(){try{if(window.matchMedia("(max-width:1100px)").matches)document.getElementById("incident-detail")?.scrollIntoView({block:"start",behavior:"smooth"})}catch{}}
 
 function ReviewBlock({review,views,loadView,tz}){
