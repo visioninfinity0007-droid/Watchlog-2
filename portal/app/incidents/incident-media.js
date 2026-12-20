@@ -101,7 +101,7 @@ function Footage({clip,tz}){
  }
  const playable=["video/mp4","video/webm","video/ogg"].includes(clip.content_type);
  return <div style={{paddingBlock:12}}>
-   <strong>Recorder footage</strong> · {time(clip.start_at,tz)} – {time(clip.end_at,tz)}
+   <strong>Recorder footage</strong> · {Date.parse(clip.start_at)<Date.parse(clip.end_at)?time(clip.start_at,tz)+" – "+time(clip.end_at,tz):"Recording time unconfirmed"}
    {expired?<p>The temporary copy expired or its expiry could not be verified. Refresh evidence to check current availability.</p>:clip.status!=="ready"?<p>{{expired:"The temporary copy expired.",failed:"The recorder could not supply this segment.",unsupported:"Footage is unsupported on this recorder.",pending:"Requested. Check again shortly.",processing:"Retrieving this segment."}[clip.status]||"Footage unavailable."} Check the saved recordings with the site administrator.</p>:player?<div>
      {unsupported&&<p role="alert">This browser cannot play the recording. Download the verified copy and open it in the recorder’s player.</p>}
      {playable&&!unsupported&&<video onError={()=>unsupportedVideo(true)} controls playsInline preload="metadata" style={{maxWidth:"100%"}} src={player}/>}
@@ -176,8 +176,9 @@ export default function IncidentMedia({site,id,camera,tz,stills}){
      const lo=Date.parse(r.start_at),hi=Date.parse(r.end_at);
      const frames=r.frames.filter(f=>matchesScope(f,r)&&typeof f.at==="string"&&Date.parse(f.at)>=lo&&Date.parse(f.at)<=hi&&
        ["image/png","image/jpeg","image/webp"].includes(f.type)).sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
-     const clips=r.clips.filter(c=>matchesScope(c,r)&&Date.parse(c.start_at)<Date.parse(c.end_at)&&
-       Date.parse(c.end_at)>=lo&&Date.parse(c.start_at)<=hi&&(c.status!=="ready"||(
+     const clips=r.clips.filter(c=>matchesScope(c,r)&&(c.status!=="ready"||(
+       typeof c.start_at==="string"&&typeof c.end_at==="string"&&Date.parse(c.start_at)<Date.parse(c.end_at)&&
+       Date.parse(c.end_at)>=lo&&Date.parse(c.start_at)<=hi&&
        Number.isFinite(Date.parse(c.expires_at))&&Number.isSafeInteger(c.chunks)&&c.chunks>0&&c.chunks<=4096&&
        Number.isSafeInteger(c.bytes)&&c.bytes>0&&/^[0-9a-f]{64}$/.test(c.sha256))));
      set({...r,frames,clips,hidden:r.frames.length-frames.length+r.clips.length-clips.length});
