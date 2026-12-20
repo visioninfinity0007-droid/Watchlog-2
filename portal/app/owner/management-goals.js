@@ -5,9 +5,24 @@ import {withSite} from "../site-context";
 import {Section,Notice,Row,Status} from "./ui";
 
 const METRICS={register_closed_days:"Visit registers closed",register_reviewed_days:"Visit registers reviewed"};
-const STATES={paused:"Paused",calendar_unconfirmed:"Operating calendar unconfirmed",collecting:"Measurement period not complete",met:"Target met",below_target:"Below target"};
+const STATES={unconfirmed:"Result unconfirmed. Refresh goals to check again.",paused:"Paused",calendar_unconfirmed:"Operating calendar unconfirmed",collecting:"Measurement period not complete",met:"Target met",below_target:"Below target"};
 const scoped=(r,id)=>r?.site_id===id&&r.schema==="management-goals-v1"&&Array.isArray(r.goals)?r:null;
+function ticketRows(data,siteId){
+ const rows=data?.tickets;
+ return data?.site_id===siteId&&Array.isArray(rows)&&new Set(rows.map(t=>t?.goal_id)).size===rows.length&&
+  rows.every(t=>t?.goal_id&&typeof t.ticket_id==="string"&&/^[1-9]\d*$/.test(t.ticket_id)&&Number.isSafeInteger(t.revision)&&t.revision>0&&
+   /^\d{4}-\d{2}-\d{2}$/.test(t.period_end)&&["open","under_review","closed","cancelled"].includes(t.state))?rows:null;
+}
+function policyRows(data,siteId){
+ const rows=data?.policies;
+ return data?.site_id===siteId&&Array.isArray(rows)&&new Set(rows.map(p=>p?.goal_id)).size===rows.length&&
+  rows.every(p=>p?.goal_id&&Number.isSafeInteger(p.revision)&&p.revision>=0&&Number.isInteger(p.grace_minutes)&&p.grace_minutes>=15&&p.grace_minutes<=1440&&
+   typeof p.enabled==="boolean"&&typeof p.current==="boolean"&&(!p.current||p.enabled))?rows:null;
+}
 export default function ManagementGoals({siteId}){
+ return <SiteGoals key={siteId} siteId={siteId}/>;
+}
+function SiteGoals({siteId}){
  const [role,setRole]=useState(null),[data,setData]=useState(null),[error,setError]=useState(""),[note,setNote]=useState("");
  const [tickets,setTickets]=useState(null),[policies,setPolicies]=useState(null),[automationDraft,setAutomationDraft]=useState(null);
  const [draft,setDraft]=useState(null),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0);
@@ -19,14 +34,16 @@ export default function ManagementGoals({siteId}){
    const [r,t,a]=await Promise.all([sb.rpc("wl_my_management_goals",{p_site:siteId}),sb.rpc("wl_my_goal_ticket_status",{p_site:siteId}),sb.rpc("wl_my_goal_automation",{p_site:siteId})]);
    if(dead)return;const payload=!r.error&&scoped(r.data,siteId);
    if(payload)setData(payload);else setError("Goal information could not be confirmed.");
-   if(!t.error&&t.data?.site_id===siteId&&Array.isArray(t.data.tickets))setTickets(t.data.tickets);
-   if(!a.error&&a.data?.site_id===siteId&&Array.isArray(a.data.policies))setPolicies(a.data.policies);
+   if(!t.error)setTickets(ticketRows(t.data,siteId));
+   if(!a.error)setPolicies(policyRows(a.data,siteId));
   }catch{if(!dead)setError("Goal information could not be loaded.");}})();
   return()=>{dead=true;};
  },[siteId,refresh]);
  const scope=scoped(data,siteId);
  if(!["owner","admin"].includes(role))return error?<Notice tone="bad">{error} <button className="ow-btn quiet small" onClick={()=>setRefresh(n=>n+1)}>Retry</button></Notice>:null;
- const existing=[...(scope?.goals||[])].sort((a,b)=>Number(b.status==="below_target")-Number(a.status==="below_target"));
+ const existing=(scope?.goals||[]).map(g=>["met","below_target"].includes(g.status)&&
+  (!Number.isInteger(g.actual)||g.actual<0||g.actual>g.period_days||!g.period_end||!g.period_start||!Number.isInteger(g.target)||
+   (g.actual>=g.target)!==(g.status==="met"))?{...g,status:"unconfirmed",actual:null}:g).sort((a,b)=>Number(b.status==="below_target")-Number(a.status==="below_target"));
  const met=existing.filter(g=>g.status==="met").length,below=existing.filter(g=>g.status==="below_target").length;
  const available=Object.keys(METRICS).filter(k=>!existing.some(g=>g.metric===k));
  function edit(g){setAutomationDraft(null);setError("");setNote("");setDraft(g?{...g,reason:""}:{metric:available[0],period_days:7,target:7,responsibility:"owner",active:true,revision:0,reason:""});}
@@ -38,17 +55,23 @@ export default function ManagementGoals({siteId}){
   try{const r=await supabase().rpc("wl_save_management_goal",{p_site:siteId,p_metric:draft.metric,p_expected_revision:draft.revision,p_period:period,p_target:target,p_responsibility:draft.responsibility,p_active:draft.active,p_reason:draft.reason.trim()});
    const saved=scoped(r.data,siteId)?.goals.filter(x=>x?.metric===draft.metric);
    if(r.error||saved?.length!==1||!saved[0].id||(draft.id&&saved[0].id!==draft.id)||saved[0].revision!==Number(draft.revision)+1||saved[0].target!==target||saved[0].period_days!==period||saved[0].responsibility!==draft.responsibility||saved[0].active!==draft.active){setError(r.error?.code==="40001"?"This goal changed elsewhere. Refresh before editing.":"Goal change could not be confirmed. Refresh before retrying.");setData(null);setDraft(null);}
-   else{setData(r.data);setDraft(null);setNote("Goal saved. Any automatic review approval for a changed goal must be renewed.");setPolicies(null);const a=await supabase().rpc("wl_my_goal_automation",{p_site:siteId});if(!a.error&&a.data?.site_id===siteId&&Array.isArray(a.data.policies))setPolicies(a.data.policies);}
+   else{setData(r.data);setDraft(null);setNote("Goal saved. Any automatic review approval for a changed goal must be renewed.");setPolicies(null);const a=await supabase().rpc("wl_my_goal_automation",{p_site:siteId});if(!a.error)setPolicies(policyRows(a.data,siteId));}
   }catch{setError("Goal change could not be confirmed. Refresh before retrying.");setData(null);setDraft(null);}finally{setBusy(false);}
  }
  async function requestReview(g){
-  if(busy||!scope||!Array.isArray(tickets)||g.status!=="below_target"||!g.period_end)return;
+  if(busy||!scope||!Array.isArray(tickets)||g.status!=="below_target"||g.actual==null||!g.period_end)return;
   if(!confirm("Request service review of this missed target? This creates an operational ticket, not a security incident."))return;
   setBusy(true);setError("");setNote("");
   try{const r=await supabase().rpc("wl_my_goal_ticket",{p_site:siteId,p_goal:g.id,p_revision:g.revision,p_period_end:g.period_end});
-   if(r.error||r.data?.site_id!==siteId||r.data?.goal_id!==g.id||!/^\d+$/.test(r.data?.ticket_id||"")){setError("Request could not be confirmed. Refresh goals before retrying.");setTickets(null);return;}
-   const ticket={goal_id:g.id,ticket_id:r.data.ticket_id,period_end:g.period_end,revision:g.revision,state:["closed","cancelled"].includes(r.data.state)?r.data.state:["resolution_submitted","verified"].includes(r.data.state)?"under_review":"open"};
-   setTickets(old=>[...(old||[]).filter(t=>t.goal_id!==g.id),ticket]);setNote(r.data.created?"Service review requested. Ticket "+ticket.ticket_id+".":"Existing service ticket "+ticket.ticket_id+".");
+   if(r.error||r.data?.site_id!==siteId||r.data.goal_id!==g.id||typeof r.data.created!=="boolean"||!r.data.ticket_id)throw Error();
+   const status=await supabase().rpc("wl_my_goal_ticket_status",{p_site:siteId});
+   const rows=!status.error?ticketRows(status.data,siteId):null;
+   const ticket=rows?.find(t=>t.goal_id===g.id&&t.ticket_id===r.data.ticket_id);
+   if(!ticket)throw Error();
+   const same=ticket.revision===g.revision&&ticket.period_end===g.period_end;
+   if(!same&&(r.data.created||["closed","cancelled"].includes(ticket.state)))throw Error();
+   setTickets(rows);
+   setNote(!same?"An earlier service ticket is still open. No new ticket was created.":r.data.created?"Service review requested. Ticket "+ticket.ticket_id+".":"Existing service ticket "+ticket.ticket_id+".");
   }catch{setError("Request could not be confirmed. Refresh goals before retrying.");setTickets(null);}finally{setBusy(false);}
  }
  function automationAction(g){
@@ -64,15 +87,17 @@ export default function ManagementGoals({siteId}){
   if(a.enabled&&!confirm("Authorize automatic service tickets for future verified missed targets after the grace period?"))return;
   setBusy(true);setError("");setNote("");
   try{const r=await supabase().rpc("wl_set_goal_automation",{p_site:siteId,p_goal:a.goal.id,p_goal_revision:a.goal.revision,p_expected_revision:a.policy.revision,p_enabled:a.enabled,p_grace:grace,p_reason:a.reason.trim()});
-   if(r.error||r.data?.site_id!==siteId||!Array.isArray(r.data.policies)){setError("Automatic review settings could not be confirmed. Refresh before retrying.");setPolicies(null);}
-   else{setPolicies(r.data.policies);setNote(a.enabled?"Automatic review authorization saved.":"Automatic review disabled.");}
+   const rows=!r.error?policyRows(r.data,siteId):null;
+   const saved=rows?.find(p=>p.goal_id===a.goal.id);
+   if(!saved||saved.revision!==a.policy.revision+1||saved.enabled!==a.enabled||saved.current!==a.enabled||saved.grace_minutes!==grace){setError("Automatic review settings could not be confirmed. Refresh before retrying.");setPolicies(null);}
+   else{setPolicies(rows);setNote(a.enabled?"Automatic review authorization saved.":"Automatic review disabled.");}
   }catch{setError("Automatic review settings could not be confirmed. Refresh before retrying.");setPolicies(null);}finally{setAutomationDraft(null);setBusy(false);}
  }
  function ticketAction(g){
   if(!Array.isArray(tickets))return <small>Service review status unavailable</small>;
   const t=tickets.find(t=>t.goal_id===g.id);
   if(t&&(!["closed","cancelled"].includes(t.state)||(t.revision===g.revision&&t.period_end===g.period_end)))return <small>Service ticket {t.ticket_id} · {t.state.replaceAll("_"," ")} · {t.period_end?"period ending "+t.period_end:"period unconfirmed"}{(t.revision!==g.revision||t.period_end!==g.period_end)?" · Earlier target or period. Follow up on this open ticket before requesting another.":""}</small>;
-  return g.status==="below_target"&&g.period_end?<button type="button" className="ow-btn quiet small" disabled={busy} onClick={()=>requestReview(g)}>Request service review</button>:null;
+  return g.status==="below_target"&&g.actual!=null&&g.period_end?<button type="button" className="ow-btn quiet small" disabled={busy} onClick={()=>requestReview(g)}>Request service review</button>:null;
  }
  return <Section id="management-goals" title="Management goals" note="Targets use the recorded visit register for completed business dates. The responsible role should check missed days and record follow-up. Camera sightings do not count toward these goals."
   action={<button className="ow-btn quiet small" type="button" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Refresh goals</button>}>
