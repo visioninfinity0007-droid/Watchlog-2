@@ -683,6 +683,12 @@ async function installFixture(page, overrides = {}, discovery) {
             data={site_id:kind==="scope"&&!discovery.wrongGoalSeen?(discovery.wrongGoalSeen=true,SITE_2_ID):SITE_ID,tickets:kind==="duplicate"?[t,t]:[t]};
           }
         }
+        if(discovery.mode.startsWith("profile-guide-")&&name==="wl_save_business_discovery"){
+          const a=req.postDataJSON();
+          if(a.p_site_id!==SITE_ID||a.p_expected_revision!==4||a.p_approve!==false||a.p_profile.answers.services!=="Manufacturing"||discovery.savedProfile)throw Error("Unexpected profile write");
+          discovery.savedProfile=true;
+          data={...fixture.wl_my_business_discovery,draft:a.p_profile,revision:discovery.mode==="profile-guide-stale"?4:5};
+        }
         if(discovery.mode==="observation-retry"&&name==="wl_my_people_recognition"&&!discovery.badDay){
           discovery.badDay=true;data={...data,to:"2025-01-01"};
         }
@@ -1454,6 +1460,10 @@ const scenarios = [
       routes:[{slug:"observation-"+kind,path:"/people/?site="+SITE_ID+"&tab=today&date="+dayKey,ready:bad?"Observations could not be verified":empty?"No saved camera views":kind==="zero"?"0 unidentified":"6 unidentified",
       forbid:["37 visitors","Not a working day",...(bad&&kind!=="retry"?["Test gate","Compare recorded visits"]:[])]}]};
   }),
+  ...["factory","stale","denied"].map(kind=>({name:"profile-guide-"+kind,
+    overrides:{wl_my_business_discovery:{site_id:SITE_ID,site_name:"Plant",timezone:"Asia/Karachi",can_edit:true,revision:4,draft:{industry:"factory",schedule_confirmed:true,working_days:[1,2],open_time:"09:00",close_time:"17:00",answers:{},skipped:[]}}},
+    routes:[{slug:"profile-guide-"+kind,path:"/business-profile/?site="+SITE_ID+(kind==="denied"?"&site="+SITE_2_ID:""),ready:kind==="denied"?"This site is unavailable":"Choose what applies",forbid:kind==="denied"?["Manufacturing","Save and continue"]:[]}]
+  })),
   {name:"people-date",overrides:{...peopleOps,wl_my_people_checks:{date:"2025-01-01",names:[],possible:[],visitors:[]}},routes:[{slug:"people-date",path:`/people/?site=${SITE_ID}&tab=checks&date=2026-09-30`,ready:"Sightings could not be verified",forbid:["Nothing to check for this day."]}]},
   {name:"team-unavailable",overrides:{wl_invitations:null},routes:[{slug:"team-unavailable",path:"/team/",ready:"Reload team",forbid:["Create invite","No members yet."]}]},
   {name:"team-read",overrides:{wl_members:[{user_id:USER_ID,is_you:true,role:"viewer",email:"viewer@example.com"}]},routes:[{slug:"team-read",path:"/team/",ready:"Read-only team access",forbid:["Create invite","Revoke","Invite someone"]}]},
@@ -1503,6 +1513,13 @@ const scenarios = [
    routes:[{slug:"proposal-denied",path:`/settings/?site=${SITE_ID}`,ready:"Proposals could not be verified.",forbid:["Acknowledge proposal","Awaiting verified proposals."]}]},
   {name:"setup-delay",overrides:{},routes:[{slug:"loading-setup",path:`/setup/?site=${SITE_ID}`,ready:"Set up Harbour Branch with WatchLog",forbid:["Set up your first site","Add a site first"]}]},
   {name:"directory-delay",overrides:{wl_platform_me:{role:"platform_admin"},wl_platform_management_overview:{sites:[],finance:null},wl_platform_tenants:{total:0,items:[]}},routes:[{slug:"loading-list",path:"/admin/tenants/",ready:"No customers match these filters."}]},
+  ...["unconfigured","other","date"].map(kind=>({
+    name:"saved-people-"+kind,overrides:{wl_my_report_snapshot:{...gapSnapshot,payload:{...gapSnapshot.payload,incidents:[],
+      staff:{site_id:kind==="other"?SITE_2_ID:SITE_ID,date:kind==="date"?"2024-02-01":dayKey,visitors:17,on_list:0},
+      review_completeness:{schema:"review-completeness-v1",status:"not_eligible"},
+      business_measurements:{...gapSnapshot.payload.business_measurements,coverage:{known:false},window:{source:"unconfigured",state:"unknown"}}
+    }}},routes:[{slug:"saved-people-"+kind,path:reportPath,ready:"Operating hours were not configured for this report.",expect:kind==="unconfigured"?["17 sighting groups","Attendance cannot be inferred."]:[],forbid:kind==="unconfigured"?["17 visitors"]:["17 sighting groups"]}]
+  })),
   {name:"readiness",overrides:{wl_my_report_snapshot:gapSnapshot},routes:[
     {slug:"report-gap",path:`/reports/?site=${SITE_ID}&view=yesterday&date=${dayKey}`,ready:"Business results unavailable for",expect:["No operating observations were saved.","99% monitoring availability","0 of 44"],forbid:["0 fully qualify","complete offered observations"]},
     {slug:"home-gap",path:`/home/?site=${SITE_ID}`,ready:"Latest saved report ·",expect:["Business results unavailable for","Open saved report"]}
@@ -2014,6 +2031,14 @@ try {
         if(await page.getByText("Wrong thread").count())throw Error("Unexpected conversation shown");
         await page.getByRole("button",{name:"Close conversation review"}).click({timeout:5000});
         if(await reason.inputValue({timeout:5000}))throw Error("Reason retained after closing review");
+      }
+      if(["profile-guide-factory","profile-guide-stale"].includes(route.slug)){
+        const option=page.getByRole("button",{name:"Manufacturing",exact:true});
+        await option.click({timeout:5000});
+        if(await page.getByRole("textbox",{name:"Your business",exact:true}).inputValue()!=="Manufacturing"||discovery.savedProfile)throw Error("Selection must remain a draft");
+        await page.getByRole("button",{name:"Save and continue",exact:true}).click({timeout:5000});
+        await page.getByText(route.slug==="profile-guide-stale"?"The saved profile could not be confirmed":"Compare entrance and exit activity",{exact:false}).first().waitFor({timeout:6000});
+        if(!discovery.savedProfile)throw Error("Profile save not exercised");
       }
       if(route.slug==="observation-retry"){
         await page.getByRole("button",{name:"Reload People"}).click();

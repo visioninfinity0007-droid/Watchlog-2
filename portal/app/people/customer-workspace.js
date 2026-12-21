@@ -163,7 +163,7 @@ function RecognitionPanel({rec,label}){
   return <Section title="What the cameras could see" note={label+" · repeated sightings can include the same person across several cameras"}>
     {rec.faces_clear>0?<p className="ow-pc-head">{n(rec.faces_clear)} clear face sightings · {n(rec.named)} face matches · {n(rec.visitors)} unidentified · {n(rec.unsure)} uncertain. A match is a suggestion until checked.</p>
       :<p role="status">{rec.views>0?"Images were saved, but no clear face sightings were recorded.":"No saved camera views for this period."} People counts are unavailable.</p>}
-    {rec.faces_small>0&&<p className="ow-muted">{n(rec.faces_small)} additional detections lacked enough detail for a face match.</p>}
+    {rec.faces_small>0&&<p className="ow-muted">{n(rec.faces_small)} additional sightings lacked enough detail for a face match.</p>}
     {Number(rec.named_body)>0&&<p className="ow-pc-head" style={{fontSize:14.5,marginTop:6}}>Where no face was clear, {n(rec.named_body)} more {Number(rec.named_body)===1?"sighting was":"sightings were"} named because the person looked the same as when recognised by face that day. Check them in Check names.</p>}
     {top.length>0&&top.length<cams.length&&<p className="ow-muted">Face matches came from {top.map(c=>c.camera).join(", ")}. Check the other views before drawing conclusions about activity.</p>}
     {cams.length>0&&<details className="ow-details" style={{marginTop:10}}><summary>By camera</summary><div className="ow-scroll-x"><table className="ow-table">

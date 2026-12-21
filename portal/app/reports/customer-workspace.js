@@ -349,6 +349,11 @@ function FrozenBusinessReport({snapshot,siteId,measurements,windowData,state}){
  const explanation=savedReviewExplanation(p);
  const c=measurements.coverage,ratio=c?.known===true&&typeof c.coverage_ratio==="number"?c.coverage_ratio:null;
  return <>
+  {p.staff&&p.staff.date===measurements.date&&(p.staff.site_id==null||p.staff.site_id===siteId)&&
+    (p.staff.site?.id==null||p.staff.site.id===siteId)&&<Section title="People in this saved report" note="Separate from business measurements. These are groups of camera sightings, not verified arrivals or registered visitors.">
+      <p>{Number.isSafeInteger(p.staff.visitors)&&p.staff.visitors>0?<><strong>{p.staff.visitors.toLocaleString("en-PK")} sighting groups</strong> were saved. One person may appear in several groups. Several views may belong to one group.</>:"No positive sighting group count was saved. Footfall remains unknown."}</p>
+      {p.staff.on_list===0&&<p>No staff profiles were listed for this report. Attendance cannot be inferred.</p>}
+    </Section>}
   <Section title="Check the day against site records" note="Open these sources separately. Later corrections do not change this saved report.">
     {p.business_measurements?.window?.source==="unconfigured"&&<p role="status">Operating hours were not configured for this report. Confirm the calendar before comparing shifts.</p>}
     <nav className="ow-next" aria-label="Compare daily sources">
