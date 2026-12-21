@@ -1345,15 +1345,16 @@ const briefDate="2026-09-30";
 const briefStaff={site_id:SITE_ID,date:briefDate,source_revision:2,source_enabled:true,can_approve:false,can_record:true,source_kind:"attendance_system",valid_from:"2026-09-01",
  attendance:{schema:"staff-attendance-report-v1",site_id:SITE_ID,date:briefDate,source_revision:2,revision:1,source_kind:"attendance_system",scheduled:12,confirmed_present:9,confirmed_absent:2,unresolved:1,status:"incomplete"}};
 const scenarios = [
- ...["ok","wrong","missing","retry","pending","denied","conflict"].map(kind=>({name:"brief-case-"+kind,overrides:{
+ {name:"plant-links",overrides:{wl_ai_context:{...context,business_context:null},wl_my_role:"admin",wl_analytics_studio:{can_manage:true,sites:[{id:SITE_ID,site_type:"manufacturing",cameras:[]}]}},routes:[{slug:"plant-links",path:"/home/?site="+SITE_ID,ready:"Factory overview"}]},
+ ...["factory","ok","wrong","missing","retry","pending","denied","conflict"].map(kind=>({name:"brief-case-"+kind,overrides:{
    wl_my_role:kind==="denied"?"viewer":"admin",
    wl_my_visit_day:kind==="pending"?{...rpcData.wl_my_visit_day,recorded_visits:1,open_visits:1,records:[{id:"r1",category:"contractor",arrived_at:now,departed_at:null}]}:rpcData.wl_my_visit_day,
    wl_my_staff_attendance_day:kind==="missing"?{...briefStaff,source_enabled:false,can_record:false,attendance:{...briefStaff.attendance,status:"not_confirmed"}}:
      {...briefStaff,attendance:{...briefStaff.attendance,site_id:kind==="wrong"?SITE_2_ID:SITE_ID,scheduled:kind==="conflict"?13:12}},
    wl_my_people_recognition:{from:briefDate,to:kind==="wrong"?"2026-10-01":briefDate,views:40,faces_clear:11,visitors:8,unsure:2,named:1},
    wl_recorder_board:{as_of:now,sites:[{...boardSample,site_id:SITE_ID,tenant_id:TENANT_ID,unassigned:0,recorders:planRows}]}
- },routes:[{slug:"brief-case-"+kind,path:"/people/?brief=1&site="+SITE_ID+"&date="+briefDate,
- ready:kind==="denied"?"Only an owner or administrator":kind==="pending"?"First action · Reception":kind==="missing"?"No approved attendance source is enabled":kind==="ok"?"9 present of 12 scheduled":"Attendance could not be verified"}]})),
+ },routes:[{slug:"brief-case-"+kind,path:"/people/?"+(kind==="factory"?"overview=factory":"brief=1")+"&site="+SITE_ID+"&date="+briefDate,
+ ready:kind==="factory"?"Security and reliability now":kind==="denied"?"Only an owner or administrator":kind==="pending"?"First action · Reception":kind==="missing"?"No approved attendance source is enabled":kind==="ok"?"9 present of 12 scheduled":"Attendance could not be verified"}]})),
   ...["ok","denied","duplicate","wrong","retry","empty","partial","bad-site"].map(kind=>({name:"plan-check-"+kind,
     overrides:{wl_my_role:kind==="denied"?"viewer":"owner",wl_recorder_board:{as_of:now,sites:[{...boardSample,site_id:SITE_ID,tenant_id:TENANT_ID,unassigned:0,
       recorders:kind==="empty"?[]:planRows.map((r,i)=>i?r:{...r,cameras:r.cameras.map((c,j)=>j?c:kind==="duplicate"?{...c,physical:"02"}:kind==="wrong"?{...c,tenant_id:"other"}:c)})}]},
@@ -2017,6 +2018,12 @@ try {
           await page.getByRole("button",{name:"Resume",exact:true}).click({timeout:5000});
           await page.getByText("Recipient resumed.",{exact:true}).waitFor({timeout:5000});
         }
+      }
+      if(route.slug==="brief-case-factory"||route.slug==="plant-links"){
+        const isHome=route.slug==="plant-links";
+        const target=page.getByRole("link",{name:isHome?"Factory overview":"Report for "+briefDate,exact:true}).first();
+        const u=new URL(await target.getAttribute("href"),BASE);
+        if(u.searchParams.get("site")!==SITE_ID||(isHome?u.searchParams.get("overview")!=="factory":u.searchParams.get("date")!==briefDate))throw Error("Wrong factory scope");
       }
       if(route.slug==="brief-case-retry"){
         await page.getByRole("button",{name:"Recheck sources"}).click({timeout:5000});
