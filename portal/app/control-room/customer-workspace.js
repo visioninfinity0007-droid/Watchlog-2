@@ -624,6 +624,7 @@ export default function CustomerCameraView() {
       actions={
         <>
           <SiteSelect sites={sites} value={siteId} onChange={chooseSite} />
+          {ctx&&<a className="ow-btn quiet" href={withSite("/analytics/cameras/",siteId)}>Camera plan (managers)</a>}
           {ctx&&<a className="ow-btn quiet" href={withSite("/archive/", siteId)}>Saved video</a>}
         </>
       }

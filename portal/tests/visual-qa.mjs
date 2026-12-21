@@ -683,6 +683,8 @@ async function installFixture(page, overrides = {}, discovery) {
             data={site_id:kind==="scope"&&!discovery.wrongGoalSeen?(discovery.wrongGoalSeen=true,SITE_2_ID):SITE_ID,tickets:kind==="duplicate"?[t,t]:[t]};
           }
         }
+        if(discovery.mode==="plan-check-retry"&&name==="wl_recorder_board"&&!discovery.tried){discovery.tried=true;data=null}
+        if(discovery.mode.startsWith("plan-check-")&&name==="wl_recorder_board"&&req.postDataJSON().p_site!==SITE_ID)throw Error("Missing scope");
         if(discovery.mode.startsWith("preview-channels-")&&["wl_ai_setup_camera","wl_onboarding_advance","wl_save_business_discovery"].includes(name))throw Error("Preview attempted a write");
         if(discovery.mode.startsWith("profile-guide-")&&name==="wl_save_business_discovery"){
           const a=req.postDataJSON();
@@ -1335,7 +1337,16 @@ const computerRow={id:"computer-1",tenant_id:TENANT_ID,tenant:"Example office",s
 const scopedRecipient={id:"fixture-recipient",site_id:SITE_ID,site:"Harbour Branch",name:"Operations desk",channel:"email",enabled:true};
 const siteDelivery={wl_recipients:[scopedRecipient],wl_my_delivery_history_v2:{site_id:SITE_ID,schema:"delivery-history-v2",timezone:"Asia/Karachi",items:[]}};
 const boardSample=opsFixture.wl_recorder_board.sites[0];
+const planRows=Array.from({length:5},(_,i)=>({id:"box"+i,name:"Unit "+(i+1),primary:i===0,connected:true,checked:now,sync:now,
+  cameras:Array.from({length:16},(_,j)=>({id:"v"+i+"-"+j,channel:String(j+1),physical:String(j+1),
+    name:i===0&&j===0?"Attendance terminal":j===2?"Delivery gate":j===4?"Private label":"View "+j,excluded:j===4,monitored:i===0,capture:now,open:0}))}));
 const scenarios = [
+  ...["ok","denied","duplicate","wrong","retry","empty","partial","bad-site"].map(kind=>({name:"plan-check-"+kind,
+    overrides:{wl_my_role:kind==="denied"?"viewer":"owner",wl_recorder_board:{as_of:now,sites:[{...boardSample,site_id:SITE_ID,tenant_id:TENANT_ID,unassigned:0,
+      recorders:kind==="empty"?[]:planRows.map((r,i)=>i?r:{...r,cameras:r.cameras.map((c,j)=>j?c:kind==="duplicate"?{...c,physical:"02"}:kind==="wrong"?{...c,tenant_id:"other"}:c)})}]},
+      wl_analytics_studio:kind==="partial"?null:{can_manage:true,sites:[{id:SITE_ID,cameras:planRows.flatMap(r=>r.cameras.map(c=>({id:c.id,rules:[],purpose:"custom",analytics_enabled:true})))}]}},
+    routes:[{slug:"plan-check-"+kind,path:"/analytics/cameras/?site="+SITE_ID+(kind==="bad-site"?"&site="+SITE_2_ID:""),
+      ready:kind==="denied"?"Only an owner or administrator":kind==="bad-site"?"This site is unavailable":kind==="empty"?"No mapped cameras yet":kind==="partial"?"Some camera rules could not be confirmed":kind==="ok"?"16 of 80 mapped cameras selected":"The camera list could not be verified"}]})),
   ...["visible","wrong","duplicate","viewer"].map(kind=>({name:"preview-channels-"+kind,
     overrides:{wl_my_role:kind==="viewer"?"viewer":"owner",wl_ai_context:{...mappedSite,business_context:{captured:false},onboarding:{site_id:SITE_ID,steps:[]}},
       wl_recorder_board:{as_of:now,sites:[{...boardSample,recorders:boardSample.recorders.map((r,i)=>({...r,sync:"2026-09-20T00:00:00Z",
@@ -1993,6 +2004,25 @@ try {
           await page.getByRole("button",{name:"Resume",exact:true}).click({timeout:5000});
           await page.getByText("Recipient resumed.",{exact:true}).waitFor({timeout:5000});
         }
+      }
+      if(route.slug==="plan-check-retry"){
+        await page.getByRole("button",{name:"Retry camera plan"}).click({timeout:5000});
+        await page.getByText("16 of 80 mapped cameras selected").first().waitFor({timeout:5000});
+      }
+      if(route.slug==="plan-check-ok"){
+        const list=page.locator("#plan-list");
+        if(await list.getByText("Private label").count())throw Error("Restricted label shown");
+        await list.getByRole("button",{name:"Next",exact:true}).click({timeout:5000});
+        await list.getByText("Page 2 of 8").waitFor({timeout:5000});
+        await page.getByRole("button",{name:/Attendance review/}).click({timeout:5000});
+        await list.locator("summary").click({timeout:5000});
+        const u=new URL(await list.getByRole("link",{name:/Review rules/}).getAttribute("href"),BASE);
+        if(u.searchParams.get("site")!==SITE_ID||u.searchParams.get("camera")!=="v0-0")throw Error("Camera route");
+        await list.getByRole("button",{name:"Reset filters"}).click();
+        await list.getByLabel("Recorder",{exact:true}).selectOption("box1");
+        await list.getByRole("searchbox").fill("Delivery");
+        await list.getByText("R2 · Channel 3",{exact:true}).waitFor({timeout:5000});
+        if(await list.locator("summary").count()!==1)throw Error("Recorder filter");
       }
       if(route.slug==="preview-channels-visible"){
         await page.getByLabel("Equipment filter").selectOption("recent-unmonitored");
