@@ -2047,8 +2047,10 @@ try {
         await page.getByRole("button",{name:"Print or save review"}).click({timeout:3000});
         const print=page.frameLocator('iframe[title="Print review"]');
         await print.getByText("Seven-day register review").waitFor({timeout:4000});
+        await print.getByText("Staff · Unavailable",{exact:true}).waitFor({timeout:4000});
         if(await print.locator("button,input,form,a").count())throw Error("Unexpected controls in print");
         await page.getByRole("button",{name:"Refresh seven days"}).click({timeout:3000});
+        await page.locator('iframe[title="Print review"]').waitFor({state:"detached",timeout:4000});
         await page.getByText(/Full-day coverage could not be verified/).waitFor({timeout:6000});
         await page.getByRole("button",{name:"Close seven-day review"}).click();
       }

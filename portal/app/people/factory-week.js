@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useState} from "react";
+import {useEffect,useState,useRef} from "react";
 import {supabase} from "../../lib/supabase";
 import {validAttendanceDay} from "../reports/attendance-report-model.mjs";
 import {Notice,Loading} from "../owner/ui";
@@ -47,8 +47,11 @@ function summary(date,v,a){
   reviewed:v?.status==="closed"&&v.completeness==="reviewed",reconciled:t?.status==="reconciled",failed:!v||!a};
 }
 export default function FactoryWeek({day,staff,board,validate,siteName}){
+ const printFrame=useRef(null);
+
  const [attempt,start]=useState(0),[result,set]=useState(null);
  const site=day.site_id,date=day.date;
+ useEffect(()=>()=>{printFrame.current?.remove();printFrame.current=null},[day,attempt,staff,board]);
  useEffect(()=>{
   if(!attempt)return;
   let live=true;set(null);
@@ -71,8 +74,11 @@ export default function FactoryWeek({day,staff,board,validate,siteName}){
    panel.querySelectorAll("button").forEach(b=>b.remove());
    panel.querySelectorAll("a").forEach(a=>a.replaceWith(a.textContent));
    const frame=document.createElement("iframe");
+   printFrame.current?.remove();
+   printFrame.current=frame;
+   frame.tabIndex=-1;
    frame.title="Print review";
-   frame.style.cssText="position:fixed;width:1px;height:1px;bottom:0;left:0;border:0";
+   frame.style.cssText="position:fixed;width:794px;height:1123px;top:0;left:-10000px;border:0";
    document.body.appendChild(frame);
    const doc=frame.contentDocument;
    doc.title="Register review "+date;
