@@ -4,6 +4,7 @@ import {supabase} from "../../lib/supabase";
 import {Notice,Loading} from "../owner/ui";
 import {validAttendanceDay,attendanceKinds} from "../reports/attendance-report-model.mjs";
 import {buildPlan,uses} from "../analytics/cameras/plan.mjs";
+import FactoryWeek from "./factory-week";
 import s from "./daily-brief.module.css";
 
 const count=x=>Number.isSafeInteger(x)&&x>=0;
@@ -14,7 +15,7 @@ function observations(data,site,date){
  return data;
 }
 const tasks=["attendance","flow","visitors","vehicles","loading","floor"];
-export default function DailyBrief({day,categories,revision,factory=false}){
+export default function DailyBrief({day,categories,revision,factory=false,validate,siteName}){
  const {date,site_id:site}=day;
  const [data,set]=useState(null),[attempt,retry]=useState(0);
  useEffect(()=>{
@@ -83,6 +84,7 @@ export default function DailyBrief({day,categories,revision,factory=false}){
     <a href={"/people/?"+new URLSearchParams({site,date,tab:"today"})}>Inspect this calendar day</a>
    </section>
   </div>
+  {factory&&<FactoryWeek day={day} validate={validate} siteName={siteName} staff={staff} board={data.board}/>}
   {factory&&<Operations board={data.board} site={site} plan={plan}/>}
   <h3>Where to check now</h3>
   <p>Current location suggestions only. Confirm each view on site. The selected date’s results are separate.</p>

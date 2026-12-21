@@ -103,7 +103,7 @@ export default function VisitRegister(){
       </Section>
       {scope&&<>
       {!factory&&<button className="ow-btn" type="button" aria-expanded={brief} onClick={()=>toggleBrief(v=>!v)}>{brief?"Hide daily brief":"Open daily brief"}</button>}
-      {brief&&<DailyBrief factory={factory} key={siteId+scope.date} day={scope} categories={CATEGORIES} revision={revision}/>}
+      {brief&&<DailyBrief validate={confirmedRegister} siteName={site?.name} factory={factory} key={siteId+scope.date} day={scope} categories={CATEGORIES} revision={revision}/>}
       {factory&&<h2>Visit register · {STATUS[scope.status]}</h2>}
       <nav className="ow-next" aria-label="Daily register actions">
         {scope.can_register&&<a href="#register-arrival">Register an arrival</a>}<a href="#recorded-visits">Recorded visits</a><a href="#register-closing">Daily closing</a>

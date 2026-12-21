@@ -11,3 +11,9 @@
 .tasks strong{text-decoration:underline;text-underline-offset:3px}
 .tasks span{color:var(--ow-text);font-size:13px}
 @media(max-width:800px){.columns,.tasks{grid-template-columns:1fr;gap:12px}.brief a{display:block;padding-block:8px}}
+
+.history{border-block:1px solid var(--ow-line);padding:18px 0;margin:22px 0}
+.day{display:grid;grid-template-columns:120px 1fr 1.3fr;gap:12px;padding:12px 0;border-bottom:1px solid var(--ow-line)}
+.history h3{margin-top:20px}
+.history>strong{display:block;margin:14px 0}
+@media(max-width:730px){.day{grid-template-columns:1fr;gap:4px}}
