@@ -60,7 +60,7 @@ export function buildPlan(board,studio,id){
      const restricted=labels.includes("excluded"),ageImage=asOf-Date.parse(c.capture);
      const rules=known&&!restricted?meta.rules:null;
      rows.push({id:c.id,recorder:r.id,number:index+1,channel,name:restricted?"Restricted channel":c.name||"Unnamed camera",labels,restricted,connected,
-       monitored:c.monitored,primary:r.primary===true,device:r.name||"Recorder "+(index+1),
+       clock:labels.includes("attendance")&&/machine|terminal|clock/i.test(c.name),monitored:c.monitored,primary:r.primary===true,device:r.name||"Recorder "+(index+1),
        recent:!restricted&&ageImage>=0&&ageImage<=86400000,staleSync:!(asOf>=Date.parse(r.sync)&&asOf-Date.parse(r.sync)<=86400000),
        purpose:restricted?null:purpose,rules,canEdit:!!rules&&studio?.can_manage===true&&c.monitored,
        activity:known&&meta.analytics_enabled===true&&config.operations_runtime_enabled===true&&c.monitored,

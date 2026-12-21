@@ -53,7 +53,7 @@ export default function CameraPlan(){
 function Inventory({site,plan,task,refresh}){
  const [use,select]=useState(task),[query,search]=useState(""),[device,choose]=useState(""),[filter,pick]=useState("all"),[page,go]=useState(0);
  const {rows,hasSettings,unassigned}=plan;
- const suggested=rows.filter(c=>c.labels.includes("attendance"));
+ const suggested=rows.filter(c=>c.labels.includes("attendance")).sort((a,b)=>Number(b.clock)-Number(a.clock));
  const selected=rows.filter(c=>c.monitored).length;
  const current=rows.filter(c=>c.recent).length;
  const enabled=rows.filter(c=>c.rules?.some(r=>r.enabled)).length;
@@ -62,6 +62,7 @@ function Inventory({site,plan,task,refresh}){
  const visible=rows.filter(c=>(use==="all"||c.labels.includes(use))&&(!device||device===c.recorder)&&match(c)&&
   (filter==="all"||filter==="on"&&c.monitored||filter==="off"&&!c.monitored||filter==="recent"&&c.recent||filter==="rule"&&c.rules?.some(r=>r.enabled)||filter==="check"&&(c.staleSync||c.connected!==true||!c.recent||c.mismatch)));
  const reset=()=>{select("all");choose("");pick("all");search("");go(0)};
+ if(use==="attendance")visible.sort((a,b)=>Number(b.clock)-Number(a.clock));
  const slice=visible.slice(page*10,(page+1)*10);
  function move(i){go(i);document.getElementById("plan-list")?.focus()}
  return <div className={s.plan}>
@@ -85,16 +86,16 @@ function Inventory({site,plan,task,refresh}){
     </button>)}</div>
     {use==="all"?<div className={s.tip}>
       <strong>Where to check attendance</strong>
-      <p>{suggested.length?suggested.map(c=>"R"+c.number+" · "+c.channel+" "+c.name).join(" / "):"No clock-in view identified."}</p>
+      <p>{suggested.length?suggested.map(c=>"R"+c.number+" · "+c.channel+" "+c.name+(c.clock?" (clock-in point to confirm)":" (supporting view)")).join(" / "):"No clock-in view identified."}</p>
       <p>{uses.attendance[1]}</p>
     </div>:<div className={s.tip}><strong>{uses[use][0]}</strong><p>{uses[use][1]}</p></div>}
    </Section>
    <section id="plan-list" tabIndex={-1} aria-label="Camera shortlist">
     <div className={s.tools}>
      <label>Find a camera<input type="search" placeholder="Name, area or channel" value={query} onChange={e=>{search(e.target.value);go(0)}}/></label>
-     <label>Recorder<select value={device} onChange={e=>{choose(e.target.value);go(0)}}><option value="">All recorders</option>
+     <label>Recorder<select aria-label="Recorder" value={device} onChange={e=>{choose(e.target.value);go(0)}}><option value="">All recorders</option>
       {plan.site.recorders.map((r,i)=><option key={r.id} value={r.id}>R{i+1} · {r.name} ({r.cameras.length})</option>)}</select></label>
-     <label>Show<select value={filter} onChange={e=>{pick(e.target.value);go(0)}}>{Object.entries({all:"Any status",on:"Selected",off:"Not selected",recent:"Recent image",rule:"Enabled rule",check:"Needs checks"}).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label>
+     <label>Show<select aria-label="Show" value={filter} onChange={e=>{pick(e.target.value);go(0)}}>{Object.entries({all:"Any status",on:"Selected",off:"Not selected",recent:"Recent image",rule:"Enabled rule",check:"Needs checks"}).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label>
      <button className="ow-btn quiet small" onClick={reset}>Reset filters</button>
     </div>
     <p className={s.count} role="status">{visible.length?("Showing "+(page*10+1)+"–"+(page*10+slice.length)+" of "+visible.length+" cameras"):"No matching cameras. Reset filters to see all views."}</p>
@@ -121,6 +122,7 @@ function Camera({c,site}){
   <div className={s.details}>
    <p>{c.device} · {c.connected==null?"Connection unconfirmed":c.connected?"Recorder connected":"Check connection"}{c.staleSync?" · Inventory freshness unconfirmed":""}</p>
    {c.restricted?<p>Image review is restricted. No measurement is suggested.</p>:<>
+    {c.labels.includes("attendance")&&<p><b>{c.clock?"Possible clock-in point":"Supporting view"}</b> · Confirm the terminal and queue are visible. Match its time to the register before reviewing discrepancies.</p>}
     <p>Saved area · {c.purpose&&c.purpose!=="custom"?String(c.purpose).replaceAll("_"," "):"Not specified"}</p>
     {c.mismatch&&<Notice tone="warn">This camera is marked as reception. Confirm the clock-in location before relying on this view.</Notice>}
     {c.labels.map(k=><p key={k}>{uses[k][1]}</p>)}

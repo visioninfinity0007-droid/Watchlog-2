@@ -2019,7 +2019,7 @@ try {
         const u=new URL(await list.getByRole("link",{name:/Review rules/}).getAttribute("href"),BASE);
         if(u.searchParams.get("site")!==SITE_ID||u.searchParams.get("camera")!=="v0-0")throw Error("Camera route");
         await list.getByRole("button",{name:"Reset filters"}).click();
-        await list.getByLabel("Recorder",{exact:true}).selectOption("box1");
+        await list.getByRole("combobox",{name:"Recorder",exact:true}).selectOption("box1");
         await list.getByRole("searchbox").fill("Delivery");
         await list.getByText("R2 · Channel 3",{exact:true}).waitFor({timeout:5000});
         if(await list.locator("summary").count()!==1)throw Error("Recorder filter");

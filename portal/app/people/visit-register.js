@@ -56,6 +56,7 @@ export default function VisitRegister(){
     return()=>{cancelled=true;};
   },[siteId,day,manager,refresh]);
   const scope=data?.site_id===siteId&&(!day||data.date===day)?data:null;
+  useEffect(()=>{if(scope&&["#staff-source","#recorded-visits"].includes(location.hash))document.getElementById(location.hash.slice(1))?.scrollIntoView()},[scope]);
   const href=tab=>"/people/?site="+encodeURIComponent(siteId)+"&tab="+tab+((day||scope?.date)?"&date="+encodeURIComponent(day||scope.date):"");
   function selectSite(id){if(busy||id===siteId)return;setLoading(true);setPendingOnly(false);setShowAttendance(false);setCategory("visitor");setSiteId(id);setDay(null);setData(null);setNote("");request.current=null;rememberSite(id,sites.find(s=>s.id===id)?.name||"");history.replaceState(null,"","/people/?site="+encodeURIComponent(id));}
   function selectDay(d){if(busy||d===day)return;setLoading(true);setPendingOnly(false);setShowAttendance(false);setCategory(request.current?.date===d?request.current.category:"visitor");setDay(d);setData(null);setNote("");const q=new URLSearchParams(location.search);if(d)q.set("date",d);else q.delete("date");history.replaceState(null,"","/people/?"+q.toString());}
