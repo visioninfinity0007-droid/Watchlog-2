@@ -68,7 +68,7 @@ function Inventory({site,plan,task,refresh}){
  return <div className={s.plan}>
   <nav className="ow-next" aria-label="Camera plan links">
    <a href={link("/control-room/",site)}>Camera views</a><a href={link("/setup/",site,{step:"cameras"})}>Review selection</a>
-   <a href={link("/people/",site)+"#staff-source"}>Staff attendance</a><a href={link("/reports/",site,{view:"yesterday"})}>Daily report</a>
+   <a href={link("/people/",site)+"#staff-source"}>Staff attendance</a><a href={link("/people/",site,{brief:"1"})}>Daily People brief</a><a href={link("/reports/",site,{view:"yesterday"})}>Daily report</a>
   </nav>
   <Lead tone="unknown" title={rows.length?selected+" of "+rows.length+" mapped cameras selected":"No mapped cameras yet"}
     body={rows.length?"Choose a task to see possible views. Suggestions come from saved names and areas. Confirm each view on site before using it.":"Check the installation and recorder connections."}

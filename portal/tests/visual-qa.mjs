@@ -683,6 +683,7 @@ async function installFixture(page, overrides = {}, discovery) {
             data={site_id:kind==="scope"&&!discovery.wrongGoalSeen?(discovery.wrongGoalSeen=true,SITE_2_ID):SITE_ID,tickets:kind==="duplicate"?[t,t]:[t]};
           }
         }
+        if(discovery.mode==="brief-case-retry"&&name==="wl_my_staff_attendance_day"&&!discovery.briefAttempt){discovery.briefAttempt=true;data=null}
         if(discovery.mode==="plan-check-retry"&&name==="wl_recorder_board"&&!discovery.tried){discovery.tried=true;data=null}
         if(discovery.mode.startsWith("plan-check-")&&name==="wl_recorder_board"&&req.postDataJSON().p_site!==SITE_ID)throw Error("Missing scope");
         if(discovery.mode.startsWith("preview-channels-")&&["wl_ai_setup_camera","wl_onboarding_advance","wl_save_business_discovery"].includes(name))throw Error("Preview attempted a write");
@@ -1340,7 +1341,19 @@ const boardSample=opsFixture.wl_recorder_board.sites[0];
 const planRows=Array.from({length:5},(_,i)=>({id:"box"+i,name:"Unit "+(i+1),primary:i===0,connected:true,checked:now,sync:now,
   cameras:Array.from({length:16},(_,j)=>({id:"v"+i+"-"+j,channel:String(j+1),physical:String(j+1),
     name:i===0&&j===0?"Attendance terminal":j===2?"Delivery gate":j===4?"Private label":"View "+j,excluded:j===4,monitored:i===0,capture:now,open:0}))}));
+const briefDate="2026-09-30";
+const briefStaff={site_id:SITE_ID,date:briefDate,source_revision:2,source_enabled:true,can_approve:false,can_record:true,source_kind:"attendance_system",valid_from:"2026-09-01",
+ attendance:{schema:"staff-attendance-report-v1",site_id:SITE_ID,date:briefDate,source_revision:2,revision:1,source_kind:"attendance_system",scheduled:12,confirmed_present:9,confirmed_absent:2,unresolved:1,status:"incomplete"}};
 const scenarios = [
+ ...["ok","wrong","missing","retry","pending","denied","conflict"].map(kind=>({name:"brief-case-"+kind,overrides:{
+   wl_my_role:kind==="denied"?"viewer":"admin",
+   wl_my_visit_day:kind==="pending"?{...rpcData.wl_my_visit_day,recorded_visits:1,open_visits:1,records:[{id:"r1",category:"contractor",arrived_at:now,departed_at:null}]}:rpcData.wl_my_visit_day,
+   wl_my_staff_attendance_day:kind==="missing"?{...briefStaff,source_enabled:false,can_record:false,attendance:{...briefStaff.attendance,status:"not_confirmed"}}:
+     {...briefStaff,attendance:{...briefStaff.attendance,site_id:kind==="wrong"?SITE_2_ID:SITE_ID,scheduled:kind==="conflict"?13:12}},
+   wl_my_people_recognition:{from:briefDate,to:kind==="wrong"?"2026-10-01":briefDate,views:40,faces_clear:11,visitors:8,unsure:2,named:1},
+   wl_recorder_board:{as_of:now,sites:[{...boardSample,site_id:SITE_ID,tenant_id:TENANT_ID,unassigned:0,recorders:planRows}]}
+ },routes:[{slug:"brief-case-"+kind,path:"/people/?brief=1&site="+SITE_ID+"&date="+briefDate,
+ ready:kind==="denied"?"Only an owner or administrator":kind==="pending"?"First action · Reception":kind==="missing"?"No approved attendance source is enabled":kind==="ok"?"9 present of 12 scheduled":"Attendance could not be verified"}]})),
   ...["ok","denied","duplicate","wrong","retry","empty","partial","bad-site"].map(kind=>({name:"plan-check-"+kind,
     overrides:{wl_my_role:kind==="denied"?"viewer":"owner",wl_recorder_board:{as_of:now,sites:[{...boardSample,site_id:SITE_ID,tenant_id:TENANT_ID,unassigned:0,
       recorders:kind==="empty"?[]:planRows.map((r,i)=>i?r:{...r,cameras:r.cameras.map((c,j)=>j?c:kind==="duplicate"?{...c,physical:"02"}:kind==="wrong"?{...c,tenant_id:"other"}:c)})}]},
@@ -2004,6 +2017,19 @@ try {
           await page.getByRole("button",{name:"Resume",exact:true}).click({timeout:5000});
           await page.getByText("Recipient resumed.",{exact:true}).waitFor({timeout:5000});
         }
+      }
+      if(route.slug==="brief-case-retry"){
+        await page.getByRole("button",{name:"Recheck sources"}).click({timeout:5000});
+        await page.getByText("9 present of 12 scheduled").first().waitFor({timeout:5000});
+      }
+      if(route.slug==="brief-case-wrong"&&await page.getByText(/8 unidentified sightings|9 present of 12 scheduled/).count())throw Error("Conflicting day shown");
+      if(route.slug==="brief-case-ok"){
+        const brief=page.getByRole("article",{name:"Daily People brief"});
+        await brief.getByText("8 unidentified sightings").waitFor({timeout:5000});
+        const link=new URL(await brief.getByRole("link",{name:/Attendance review/}).getAttribute("href"),BASE);
+        if(link.searchParams.get("site")!==SITE_ID||link.searchParams.get("use")!=="attendance")throw Error("Wrong task or site");
+        await page.getByRole("button",{name:"Hide daily brief"}).click();
+        if(await brief.count())throw Error("Brief still open");
       }
       if(route.slug==="plan-check-retry"){
         await page.getByRole("button",{name:"Retry camera plan"}).click({timeout:5000});

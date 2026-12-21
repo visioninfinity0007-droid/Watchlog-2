@@ -1,0 +1,13 @@
+.brief{margin-block:18px;padding:18px 0;border-block:1px solid var(--ow-line);overflow-wrap:anywhere;font-size:14px;line-height:1.5;font-variant-numeric:tabular-nums}
+.brief header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brief h2{font-size:20px;margin:0}
+.brief h3{font-size:16px;margin:0 0 8px}
+.brief p{margin:4px 0 10px;color:var(--ow-muted)}
+.brief a{color:var(--ow-violet-deep);text-decoration:underline;text-underline-offset:3px}
+.next{display:flex;flex-wrap:wrap;gap:6px 14px;background:var(--ow-violet-soft);border-left:3px solid var(--ow-violet);padding:14px}
+.columns,.tasks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:18px 0}
+.columns section,.tasks a{padding-top:12px;border-top:1px solid var(--ow-line)}
+.tasks a{display:grid;align-content:start;gap:4px;min-height:48px;text-decoration:none}
+.tasks strong{text-decoration:underline;text-underline-offset:3px}
+.tasks span{color:var(--ow-text);font-size:13px}
+@media(max-width:800px){.columns,.tasks{grid-template-columns:1fr;gap:12px}.brief a{display:block;padding-block:8px}}
