@@ -38,6 +38,7 @@ export default function VisitRegister(){
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0),[category,setCategory]=useState("visitor");
   const request=useRef(null),sending=useRef(false);
   const [pendingOnly,setPendingOnly]=useState(false);
+  const [factory,setFactory]=useState(false);
   const [brief,toggleBrief]=useState(false),[revision,revise]=useState(0);
   const [showAttendance,setShowAttendance]=useState(false);
   const site=sites.find(s=>s.id===siteId),manager=role==="owner"||role==="admin";
@@ -48,7 +49,8 @@ export default function VisitRegister(){
     const explicitSites=q.getAll("site");
     if(explicitSites.length&&(explicitSites.length!==1||!explicitSites[0]||!ss.data.some(s=>s.id===want))){setError("Requested site unavailable. Choose an assigned site.");setLoading(false);return}
     if(invalidCalendarLink(q)){setError("The requested register date is invalid or repeated.");setLoading(false);return}
-    toggleBrief(q.get("brief")==="1");setSiteId(ss.data.some(s=>s.id===want)?want:ss.data[0]?.id||"");setDay(dateText(q.get("date")));setLoading(false);
+    const preview=q.getAll("overview").length===1&&q.get("overview")==="factory"&&explicitSites.length===1;
+    setFactory(preview);toggleBrief(preview||q.get("brief")==="1");setSiteId(ss.data.some(s=>s.id===want)?want:ss.data[0]?.id||"");setDay(dateText(q.get("date")));setLoading(false);
   }catch{if(!cancelled){setError("Account access could not be loaded.");setLoading(false);}}})();return()=>{cancelled=true;};},[]);
   useEffect(()=>{let cancelled=false;setData(null);if(!siteId||!manager)return;setLoading(true);setError("");
     supabase().rpc("wl_my_visit_day",{p_site:siteId,p_date:day}).then(({data,error})=>{
@@ -60,7 +62,7 @@ export default function VisitRegister(){
   const scope=data?.site_id===siteId&&(!day||data.date===day)?data:null;
   useEffect(()=>{if(scope&&["#staff-source","#recorded-visits"].includes(location.hash))document.getElementById(location.hash.slice(1))?.scrollIntoView()},[scope]);
   const href=tab=>"/people/?site="+encodeURIComponent(siteId)+"&tab="+tab+((day||scope?.date)?"&date="+encodeURIComponent(day||scope.date):"");
-  function selectSite(id){if(busy||id===siteId)return;setLoading(true);setPendingOnly(false);setShowAttendance(false);setCategory("visitor");setSiteId(id);setDay(null);setData(null);setNote("");request.current=null;rememberSite(id,sites.find(s=>s.id===id)?.name||"");history.replaceState(null,"","/people/?site="+encodeURIComponent(id));}
+  function selectSite(id){if(busy||id===siteId)return;setLoading(true);setPendingOnly(false);setShowAttendance(false);setFactory(false);toggleBrief(false);setCategory("visitor");setSiteId(id);setDay(null);setData(null);setNote("");request.current=null;rememberSite(id,sites.find(s=>s.id===id)?.name||"");history.replaceState(null,"","/people/?site="+encodeURIComponent(id));}
   function selectDay(d){if(busy||d===day)return;setLoading(true);setPendingOnly(false);setShowAttendance(false);setCategory(request.current?.date===d?request.current.category:"visitor");setDay(d);setData(null);setNote("");const q=new URLSearchParams(location.search);if(d)q.set("date",d);else q.delete("date");history.replaceState(null,"","/people/?"+q.toString());}
   async function mutate(rpc,args,message,onSuccess){
     if(busy||sending.current||!manager||!scope||args.p_site!==siteId)return;
@@ -84,24 +86,25 @@ export default function VisitRegister(){
     if(!confirm("Close this date's visit register as "+(completeness==="reviewed"?"reviewed":"incomplete")+"? The recorded day cannot be edited here afterward."))return;
     mutate("wl_close_visit_day",{p_site:siteId,p_date:scope.date,p_completeness:completeness},"Visit register closed.");}
   const count=key=>typeof scope?.[key]==="number"?String(scope[key]):"Not available";
-  return <OwnerPage active="People" email={email} siteId={siteId} kicker={["People",site?.name]} title={"People at "+(site?.name||"this site")}
+  return <OwnerPage active="People" email={email} siteId={siteId} kicker={["People",site?.name]} title={(factory&&manager?"Factory overview · ":"People at ")+(site?.name||"this site")}
     actions={<SiteSelect sites={sites} value={siteId} onChange={selectSite}/>}>
     <nav className="ow-tabs" aria-label="People views"><a className="ow-tab active" aria-current="page" href={href("daily")}>Daily register</a><a className="ow-tab" href={href("people")}>Approved recognition settings</a><a className="ow-tab" href={href("today")}>Camera observations</a></nav>
     {error&&<Notice tone="bad">{error} {!siteId&&<a href={freshView("/people/")}>Open the current register</a>}</Notice>}{note&&<Notice>{note}</Notice>}
     {role!==null&&!manager?<Notice>Only an owner or administrator can view and manage the visit register.</Notice>:loading&&!scope?<Loading label="Loading daily register"/>:!siteId?error?null:<Empty title="Choose a site."/>:<>
-      <Section first title="Daily People register" note="One date at a time. Entries are recorded by authorized staff, not inferred from camera views.">
+      <Section first title={factory?"Choose a business date":"Daily People register"} note="One date at a time. Entries are recorded by authorized staff, not inferred from camera views.">
         <div className="ow-filter" aria-label="Choose register date"><button type="button" className="ow-btn quiet small" disabled={busy} onClick={()=>selectDay(null)}>Current business date</button>
         <label className="ow-field">Business date<input type="date" value={day||scope?.date||""} disabled={busy} onChange={e=>dateText(e.target.value)&&selectDay(e.target.value)}/></label>
         <button type="button" className="ow-btn quiet small" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Refresh register</button></div>
-        {scope&&<><p><strong>{calendarDate(scope.date)} · {STATUS[scope.status]||"Status unavailable"}</strong>{scope.status==="closed"?" · "+(scope.completeness==="reviewed"?"Records reviewed":"Incomplete records"):""}</p>
+        {scope&&!factory&&<><p><strong>{calendarDate(scope.date)} · {STATUS[scope.status]||"Status unavailable"}</strong>{scope.status==="closed"?" · "+(scope.completeness==="reviewed"?"Records reviewed":"Incomplete records"):""}</p>
         {scope.calendar_state!=="scheduled"&&<Notice>Operating hours are not confirmed for this date. Entries are shown by the recorded date; this is not a confirmed operating-day report.</Notice>}
         <Summary items={[{value:count("recorded_visits"),label:"Recorded visits"},{value:count("open_visits"),label:"Departures not recorded"},{value:"Separate source",label:"Staff attendance"}]}/>
         <p className="ow-muted">These counts describe entries in the register, not unique people, actual occupancy or complete attendance. Camera coverage and staff attendance are separate.</p>
         <div className="ow-rows">{Object.entries(CATEGORIES).map(([key,label])=><div key={key} style={{display:"flex",justifyContent:"space-between",gap:12}}><span>{label}</span><strong>{scope.records.filter(r=>r.category===key).length}</strong></div>)}</div></>}
       </Section>
       {scope&&<>
-      <button className="ow-btn" type="button" aria-expanded={brief} onClick={()=>toggleBrief(v=>!v)}>{brief?"Hide daily brief":"Open daily brief"}</button>
-      {brief&&<DailyBrief key={siteId+scope.date} day={scope} categories={CATEGORIES} revision={revision}/>}
+      {!factory&&<button className="ow-btn" type="button" aria-expanded={brief} onClick={()=>toggleBrief(v=>!v)}>{brief?"Hide daily brief":"Open daily brief"}</button>}
+      {brief&&<DailyBrief factory={factory} key={siteId+scope.date} day={scope} categories={CATEGORIES} revision={revision}/>}
+      {factory&&<h2>Visit register · {STATUS[scope.status]}</h2>}
       <nav className="ow-next" aria-label="Daily register actions">
         {scope.can_register&&<a href="#register-arrival">Register an arrival</a>}<a href="#recorded-visits">Recorded visits</a><a href="#register-closing">Daily closing</a>
         <a href={"/reports/?view=yesterday&site="+encodeURIComponent(siteId)+"&date="+encodeURIComponent(scope.date)}>Report for {scope.date}</a></nav>
