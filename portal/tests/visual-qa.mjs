@@ -683,7 +683,7 @@ async function installFixture(page, overrides = {}, discovery) {
             data={site_id:kind==="scope"&&!discovery.wrongGoalSeen?(discovery.wrongGoalSeen=true,SITE_2_ID):SITE_ID,tickets:kind==="duplicate"?[t,t]:[t]};
           }
         }
-        if(discovery.mode.startsWith("inventory-preview-")&&["wl_ai_setup_camera","wl_onboarding_advance","wl_save_business_discovery"].includes(name))throw Error("Preview attempted a write");
+        if(discovery.mode.startsWith("preview-channels-")&&["wl_ai_setup_camera","wl_onboarding_advance","wl_save_business_discovery"].includes(name))throw Error("Preview attempted a write");
         if(discovery.mode.startsWith("profile-guide-")&&name==="wl_save_business_discovery"){
           const a=req.postDataJSON();
           if(a.p_site_id!==SITE_ID||a.p_expected_revision!==4||a.p_approve!==false||a.p_profile.answers.services!=="Manufacturing"||discovery.savedProfile)throw Error("Unexpected profile write");
@@ -1336,11 +1336,11 @@ const scopedRecipient={id:"fixture-recipient",site_id:SITE_ID,site:"Harbour Bran
 const siteDelivery={wl_recipients:[scopedRecipient],wl_my_delivery_history_v2:{site_id:SITE_ID,schema:"delivery-history-v2",timezone:"Asia/Karachi",items:[]}};
 const boardSample=opsFixture.wl_recorder_board.sites[0];
 const scenarios = [
-  ...["visible","wrong","duplicate","viewer"].map(kind=>({name:"inventory-preview-"+kind,
+  ...["visible","wrong","duplicate","viewer"].map(kind=>({name:"preview-channels-"+kind,
     overrides:{wl_my_role:kind==="viewer"?"viewer":"owner",wl_ai_context:{...mappedSite,business_context:{captured:false},onboarding:{site_id:SITE_ID,steps:[]}},
       wl_recorder_board:{as_of:now,sites:[{...boardSample,recorders:boardSample.recorders.map((r,i)=>({...r,sync:"2026-09-20T00:00:00Z",
         cameras:[{...r.cameras[0],physical:"7",capture:now,recorder_id:kind==="wrong"?"other":r.id},...(i&&kind==="duplicate"?[{id:"conflict",channel:"9",physical:"7",monitored:false,open:0}]:[])]}))}]}},
-    routes:[{slug:"inventory-preview-"+kind,path:"/setup/?step=cameras&site="+SITE_ID,ready:kind==="viewer"?"Ask your owner or administrator":kind==="visible"?"of those are not monitored":"Recorder inventory could not be verified",
+    routes:[{slug:"preview-channels-"+kind,path:"/setup/?step=cameras&site="+SITE_ID,ready:kind==="viewer"?"Ask your owner or administrator":kind==="visible"?"of those are not monitored":"Recorder inventory could not be verified",
        forbid:["Save cameras",...(kind==="viewer"?["Review cameras before setup","Recorders and saved channels"]:[])]}]})),
   {name:"factory-resume",overrides:{wl_my_business_discovery:{site_id:SITE_ID,site_name:"Workshop",timezone:"Asia/Karachi",can_edit:true,revision:6,
     draft:{industry:"factory",schedule_confirmed:true,working_days:[2,3],open_time:"08:00",close_time:"16:00",answers:{priorities:"Check gate traffic"},skipped:["services","layout","people","visitors","safety","reporting","integrations"]}}},
@@ -1994,7 +1994,7 @@ try {
           await page.getByText("Recipient resumed.",{exact:true}).waitFor({timeout:5000});
         }
       }
-      if(route.slug==="inventory-preview-visible"){
+      if(route.slug==="preview-channels-visible"){
         await page.getByLabel("Equipment filter").selectOption("recent-unmonitored");
         await page.locator("summary").filter({hasText:"Recorder 1"}).click({timeout:5000});
         await page.getByText("Channel 7 · Channel view 1",{exact:true}).waitFor({timeout:5000});
