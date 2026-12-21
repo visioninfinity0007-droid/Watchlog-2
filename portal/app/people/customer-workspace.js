@@ -149,18 +149,26 @@ function RangeBar({range,setRange,period,setPeriod,tz}){
   </div>;
 }
 // How much the cameras let WatchLog recognise, so missing names read as "faces not visible", not "absent".
+function verifiedRecognition(rec,id){
+  if(!sameSite(rec,id)||!scopedRows(rec.cameras,id)||!scopedRows(rec.people,id))return false;
+  const count=x=>Number.isSafeInteger(x)&&x>=0;
+  return ["views","faces_clear","faces_small","named","named_body","visitors","unsure"].every(k=>count(rec[k]))&&
+    rec.named+rec.visitors+rec.unsure<=rec.faces_clear&&rec.cameras.every(c=>["views","faces_clear","faces_small","named","named_body"].every(k=>count(c[k]))&&c.named<=c.faces_clear);
+}
 function RecognitionPanel({rec,label}){
   if(!rec)return null;
-  const n=v=>Number(v||0).toLocaleString("en-PK");
+  const n=v=>v.toLocaleString("en-PK");
   const cams=(rec.cameras||[]).filter(c=>Number(c.views)>0);
   const top=cams.filter(c=>Number(c.named)>0);
-  return <Section title="What the cameras could see" note={label+" · how often a camera saw a face clearly enough to name"}>
-    <p className="ow-pc-head" style={{fontSize:14.5}}>A face was clear enough to check {n(rec.faces_clear)} {Number(rec.faces_clear)===1?"time":"times"}: {n(rec.named)} named{Number(rec.visitors)?", "+n(rec.visitors)+(Number(rec.visitors)===1?" time a visitor":" times a visitor")+" (one visitor can be seen many times)":""}{Number(rec.unsure)?", "+n(rec.unsure)+" unsure":""}. Another {n(rec.faces_small)} times a face was too far away or turned away to name.</p>
+  return <Section title="What the cameras could see" note={label+" · repeated sightings can include the same person across several cameras"}>
+    {rec.faces_clear>0?<p className="ow-pc-head">{n(rec.faces_clear)} clear face sightings · {n(rec.named)} face matches · {n(rec.visitors)} unidentified · {n(rec.unsure)} uncertain. A match is a suggestion until checked.</p>
+      :<p role="status">{rec.views>0?"Images were saved, but no clear face sightings were recorded.":"No saved camera views for this period."} People counts are unavailable.</p>}
+    {rec.faces_small>0&&<p className="ow-muted">{n(rec.faces_small)} additional detections lacked enough detail for a face match.</p>}
     {Number(rec.named_body)>0&&<p className="ow-pc-head" style={{fontSize:14.5,marginTop:6}}>Where no face was clear, {n(rec.named_body)} more {Number(rec.named_body)===1?"sighting was":"sightings were"} named because the person looked the same as when recognised by face that day. Check them in Check names.</p>}
-    {top.length>0&&top.length<cams.length&&!Number(rec.named_body)&&<p className="ow-muted" style={{fontSize:13,marginTop:6}}>Names came only from {top.map(c=>c.camera).join(", ")}. The other cameras see people from too far away or from above, so people there are counted but not named.</p>}
+    {top.length>0&&top.length<cams.length&&<p className="ow-muted">Face matches came from {top.map(c=>c.camera).join(", ")}. Check the other views before drawing conclusions about activity.</p>}
     {cams.length>0&&<details className="ow-details" style={{marginTop:10}}><summary>By camera</summary><div className="ow-scroll-x"><table className="ow-table">
-      <thead><tr><th>Camera</th><th>Faces clear enough</th><th>Named by face</th><th>Named without a clear face</th><th>Too far to name</th></tr></thead>
-      <tbody>{cams.map(c=><tr key={c.camera}><td><b>{c.camera}</b></td><td>{n(c.faces_clear)}</td><td>{n(c.named)}</td><td>{n(c.named_body)}</td><td>{n(c.faces_small)}</td></tr>)}</tbody></table></div></details>}
+      <thead><tr><th>Camera</th><th>Faces clear enough</th><th>Named by face</th><th>Named without a clear face</th><th>Insufficient detail</th></tr></thead>
+      <tbody>{cams.map((c,index)=><tr key={index}><td><b>{c.camera}</b></td><td>{n(c.faces_clear)}</td><td>{n(c.named)}</td><td>{n(c.named_body)}</td><td>{n(c.faces_small)}</td></tr>)}</tbody></table></div></details>}
   </Section>;
 }
 
@@ -260,7 +268,7 @@ export default function CustomerPeople(){
                                      sb.rpc("wl_my_face_sightings",{p_site_id:siteId,p_date:day,p_status:"possible"}),
                                      sb.rpc("wl_my_people_recognition",{p_site_id:siteId,p_from:day,p_to:day})]);
     if(ticket!==requests.current.today)return;
-    if(![a,h,r].every(v=>sameSite(v.data,siteId))||!scopedRows(s.data,siteId)||a.error||!scopedRows(a.data?.people,siteId)||a.data.date!==day||h.error||h.data?.date!==day||s.error||!Array.isArray(s.data)||r.error||r.data?.from!==day||r.data?.to!==day){setError("Observations could not be verified for the selected day.");return}
+    if(!verifiedRecognition(r.data,siteId)||!scopedRows(h.data?.hours,siteId)||!h.data.hours.every(x=>Number.isInteger(x.hour)&&x.hour>=0&&x.hour<24&&Number.isSafeInteger(x.staff)&&x.staff>=0)||new Set(h.data.hours.map(x=>x.hour)).size!==h.data.hours.length||![a,h,r].every(v=>sameSite(v.data,siteId))||!scopedRows(s.data,siteId)||a.error||!scopedRows(a.data?.people,siteId)||a.data.date!==day||h.error||h.data?.date!==day||s.error||!Array.isArray(s.data)||r.error||r.data?.from!==day||r.data?.to!==day){setError("Observations could not be verified for the selected day.");return}
     setAttendance(a.data);setHeadcount(h.data||null);setPossible((s.data||[]).filter(x=>!x.confirmed));setDayRec(r.error?null:r.data);
     }catch{if(ticket===requests.current.today)setError("Could not load the selected period.")}
   },[siteId,day]);
@@ -275,7 +283,7 @@ export default function CustomerPeople(){
     const [r,rec]=await Promise.all([sb.rpc("wl_my_people_productivity",{p_site_id:siteId,p_from:from,p_to:to}),
                                      sb.rpc("wl_my_people_recognition",{p_site_id:siteId,p_from:from,p_to:to})]);
     if(ticket!==requests.current.productivity)return;
-    if(!sameSite(r.data,siteId)||!sameSite(rec.data,siteId)||r.error||!scopedRows(r.data?.people,siteId)||r.data.from!==from||r.data?.to!==to||rec.error||rec.data?.from!==from||rec.data?.to!==to){setError("Presence history could not be verified for these dates.");return}
+    if(!sameSite(r.data,siteId)||!verifiedRecognition(rec.data,siteId)||r.error||!scopedRows(r.data?.people,siteId)||r.data.from!==from||r.data?.to!==to||rec.error||rec.data?.from!==from||rec.data?.to!==to){setError("Presence history could not be verified for these dates.");return}
     setProductivity(r.data);setRangeRec(rec.error?null:rec.data);
     }catch{if(ticket===requests.current.productivity)setError("Could not load the selected period.")}
   },[siteId,range.from,range.to,tz]);
@@ -306,7 +314,7 @@ export default function CustomerPeople(){
     const r=await supabase().rpc("wl_confirm_face_sighting",{p_sighting_id:s.id,p_person_id:personId}).then(r=>r,()=>({error:{message:"Refresh and check the sighting before trying again."}}));
     setBusy("");if(ticket!==requests.current.checks)return;if(r.error){setError(say(r.error));return}
     setChecks(c=>c&&({...c,possible:c.possible.filter(x=>x.id!==s.id),names:c.names.filter(x=>x.id!==s.id),visitors:c.visitors.filter(x=>x.id!==s.id),body:(c.body||[]).filter(x=>x.id!==s.id)}));
-    const a=await supabase().rpc("wl_my_people_accuracy",{p_site_id:siteId,p_days:30}).then(r=>r,()=>({error:true}));if(ticket===requests.current.checks&&!a.error)setAccuracy(a.data);
+    const a=await supabase().rpc("wl_my_people_accuracy",{p_site_id:siteId,p_days:30}).then(r=>r,()=>({error:true}));if(ticket===requests.current.checks)setAccuracy(!a.error&&sameSite(a.data,siteId)?a.data:null);
   }
   const setStrictness=level=>act("strict",()=>supabase().rpc("wl_set_people_strictness",{p_site_id:siteId,p_level:level}),
     "Recognition is now "+(LEVELS.find(l=>l[0]===level)?.[1]||level).toLowerCase()+" at this site.",confirmed=>confirmed.settings.strictness===level);
@@ -384,10 +392,12 @@ export default function CustomerPeople(){
   const staff=listed.filter(p=>p.role==="staff");
   const ready=listed.filter(p=>Number(p.templates)>0).length;
 
+  const scheduled=Boolean(attendance?.open&&attendance?.close);
+  const rangeScheduled=productivity?.working_hours!=null;
   const summary=enabled&&people?<Summary items={[
     {value:String(listed.length),label:"People on the list"},
     {value:String(ready),label:"Ready to be recognised"},
-    {value:headcount&&headcount.is_today!==false&&headcount.staff_on_site_now!=null?String(headcount.staff_on_site_now):"—",label:"Staff observed recently",note:headcount&&headcount.is_today===false?"only shown for today":"recognised in the last hour"},
+    {value:staff.length&&headcount?.date===day&&headcount.is_today!==false&&headcount.staff_on_site_now!=null?String(headcount.staff_on_site_now):"—",label:"Staff observed recently",note:headcount&&headcount.is_today===false?"only shown for today":"recognised in the last hour"},
   ]}/>:null;
 
   return <OwnerPage active="People" email={email} siteId={siteId}
@@ -499,35 +509,44 @@ export default function CustomerPeople(){
 
       {tab==="today"&&<>
         <DayBar day={day} setDay={setDay} tz={tz} id="people-day"/>
-        {!attendance?error?null:<Loading label="Loading staff observations"/>:<>
+        {!attendance||attendance.date!==day?error?null:<Loading label="Loading staff observations"/>:<>
           {day===localDate(tz)&&!(attendance.people||[]).some(p=>p.present)&&dayRec?.last_named_day&&dayRec.last_named_day<day&&
             <Notice>Nobody has been recognised yet today. <button type="button" className="ow-link" onClick={()=>setDay(dayRec.last_named_day)}>Show {calendarDate(dayRec.last_named_day)}</button>, the last day someone was recognised.</Notice>}
           <Summary items={[
-            {value:headcount?.staff_today==null?"Not available":String(headcount.staff_today)+" of "+staff.length,label:"Staff recognised"},
-            {value:headcount?.visitors_today==null?"—":String(headcount.visitors_today),label:"Unidentified sightings",note:"Not a unique visitor count"},
+            {value:!staff.length?"No staff list":!dayRec?.named&&!dayRec?.named_body?"No matches":headcount?.staff_today==null?"Not available":String(headcount.staff_today),label:"Staff matches",note:"Distinct staff profiles"},
+            {value:dayRec?.faces_clear?dayRec.visitors.toLocaleString("en-PK"):"Unavailable",label:"Unidentified sightings",note:"Repeated views can count again"},
             {value:attendance.open&&attendance.close?clock12(attendance.open)+"–"+clock12(attendance.close):"Not set",label:"Working hours"},
           ]}/>
+          <Section title="Review this day" note="Camera sightings cannot establish entry, exit, shift attendance or time on site. Compare the same date with records entered by your team.">
+            {!scheduled&&<p role="status">Operating hours are unconfirmed. Shift and after-hours results are unavailable.</p>}
+            <nav className="ow-next" aria-label="People follow-up">
+              <a href={"/people/?site="+encodeURIComponent(siteId)+"&date="+day+"#recorded-visits"}>Compare recorded visits</a>
+              <a href={"/reports/?view=yesterday&site="+encodeURIComponent(siteId)+"&date="+day}>Open report for {day}</a>
+              {!scheduled&&<a href={"/business-profile/?site="+encodeURIComponent(siteId)}>Review working hours</a>}
+              <button type="button" className="ow-btn quiet small" onClick={loadToday}>Refresh observations</button>
+            </nav>
+          </Section>
+          <RecognitionPanel rec={dayRec} label={calendarDate(day)}/>
           {possible.length>0&&<Section first title="Is this right?" count={possible.length} note="WatchLog was not sure who these were.">
             <div className="ow-rows"><Row compact tone="warn" title={possible.length+(possible.length===1?" sighting needs":" sightings need")+" your check"}
               body="See each camera view and confirm or correct. WatchLog learns the face."
               action={<button type="button" className="ow-btn small" onClick={()=>setTab("checks")}>Check names</button>}/></div>
           </Section>}
-          <Section first={!possible.length} title={"Staff observations · "+calendarDate(day)} note={(attendance.working_day?"Working day":"Not a working day")+" · site time · from the moments WatchLog recognised each face"}>
+          <Section first={!possible.length} title={"Staff observations · "+calendarDate(day)} note={!scheduled?"Site time · operating calendar unconfirmed":(attendance.working_day?"Working day":"Not a working day")+" · site time · from the moments WatchLog recognised each face"}>
             {!(attendance.people||[]).length?<Empty title="No staff on the list yet.">Add staff on the People tab.</Empty>
             :<div className="ow-scroll-x" role="region" aria-label="Staff observations" tabIndex={0}><table className="ow-table">
               <thead><tr><th>Name</th><th>First recognised</th><th>Last recognised</th><th>First-to-last sighting span</th><th>After closing</th><th>Times recognised</th><th>Days recognised this month</th><th>Status</th></tr></thead>
               <tbody>{attendance.people.map(p=>{const rp=(dayRec?.people||[]).find(x=>x.person_id===p.person_id);return <tr key={p.person_id}><td><b>{p.name}</b></td>
                 <td>{p.arrived?clock12(p.arrived):"—"}</td><td>{p.left&&p.left!==p.arrived?clock12(p.left):p.arrived?"same moment":"—"}</td>
                 <td>{!p.present?"—":Number(p.minutes_on_site)>0?minutesLabel(p.minutes_on_site):"seen once"}</td>
-                <td>{p.present&&Number(p.minutes_after_close)>0?minutesLabel(p.minutes_after_close):"—"}</td>
-                <td>{p.times??rp?.times??(p.present?"—":0)}</td><td>{monthLine(p,attendance)}</td>
-                <td>{p.late_stay?<Status tone="warn">{attendance.working_day?"Seen after closing":"Non-working day"}</Status>:<Status tone={p.present?"ok":"unknown"}>{p.present?"Recognised":"Not recognised"}</Status>}</td></tr>})}</tbody></table></div>}
-            <p className="ow-muted" style={{fontSize:12.5,marginTop:10,maxWidth:"72ch"}}>“Not recognised” does not mean absent: no camera saw this person’s face clearly enough to name them.</p>
+                <td>{scheduled&&p.present&&Number(p.minutes_after_close)>0?minutesLabel(p.minutes_after_close):"—"}</td>
+                <td>{p.times??rp?.times??(p.present?"—":0)}</td><td>{scheduled?monthLine(p,attendance):"—"}</td>
+                <td>{scheduled&&p.late_stay?<Status tone="warn">{attendance.working_day?"Seen after closing":"Non-working day"}</Status>:<Status tone={p.present?"ok":"unknown"}>{p.present?"Recognised":"Not recognised"}</Status>}</td></tr>})}</tbody></table></div>}
+            <p className="ow-muted" style={{fontSize:12.5,marginTop:10,maxWidth:"72ch"}}>A missing match does not prove absence. The first and last sightings do not establish continuous presence.</p>
           </Section>
-          <RecognitionPanel rec={dayRec} label={calendarDate(day)}/>
-          <Section title="Headcount by hour" note="People recognised in each hour; unidentified sightings are not unique visitors">
-            {(headcount?.hours||[]).length?<Bars height={120} question="Staff recognised each hour" series={(headcount.hours||[]).map(h=>({label:hourLabel12(h.hour),value:Number(h.staff)||0,title:h.staff+" staff, "+h.visitors+" visitors"}))}/>
-            :<Empty title="Nobody recognised on this day."/>}
+          <Section title="Staff matches by hour" note="Site time. A profile can appear in several hours. Missing hours have no recorded sightings.">
+            {staff.length&&headcount.hours.some(h=>h.staff>0)?<Bars height={120} question="Matched staff profiles each hour" series={headcount.hours.map(h=>({label:hourLabel12(h.hour),value:h.staff,title:h.staff+" staff matches"}))}/>
+            :<Empty title="No hourly staff matches to display."/>}
           </Section>
         </>}
       </>}
@@ -537,21 +556,21 @@ export default function CustomerPeople(){
         {!productivity?error?null:<Loading label="Loading presence history"/>:<>
         <Summary items={[
           {value:String((productivity.people||[]).filter(p=>Number(p.days_present)>0).length)+" of "+(productivity.people||[]).length,label:"Staff recognised"},
-          {value:String(productivity.working_days),label:"Working days"},
-          rangeRec?{value:Number(rangeRec.named||0).toLocaleString("en-PK"),label:"Times staff were recognised"}:null,
+          {value:rangeScheduled?String(productivity.working_days):"Unconfirmed",label:"Working days"},
+          rangeRec?{value:rangeRec.faces_clear?rangeRec.named.toLocaleString("en-PK"):"Unavailable",label:"Face matches"}:null,
         ].filter(Boolean)}/>
-        <Section first title={"Staff · "+calendarDate(productivity.from)+" – "+calendarDate(productivity.to)} note={productivity.working_days+" working days · site time · built only from the moments WatchLog recognised a face"}>
+        <Section first title={"Staff · "+calendarDate(productivity.from)+" – "+calendarDate(productivity.to)} note={!rangeScheduled?"Working hours unavailable for this range":productivity.working_days+" working days · site time · built only from the moments WatchLog recognised a face"}>
           {!(productivity.people||[]).length?<Empty title="No staff on the list yet."/>
           :<div className="ow-scroll-x" role="region" aria-label="Presence history" tabIndex={0}><table className="ow-table">
             <thead><tr><th>Name</th><th>Days recognised</th><th>First-to-last sighting span</th><th>Span during working hours</th><th>Span outside working hours</th><th>Days seen outside hours</th><th>Times recognised</th><th>Last recognised</th></tr></thead>
             <tbody>{productivity.people.map(p=>{const rp=(rangeRec?.people||[]).find(x=>x.person_id===p.person_id);
               const times=p.sightings??rp?.times;const first=p.first_seen??rp?.first_seen,last=p.last_seen??rp?.last_seen;
               const mins=p.minutes_on_site??Math.round(Number(p.hours_on_site||0)*60);
-              return <tr key={p.person_id}><td><b>{p.name}</b></td><td>{p.days_present} of {productivity.working_days}</td>
+              return <tr key={p.person_id}><td><b>{p.name}</b></td><td>{p.days_present}{rangeScheduled?" of "+productivity.working_days:""}</td>
               <td>{Number(p.days_present)>0?(Number(mins)>0?minutesLabel(mins):"seen once"):"—"}</td>
-              <td>{p.minutes_in_hours!=null?(Number(p.minutes_in_hours)>0?minutesLabel(p.minutes_in_hours):"—"):"—"}</td>
-              <td>{Number(p.after_hours_minutes)>0?minutesLabel(p.after_hours_minutes):"—"}</td>
-              <td>{Number(p.late_stays)>0?<Status tone="warn">{p.late_stays+(p.late_stays===1?" day":" days")+(p.latest_stay?" · latest "+siteDateTime(p.latest_stay,tz):"")}</Status>:"None"}</td>
+              <td>{rangeScheduled&&p.minutes_in_hours!=null?(Number(p.minutes_in_hours)>0?minutesLabel(p.minutes_in_hours):"—"):"—"}</td>
+              <td>{rangeScheduled&&Number(p.after_hours_minutes)>0?minutesLabel(p.after_hours_minutes):"—"}</td>
+              <td>{!rangeScheduled?"—":Number(p.late_stays)>0?<Status tone="warn">{p.late_stays+(p.late_stays===1?" day":" days")+(p.latest_stay?" · latest "+siteDateTime(p.latest_stay,tz):"")}</Status>:"None"}</td>
               <td>{times??"—"}</td><td>{last?siteDateTime(last,tz):"—"}</td></tr>})}</tbody></table></div>}
           <p className="ow-muted" style={{fontSize:12.5,marginTop:10,maxWidth:"72ch"}}>The first-to-last sighting span is not continuous presence or hours worked. Being seen outside working hours does not establish that someone stayed continuously.</p>
         </Section>
@@ -579,8 +598,8 @@ export default function CustomerPeople(){
           <CheckList ctx={ctx} title="Check these names" note="A few of this day's named sightings. Tell WatchLog when a name is wrong." rows={checks.names}
             render={s=><><button type="button" className="ow-btn small" disabled={busy==="s:"+s.id} onClick={()=>checkSighting(s,s.person_id)}>Right</button>
               <button type="button" className="ow-btn quiet small" disabled={busy==="s:"+s.id} onClick={()=>checkSighting(s,null)}>Not on my list</button></>}/>
-          <CheckList ctx={ctx} title="Check these visitors" note="One sighting of each visitor. Tell WatchLog if a visitor is someone on your list." rows={checks.visitors}
-            render={s=><button type="button" className="ow-btn quiet small" disabled={busy==="s:"+s.id} onClick={()=>checkSighting(s,null)}>Visitor, right</button>}/>
+          <CheckList ctx={ctx} title="Review unidentified sightings" note="These are camera suggestions. A sighting does not register a visit. Check whether the person is on the approved list." rows={checks.visitors}
+            render={s=><button type="button" className="ow-btn quiet small" disabled={busy==="s:"+s.id} onClick={()=>checkSighting(s,null)}>Not on my list</button>}/>
         </>}
         <Section title="How sure WatchLog must be before naming someone" note={site?.name}>
           <div style={{display:"grid",gap:10,maxWidth:640}}>

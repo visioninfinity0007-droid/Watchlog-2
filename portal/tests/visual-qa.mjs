@@ -683,6 +683,9 @@ async function installFixture(page, overrides = {}, discovery) {
             data={site_id:kind==="scope"&&!discovery.wrongGoalSeen?(discovery.wrongGoalSeen=true,SITE_2_ID):SITE_ID,tickets:kind==="duplicate"?[t,t]:[t]};
           }
         }
+        if(discovery.mode==="observation-retry"&&name==="wl_my_people_recognition"&&!discovery.badDay){
+          discovery.badDay=true;data={...data,to:"2025-01-01"};
+        }
         if(discovery.mode.startsWith("history-check-")&&name==="wl_my_room_occupancy_period_v2"){
           discovery.historyReads=(discovery.historyReads||0)+1;
           const args=req.postDataJSON();
@@ -1440,6 +1443,17 @@ const scenarios = [
   {name:"invite-missing",overrides:{},routes:[{slug:"invite-missing",path:"/invite/",ready:"Reopen the original invitation link",forbid:["You are in"]}]},
   {name:"people-viewer",overrides:{wl_my_role:"viewer"},routes:[{slug:"people-viewer",path:`/people/?site=${SITE_ID}&tab=today`,ready:"Only an owner or admin can see and manage people.",forbid:["Loading people","Reload People"]}]},
   {name:"people-site",overrides:{...peopleOps,wl_my_people_settings:{site_id:SITE_2_ID,enabled:false}},routes:[{slug:"people-site",path:`/people/?site=${SITE_ID}&tab=people`,ready:"People and camera settings could not be verified",forbid:["Put up the sign"]}]},
+  ...["counts","missing","zero","other","duplicate","partial","retry"].map(kind=>{
+    const empty=kind==="missing",clear=empty?0:6;
+    const rec={site_id:SITE_ID,from:dayKey,to:dayKey,views:empty?0:12,faces_clear:clear,faces_small:0,named:0,named_body:0,
+      visitors:kind==="partial"?null:clear,unsure:0,people:[],cameras:empty?[]:[{site_id:kind==="other"?SITE_2_ID:SITE_ID,camera:"Test gate",views:12,faces_clear:clear,faces_small:0,named:0,named_body:0}]};
+    const bad=["other","duplicate","partial","retry"].includes(kind);
+    return {name:"observation-"+kind,overrides:{...peopleOps,wl_my_attendance:{date:dayKey,people:[],working_day:false},wl_my_face_sightings:[],
+      wl_my_headcount:{date:dayKey,staff_today:0,visitors_today:37,hours:kind==="duplicate"?[{hour:3,staff:0},{hour:3,staff:0}]:[]},
+      wl_my_people_recognition:kind==="zero"?{...rec,visitors:0,unsure:6}:rec},
+      routes:[{slug:"observation-"+kind,path:"/people/?site="+SITE_ID+"&tab=today&date="+dayKey,ready:bad?"Observations could not be verified":empty?"No saved camera views":kind==="zero"?"0 unidentified":"6 unidentified",
+      forbid:["37 visitors","Not a working day",...(bad&&kind!=="retry"?["Test gate","Compare recorded visits"]:[])]}]};
+  }),
   {name:"people-date",overrides:{...peopleOps,wl_my_people_checks:{date:"2025-01-01",names:[],possible:[],visitors:[]}},routes:[{slug:"people-date",path:`/people/?site=${SITE_ID}&tab=checks&date=2026-09-30`,ready:"Sightings could not be verified",forbid:["Nothing to check for this day."]}]},
   {name:"team-unavailable",overrides:{wl_invitations:null},routes:[{slug:"team-unavailable",path:"/team/",ready:"Reload team",forbid:["Create invite","No members yet."]}]},
   {name:"team-read",overrides:{wl_members:[{user_id:USER_ID,is_you:true,role:"viewer",email:"viewer@example.com"}]},routes:[{slug:"team-read",path:"/team/",ready:"Read-only team access",forbid:["Create invite","Revoke","Invite someone"]}]},
@@ -1644,6 +1658,10 @@ try {
         const save=page.getByRole("button",{name:"Save cameras"});
         if(!await save.isDisabled())throw Error("Unchanged cameras can be submitted");
         await page.getByLabel("Main building recorder · Name for camera 1",{exact:true}).fill("Front door",{timeout:5000});
+        await page.getByRole("searchbox",{name:"Find a camera"}).fill("Rear access");
+        if(!await save.isDisabled())throw Error("Hidden edits must block save");
+        await page.getByText("Some changes are hidden.",{exact:false}).first().waitFor({timeout:5000});
+        await page.getByRole("button",{name:"Show all cameras"}).click();
         await save.click({timeout:5000});
         await page.getByText("Camera changes saved.",{exact:false}).first().waitFor({timeout:5000});
         await page.getByText("No changes to save.").first().waitFor({timeout:5000});
@@ -1996,6 +2014,17 @@ try {
         if(await page.getByText("Wrong thread").count())throw Error("Unexpected conversation shown");
         await page.getByRole("button",{name:"Close conversation review"}).click({timeout:5000});
         if(await reason.inputValue({timeout:5000}))throw Error("Reason retained after closing review");
+      }
+      if(route.slug==="observation-retry"){
+        await page.getByRole("button",{name:"Reload People"}).click();
+        await page.getByText("6 unidentified",{exact:false}).first().waitFor({timeout:8000});
+      }
+      if(route.slug==="observation-counts"||route.slug==="report-gap"){
+        const list=route.slug==="report-gap"?["Visit register for "+dayKey,"Camera observations for "+dayKey]:["Compare recorded visits","Open report for "+dayKey];
+        for(const name of list){
+          const target=new URL(await page.getByRole("link",{name,exact:true}).getAttribute("href",{timeout:5000}),BASE);
+          if(target.searchParams.get("site")!==SITE_ID||target.searchParams.get("date")!==dayKey)throw Error("Daily source scope lost");
+        }
       }
       if(route.slug==="people-date"){
         const url=new URL(await page.getByRole("link",{name:"Daily register",exact:true}).getAttribute("href",{timeout:5000}),page.url());

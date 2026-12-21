@@ -349,6 +349,16 @@ function FrozenBusinessReport({snapshot,siteId,measurements,windowData,state}){
  const explanation=savedReviewExplanation(p);
  const c=measurements.coverage,ratio=c?.known===true&&typeof c.coverage_ratio==="number"?c.coverage_ratio:null;
  return <>
+  <Section title="Check the day against site records" note="Open these sources separately. Later corrections do not change this saved report.">
+    {p.business_measurements?.window?.source==="unconfigured"&&<p role="status">Operating hours were not configured for this report. Confirm the calendar before comparing shifts.</p>}
+    <nav className="ow-next" aria-label="Compare daily sources">
+      <a href={withSite("/people/?date="+encodeURIComponent(measurements.date),siteId)}>Visit register for {measurements.date}</a>
+      <a href={withSite("/people/?tab=today&date="+encodeURIComponent(measurements.date),siteId)}>Camera observations for {measurements.date}</a>
+      <a href={withSite("/setup/?step=cameras",siteId)}>Check camera selection</a>
+      {p.business_measurements?.window?.source==="unconfigured"&&<a href={withSite("/business-profile/",siteId)}>Confirm operating hours</a>}
+    </nav>
+    <p className="ow-muted">Check possible repeat sightings with the site team. Entry, exit, vehicle and object totals need separate verified measurements.</p>
+  </Section>
   {(actions.length>0||priority.length>0)&&<PriorityActions items={actions} fallback={priority} siteId={siteId} reportId={snapshot.report_id} reportDate={measurements.date}/>}
   <Section id="saved-security" title="Recorded security concerns">{concerns.message&&<p role="status">{concerns.message}</p>}{incidents.length?<ReportIncidents items={incidents} siteId={siteId} snapshot={snapshot}/>:!concerns.message?<Empty title="No individual concern details saved."/>:null}</Section>
   {explanation&&<Section title="What could not be verified"><div className="notice warn" role="status"><b>What is still missing</b>{explanation.map((line,i)=><p key={i}>{line}</p>)}</div></Section>}
