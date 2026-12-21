@@ -683,6 +683,7 @@ async function installFixture(page, overrides = {}, discovery) {
             data={site_id:kind==="scope"&&!discovery.wrongGoalSeen?(discovery.wrongGoalSeen=true,SITE_2_ID):SITE_ID,tickets:kind==="duplicate"?[t,t]:[t]};
           }
         }
+        if(discovery.mode.startsWith("preview-channels-")&&["wl_ai_setup_camera","wl_onboarding_advance","wl_save_business_discovery"].includes(name))throw Error("Preview attempted a write");
         if(discovery.mode.startsWith("profile-guide-")&&name==="wl_save_business_discovery"){
           const a=req.postDataJSON();
           if(a.p_site_id!==SITE_ID||a.p_expected_revision!==4||a.p_approve!==false||a.p_profile.answers.services!=="Manufacturing"||discovery.savedProfile)throw Error("Unexpected profile write");
@@ -1335,6 +1336,15 @@ const scopedRecipient={id:"fixture-recipient",site_id:SITE_ID,site:"Harbour Bran
 const siteDelivery={wl_recipients:[scopedRecipient],wl_my_delivery_history_v2:{site_id:SITE_ID,schema:"delivery-history-v2",timezone:"Asia/Karachi",items:[]}};
 const boardSample=opsFixture.wl_recorder_board.sites[0];
 const scenarios = [
+  ...["visible","wrong","duplicate","viewer"].map(kind=>({name:"preview-channels-"+kind,
+    overrides:{wl_my_role:kind==="viewer"?"viewer":"owner",wl_ai_context:{...mappedSite,business_context:{captured:false},onboarding:{site_id:SITE_ID,steps:[]}},
+      wl_recorder_board:{as_of:now,sites:[{...boardSample,recorders:boardSample.recorders.map((r,i)=>({...r,sync:"2026-09-20T00:00:00Z",
+        cameras:[{...r.cameras[0],physical:"7",capture:now,recorder_id:kind==="wrong"?"other":r.id},...(i&&kind==="duplicate"?[{id:"conflict",channel:"9",physical:"7",monitored:false,open:0}]:[])]}))}]}},
+    routes:[{slug:"preview-channels-"+kind,path:"/setup/?step=cameras&site="+SITE_ID,ready:kind==="viewer"?"Ask your owner or administrator":kind==="visible"?"of those are not monitored":"Recorder inventory could not be verified",
+       forbid:["Save cameras",...(kind==="viewer"?["Review cameras before setup","Recorders and saved channels"]:[])]}]})),
+  {name:"factory-resume",overrides:{wl_my_business_discovery:{site_id:SITE_ID,site_name:"Workshop",timezone:"Asia/Karachi",can_edit:true,revision:6,
+    draft:{industry:"factory",schedule_confirmed:true,working_days:[2,3],open_time:"08:00",close_time:"16:00",answers:{priorities:"Check gate traffic"},skipped:["services","layout","people","visitors","safety","reporting","integrations"]}}},
+    routes:[{slug:"factory-resume",path:"/business-profile/?site="+SITE_ID,ready:"Review your saved draft",expect:["Draft hours do not change reports until approval."]}]},
   {name:"board-unmapped",overrides:{...opsFixture,wl_recorder_board:{as_of:now,sites:[{...boardSample,open:3,unassigned:1,recorders:boardSample.recorders.map(r=>({...r,checked:r.primary?"2026-09-01T08:00:00Z":null,cameras:r.cameras.map(c=>({...c,open:0}))}))}]}},routes:[{slug:"board-unmapped",path:"/admin/operations/?view=equipment",ready:"3 unresolved alerts outside the mapped channels",expect:["1 stale · 1 unknown"]}]},
   {name:"board-overcount",overrides:{...opsFixture,wl_recorder_board:{as_of:now,sites:[{...boardSample,open:1}]}},routes:[{slug:"board-overcount",path:"/admin/operations/?view=equipment",ready:"Recorder inventory could not be verified",forbid:["2 mapped cameras"]}]},
   ...["recipient-cycle","recipient-stale","recipient-viewer","recipient-switch"].map(slug=>({name:slug,overrides:{...siteDelivery,wl_my_role:slug==="recipient-viewer"?"viewer":"owner"},routes:[{slug,path:`/reports/delivery/?site=${SITE_ID}&view=yesterday&date=${dayKey}`,ready:"Operations desk",forbid:slug==="recipient-viewer"?["Add a recipient","Remove"]:[]}]})),
@@ -1983,6 +1993,20 @@ try {
           await page.getByRole("button",{name:"Resume",exact:true}).click({timeout:5000});
           await page.getByText("Recipient resumed.",{exact:true}).waitFor({timeout:5000});
         }
+      }
+      if(route.slug==="preview-channels-visible"){
+        await page.getByLabel("Equipment filter").selectOption("recent-unmonitored");
+        await page.locator("summary").filter({hasText:"Recorder 1"}).click({timeout:5000});
+        await page.getByText("Channel 7 · Channel view 1",{exact:true}).waitFor({timeout:5000});
+        await page.getByText("Inventory is over a day old.",{exact:false}).first().waitFor({timeout:5000});
+        if(await page.getByText("Channel 7 · Channel view 0",{exact:true}).count())throw Error("Filtered recorder leak");
+        const target=new URL(await page.getByRole("link",{name:"Continue business profile"}).getAttribute("href"),BASE);
+        if(target.searchParams.get("site")!==SITE_ID)throw Error("Inventory to profile lost site");
+      }
+      if(route.slug==="factory-resume"){
+        await page.getByRole("button",{name:"Revisit Important areas"}).click({timeout:5000});
+        await page.getByRole("button",{name:"Loading bay",exact:true}).click({timeout:5000});
+        if(!await page.getByRole("button",{name:"Check draft hours"}).isDisabled())throw Error("Unsaved edits can be lost");
       }
       if(route.slug==="equipment-board"){
         await page.locator("summary").filter({hasText:"Trace unresolved alerts"}).click({timeout:5000});

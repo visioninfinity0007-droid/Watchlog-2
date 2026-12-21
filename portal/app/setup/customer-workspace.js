@@ -39,7 +39,9 @@ export default function CustomerSetup(){
   const approved=ctx?.onboarding?.steps?.some(x=>x.key==="approval"&&x.done===true);
   const monitored=b.cameras.filter(c=>c.monitor).length;
   const known=Boolean(ctx);
-  const editing=b.stage>=4&&known&&typeof window!=="undefined"&&new URLSearchParams(window.location.search).get("step")==="cameras";
+  const requestCameras=known&&typeof window!=="undefined"&&new URLSearchParams(window.location.search).get("step")==="cameras";
+  const editing=b.stage>=4&&requestCameras;
+  const preview=b.canManage&&b.stage<3&&b.cameras.length>0;
   const connection=!known?null:online==null?"Unknown":online?"Connected":"Waiting";
   const cameraSystem=!known?null:recorder.label;
   const found=!known?null:b.cameras.length?String(b.cameras.length):"None yet";
@@ -89,7 +91,17 @@ export default function CustomerSetup(){
       :confirmedEmpty?<Empty title="Add a site first" action={<a className="ow-btn" href="/settings/">Open Settings</a>}>Create the site in Settings, then come back here and WatchLog will guide the connection.</Empty>
       :!known&&!b.error?<Loading label="Checking this site's setup"/>
       :<>
-        {b.canManage&&<details><summary>Review all recorder channels</summary><RecorderBoard key={b.siteId} site={b.siteId}/></details>}
+        {preview&&<section className="ow-sec" aria-label="Saved camera inventory">
+          <h2>Review cameras before setup</h2>
+          <p>{b.cameras.length} saved · {monitored} selected for monitoring · {b.cameras.length-monitored} not selected. A saved image alone does not confirm that a camera is monitored or recording now.</p>
+          <p>{b.stage===1?"Confirm the profile and working hours before editing camera choices.":"Verify the connection before editing camera choices."} You can inspect the inventory below without changing settings.</p>
+          <nav className="ow-next" aria-label="Camera review next steps">
+            {b.stage===1&&<a href={withSite("/business-profile/",b.siteId)}>Continue business profile</a>}
+            <a href={withSite("/site-health/",b.siteId)}>Check connection and recording</a>
+            <a href={withSite("/people/?tab=today",b.siteId)}>Check camera observations</a>
+          </nav>
+        </section>}
+        {b.canManage&&<details key={b.siteId} open={Boolean(preview&&requestCameras)}><summary>Review all recorder channels</summary><RecorderBoard site={b.siteId} preview={preview}/></details>}
         <StepLedger stage={b.stage===6&&!approved?5:b.stage}/>
         {editing&&<Notice>Review camera choices for {b.site?.name}. Saving changes will leave setup approval unchanged. <a href={withSite("/setup/",b.siteId)}>Return to setup</a></Notice>}
         <Lead tone={leadTone} title={b.stage===6?online?"WatchLog is connected":"Site connection needs attention":COPY[b.stage]?.[0]||"Setup"} body={leadBody}/>
