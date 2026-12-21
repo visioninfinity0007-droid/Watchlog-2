@@ -35,7 +35,10 @@ export default function useSetupBase(){
    if(version!==seq.current||selected.current!==id)return;
    if(r.error)throw r.error;
    const value=r.data;if(!value||!Array.isArray(value.cameras)||!Array.isArray(value.onboarding?.steps))throw Error("Site information unavailable.");
-   if((value?.site?.id&&String(value.site.id)!==String(id))||(value?.onboarding?.site_id&&value.onboarding.site_id!==id)||value.cameras.some(c=>!c?.id||(c.site_id&&c.site_id!==id)))throw Error("The site context did not match this location.");
+   if((value.site_id!=null&&value.site_id!==id)||(value.business_context?.site_id!=null&&value.business_context.site_id!==id)||
+      new Set(value.cameras.map(c=>c?.id)).size!==value.cameras.length||
+      (value.recorders!=null&&(!Array.isArray(value.recorders)||value.recorders.some(r=>!r?.id||(r.site_id!=null&&r.site_id!==id))||new Set(value.recorders.map(r=>r.id)).size!==value.recorders.length))||
+      (value?.site?.id&&String(value.site.id)!==String(id))||(value?.onboarding?.site_id&&value.onboarding.site_id!==id)||value.cameras.some(c=>!c?.id||(c.site_id&&c.site_id!==id)))throw Error("The site context did not match this location.");
    setState({site:id,ctx:value,cameras:(value?.cameras||[]).map(c=>({...c,originalName:c.name||"",originalPurpose:c.purpose||"",originalMonitor:!!c.monitor,purpose:c.purpose||""}))});
   }catch(e){if(version===seq.current&&selected.current===id){setState({site:id,ctx:null,cameras:[]});setError(say(e));}}
  },[]);

@@ -109,7 +109,17 @@ export default function BusinessProfile(){
  {!profile&&error&&<a className="ow-btn" href="/settings/">Return to account settings</a>}
  {profile&&<div className={s.grid}>
  <section className={s.panel}>
- <div className={s.header}><div className={s.avatar} aria-hidden="true">W</div><div><strong>WatchLog guide</strong><small>{data.site_name} · {data.timezone}</small></div><span className={s.saved}>{approved?"Confirmed profile":"Guided discovery"}</span></div>
+ <div className={s.header}><div className={s.avatar} aria-hidden="true">W</div><div><strong>WatchLog guide</strong><small>{data.site_name} · {data.timezone}</small></div><span className={s.saved}>{editing&&data.can_edit&&Object.keys(data.draft||{}).length?"Draft in progress":approved?"Confirmed profile":"Guided discovery"}</span></div>
+ {editing&&data.can_edit&&step>=2&&Object.keys(data.draft||{}).length>0&&<section aria-label="Saved setup progress">
+  <h3>Review your saved draft</h3>
+  <p>{TYPES.find(x=>x[0]===profile.industry)?.[1]||"Type unconfirmed"} · {profile.working_days.map(d=>DAYS[d-1]).join(", ")} · {profile.open_time}–{profile.close_time}{profile.close_time<profile.open_time?" next day":""} · {data.timezone}</p>
+  <p>{Object.keys(profile.answers).length} answered · {profile.skipped.length} skipped · {FIELDS.filter(([key])=>!profile.answers[key]&&!profile.skipped.includes(key)).length} remaining. Draft hours do not change reports until approval.</p>
+  <div className={s.actions}>
+    <button type="button" className="ow-btn quiet small" disabled={busy||!!field&&answer!==(profile.answers[field[0]]||"")} onClick={()=>jump(1)}>Check draft hours</button>
+    {FIELDS.map(([key,label],i)=>profile.skipped.includes(key)&&field?.[0]!==key?<button key={key} type="button" className="ow-btn quiet small" disabled={busy||!!field&&answer!==(profile.answers[field[0]]||"")} onClick={()=>jump(i+2)}>Revisit {label}</button>:null)}
+  </div>
+  {field&&answer!==(profile.answers[field[0]]||"")&&<p role="status">Save your current answer before revisiting another topic.</p>}
+ </section>}
  {(!editing||!data.can_edit)?<>
  <h2>{approved?"Your business profile is confirmed":"Business profile not yet confirmed"}</h2><p>We use the approved details to understand your operating context. They are your stated priorities, not measured results.</p>
  <dl className={s.summary}><dt>Business type</dt><dd>{TYPES.find(x=>x[0]===profile.industry)?.[1]||"Not set"}</dd><dt>Working days</dt><dd>{profile.working_days.map(d=>DAYS[d-1]).join(", ")||"Not set"}</dd><dt>Working hours</dt><dd>{profile.open_time&&profile.close_time?profile.open_time+" – "+profile.close_time+(profile.close_time<profile.open_time?" next day":""):"Not set"}</dd>{FIELDS.map(([k,label])=><div className={s.summaryrow} key={k}><dt>{label}</dt><dd>{profile.answers[k]||"Not provided"}</dd></div>)}</dl>
