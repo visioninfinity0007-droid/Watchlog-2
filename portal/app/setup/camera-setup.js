@@ -12,18 +12,25 @@ function purposesFor(siteType,current){const list=purposeOptions(siteType);const
 export default function CameraSetup({editing=false,recorders=[],siteId,siteType,cameras,patch,canManage,onSaved,onError}){
   const[busy,setBusy]=useState(false);
   const[filter,choose]=useState("");
+  const [group,setGroup]=useState("all");
+  const [query,setQuery]=useState("");
   const multiple=recorders.length>1;
   const recorderFor=c=>c.recorder_id?recorders.find(r=>r.id===c.recorder_id):recorders.find(r=>r.camera_ids?.includes(c.id));
   const active=recorders.some(r=>r.id===filter)?filter:"";
-  const shown=active?cameras.filter(c=>recorderFor(c)?.id===active):cameras;
+  const selected=active?cameras.filter(c=>recorderFor(c)?.id===active):cameras;
+  const generic=c=>!c.purpose||c.purpose==="custom";
+  const visible=c=>!query.trim()||[c.name,c.channel,c.purpose,labelFor(recorderFor(c))].some(v=>String(v??"").toLowerCase().includes(query.trim().toLowerCase()));
   const labelFor=r=>r?.name&&recorders.filter(x=>x.name===r.name).length===1?r.name:r?"Recorder "+(recorders.indexOf(r)+1):"Recorder unconfirmed";
+  const shown=selected.filter(c=>visible(c)&&(group==="all"||group==="selected"&&c.monitor||group==="unused"&&!c.monitor||group==="area"&&generic(c)));
   const PURPOSES=purposesFor(resolveSiteType(siteType),cameras.map(c=>String(c.purpose||"")));
   const incomplete=cameras.some(c=>Boolean(c.monitor)&&!String(c.purpose||"").trim());
   const changes=editing?cameras.filter(c=>c.originalMonitor!==Boolean(c.monitor)||c.originalPurpose!==(c.purpose||"")||c.originalName!==(c.name||"")):cameras;
   const missingName=editing&&changes.some(c=>c.originalName&&!c.name?.trim());
   const noneSelected=!cameras.some(c=>c.monitor);
+  const hiddenEdits=editing&&changes.some(c=>!shown.includes(c));
+  const reset=()=>{choose("");setGroup("all");setQuery("")};
   async function save(){
-    if(busy||!canManage||incomplete||missingName||noneSelected||!changes.length)return;
+    if(hiddenEdits||busy||!canManage||incomplete||missingName||noneSelected||!changes.length)return;
     const stopped=cameras.filter(c=>c.originalMonitor&&!c.monitor);
     if(stopped.length&&!confirm("Stop monitoring "+stopped.length+" previously selected camera(s)? This also turns off their analytics. Selecting them again will not automatically restore analytics."))return;
     setBusy(true);
@@ -49,9 +56,29 @@ export default function CameraSetup({editing=false,recorders=[],siteId,siteType,
         {recorders.map(r=><option key={r.id} value={r.id}>{labelFor(r)} · {cameras.filter(c=>recorderFor(c)===r).length} saved</option>)}
       </select></label>
       <span>{shown.filter(c=>c.monitor).length} of {shown.length} shown selected</span>
-      {active&&!shown.length&&<span role="status">No saved channels for this recorder. Check the connection and last sync.</span>}
-      {active&&editing&&changes.some(c=>!shown.includes(c))&&<span role="status">Saving also applies changes on other recorders. Select All recorders to review them.</span>}
+      {active&&!selected.length&&<span role="status">No saved channels for this recorder. Check the connection and last sync.</span>}
+      
     </div>}
+    {cameras.length>0&&<>
+      <div className="ow-filter" aria-label="Review camera inventory">
+        <label className="ow-field">Find a camera<input type="search" value={query} disabled={busy} placeholder="Name, channel or area" onChange={e=>setQuery(e.target.value)}/></label>
+        <label className="ow-field">Show cameras<select disabled={busy} value={group} onChange={e=>setGroup(e.target.value)}>
+          <option value="all">All channels</option><option value="selected">Selected for monitoring</option>
+          <option value="unused">Not selected</option><option value="area">Custom or missing area</option>
+        </select></label>
+        <button type="button" className="ow-btn quiet small" disabled={busy} onClick={reset}>Show all cameras</button>
+      </div>
+      <p role="status">{shown.length} shown · {selected.filter(c=>generic(c)).length} custom or missing areas in this recorder selection. A saved channel can have images without being selected for monitoring.</p>
+      {hiddenEdits&&<p role="alert">Some changes are hidden. Show all cameras to review them before saving.</p>}
+      {!shown.length&&selected.length>0&&<p>No camera matches these filters. Show all cameras to start again.</p>}
+      <details className="ow-details"><summary>Choose measurements by area</summary>
+        <p>Use a name that identifies the area and direction. Confirm each view with the site lead before selecting it.</p>
+        <ul><li>Entrance or exit — verify the direction with a supervised count. Compare the same date with registered visits.</li>
+        <li>Vehicle gate or parking — check the approach, departure and blind spots. Confirm readings with a gate log.</li>
+        <li>Warehouse or loading bay — choose a visible object category and compare a sample with a manual tally. A detection cannot confirm stock movement.</li></ul>
+        <p>Check available measurements for each camera after saving. An area choice alone does not enable analytics.</p>
+      </details>
+    </>}
     {cameras.length?<table className={`ow-table ${s.cameras}`}>
       <thead><tr><th>Camera</th><th>Monitor</th><th>Name</th><th>Area</th></tr></thead>
       <tbody>{shown.map(c=>{
@@ -70,7 +97,7 @@ export default function CameraSetup({editing=false,recorders=[],siteId,siteType,
       })}</tbody>
     </table>:<Empty title="No cameras yet">Keep WatchLog running at the site while it connects to the camera system.</Empty>}
     {canManage&&cameras.length>0&&<div className={s.actions}>
-      <button type="button" className="ow-btn" onClick={save} disabled={busy||incomplete||missingName||noneSelected||!changes.length} aria-busy={busy}>{busy?"Saving…":"Save cameras"}</button>
+      <button type="button" className="ow-btn" onClick={save} disabled={hiddenEdits||busy||incomplete||missingName||noneSelected||!changes.length} aria-busy={busy}>{busy?"Saving…":"Save cameras"}</button>
       {missingName?<span className={s.reason}>Enter a name for each renamed camera.</span>:noneSelected?<span className={s.reason}>Select at least one camera for monitoring.</span>:editing&&!changes.length?<span className={s.reason}>No changes to save.</span>:null}
       {incomplete&&<span className={s.reason}>Choose an area for every monitored camera before saving.</span>}
     </div>}
