@@ -593,6 +593,7 @@ export default function CustomerReports(){
       {missing&&<Notice>No saved report for {reportDate||"the last completed day"}. Check again after the day closes and the report is prepared.</Notice>}
       <nav className="ow-next" aria-label="Report actions">
         <a href={"/analytics/?site="+encodeURIComponent(r.siteId)}>Business Insights</a>
+        {r.view==="yesterday"&&reportDate&&<a href={"/people/?brief=1&site="+encodeURIComponent(r.siteId)+"&date="+encodeURIComponent(reportDate)}>Open daily People brief</a>}
         {r.view==="yesterday"&&reportDate&&<a href={"/people/?site="+encodeURIComponent(r.siteId)+"&date="+encodeURIComponent(reportDate)}>Daily register · {reportDate}</a>}
       </nav>
       {!missing&&lead&&<Lead tone={lead.tone} title={lead.title} body={lead.body} meta={lead.meta?<p className="ow-muted" style={{margin:0}}>{lead.meta}</p>:null} action={(r.snapshot?.payload?.action_items?.length||r.snapshot?.payload?.priority_actions?.length)?<a className="ow-btn quiet" href="#recommended-action">Recommended action</a>:null}/>}

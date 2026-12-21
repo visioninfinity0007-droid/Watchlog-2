@@ -5,6 +5,7 @@ import {requireTenant} from "../shell";
 import {invalidCalendarLink,freshView,rememberSite,selectedSiteId} from "../site-context";
 import {OwnerPage,SiteSelect,Section,Summary,Notice,Empty,Loading} from "../owner/ui";
 import {calendarDate,siteDateTime} from "../time";
+import DailyBrief from "./daily-brief";
 import StaffAttendanceRegister from "./staff-attendance-register";
 
 const CATEGORIES={visitor:"Visitor",temporary_worker:"Temporary worker",contractor:"Contractor",recruitment:"Recruitment visitor",other:"Other approved visit"};
@@ -16,7 +17,7 @@ function confirmedRegister(data,site,date){
     (data.can_register&&data.active_date!==data.date)||(data.status==="closed"&&(data.can_register||data.can_close||!["reviewed","incomplete"].includes(data.completeness))))return false;
   const seen=new Set();
   for(const row of data.records){
-    if(!row?.id||seen.has(row.id)||!Object.hasOwn(CATEGORIES,row.category)||!Number.isFinite(Date.parse(row.arrived_at))||
+    if(!row?.id||("site_id" in row&&row.site_id!==site)||("date" in row&&row.date!==data.date)||seen.has(row.id)||!Object.hasOwn(CATEGORIES,row.category)||!Number.isFinite(Date.parse(row.arrived_at))||
        (row.departed_at!==null&&!(Date.parse(row.departed_at)>=Date.parse(row.arrived_at))))return false;
     seen.add(row.id);
   }
@@ -37,6 +38,7 @@ export default function VisitRegister(){
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0),[category,setCategory]=useState("visitor");
   const request=useRef(null),sending=useRef(false);
   const [pendingOnly,setPendingOnly]=useState(false);
+  const [brief,toggleBrief]=useState(false),[revision,revise]=useState(0);
   const [showAttendance,setShowAttendance]=useState(false);
   const site=sites.find(s=>s.id===siteId),manager=role==="owner"||role==="admin";
   useEffect(()=>{let cancelled=false;(async()=>{try{const guard=await requireTenant();if(!guard||cancelled)return;setEmail(guard.session.user.email||"");
@@ -46,7 +48,7 @@ export default function VisitRegister(){
     const explicitSites=q.getAll("site");
     if(explicitSites.length&&(explicitSites.length!==1||!explicitSites[0]||!ss.data.some(s=>s.id===want))){setError("Requested site unavailable. Choose an assigned site.");setLoading(false);return}
     if(invalidCalendarLink(q)){setError("The requested register date is invalid or repeated.");setLoading(false);return}
-    setSiteId(ss.data.some(s=>s.id===want)?want:ss.data[0]?.id||"");setDay(dateText(q.get("date")));setLoading(false);
+    toggleBrief(q.get("brief")==="1");setSiteId(ss.data.some(s=>s.id===want)?want:ss.data[0]?.id||"");setDay(dateText(q.get("date")));setLoading(false);
   }catch{if(!cancelled){setError("Account access could not be loaded.");setLoading(false);}}})();return()=>{cancelled=true;};},[]);
   useEffect(()=>{let cancelled=false;setData(null);if(!siteId||!manager)return;setLoading(true);setError("");
     supabase().rpc("wl_my_visit_day",{p_site:siteId,p_date:day}).then(({data,error})=>{
@@ -97,7 +99,10 @@ export default function VisitRegister(){
         <p className="ow-muted">These counts describe entries in the register, not unique people, actual occupancy or complete attendance. Camera coverage and staff attendance are separate.</p>
         <div className="ow-rows">{Object.entries(CATEGORIES).map(([key,label])=><div key={key} style={{display:"flex",justifyContent:"space-between",gap:12}}><span>{label}</span><strong>{scope.records.filter(r=>r.category===key).length}</strong></div>)}</div></>}
       </Section>
-      {scope&&<><nav className="ow-next" aria-label="Daily register actions">
+      {scope&&<>
+      <button className="ow-btn" type="button" aria-expanded={brief} onClick={()=>toggleBrief(v=>!v)}>{brief?"Hide daily brief":"Open daily brief"}</button>
+      {brief&&<DailyBrief key={siteId+scope.date} day={scope} categories={CATEGORIES} revision={revision}/>}
+      <nav className="ow-next" aria-label="Daily register actions">
         {scope.can_register&&<a href="#register-arrival">Register an arrival</a>}<a href="#recorded-visits">Recorded visits</a><a href="#register-closing">Daily closing</a>
         <a href={"/reports/?view=yesterday&site="+encodeURIComponent(siteId)+"&date="+encodeURIComponent(scope.date)}>Report for {scope.date}</a></nav>
       <Section id="register-arrival" title="Register a visit" note="No face photos, names, contact details or identity documents are collected here.">
@@ -114,7 +119,7 @@ export default function VisitRegister(){
       </Section>
       <div id="staff-source"><Section title="Staff attendance">{manager&&<p><a href={"/analytics/cameras/?site="+encodeURIComponent(siteId)+"&use=attendance"}>Find clock-in cameras</a> for supporting context only.</p>}<p>Validated staff attendance requires an authorized attendance source. It is not supplied by this register.</p><button type="button" className="ow-btn quiet" onClick={()=>setShowAttendance(v=>!v)}>{showAttendance?"Hide attendance source":"Manage attendance source"}</button></Section></div>
       <Section title="Area activity" note="Camera observations cannot confirm attendance or unique visitor totals."><a className="ow-link" href={"/analytics/?days=1&site="+encodeURIComponent(siteId)}>Latest completed day in Insights</a></Section>
-      {showAttendance&&manager&&<StaffAttendanceRegister key={siteId+":"+scope.date} siteId={siteId} date={scope.date} role={role}/>}
+      {showAttendance&&manager&&<StaffAttendanceRegister onChange={()=>revise(v=>v+1)} key={siteId+":"+scope.date} siteId={siteId} date={scope.date} role={role}/>}
       </>}
     </>}
   </OwnerPage>;

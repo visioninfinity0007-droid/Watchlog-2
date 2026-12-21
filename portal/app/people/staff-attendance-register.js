@@ -5,7 +5,7 @@ import {Section,Notice} from "../owner/ui";
 import {attendanceKinds,attendanceReference,validAttendanceCounts,validAttendanceDay,attendanceReportLines} from "../reports/attendance-report-model.mjs";
 const fresh=()=>({scheduled:"",present:"",absent:"",unresolved:"",ref:""});
 const num=s=>/^\d{1,6}$/.test(s)?Number(s):NaN;
-export default function StaffAttendanceRegister({siteId,date,role}){
+export default function StaffAttendanceRegister({siteId,date,role,onChange}){
  const [data,setData]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[error,setError]=useState(""),[refresh,setRefresh]=useState(0);
  const [kind,setKind]=useState("attendance_system"),[from,setFrom]=useState(date),[sourceRef,setSourceRef]=useState(""),[attest,setAttest]=useState(false),[entry,setEntry]=useState(fresh);
  useEffect(()=>{let active=true;setData(null);setError("");setEntry(fresh());setAttest(false);setSourceRef("");
@@ -22,7 +22,7 @@ export default function StaffAttendanceRegister({siteId,date,role}){
   setBusy(true);setError("");setMessage("");
   try{const r=await supabase().rpc("wl_approve_staff_attendance_source",{p_site:siteId,p_expected:d.source_revision,p_kind:kind,p_enabled:enabled,p_from:from,p_ref:sourceRef});
    if(r.error||r.data?.site_id!==siteId||r.data?.source_revision!==d.source_revision+1||r.data?.source_enabled!==enabled)throw Error();
-   setMessage(enabled?"Attendance source approved.":"Attendance source disabled for new entries.");setRefresh(n=>n+1);
+   setMessage(enabled?"Attendance source approved.":"Attendance source disabled for new entries.");onChange?.();setRefresh(n=>n+1);
   }catch{setError("Approval could not be confirmed. Refresh before retrying.");setData(null);}finally{setBusy(false);}
  }
  async function save(e){
@@ -32,7 +32,7 @@ export default function StaffAttendanceRegister({siteId,date,role}){
   const expected=d.attendance.revision||0;
   try{const r=await supabase().rpc("wl_record_staff_attendance_day",{p_site:siteId,p_date:date,p_source_revision:d.source_revision,p_expected:expected,p_ref:entry.ref,p_scheduled:counts[0],p_present:counts[1],p_absent:counts[2],p_unresolved:counts[3]});
    const b=r.data;if(r.error||b?.site_id!==siteId||b?.date!==date||b?.source_revision!==d.source_revision||b?.revision!==expected+1||[b.scheduled,b.confirmed_present,b.confirmed_absent,b.unresolved].some((v,i)=>v!==counts[i])||!validAttendanceDay({...d,attendance:b},siteId,date))throw Error();
-   setMessage("Source-supplied attendance revision recorded.");setRefresh(n=>n+1);
+   setMessage("Source-supplied attendance revision recorded.");onChange?.();setRefresh(n=>n+1);
   }catch{setError("Attendance write could not be confirmed. Refresh before retrying.");setData(null);}finally{setBusy(false);}
  }
  const lines=d?attendanceReportLines({site_id:siteId,report_date:date,payload:{meta:{site_id:siteId,date},staff_attendance:d.attendance}},siteId):[];
