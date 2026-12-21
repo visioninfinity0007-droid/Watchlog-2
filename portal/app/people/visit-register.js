@@ -56,6 +56,7 @@ export default function VisitRegister(){
     return()=>{cancelled=true;};
   },[siteId,day,manager,refresh]);
   const scope=data?.site_id===siteId&&(!day||data.date===day)?data:null;
+  useEffect(()=>{if(scope&&["#staff-source","#recorded-visits"].includes(location.hash))document.getElementById(location.hash.slice(1))?.scrollIntoView()},[scope]);
   const href=tab=>"/people/?site="+encodeURIComponent(siteId)+"&tab="+tab+((day||scope?.date)?"&date="+encodeURIComponent(day||scope.date):"");
   function selectSite(id){if(busy||id===siteId)return;setLoading(true);setPendingOnly(false);setShowAttendance(false);setCategory("visitor");setSiteId(id);setDay(null);setData(null);setNote("");request.current=null;rememberSite(id,sites.find(s=>s.id===id)?.name||"");history.replaceState(null,"","/people/?site="+encodeURIComponent(id));}
   function selectDay(d){if(busy||d===day)return;setLoading(true);setPendingOnly(false);setShowAttendance(false);setCategory(request.current?.date===d?request.current.category:"visitor");setDay(d);setData(null);setNote("");const q=new URLSearchParams(location.search);if(d)q.set("date",d);else q.delete("date");history.replaceState(null,"","/people/?"+q.toString());}
@@ -111,7 +112,7 @@ export default function VisitRegister(){
         {scope.can_close&&scope.open_visits>0&&<Notice>Record the missing departures before closing as reviewed, or close as incomplete to retain the gaps.</Notice>}
         {scope.status==="closed"?<p>Closed {siteDateTime(scope.closed_at,scope.timezone)} · {scope.completeness==="reviewed"?"Records reviewed":"Incomplete records retained"}</p>:scope.can_close?<div className="ow-form-row ow-form-inline"><button className="ow-btn" disabled={busy||scope.open_visits>0} onClick={()=>close("reviewed")}>Close reviewed register</button><button className="ow-btn quiet" disabled={busy} onClick={()=>close("incomplete")}>Close as incomplete</button></div>:<p className="ow-muted">Day closing is available after the operating window has ended, or after the date ends if the schedule is unconfirmed.</p>}
       </Section>
-      <Section title="Staff attendance"><p>Validated staff attendance requires an authorized attendance source. It is not supplied by this register.</p><button type="button" className="ow-btn quiet" onClick={()=>setShowAttendance(v=>!v)}>{showAttendance?"Hide attendance source":"Manage attendance source"}</button></Section>
+      <div id="staff-source"><Section title="Staff attendance">{manager&&<p><a href={"/analytics/cameras/?site="+encodeURIComponent(siteId)+"&use=attendance"}>Find clock-in cameras</a> for supporting context only.</p>}<p>Validated staff attendance requires an authorized attendance source. It is not supplied by this register.</p><button type="button" className="ow-btn quiet" onClick={()=>setShowAttendance(v=>!v)}>{showAttendance?"Hide attendance source":"Manage attendance source"}</button></Section></div>
       <Section title="Area activity" note="Camera observations cannot confirm attendance or unique visitor totals."><a className="ow-link" href={"/analytics/?days=1&site="+encodeURIComponent(siteId)}>Latest completed day in Insights</a></Section>
       {showAttendance&&manager&&<StaffAttendanceRegister key={siteId+":"+scope.date} siteId={siteId} date={scope.date} role={role}/>}
       </>}

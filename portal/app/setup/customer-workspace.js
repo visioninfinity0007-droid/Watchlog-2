@@ -40,7 +40,12 @@ export default function CustomerSetup(){
   const monitored=b.cameras.filter(c=>c.monitor).length;
   const known=Boolean(ctx);
   const requestCameras=known&&typeof window!=="undefined"&&new URLSearchParams(window.location.search).get("step")==="cameras";
-  const editing=b.stage>=4&&requestCameras;
+  const params=requestCameras?new URLSearchParams(window.location.search):null;
+  const targeted=b.canManage&&params?.has("camera");
+  const focus=targeted&&params.getAll("site").length===1&&params.get("site")===b.siteId&&params.getAll("camera").length===1?
+    b.cameras.filter(c=>c.id&&c.id===params.get("camera")):[];
+  const item=focus.length===1?focus[0]:null;
+  const editing=b.stage>=4&&requestCameras&&!targeted;
   const preview=b.canManage&&b.stage<3&&b.cameras.length>0;
   const connection=!known?null:online==null?"Unknown":online?"Connected":"Waiting";
   const cameraSystem=!known?null:recorder.label;
@@ -91,6 +96,11 @@ export default function CustomerSetup(){
       :confirmedEmpty?<Empty title="Add a site first" action={<a className="ow-btn" href="/settings/">Open Settings</a>}>Create the site in Settings, then come back here and WatchLog will guide the connection.</Empty>
       :!known&&!b.error?<Loading label="Checking this site's setup"/>
       :<>
+        {b.canManage&&known&&<nav className="ow-next" aria-label="Plan camera uses"><a href={withSite("/analytics/cameras/",b.siteId)}>Camera plan</a></nav>}
+        {targeted&&<section className="ow-sec"><h2>{item?item.name||"Selected camera":"Camera unavailable at this site"}</h2>
+          {item&&<p>Channel {item.physical_channel||item.channel} · {item.monitor?"Selected":"Not selected"} · Area {item.purpose&&item.purpose!=="custom"?item.purpose.replaceAll("_"," "):"not specified"}</p>}
+          <p>Read-only review. Confirm the recorder and location before changing camera settings.</p>
+          <a href={withSite("/setup/?step=cameras",b.siteId)}>Return to camera setup</a></section>}
         {preview&&<section className="ow-sec" aria-label="Saved camera inventory">
           <h2>Review cameras before setup</h2>
           <p>{b.cameras.length} saved · {monitored} selected for monitoring · {b.cameras.length-monitored} not selected. A saved image alone does not confirm that a camera is monitored or recording now.</p>
@@ -109,7 +119,7 @@ export default function CustomerSetup(){
         {recorder.multiple&&<Notice>{recorder.label}. Check each recorder in <a href={withSite("/site-health/",b.siteId)}>System Health</a> before relying on all cameras.</Notice>}
         {b.stage===1&&<Empty title="Confirm your business profile" action={b.canManage?<a className="ow-btn" href={withSite("/business-profile/",b.siteId)}>Confirm business profile</a>:null}>Your industry, operating hours and priorities are stored in one profile. You will not need to enter them again in camera setup.</Empty>}
         {b.stage===2&&<ConnectSite key={b.siteId} site={b.site} siteId={b.siteId} ctx={b.ctx} cameras={b.cameras} canManage={b.canManage} onRefresh={b.refresh} onMessage={setNote} onError={b.setError}/>}
-        {(b.stage===3||editing)&&<CameraSetup editing={editing} recorders={ctx?.recorders||[]} key={b.siteId} siteId={b.siteId} siteType={b.ctx?.business_context?.site_type||b.site?.site_type} cameras={b.cameras} patch={b.patch} canManage={b.canManage} onSaved={done} onError={b.setError}/>}
+        {!targeted&&(b.stage===3||editing)&&<CameraSetup editing={editing} recorders={ctx?.recorders||[]} key={b.siteId} siteId={b.siteId} siteType={b.ctx?.business_context?.site_type||b.site?.site_type} cameras={b.cameras} patch={b.patch} canManage={b.canManage} onSaved={done} onError={b.setError}/>}
         {b.stage>=4&&!editing&&<ReviewSetup key={b.siteId} siteId={b.siteId} ctx={b.ctx} cameras={b.cameras} stage={b.stage} canManage={b.canManage} onRefresh={b.refresh} onMessage={setNote} onError={b.setError}/>}
         {!b.canManage&&b.stage<6&&<div style={{marginTop:16}}><Notice>Only an account owner or admin can change this site's setup.</Notice></div>}
       </>}
