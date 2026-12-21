@@ -683,6 +683,18 @@ async function installFixture(page, overrides = {}, discovery) {
             data={site_id:kind==="scope"&&!discovery.wrongGoalSeen?(discovery.wrongGoalSeen=true,SITE_2_ID):SITE_ID,tickets:kind==="duplicate"?[t,t]:[t]};
           }
         }
+        if(discovery.mode==="brief-case-factory"){
+          const p=req.postDataJSON();
+          if(name==="wl_my_site_recorder_coverage"){
+            if(p.p_site_id!==SITE_ID||p.p_from!=="2026-09-29T19:00:00.000Z"||p.p_to!=="2026-09-30T19:00:00.000Z")throw Error("Wrong coverage boundary");
+            data={schema:"multi-recorder-coverage-v1",enabled:true,complete_window:true,requested_from:p.p_from,requested_to:p.p_to,camera_count:16,recorder_count:5,any_unverified_seconds:60,
+              recorders:planRows.map((r,i)=>({recorder_id:r.id,camera_count:i?0:16})),impact_windows:[{start:"2026-09-30T08:00:00Z",end:"2026-09-30T08:01:00Z",total_camera_count:16,affected_camera_count:3}]};
+            if(discovery.coverageSeen)data.requested_to=p.p_from;
+            discovery.coverageSeen=true;
+          }
+          if(name==="wl_my_visit_day"&&p.p_date)data={...data,date:p.p_date,active_date:p.p_date};
+          if(name==="wl_my_staff_attendance_day"&&p.p_date)data={...data,date:p.p_date,attendance:{...data.attendance,date:p.p_date,site_id:p.p_date==="2026-09-29"?SITE_2_ID:SITE_ID}};
+        }
         if(discovery.mode==="brief-case-retry"&&name==="wl_my_staff_attendance_day"&&!discovery.briefAttempt){discovery.briefAttempt=true;data=null}
         if(discovery.mode==="plan-check-retry"&&name==="wl_recorder_board"&&!discovery.tried){discovery.tried=true;data=null}
         if(discovery.mode.startsWith("plan-check-")&&name==="wl_recorder_board"&&req.postDataJSON().p_site!==SITE_ID)throw Error("Missing scope");
@@ -2024,6 +2036,21 @@ try {
         const target=page.getByRole("link",{name:isHome?"Factory overview":"Report for "+briefDate,exact:true}).first();
         const u=new URL(await target.getAttribute("href"),BASE);
         if(u.searchParams.get("site")!==SITE_ID||(isHome?u.searchParams.get("overview")!=="factory":u.searchParams.get("date")!==briefDate))throw Error("Wrong factory scope");
+      }
+      if(route.slug==="brief-case-factory"){
+        await page.getByRole("button",{name:"Review seven days"}).click({timeout:5000});
+        await page.getByText("13:00:00 – 13:01:00 · 3 of 16 cameras unverified").waitFor({timeout:8000});
+        await page.getByText("Staff · Unavailable",{exact:true}).waitFor({timeout:4000});
+        const history=page.getByRole("region",{name:"Factory review by date"});
+        if(await history.getByRole("link").count()!==7)throw Error("Incomplete week");
+        await page.evaluate(()=>{const body=document.body,add=body.appendChild.bind(body);body.appendChild=n=>{const v=add(n);if(n instanceof HTMLIFrameElement){n.contentWindow.print=()=>{};delete body.appendChild}return v}});
+        await page.getByRole("button",{name:"Print or save review"}).click({timeout:3000});
+        const print=page.frameLocator('iframe[title="Print review"]');
+        await print.getByText("Seven-day register review").waitFor({timeout:4000});
+        if(await print.locator("button,input,form,a").count())throw Error("Unexpected controls in print");
+        await page.getByRole("button",{name:"Refresh seven days"}).click({timeout:3000});
+        await page.getByText(/Full-day coverage could not be verified/).waitFor({timeout:6000});
+        await page.getByRole("button",{name:"Close seven-day review"}).click();
       }
       if(route.slug==="brief-case-retry"){
         await page.getByRole("button",{name:"Recheck sources"}).click({timeout:5000});
