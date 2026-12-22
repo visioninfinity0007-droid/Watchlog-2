@@ -38,6 +38,7 @@ export function OwnerPage({active,discovery,email,siteId,kicker,title,actions,ra
         </div>
         {actions&&<div className="ow-head-actions">{actions}</div>}
       </header>
+      <div id="factory-tasks"/>
       {summary}
       <div className={"ow-body"+(rail?" has-rail":"")}>
         <div className="ow-work">{children}</div>

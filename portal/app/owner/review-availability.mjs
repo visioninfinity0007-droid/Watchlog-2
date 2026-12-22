@@ -6,21 +6,21 @@ export function savedReviewExplanation(payload){
  const validQuarters=count(r.expected_quarter_hours)&&count(r.complete_quarter_hours)&&r.complete_quarter_hours<=r.expected_quarter_hours;
  const empty=Array.isArray(b?.measurements)&&b.measurements.length===0;
  const lines=[];
- if(validHours&&r.expected_hours>0)lines.push(r.saved_hours+" of "+r.expected_hours+" operating hours have saved observations. "+r.qualified_hours+" hours support business measurements.");
- if(validQuarters&&r.expected_quarter_hours>0)lines.push(r.complete_quarter_hours+" of "+r.expected_quarter_hours+" operating quarter-hours have complete reviews.");
- if(empty&&validHours&&r.expected_hours>0&&r.saved_hours===0&&validQuarters&&r.complete_quarter_hours===0)lines.push("No saved hourly observations or completed quarter-hour observations were available. Business measurements could not be confirmed.");
- else if(empty)lines.push("No qualified business measurements were saved for this period.");
+ if(validHours&&r.expected_hours>0)lines.push(r.saved_hours+" of "+r.expected_hours+" operating hours have observations. "+r.qualified_hours+" hours support business measurements.");
+ if(validQuarters&&r.expected_quarter_hours>0)lines.push(r.complete_quarter_hours+" of "+r.expected_quarter_hours+" 15-minute periods have complete reviews.");
+ if(empty&&validHours&&r.expected_hours>0&&r.saved_hours===0&&validQuarters&&r.complete_quarter_hours===0)lines.push("No business results could be confirmed for this period.");
+ else if(empty)lines.push("No confirmed business results for this period.");
  if(r.source_basis==="saved_interval_hours"){
-  lines.push("Business measurements use saved hourly results only; later quarter-hour changes are not included.");
-  if(r.source_available===false)lines.push("The saved hourly source is no longer authorized for new reporting.");
+  lines.push("Results reflect the report date. Later changes are excluded.");
+  if(r.source_available===false)lines.push("This information is no longer available for new reports.");
   if(validHours&&validQuarters&&count(r.saved_quarter_hours)&&r.saved_quarter_hours===4*r.saved_hours&&r.saved_quarter_hours<=r.expected_quarter_hours&&r.complete_quarter_hours<=r.saved_quarter_hours)
-   lines.push(r.saved_quarter_hours+" of "+r.expected_quarter_hours+" operating quarter-hours are represented in saved hourly results.");
+   lines.push(r.saved_quarter_hours+" of "+r.expected_quarter_hours+" 15-minute periods are covered by this report.");
   if(validHours&&count(r.other_saved_hours_excluded)&&r.other_saved_hours_excluded<=r.expected_hours-r.saved_hours&&r.other_saved_hours_excluded>0)
-   lines.push(r.other_saved_hours_excluded+" independently saved hours were excluded to avoid mixing reporting sources.");
+   lines.push("Hours excluded ("+r.other_saved_hours_excluded+") to keep comparisons consistent.");
   const labels=Array.isArray(r.configured_metrics)?r.configured_metrics.filter(m=>m?.status==="not_confirmed"&&typeof m.label==="string"&&m.label.trim()&&m.label.length<=200).slice(0,20).map(m=>m.label.trim()):[];
-  if(labels.length)lines.push("Configured measures not confirmed: "+labels.join("; ")+".");
+  if(labels.length)lines.push("Still unconfirmed · "+labels.join("; ")+".");
  }
- lines.push("Monitoring coverage measures time covered, not whether business observations were completed. Missing observations remain unknown.");
+ lines.push("Monitoring can be available even when business results are unknown.");
  return lines;
 }
 export function roomReviewExplanation(data){
@@ -29,8 +29,8 @@ export function roomReviewExplanation(data){
  if(data?.window?.state==="unknown")return "Operating hours are not confirmed. Configure the business calendar before interpreting daily measurements.";
  if(a.expected_hours===0)return "No full operating hour has ended in this window yet.";
  if(a.eligible_cameras===0)return "No configured camera views are available for review.";
- if(a.saved_hours===0)return "No saved hourly observations are available for the "+a.expected_hours+" completed operating hours in this window.";
- if(a.qualified_room_hours===0)return "Saved observations exist for "+a.saved_hours+" of "+a.expected_hours+" completed hours, but none contain a confirmed room count.";
+ if(a.saved_hours===0)return "No confirmed activity for the "+a.expected_hours+" completed operating hours in this window.";
+ if(a.qualified_room_hours===0)return "Activity was reviewed for "+a.saved_hours+" of "+a.expected_hours+" completed hours, but none contain a confirmed room count.";
  return a.qualified_room_hours+" of "+a.expected_hours+" completed operating hours contain confirmed room counts. Unobserved periods remain unknown.";
 }
 export function configuredMetricStatus(data){

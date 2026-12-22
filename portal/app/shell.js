@@ -1,5 +1,7 @@
 "use client";
 import {useEffect,useMemo,useState} from "react";
+import {FactoryNavigation,FactoryTasks} from "./factory-navigation";
+import {factoryLink,factorySite} from "./factory-route.mjs";
 import Mark from "./mark";
 import {PortalIcon} from "./icons";
 import {supabase} from "../lib/supabase";
@@ -14,7 +16,7 @@ function siteState(s){
 }
 
 // Signal Ledger owner navigation: quiet ink foundation, site-aware, owner-first jobs, then More.
-export function Nav({factoryMenu,factoryShortcuts,active,email,right,discovery,currentSiteId=""}){
+export function Nav({factory,active,email,right,discovery,currentSiteId=""}){
   const[platform,setPlatform]=useState(null);
   const[ownSites,setSites]=useState([]);
   const sites=discovery?.sites??ownSites;
@@ -89,19 +91,44 @@ export function Nav({factoryMenu,factoryShortcuts,active,email,right,discovery,c
   },[mobileOpen]);
 
   const currentSite=useMemo(()=>sites.find(x=>x.id===siteId)||null,[sites,siteId]);
+  const [profile,resolve]=useState(null);
+  const [attempt,retry]=useState(0);
+  useEffect(()=>{
+    if(factory||!currentSite||!navReady||location.pathname.startsWith("/admin/"))return;
+    let live=true;
+    (async()=>{
+      try{
+        const {data,error}=await supabase().rpc("wl_analytics_studio");
+        if(error)throw error;
+        if(live)resolve({id:siteId,site:factorySite(data,siteId),manager:data?.can_manage===true});
+      }catch{if(live)resolve({id:siteId,error:true})}
+    })();
+    return()=>{live=false};
+  },[factory?.id,siteId,!!currentSite,navReady,attempt]);
+  const match=factory?.id===siteId?factory:profile?.id===siteId&&profile.site?profile:null;
+  const waiting=(!navReady||discovery?.pending||currentSite&&!location.pathname.startsWith("/admin/")&&profile?.id!==siteId)&&!factory;
+  const unavailable=!factory&&profile?.id===siteId&&profile?.error;
+  const args=match&&currentSite?{site:currentSite,company:factory?.company,
+    manager:!!factory||match.manager&&["owner","admin"].includes(role),path:location.pathname,
+    search:factory?.date?"?"+new URLSearchParams({site:siteId,date:factory.date,shift:factory.shift||""}):location.search}:null;
+  const factoryMenu=args?<FactoryNavigation {...args}/>:waiting?<div className="ow-nav-skel" aria-label="Loading navigation"/>:
+    unavailable?<button className="ow-btn" onClick={()=>{resolve(null);retry(n=>n+1)}}>Reload navigation</button>:null;
+  const factoryShortcuts=args?<FactoryNavigation {...args} compact/>:null;
+  const homeLink=args?factoryLink("/home/",siteId,args.path,args.search):withSite("/home/",siteId);
   const route=ACTIVE_ROUTE[active]||"/home/";
   function choose(id,name){setSiteId(id);rememberSite(id,name);setMobileOpen(false)}
   async function signOut(){await supabase().auth.signOut();location.replace("/login/")}
 
   return <>
+    {args&&<FactoryTasks {...args}/> }
     <div className="ow-topbar">
-      <a href={withSite("/home/",siteId)} aria-label="WatchLog Home"><Mark size={20}/><b>WatchLog</b></a>
+      <a href={homeLink} aria-label="WatchLog Home"><Mark size={20}/><b>WatchLog</b></a>
       <span>{currentSite?.name||""}</span>{!factoryMenu&&<a className="ow-mobile-attention" aria-label="Safety and security" href={withSite("/notifications/",siteId)}><PortalIcon name="Attention"/></a>}
     </div>
     {mobileOpen&&<button type="button" className="ow-scrim" onClick={()=>setMobileOpen(false)} aria-label="Close navigation"/>}
-    <aside id="site-navigation" className={"ow-nav"+(mobileOpen?" open":"")} aria-busy={!navReady||!!discovery?.pending} aria-label="WatchLog">
+    <aside id="site-navigation" data-factory={args?"yes":undefined} className={"ow-nav"+(mobileOpen?" open":"")} aria-busy={!navReady||!!discovery?.pending} aria-label="WatchLog">
       <div className="ow-nav-top">
-        <a href={withSite("/home/",siteId)} className="ow-nav-brand"><Mark size={20}/><span>WatchLog</span></a>
+        <a href={homeLink} className="ow-nav-brand"><Mark size={20}/><span>WatchLog</span></a>
         <button type="button" className="ow-nav-close" onClick={()=>setMobileOpen(false)} aria-label="Close WatchLog navigation">×</button>
       </div>
 
@@ -155,7 +182,7 @@ export function Nav({factoryMenu,factoryShortcuts,active,email,right,discovery,c
     </aside>
     <nav className="ow-bottom" aria-label="WatchLog mobile navigation">
       {factoryMenu?factoryShortcuts:<>
-      <a href={withSite("/home/",siteId)} aria-current={active==="Home"?"page":undefined} className={active==="Home"?"active":""}><PortalIcon name="Home"/><span>Home</span></a>
+      <a href={homeLink} aria-current={active==="Home"?"page":undefined} className={active==="Home"?"active":""}><PortalIcon name="Home"/><span>Home</span></a>
       <a href={withSite("/analytics/",siteId)} aria-current={active==="Analytics"?"page":undefined} className={active==="Analytics"?"active":""}><PortalIcon name="Insights"/><span>Insights</span></a>
       <a href={withSite("/ai/",siteId)} aria-current={active==="WatchLog AI"?"page":undefined} className={active==="WatchLog AI"?"active":""}><PortalIcon name="Ask"/><span>Ask</span></a>
       <a href={withSite("/reports/?view=yesterday",siteId)} aria-current={active==="Reports"?"page":undefined} className={active==="Reports"?"active":""}><PortalIcon name="Reports"/><span>Reports</span></a>

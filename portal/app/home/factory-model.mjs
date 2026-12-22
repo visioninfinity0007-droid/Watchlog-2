@@ -60,7 +60,7 @@ export function dailyTargets(staff,history,period,saved){
  const a=staff?.attendance;
  const targets=[
   ["Attendance",a?.status==="reconciled"&&a.scheduled>0?100*a.confirmed_present/a.scheduled:null,"%"],
-  ["Quarter-hour reviews",history?.status==="available"&&history.expected_intervals>0?100*history.complete_intervals/history.expected_intervals:null,"%"],
+  ["Activity coverage",history?.status==="available"&&history.expected_intervals>0?100*history.complete_intervals/history.expected_intervals:null,"%"],
   ["Reviewed days this week",period?.days.filter(d=>d.status==="reviewed").length??null,"days"]
  ];
  const day=period?.days[0];

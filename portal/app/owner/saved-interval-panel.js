@@ -9,11 +9,11 @@ export default function SavedIntervalPanel({siteId,date}){
   return()=>{live=false};
  },[siteId,date]);
  const d=validIntervalViews(result,siteId,date)?result:null;
- return <div style={{marginTop:12}}><h3>Saved quarter-hour observations</h3>
- <p className="ow-muted">Separate from hourly reviews and frozen daily reports. Values describe observed camera views, not unique people or continuous occupancy.</p>
- {error?<p>Saved interval observations could not be verified.</p>:!d?<p>Checking saved interval observations…</p>:d.status==="governed_source_required"?<p>Requires an approved governed reporting source.</p>:d.status==="calendar_unconfirmed"?<p>Operating calendar not confirmed.</p>:<>
- <p>{d.saved_intervals} of {d.expected_intervals} completed operating quarter-hours have saved results; {d.complete_intervals} have complete offered samples.</p>
- {d.views.length?<div className="ow-rows">{d.views.map(v=><div key={v.camera_id}><b>{v.label}</b><p>Peak seen at once: {v.peak}; average in observed views: {v.sample_average}.</p><small>{v.sample_count} qualified observations across {v.represented_intervals} quarter-hours.</small></div>)}</div>:<p>No qualified camera observations were saved for this window. Counts remain unknown.</p>}
+ return <div style={{marginTop:12}}><h3>Activity by area</h3>
+ <p className="ow-muted">People may appear more than once. Use the register for attendance.</p>
+ {error?<p>Activity could not be confirmed. Refresh to try again.</p>:!d?<p>Checking activity…</p>:d.status==="governed_source_required"?<p>Open the approved daily report for this date.</p>:d.status==="calendar_unconfirmed"?<p>Operating calendar not confirmed.</p>:<>
+ <p>{d.saved_intervals} of {d.expected_intervals} periods have a record. {d.complete_intervals} were fully reviewed.</p>
+ {d.views.length?<div className="ow-rows">{d.views.map(v=><div key={v.camera_id}><b>{v.label}</b><p>Peak seen at once: {v.peak}; average in observed views: {v.sample_average}.</p><small>Observed in {v.represented_intervals} periods of 15 minutes.</small></div>)}</div>:<p>No confirmed counts for this period.</p>}
  </>}
  </div>;
 }

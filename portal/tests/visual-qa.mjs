@@ -1628,7 +1628,7 @@ const scenarios = [
    routes:[{slug:"approved-offline",path:`/setup/?site=${SITE_ID}`,ready:"Site connection needs attention",expect:["Current setup"],forbid:["WatchLog is connected","Monitoring is active for this site.","Approve setup"]}]},
   {name:"delivery-date",overrides:{wl_recipients:[],wl_my_delivery_history_v2:{site_id:SITE_ID,schema:"delivery-history-v2",timezone:"Asia/Karachi",items:[
    {id:"other",date:"2026-01-01",channel:"email",status:"failed"},{id:"matching",date:dayKey,channel:"whatsapp",status:"provider_accepted"}]}},
-   routes:[{slug:"delivery-date",path:`/reports/delivery/?site=${SITE_ID}&view=yesterday&date=${dayKey}`,ready:"WhatsApp · Accepted by provider",expect:["Delivery for "+dayKey,"confirm receipt"]}]},
+   routes:[{slug:"delivery-date",path:`/reports/delivery/?site=${SITE_ID}&view=yesterday&date=${dayKey}`,ready:"WhatsApp · Sent · delivery unconfirmed",expect:["Delivery for "+dayKey,"confirm receipt"]}]},
   {name:"proposal-review",overrides:{wl_my_role:"admin",wl_my_site_quotes:{site_id:SITE_ID,quotes:[{id:"proposal-a",site_id:SITE_ID,currency:"PKR",state:"offered",camera_ids:["c1"],camera_labels:{c1:"Lobby"},monthly_minor:100,base_rate_minor:100,expires_at:"2030-05-04T12:00:00Z",features:[{camera_id:"c1",feature_key:"visitor_flow",rate_minor:0}]}]},wl_my_camera_features:{site_id:SITE_ID,managed:true,features:[]}},
    routes:[{slug:"proposal-review",path:`/settings/?site=${SITE_ID}#service-proposals`,ready:"No current authorization recorded",expect:["Awaiting account owner review"],forbid:["Acknowledge proposal"]}]},
   {name:"proposal-denied",overrides:{wl_my_site_quotes:{site_id:SITE_ID,quotes:[{id:"wrong",site_id:SITE_2_ID,currency:"PKR",monthly_minor:100,camera_ids:["c1"],features:[],state:"offered"}]}},
@@ -1678,6 +1678,12 @@ const viewports = [
 await fs.rm(OUT, { recursive: true, force: true });
 await fs.mkdir(OUT, { recursive: true });
 
+const factoryFixture=scenarios.find(x=>x.name==="plant-links").overrides;
+const factoryDestinations=["factory/?area=production","factory/?area=warehouse","factory/?area=dispatch","factory/?area=vehicles","people/","people/?tab=people","analytics/","analytics/cameras/","analytics/studio/","analytics/schedules/","incidents/","reports/?view=yesterday","reports/delivery/","ai/","settings/","settings/account/","setup/","site-health/","archive/","team/","control-room/","business-profile/","notifications/"];
+scenarios.push({name:"plant-journeys",overrides:factoryFixture,routes:factoryDestinations.map((dest,i)=>({
+ slug:"journey-"+i,path:"/"+dest+(dest.includes("?")?"&":"?")+"site="+SITE_ID+"&date="+briefDate+"&shift=Morning"
+}))});
+
 const browser = await chromium.launch({ headless: true });
 const manifest = [];
 
@@ -1723,6 +1729,26 @@ try {
     for (const route of scenario.routes) {
       const target = BASE + route.path;
       await page.goto(target, { waitUntil: "domcontentloaded" });
+      if(route.slug.startsWith("journey-")){
+        const check=async()=>{
+          const menu=page.locator('nav[aria-label="Factory navigation"]');
+          await menu.waitFor({state:"attached",timeout:12000});
+          for(const a of await menu.locator("a").all()){
+            const url=new URL(await a.getAttribute("href"),BASE);
+            if(url.searchParams.get("site")!==SITE_ID||url.searchParams.get("date")!==briefDate||url.searchParams.get("shift")!=="Morning")throw Error("Scope lost "+url.pathname);
+          }
+          if(await menu.locator("a[href^='/factory/']").count()!==4)throw Error("Missing department links");
+          if(route.path.startsWith("/factory/"))await page.getByText("Daily results",{exact:true}).waitFor({timeout:5000});
+          if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2))throw Error("Layout exceeds screen");
+        };
+        try{await check();await page.reload({waitUntil:"domcontentloaded"});await check()}
+        catch(e){console.error("Navigation",route.slug,viewport.name,page.url(),String(e).slice(0,90));pageErrors.push(route.slug+" lost site navigation or period")}
+        const screenshot=route.slug+"-"+viewport.name+".png";
+        await page.screenshot({path:path.join(OUT,screenshot),fullPage:true});
+        manifest.push({route:route.slug,viewport:viewport.name,url:target,screenshot,pageErrors:[...pageErrors]});
+        pageErrors.length=0;
+        continue;
+      }
       if(["loading-list","loading-setup"].includes(route.slug)){
         const dir=route.slug==="loading-list";
         try{
@@ -2177,7 +2203,7 @@ try {
           const stock=area.locator("details").filter({hasText:"Warehouse & packing"});
           await stock.locator("summary").click({timeout:4000});
           await stock.getByText("2 / 5 selected · 1 recent",{exact:true}).waitFor({timeout:4000});
-          await stock.getByText("No confirmed image · Disconnected",{exact:true}).waitFor({timeout:4000});
+          await stock.getByText("Coverage unknown · Disconnected",{exact:true}).waitFor({timeout:4000});
           const href=new URL(await stock.getByRole("link",{name:/Review warehouse/}).getAttribute("href"),BASE);
           if(href.searchParams.get("site")!==SITE_ID||href.searchParams.get("use")!=="stock")throw Error("Area link scope");
           if(await area.evaluate(el=>el.scrollWidth>el.clientWidth+1))throw Error("Area overflow");
