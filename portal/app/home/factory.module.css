@@ -54,7 +54,7 @@
 .graph small{font-size:11px;white-space:nowrap;min-height:18px}
 .graph i{height:98px;width:75%;max-width:45px;border-radius:4px 4px 0 0;background:repeating-linear-gradient(135deg,#edeaf7 0 2px,transparent 2px 7px)}
 .graph i[data-phase=Future]{background:#f2f4f9}
-.list{max-height:265px;overflow:auto}
+.list{display:grid;align-content:start}
 .list a{display:grid;gap:4px;padding:9px 0;border-top:1px solid #edf0f6}
 .list progress{height:7px;width:100%;accent-color:var(--accent)}
 @media(max-width:1280px){.cards{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -102,3 +102,23 @@
 .week a[data-state=reviewed]{background:#e2f6ed;border-color:#168357;color:#0c6d44}
 .week a[data-state=provisional]{background:#fff2da;border-color:#ba7828;color:#874806}
 .page .panel details summary{min-height:35px;padding:7px 0;color:#5534ad}
+
+.page{font-variant-numeric:tabular-nums}
+.shell .page{background:#f5f6fa;font-size:15px}
+.page .cards b[data-empty=true],.page .stats b[data-empty=true]{font-size:15px;color:#525e76;letter-spacing:0;line-height:1.5}
+.page .stats b[data-empty=true]{font-size:12px}
+.page .cards small{color:#514096}
+.page .cards a{gap:8px;box-shadow:none}
+.panel header h2{font-size:18px}
+.panel .empty{height:auto;min-height:108px;padding:14px;gap:9px}
+.readiness{width:100%;display:grid;gap:8px;min-width:0}
+.readiness a{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);align-items:center;gap:9px;font-size:14px;color:#303953}
+.readiness progress{width:100%;min-width:0;accent-color:#397873}
+.empty:has(.readiness){display:flex;flex-direction:column}
+.targets button:not(:disabled){background:#5536ab;color:white}
+.targets button:disabled{cursor:default;color:#646b79}
+.page .grid{align-items:start}
+.page .panel{box-shadow:none}
+.page .panel .list strong{color:#23314b}
+.page .history{border-bottom:1px solid #e3e6ed;padding-bottom:15px}
+@media(max-width:760px){.page .cards small{font-size:12px}.page .cards a{gap:5px}.readiness a{grid-template-columns:1fr 1fr}.readiness progress{grid-row:2;grid-column:1/-1}.page .grid{gap:10px}}
