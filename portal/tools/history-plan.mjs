@@ -59,3 +59,78 @@ export function historyPlan({tenant,site,from,to,cameras,events,checkpoint=[]}){
  check(!prior.size,"checkpoint outside batch");
  return {rows,held,duplicates};
 }
+
+// Dry run only. A saved review is not an hourly business receipt.
+// A purpose must have explicit scope, approval period and revision.
+// An expired purpose never authorizes partial use of a quarter.
+export function historicalCoverage(input,assignments=[]){
+ const {rows}=historyPlan(input);
+ const {tenant,site,cameras}=input;
+ check(Array.isArray(assignments)&&assignments.length<=128,"assignment limit");
+ const plans=new Map(),inventory=new Map(cameras.map(c=>[c.id,c]));
+ for(const p of assignments){
+   const c=inventory.get(p.camera);
+   check(c&&c.selected===true&&c.excluded===false&&p.tenant===tenant&&p.site===site&&
+     p.recorder===c.recorder&&p.channel===c.channel&&!plans.has(c.id)&&valid(p.objective)&&
+     valid(p.revision)&&p.approved===true&&instant(p.from)<instant(p.to),"invalid camera assignment");
+   plans.set(c.id,p);
+ }
+ const hours=[];
+ for(let i=0;i<rows.length;i+=4){
+   const part=rows.slice(i,i+4);
+   const cameras=part[0].expected.map(camera=>{
+     const p=plans.get(camera);
+     const intervals=part.map(row=>{
+       const at=instant(row.time);
+       const captured=row.refs.filter(r=>r.camera===camera).length;
+       const assigned=!!p&&instant(p.from)<=at&&instant(p.to)>=at+slot;
+       return {time:row.time,captured,assigned,review:captured?row.state:"missing"};
+     });
+     return {camera,intervals,objective:p?.objective??null,revision:p?.revision??null,
+       captured:intervals.filter(x=>x.captured>0).length,
+       assigned:intervals.filter(x=>x.assigned).length};
+   });
+   const reasons=[];
+   if(part.length!==4)reasons.push("partial_window");
+   if(!cameras.length)reasons.push("no_selected_views");
+   if(cameras.some(c=>c.captured<part.length))reasons.push("missing_images");
+   if(cameras.some(c=>c.assigned<part.length))reasons.push("purpose_unconfirmed");
+   if(part.some(x=>x.state==="changed"))reasons.push("changed_inputs");
+   if(part.some(x=>x.state==="failed"))reasons.push("review_failed");
+   if(part.some(x=>x.state!=="reviewed"))reasons.push("review_incomplete");
+   hours.push({from:part[0].time,to:new Date(instant(part.at(-1).time)+slot).toISOString(),cameras,reasons});
+ }
+ return hours;
+}
+
+// Metadata-only handoff. Never calls a reviewer or creates a review receipt.
+// UTC boundaries prevent four adjacent quarters across two hours being grouped.
+export function planReviewDay(input,assignments,shortlist,asOf){
+ const now=instant(asOf),start=instant(input.from),end=instant(input.to);
+ check(Number.isFinite(now)&&start%(4*slot)===0&&end%(4*slot)===0&&end<=now,"completed UTC hours required");
+ check(Array.isArray(shortlist)&&shortlist.length>0&&new Set(shortlist).size===shortlist.length&&
+  shortlist.every(id=>input.cameras.some(c=>c.id===id)),"unknown or duplicate shortlist");
+ const allowed=new Set(shortlist);
+ const scoped={...input,cameras:input.cameras.map(c=>({...c,selected:c.selected===true&&allowed.has(c.id)}))};
+ const hours=historicalCoverage(scoped,assignments),{rows}=historyPlan(scoped);
+ const groups=hours.map((h,i)=>{
+  const slots=rows.slice(i*4,i*4+4);
+  const quarters=slots.map((row,j)=>{
+   const blocked=instant(row.time)<now-48*4*slot?"historical_hold":
+    row.state!=="pending"?row.state:h.cameras.some(c=>!c.intervals[j].assigned)?"purpose_unconfirmed":null;
+   const refs=[];
+   if(!blocked)for(const camera of row.expected){
+    const views=row.refs.filter(x=>x.camera===camera);
+    if(!views.length)continue;
+    refs.push(views[0]);
+    if(instant(views.at(-1).captured)-instant(views[0].captured)>=300000)refs.push(views.at(-1));
+   }
+   const batches=[];
+   for(let k=0;k<refs.length;k+=6)batches.push(refs.slice(k,k+6));
+   return {time:row.time,blocked,coverage:row.coverage,missing:row.missingCameras,batches};
+  });
+  return {from:h.from,quarters,reasons:h.reasons,requiresServerReceipt:true};
+ });
+ return {site:input.site,tenant:input.tenant,groups,expected:rows.length,reviewed:rows.filter(x=>x.state==="reviewed").length,
+  missing:rows.filter(x=>x.state==="missing").length,publishable:false};
+}

@@ -664,6 +664,14 @@ async function installFixture(page, overrides = {}, discovery) {
       }
       let data = Object.prototype.hasOwnProperty.call(fixture, name) ? fixture[name] : null;
       if(discovery&&req.method()==="POST"){
+        if(discovery.mode.startsWith("plant-")&&name==="wl_factory_home_targets"){
+          const a=req.postDataJSON();
+          if(a.p_site!==SITE_ID||discovery.mode==="plant-viewer")throw Error("Wrong goal scope");
+          if(a.p_metric){
+            if(a.p_metric!=="attendance"||a.p_target!==92||a.p_expected!==1)throw Error("Wrong target payload");
+            data={site_id:SITE_ID,targets:[{metric:"attendance",target:92,revision:2}]};
+          }
+        }
         if(discovery.mode.startsWith("staff-link-")){
           if(["wl_approve_staff_attendance_source","wl_record_staff_attendance_day"].includes(name))throw Error("Unexpected attendance write");
           if(name==="wl_my_staff_attendance_day"){
@@ -1414,6 +1422,7 @@ const scenarios = [
  const slots=Array.from({length:12},(_,i)=>({key:new Date(Date.parse("2026-09-30T01:00Z")+i*3600000).toISOString().replace(".000",""),date:briefDate,label:(i+6)+":00",shift:i<6?"Morning":"Afternoon"}));
  const view={camera_id:"a",room:"Assembly",purpose:"assembly",hours:Object.fromEntries(slots.map((h,i)=>[h.key,{max:[2,4,7,10,12,9,null,15,16,14,9,3][i]}]))};
  return {name,overrides:{
+ wl_factory_home_targets:name==="plant-empty"?null:{site_id:SITE_ID,targets:[{metric:"attendance",target:95,revision:1}]},
  wl_my_saved_interval_views:{schema:"saved-interval-views-v1",site_id:SITE_ID,date:briefDate,status:"available",expected_intervals:48,saved_intervals:46,complete_intervals:44,views:[]},
  wl_my_saved_report_period:{schema:"saved-report-period-v1",site_id:SITE_ID,end_date:briefDate,days_requested:7,saved_days:0,qualified_days:0,completed_scheduled_days:0,days:Array.from({length:7},(_,i)=>({date:"2026-09-"+(30-i),status:"missing",report_id:null,measurements:[]}))},
  wl_ai_context:{...context,business_context:null},wl_my_role:name==="plant-viewer"?"viewer":"admin",
@@ -2188,10 +2197,19 @@ try {
             await page.getByRole("navigation",{name:"Factory navigation"}).getByText("Workforce",{exact:true}).waitFor({timeout:3000});
             await page.getByRole("button",{name:"Close WatchLog navigation"}).click({timeout:3000});
           }
-          await page.getByText("44 complete · 2 partial · 2 missing",{exact:true}).waitFor({timeout:4000});
+          await page.getByText("44 complete · 2 incomplete · 2 missing",{exact:true}).waitFor({timeout:4000});
+          if(route.slug!=="plant-empty")await page.getByText("Team goal · 95 %",{exact:true}).waitFor({timeout:3500});
+          else await page.getByText("Reload goals",{exact:true}).waitFor({timeout:3500});
           if(route.slug==="plant-shift"){
+            const dayLink=new URL(await page.getByRole("link",{name:"Review day"}).getAttribute("href"),BASE);
+            for(const [k,v] of Object.entries({site:SITE_ID,date:briefDate,shift:"Morning"}))
+              if(dayLink.searchParams.get(k)!==v)throw Error("Factory shift link lost "+k);
+            await page.getByText(/Registers and reports cover the full day/).waitFor({timeout:3000});
+            await page.getByRole("spinbutton",{name:/Target/}).fill("92",{timeout:4000});
+            await page.getByRole("button",{name:"Save team goal"}).click({timeout:3000});
+            await page.getByText("Team goal · 92 %",{exact:true}).waitFor({timeout:4000});
             await page.getByText(/11:00 · Completed · 9 people/).waitFor({timeout:4000});
-            if(await page.getByText("Daily register",{exact:true}).count()!==2)throw Error("Shift included full day");
+            if(await page.getByText("Daily register ›",{exact:true}).count()!==2)throw Error("Shift included full day");
           }else if(route.slug==="plant-empty")await page.getByText("Operating hours unconfirmed",{exact:true}).waitFor({timeout:3000});
           else{
             await page.getByRole("button",{name:"Production",exact:true}).click({timeout:4000});

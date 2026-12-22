@@ -153,7 +153,9 @@ mcp = FastMCP(
     "WatchLog Review",
     instructions=(
         "WatchLog camera-review tools for the operator's scheduled routines. Hourly: list_sites, then for each site "
-        "get_hour for the last completed hour, inspect the stills with get_stills, and save_hour_review. Daily: get_day "
+        "check hourly_mode. For intervals follow the authorized quarter-hour routine only. Inspect offered frames "
+        "with get_stills in batches of up to six. The clock aggregates saved quarters. For legacy use get_hour "
+        "and save_hour_review. Daily: get_day "
         "for yesterday's business date, compile, then publish_day_report. Follow get_rules for every sentence an owner "
         "may read, and its incident_guide (what to look for at every site and how loud to be) in every review. "
         "Missing coverage is unknown, never quiet. Never identify a person."
@@ -282,14 +284,44 @@ def _brief(tenant: str, site: str) -> str | None:
     return None
 
 
+def _clock_writer(site):
+    return (os.getenv("WL_INTERVAL_CLOCK_ENABLED") == "1"
+            and os.getenv("WL_INTERVAL_CLOCK_SAVE") == "1"
+            and os.getenv("WL_INTERVAL_HOUR_ENABLED") == "1"
+            and os.getenv("WL_INTERVAL_HOUR_WRITER_PAUSED") == "1"
+            and str(site).lower() in os.getenv("WL_INTERVAL_HOUR_SITE_IDS", "").split(","))
+
+
+async def _legacy_guard(site, hour):
+    from uuid import UUID
+    if _clock_writer(str(UUID(str(site)))):
+        state = await get_interval_hour_inputs(site, hour)
+        if state.get("reason") == "outside_full_operating_hour" and _review_views(site) is None:
+            return
+        raise ValueError("Hourly review is derived from saved intervals. Use claim_interval and save_interval.")
+
+
+def _review_views(site):
+    from uuid import UUID
+    filters = json.loads(os.getenv("WL_REVIEW_CAMERA_SCOPE", "{}"))
+    key = str(UUID(str(site))) if filters else None
+    if key not in filters:
+        return None
+    ids = filters[key]
+    if not isinstance(ids, list) or not ids:
+        raise ValueError("No approved camera selection")
+    return {str(UUID(v)) for v in ids}
+
+
 @mcp.tool(annotations=READ)
 async def list_sites() -> list[dict]:
-    """Sites your routines may review (their tenant allowed external image review and their site PC checked in
-    within 14 days), with hours, last check-in, recent still counts, the last hour already reviewed, and
-    missing_hours: completed hours of the last 48 that have camera stills but no saved review (a run that never
-    fired). After reviewing the current hour, review the missing hours too, oldest first, with get_hour and
-    save_hour_review exactly as for any hour."""
-    return await _call("select public.wl_review_sites()")
+    """Check hourly_mode before work. For intervals, claim and save each settled
+    quarter, inspect only offered IDs, then verify persistence. The clock saves the
+    hour. Never use legacy hourly writes on those sites."""
+    rows = await _call("select public.wl_review_sites()")
+    for row in rows:
+        row["hourly_mode"] = "intervals" if _clock_writer(row["site_id"]) else "legacy"
+    return rows
 
 
 @mcp.tool(annotations=READ)
@@ -316,7 +348,14 @@ async def claim_interval(site_id: str, interval_start_utc: str) -> dict:
     """Claim one completed 15-minute UTC interval. Review only its offered frame IDs.
     A failed claim is not permission to work. Claims expire; retries are bounded.
     The offered sample is not proof of continuous monitoring."""
-    return await _call("select public.wl_review_claim_interval(%s::uuid,%s::timestamptz)",site_id,interval_start_utc)
+    allowed = _review_views(site_id)
+    result = await _call("select public.wl_review_claim_interval(%s::uuid,%s::timestamptz)",site_id,interval_start_utc)
+    if allowed is not None and result.get("ok"):
+        frames = [r for r in result["frames"] if r.get("camera_id") in allowed]
+        result = {**result, "frames": frames, "selected_cameras": len(allowed),
+                  "represented_cameras": len({r["camera_id"] for r in frames}),
+                  "selected_samples": len(frames)}
+    return result
 
 
 @mcp.tool(annotations=WRITE)
@@ -325,8 +364,28 @@ async def save_interval(site_id: str, interval_start_utc: str, claim_token: str,
     sample_count, people_max and people_avg. No identities or demographics. Omit unclear
     views; an empty list records unavailable evidence, not zero occupancy. The server
     validates frame scope and returns a persistence receipt."""
-    return await _call("select public.wl_review_save_interval(%s::uuid,%s::timestamptz,%s::uuid,%s::jsonb)",
+    allowed = _review_views(site_id)
+    if allowed is not None and any(r.get("camera_id") not in allowed for r in observations):
+        raise ValueError("Observation outside the review plan")
+    receipt = await _call("select public.wl_review_save_interval(%s::uuid,%s::timestamptz,%s::uuid,%s::jsonb)",
                        site_id,interval_start_utc,claim_token,json.dumps(observations))
+    if allowed is not None and receipt.get("ok"):
+        return {**receipt, **_selection_counts(observations, allowed)}
+    return receipt
+
+
+def _selection_counts(rows, allowed):
+    # Site status remains authoritative. A represented camera may still lack samples.
+    return {"selected_cameras": len(allowed),
+            "reviewed_cameras": len({r["camera_id"] for r in rows}),
+            "selected_reviewed_samples": sum(r["sample_count"] for r in rows)}
+
+
+def _scoped_quarter(row, allowed):
+    if allowed is None:
+        return row
+    visible = [r for r in (row.get("observations") or []) if r.get("camera_id") in allowed]
+    return {**row, "observations": visible, **_selection_counts(visible, allowed)}
 
 
 @mcp.tool(annotations=READ)
@@ -342,7 +401,9 @@ async def get_recoverable_intervals(site_id: str, limit: int = 2) -> list:
 async def get_intervals(site_id: str, from_utc: str, to_utc: str) -> list:
     """List persisted 15-minute observations, including explicit missing intervals.
     Complete means the offered sample was reviewed, not continuous camera coverage."""
-    return await _call("select public.wl_review_interval_status(%s::uuid,%s::timestamptz,%s::timestamptz)",site_id,from_utc,to_utc)
+    allowed = _review_views(site_id)
+    rows = await _call("select public.wl_review_interval_status(%s::uuid,%s::timestamptz,%s::timestamptz)",site_id,from_utc,to_utc)
+    return [_scoped_quarter(row, allowed) for row in rows]
 
 
 # Opt-in legacy compatibility bridge. The operator must explicitly confirm
@@ -378,6 +439,12 @@ async def save_interval_hour(site_id: str, hour_start_utc: str, source_hash: str
     Requires a fresh matching source fence and no conflicting legacy review or
     claim. No model-supplied counts, image retrieval, or publication."""
     _interval_hour_enabled(site_id, write=True)
+    allowed = _review_views(site_id)
+    if allowed is not None:
+        inputs = await get_interval_hour_inputs(site_id, hour_start_utc)
+        if inputs.get("source_hash") != source_hash or any(
+                r.get("camera_id") not in allowed for r in inputs.get("occupancy", [])):
+            raise ValueError("Review scope or source changed")
     return await _call("select public.wl_save_interval_hour(%s::uuid,%s::timestamptz,%s)", site_id, hour_start_utc, source_hash)
 
 
@@ -398,7 +465,10 @@ async def get_hour(site_id: str, hour_start_utc: str, max_stills_per_camera: int
     wanted = {str(c).strip().lower() for c in (cameras or []) if str(c).strip()}
     wanted_ids = {str(c) for c in (camera_ids or [])}
     by_cam: dict[tuple[str, str, str], list] = defaultdict(list)
+    allowed = _review_views(site_id)
     for s in h.pop("stills", []):
+        if allowed is not None and s.get("camera_id") not in allowed:
+            continue
         if wanted_ids and str(s.get("camera_id")) not in wanted_ids:
             continue
         if wanted and str(s.get("camera") or "").strip().lower() not in wanted:
@@ -425,9 +495,9 @@ async def get_hour(site_id: str, hour_start_utc: str, max_stills_per_camera: int
                       site_id, hour_start_utc, hour_start_utc)
     h["reviewed_moments"] = ctx["recent_moments"]
     h["review_notes"] = ctx["notes"]
-    h["interval_reviews"] = await _call("select public.wl_review_interval_status(%s::uuid,%s::timestamptz,%s::timestamptz + interval '1 hour')",site_id,hour_start_utc,hour_start_utc)
+    h["interval_reviews"] = await get_intervals(site_id, h["hour_start"], h["hour_end"])
     cc = await _call("select public.wl_review_closing_frames(%s::uuid, %s::timestamptz)", site_id, hour_start_utc)
-    if cc and cc.get("due"):
+    if allowed is None and cc and cc.get("due"):
         h["closing_check"] = cc
     return h
 
@@ -440,6 +510,7 @@ async def get_stills(event_ids: list[int]) -> list:
         raise ValueError("request at most six event IDs per batch")
     out: list = []
     outcomes: list[dict] = []
+    scoped_hours = {}
     for eid in event_ids:
         try:
             frame = await _call("select public.wl_review_still(%s)", int(eid))
@@ -447,6 +518,25 @@ async def get_stills(event_ids: list[int]) -> list:
                 raise ValueError("missing evidence")
             if int(frame["event_id"]) != int(eid):
                 raise ValueError("mismatched evidence")
+            if os.getenv("WL_REVIEW_CAMERA_SCOPE"):
+                from datetime import datetime, timezone, timedelta
+                site = frame["site_id"]
+                allowed = _review_views(site)
+                if allowed is not None:
+                    at = datetime.fromisoformat(frame["captured_at"].replace("Z", "+00:00"))
+                    now = datetime.now(timezone.utc)
+                    if not now - timedelta(hours=48) <= at < now:
+                        raise ValueError("Outside review window")
+                    hour = at.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)
+                    key = (site, hour)
+                    if key not in scoped_hours:
+                        inventory = await _call("select public.wl_review_hour(%s::uuid,%s::timestamptz)", site, hour.isoformat())
+                        if inventory["site_id"] != site:
+                            raise ValueError("Site mismatch")
+                        scoped_hours[key] = {f["event_id"] for f in inventory["stills"]
+                                             if f["camera_id"] in allowed}
+                    if int(eid) not in scoped_hours[key]:
+                        raise ValueError("Outside selection")
             data = base64.b64decode("".join(frame["image_b64"].split()), validate=True)
             # Hikvision recorders pad snapshots with NUL bytes after the end-of-image marker; that
             # padding is not image content, so trim it rather than reject every Hikvision view.
@@ -816,6 +906,7 @@ async def wl36_save_day_summary(site_id: str, business_date: str, source_hash: s
 @mcp.tool(annotations=WRITE)
 async def claim_hour(site_id: str, hour_start_utc: str) -> dict:
     """Claim one completed hour. A complete or pre-existing legacy review is not overwritten."""
+    await _legacy_guard(site_id, hour_start_utc)
     return await _call("select public.wl_review_claim_hour(%s::uuid,%s::timestamptz)",site_id,hour_start_utc)
 
 
@@ -832,6 +923,7 @@ async def save_hour_review_v2(site_id: str, hour_start_utc: str, claim_token: st
               "attention": attention or [], "quality_notes": quality_notes}
     if closing_check is not None:
         review["closing_check"] = closing_check
+    await _legacy_guard(site_id, hour_start_utc)
     return await _call("select public.wl_review_save_hour_v2(%s::uuid,%s::timestamptz,%s::uuid,%s,%s::jsonb,%s::bigint[])",
                        site_id,hour_start_utc,claim_token,summary,json.dumps(review),stills_reviewed)
 
@@ -875,6 +967,7 @@ async def save_hour_review(site_id: str, hour_start_utc: str, summary: str, obse
                          and not isinstance(k.get("people"), bool) else None,
                          "note": str(k.get("note") or "")}
                         for k in closing_check["cameras"] if isinstance(k, dict) and k.get("camera")]}
+    await _legacy_guard(site_id, hour_start_utc)
     return await _call("select public.wl_review_save_hour(%s::uuid, %s::timestamptz, %s, %s::jsonb, %s::bigint[])",
                        site_id, hour_start_utc, summary, json.dumps(review), stills_reviewed or [])
 
@@ -1132,7 +1225,7 @@ def _clock_sites(request):
         return {}
     try:
         pairs = json.loads(os.getenv("WL_INTERVAL_CLOCK_SCOPE", "[]"))
-        if not isinstance(pairs, list) or not 1 <= len(pairs) <= 5:
+        if not isinstance(pairs, list) or not pairs:
             return {}
         sites = {}
         for pair in pairs:
