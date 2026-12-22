@@ -9,7 +9,7 @@ export const uses={
  stock:["Warehouse & packing","Compare stock movements with the warehouse log."],
  floor:["Work areas","Check area activity against the shift plan. A sighting does not establish individual productivity."],
  review:["Needs a location","Confirm the physical input and give it a unique area name before selecting a measurement."],
- excluded:["Excluded","Respect the site’s image review restrictions."]
+ excluded:["Excluded","This area is private."]
 };
 const rules={
  line_crossing:"Crossings",visitor_flow:"People flow",vehicle_flow:"Vehicle flow",vehicle_activity:"Vehicle activity",

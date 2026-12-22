@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { supabase, say } from "../../../lib/supabase";
+import { selectedSiteId,withSite } from "../../site-context";
 import { requireTenant } from "../../shell";
 import { OwnerPage, Section, Row, Empty, Loading, Notice } from "../../owner/ui";
 
@@ -12,9 +13,26 @@ function toSchedule(windows){const days={};for(const[key]of DAYS){const w=window
 
 export default function Schedules(){
   const[email,setEmail]=useState(""),[studio,setStudio]=useState(null),[siteId,setSiteId]=useState(""),[editing,setEditing]=useState(null),[name,setName]=useState("Business hours"),[windows,setWindows]=useState(initialWindows()),[error,setError]=useState(""),[note,setNote]=useState(""),[busy,setBusy]=useState(false);
-  const load=useCallback(async()=>{const guard=await requireTenant();if(!guard)return;setEmail(guard.session.user.email||"");const{data,error}=await supabase().rpc("wl_analytics_studio");if(error){setError(say(error));return;}setStudio(data||{sites:[],can_manage:false});const sites=data?.sites||[];setSiteId((old)=>sites.some((s)=>s.id===old)?old:(sites[0]?.id||""));},[]);
-  useEffect(()=>{load();},[load]);
-  const sites=studio?.sites||[],site=sites.find((s)=>s.id===siteId),schedules=site?.schedules||[],canManage=studio?.can_manage!==false;
+  const load=useCallback(async()=>{
+    try{
+      const guard=await requireTenant();if(!guard)return;
+      setEmail(guard.session.user.email||"");
+      const {data,error}=await supabase().rpc("wl_analytics_studio");
+      if(error||!Array.isArray(data?.sites))throw Error();
+      const ids=new URLSearchParams(location.search).getAll("site"),sites=data.sites;
+      const next=ids.length?ids[0]:sites.find(s=>s.id===selectedSiteId())?.id||sites[0]?.id;
+      if(ids.length>1||ids.length&&!next||next&&sites.filter(s=>s.id===next).length!==1){
+        setSiteId("");setStudio(null);setError("Choose one of your assigned sites to view schedules.");return;
+      }
+      setSiteId(next||"");setStudio(data);setError("");
+    }catch{setStudio(null);setSiteId("");setError("Schedules could not be loaded. Please retry.")}
+  },[]);
+  useEffect(()=>{load()},[load]);
+  const sites=studio?.sites||[],site=sites.find(s=>s.id===siteId),schedules=site?.schedules||[],canManage=studio?.can_manage===true;
+  function choose(next){
+    if(busy||!sites.some(s=>s.id===next))return;
+    location.assign(withSite("/analytics/schedules/",next));
+  }
 
   function newSchedule(preset="business"){if(!canManage)return;setEditing(null);if(preset==="after"){setName("Night shift");const w=initialWindows();for(const[key]of DAYS)w[key]={enabled:!["sat","sun"].includes(key),start:"18:00",end:"08:00"};setWindows(w);}else if(preset==="weekend"){setName("Weekend");const w=initialWindows();for(const[key]of DAYS)w[key]={enabled:["sat","sun"].includes(key),start:"00:00",end:"23:59"};setWindows(w);}else{setName("Business hours");setWindows(initialWindows());}}
   function edit(s){if(!canManage)return;setEditing(s.id);setName(s.name);setWindows(fromSchedule(s.schedule));}
@@ -25,12 +43,12 @@ export default function Schedules(){
   return <OwnerPage active="Analytics" email={email} siteId={siteId}
     kicker={["Insights",site?.name]}
     title="Schedules"
-    actions={sites.length>1?<select value={siteId} onChange={(e)=>setSiteId(e.target.value)} aria-label="Site">{sites.map((s)=><option key={s.id} value={s.id}>{s.name}</option>)}</select>:null}>
-    <nav className="ow-tabs" aria-label="Insights sections"><a className="ow-tab" href="/analytics/">Overview</a><a className="ow-tab" href="/analytics/studio/">Activity Rules</a><a className="ow-tab active" aria-current="page" href="/analytics/schedules/">Schedules</a></nav>
+    actions={sites.length>1?<select value={siteId} disabled={busy} onChange={(e)=>choose(e.target.value)} aria-label="Site">{sites.map((s)=><option key={s.id} value={s.id}>{s.name}</option>)}</select>:null}>
+    <nav className="ow-tabs" aria-label="Insights sections"><a className="ow-tab" href={withSite("/analytics/",siteId)}>Overview</a><a className="ow-tab" href={withSite("/analytics/studio/",siteId)}>Activity Rules</a><a className="ow-tab active" aria-current="page" href={withSite("/analytics/schedules/",siteId)}>Schedules</a></nav>
     {error&&<Notice tone="bad">{error}</Notice>}
     {note&&<Notice tone="ok">{note}</Notice>}
-    {!canManage&&<Notice>You have read-only access. An Owner or Admin can change activity rule schedules.</Notice>}
-    {!studio?(error?null:<Loading label="Loading schedules"/>):!site?<Empty title="No site available."/>:<div className="ow-grid2">
+    {site&&!canManage&&<Notice>You have read-only access. An Owner or Admin can change activity rule schedules.</Notice>}
+    {!studio?(error?<nav className="ow-next"><button className="ow-btn" onClick={load}>Retry</button><a href="/home/">Choose site</a></nav>:<Loading label="Loading schedules"/>):!site?<Empty title="No site available."/>:<div className="ow-grid2">
       <Section first title="Saved schedules" count={schedules.length||null} note={"Times use "+site.name+"’s local time"+(site.timezone?" ("+site.timezone+")":"")+"."}>
         {schedules.length?<div className="ow-rows">{schedules.map((s)=><Row key={s.id} compact tone={editing===s.id?"info":"neutral"} title={s.name}
           meta={[s.timezone,Number(s.rule_count||0)+" activity rule"+(Number(s.rule_count||0)===1?"":"s")]}

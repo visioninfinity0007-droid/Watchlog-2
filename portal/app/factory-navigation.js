@@ -22,18 +22,18 @@ export function FactoryNavigation({site,company,manager,compact=false,search="",
   </details>}
   {link("Business insights","/analytics/","Insights")}
   {security}{reports}{link("Ask WatchLog","/ai/","Ask")}
-  <details open={["/settings/","/team/","/analytics/studio/","/analytics/cameras/","/settings/account/","/business-profile/","/site-health/","/control-room/","/archive/"].includes(path)}>
+  <details open={["/settings/","/team/","/analytics/studio/","/analytics/cameras/","/settings/account/","/business-profile/","/site-health/","/control-room/","/archive/","/site-control/","/analytics/schedules/"].includes(path)}>
    <summary><PortalIcon name="Settings" size={20}/>Settings</summary>
    {link("Site settings","/settings/")}
    {manager&&<>{link("Operating hours","/settings/#operating-calendar",null,false)}
    {link("Management goals","/home/#goals",null,false)}
    {link("Camera plan","/analytics/cameras/")}
-   {link("Monitoring rules","/analytics/studio/")}
+   {link("Monitoring rules","/analytics/studio/")}{link("Schedules","/analytics/schedules/")}{link("Site controls","/site-control/")}
    {link("Business profile","/business-profile/")}{link("Team","/team/")}</>}
    {link("System health","/site-health/")}{link("Cameras","/control-room/")}{link("Saved video","/archive/")}
    {link("Account","/settings/account/")}
   </details>
-  {link("Help & support","/setup/","Setup")}
+  {link("Help & support","/setup/?help=1","Setup")}
  </nav>
 }
 
@@ -47,7 +47,7 @@ export function FactoryTasks({site,manager,path,search}){
      const a=e.target.closest?.("main a[href]");
      if(!a||a.hasAttribute("download"))return;
      const raw=a.getAttribute("href");
-     if(!/^\/(home|factory|people|analytics|incidents|notifications|reports|settings|setup|team|control-room|ai|archive|site-health|business-profile)\//.test(raw))return;
+     if(!/^\/(home|factory|people|analytics|incidents|notifications|reports|settings|setup|team|control-room|site-control|ai|archive|site-health|business-profile)\//.test(raw))return;
      const current=new URLSearchParams(location.search);
      if(current.has("site")&&current.get("site")!==id)return;
      a.setAttribute("href",factoryLink(raw,id,"",location.search));
@@ -71,7 +71,7 @@ export function FactoryTasks({site,manager,path,search}){
   "/settings/":manager&&[["Operating hours","/settings/#operating-calendar"],["Goals","/home/#goals"],["Camera plan","/analytics/cameras/"],["Team access","/team/"]],
   "/analytics/cameras/":[health,["View cameras","/control-room/"],manager&&["Monitoring rules","/analytics/studio/"]],
   "/analytics/studio/":manager&&[["Camera plan","/analytics/cameras/"],["Operating hours","/settings/#operating-calendar"]],
-  "/setup/":[health,["Missing results",ask("Which results are unavailable and what can I check first?")],["Get help",ask("Help me resolve an issue with this site. What do you need to know?")]]
+  "/setup/":!new URLSearchParams(search).has("help")&&[health,["Missing results",ask("Which results are unavailable and what can I check first?")],["Get help",ask("Help me resolve an issue with this site. What do you need to know?")]]
  };
  const links=pages[path];
  if(!links)return null;

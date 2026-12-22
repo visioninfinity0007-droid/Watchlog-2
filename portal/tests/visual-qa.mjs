@@ -1679,8 +1679,8 @@ await fs.rm(OUT, { recursive: true, force: true });
 await fs.mkdir(OUT, { recursive: true });
 
 const factoryFixture=scenarios.find(x=>x.name==="plant-links").overrides;
-const factoryDestinations=["factory/?area=production","factory/?area=warehouse","factory/?area=dispatch","factory/?area=vehicles","people/","people/?tab=people","analytics/","analytics/cameras/","analytics/studio/","analytics/schedules/","incidents/","reports/?view=yesterday","reports/?view=week&returnDate="+briefDate,"reports/?view=monthly&returnDate="+briefDate,"reports/delivery/","ai/","settings/","settings/account/","setup/","site-health/","archive/","team/","control-room/","business-profile/","notifications/"];
-scenarios.push({name:"plant-journeys",overrides:factoryFixture,routes:factoryDestinations.map((dest,i)=>({
+const factoryDestinations=["factory/?area=production","factory/?area=warehouse","factory/?area=dispatch","factory/?area=vehicles","people/","people/?tab=people","analytics/","analytics/cameras/","analytics/studio/","analytics/schedules/","incidents/","reports/?view=yesterday","reports/?view=week&returnDate="+briefDate,"reports/?view=monthly&returnDate="+briefDate,"reports/delivery/","ai/","settings/","settings/account/","setup/","site-health/","archive/","team/","control-room/","business-profile/","notifications/","setup/?help=1","site-control/","executive/?days=30","operations/","dashboard/"];
+scenarios.push({name:"plant-journeys",overrides:{...factoryFixture,wl_analytics_studio:{...factoryFixture.wl_analytics_studio,sites:[{id:SITE_2_ID,name:"Other site",site_type:"office_commercial",cameras:[]},...factoryFixture.wl_analytics_studio.sites]}},routes:factoryDestinations.map((dest,i)=>({
  slug:"journey-"+i,path:"/"+dest+(dest.includes("?")?"&":"?")+"site="+SITE_ID+(dest.includes("returnDate=")?"":"&date="+briefDate)+"&shift=Morning"
 }))});
 
@@ -1733,11 +1733,19 @@ try {
         const check=async()=>{
           const menu=page.locator('nav[aria-label="Factory navigation"]');
           await menu.waitFor({state:"attached",timeout:12000});
-          for(const a of await menu.locator("a").all()){
-            const url=new URL(await a.getAttribute("href"),BASE);
+          const links=await menu.locator("a").evaluateAll(list=>list.map(a=>a.href));
+          if(!links.length)throw Error("Empty navigation");
+          for(const href of links){
+            const url=new URL(href,BASE);
             if(url.searchParams.get("site")!==SITE_ID||(url.searchParams.get("date")||url.searchParams.get("returnDate"))!==briefDate||url.searchParams.get("shift")!=="Morning")throw Error("Scope lost "+url.pathname);
           }
           if(await menu.locator("a[href^='/factory/']").count()!==4)throw Error("Missing department links");
+          if(route.path.startsWith("/analytics/schedules/")){
+            const selected=page.getByRole("combobox",{name:"Site",exact:true});
+            if(await selected.inputValue({timeout:5000})!==SITE_ID)throw Error("Wrong site for schedules");
+          }
+          if(route.path.startsWith("/setup/?help="))await page.getByText("What needs attention?",{exact:true}).waitFor({timeout:6000});
+          if(route.path.startsWith("/executive/")&&new URL(page.url()).searchParams.get("view")!=="monthly")throw Error("Invalid report period");
           if(route.path.startsWith("/factory/"))await page.getByText("Daily results",{exact:true}).waitFor({timeout:5000});
           if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2))throw Error("Layout exceeds screen");
         };
@@ -2336,7 +2344,7 @@ try {
         await map.getByText("R2 · Channel 3",{exact:true}).waitFor({timeout:3000});
         if(await map.getByRole("link",{name:/Review rules/}).count())throw Error("Unselected camera rule action");
         await map.getByRole("button",{name:/^R2 channel 5 · Restricted channel/}).click();
-        await map.getByText("Image review is restricted.",{exact:false}).waitFor({timeout:3000});
+        await map.getByText("This view is restricted.",{exact:false}).waitFor({timeout:3000});
         if(await map.locator("a").count()||await map.getByText("Private label").count())throw Error("Restricted camera leak");
         await toggle.click();
         const list=page.locator("#plan-list");
@@ -2357,8 +2365,10 @@ try {
         await page.getByLabel("Equipment filter").selectOption("recent-unmonitored");
         await page.locator("summary").filter({hasText:"Recorder 1"}).click({timeout:5000});
         await page.getByText("Channel 7 · Channel view 1",{exact:true}).waitFor({timeout:5000});
-        await page.getByText("Inventory is over a day old.",{exact:false}).first().waitFor({timeout:5000});
+        await page.getByText("Camera list is over a day old.",{exact:false}).first().waitFor({timeout:5000});
         if(await page.getByText("Channel 7 · Channel view 0",{exact:true}).count())throw Error("Filtered recorder leak");
+        const board=await page.getByRole("region",{name:"Recorder inventory"}).innerText();
+        if(/saved image|capture gap|image review|check capture|retained image/i.test(board))throw Error("Internal details exposed in customer camera list");
         const target=new URL(await page.getByRole("link",{name:"Continue business profile"}).getAttribute("href"),BASE);
         if(target.searchParams.get("site")!==SITE_ID)throw Error("Inventory to profile lost site");
       }

@@ -1,4 +1,5 @@
 "use client";
+import {factoryLink} from "../factory-route.mjs";
 import RecorderBoard from "../recorder-board";
 import {recorderStatus} from "./recorder-status.mjs";
 import {useState} from "react";
@@ -82,6 +83,27 @@ export default function CustomerSetup(){
     {value:b.cameras.length?String(monitored):"None yet",label:"Cameras monitored",muted:!b.cameras.length}
   ]}/>:null;
 
+  const help=typeof window!=="undefined"&&new URLSearchParams(location.search).get("help")==="1";
+  if(help&&b.resolved&&b.siteId&&b.site?.id===b.siteId){
+    const link=url=>factoryLink(url,b.siteId,"",location.search);
+    const topics=[
+      ["Missing activity","Check coverage for the selected day before comparing results.","Review report","/reports/?view=yesterday"],
+      ["Camera unavailable","Check the connection and the last confirmed coverage.","System health","/site-health/"],
+      ["An incident needs review","Check the event time and available evidence before taking action.","Open incidents","/incidents/?queue=unresolved"],
+      b.canManage&&["Attendance differs","Compare staff records with the official register.","Staff register","/people/#staff-source"],
+      b.canManage&&["Working hours changed","Confirm shifts, breaks and closed days.","Operating calendar","/settings/#operating-calendar"],
+      ["Site setup","Review the site connection and next steps.","Open setup","/setup/"]
+    ].filter(Boolean);
+    return <OwnerPage active="Setup" email={b.email} siteId={b.siteId} title="Help & support" kicker={[b.site.name]}>
+      {b.error&&<Notice tone="bad">Site status unavailable. <button className="ow-btn quiet" onClick={()=>b.refresh()}>Retry</button></Notice>}
+      <h2>What needs attention?</h2>
+      <div className="support-options">{topics.map(([topic,detail,action,url])=>
+        <section key={topic}><h3>{topic}</h3><p>{detail}</p>
+          <a href={link(url)}>{action} →</a>
+          <a href={link("/ai/?prompt="+encodeURIComponent(topic+". What can I check at this site?"))}>Ask WatchLog</a>
+        </section>)}</div>
+    </OwnerPage>
+  }
   const confirmedEmpty=b.resolved&&!b.siteId&&!b.sites.length&&!b.error;
 
   return <OwnerPage active="Setup" email={b.email} siteId={b.siteId}
@@ -103,7 +125,7 @@ export default function CustomerSetup(){
           <a href={withSite("/setup/?step=cameras",b.siteId)}>Return to camera setup</a></section>}
         {preview&&<section className="ow-sec" aria-label="Saved camera inventory">
           <h2>Review cameras before setup</h2>
-          <p>{b.cameras.length} saved · {monitored} selected for monitoring · {b.cameras.length-monitored} not selected. A saved image alone does not confirm that a camera is monitored or recording now.</p>
+          <p>{b.cameras.length} saved · {monitored} selected for monitoring · {b.cameras.length-monitored} not selected. Selection alone does not confirm live coverage.</p>
           <p>{b.stage===1?"Confirm the profile and working hours before editing camera choices.":"Verify the connection before editing camera choices."} You can inspect the inventory below without changing settings.</p>
           <nav className="ow-next" aria-label="Camera review next steps">
             {b.stage===1&&<a href={withSite("/business-profile/",b.siteId)}>Continue business profile</a>}

@@ -46,6 +46,7 @@ export default function ActivityRules(){
   const requestRevision=useRef(0);
   function changeContext(site,camera){
     const params=new URLSearchParams(location.search);
+    if(site!==siteId){params.delete("date");params.delete("shift");params.delete("returnDate")}
     params.set("site",site);
     if(camera)params.set("camera",camera);else params.delete("camera");
     location.assign("/analytics/studio/?"+params.toString());
