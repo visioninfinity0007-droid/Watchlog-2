@@ -1410,7 +1410,19 @@ const scenarios = [
   wl_my_business_calendar:{schema:"business-calendar-v1",site_id:SITE_ID,local_date:"2026-10-01",timezone:"Asia/Karachi",can_edit:kind!=="approved",revision:kind==="approved"?2:0,effective_from:kind==="approved"?"2026-09-01":null,
     weekly:kind==="approved"?{1:[{start:480,end:720},{start:780,end:1020}],7:[{start:1320,end:1560}]}:{},exceptions:{}}},
   routes:[{slug:"shift-preview-"+kind,path:"/settings/?site="+SITE_ID,ready:kind==="approved"?"Approved from 2026-09-01":kind==="retry"?"Retry calendar":"Hours unconfirmed"}]})),
- {name:"plant-links",overrides:{wl_my_headcount:{date:"2026-10-01",hours:[{hour:11,visitors:37}]},wl_ai_context:{...context,business_context:null},wl_my_role:"admin",wl_analytics_studio:{can_manage:true,sites:[{id:SITE_ID,site_type:"manufacturing",cameras:[]}]}},routes:[{slug:"plant-links",path:"/home/?site="+SITE_ID,ready:"Factory overview"}]},
+ ...["plant-links","plant-empty","plant-viewer","plant-shift"].map(name=>{
+ const slots=Array.from({length:12},(_,i)=>({key:new Date(Date.parse("2026-09-30T01:00Z")+i*3600000).toISOString().replace(".000",""),date:briefDate,label:(i+6)+":00",shift:i<6?"Morning":"Afternoon"}));
+ const view={camera_id:"a",room:"Assembly",purpose:"assembly",hours:Object.fromEntries(slots.map((h,i)=>[h.key,{max:[2,4,7,10,12,9,null,15,16,14,9,3][i]}]))};
+ return {name,overrides:{
+ wl_my_saved_interval_views:{schema:"saved-interval-views-v1",site_id:SITE_ID,date:briefDate,status:"available",expected_intervals:48,saved_intervals:46,complete_intervals:44,views:[]},
+ wl_my_saved_report_period:{schema:"saved-report-period-v1",site_id:SITE_ID,end_date:briefDate,days_requested:7,saved_days:0,qualified_days:0,completed_scheduled_days:0,days:Array.from({length:7},(_,i)=>({date:"2026-09-"+(30-i),status:"missing",report_id:null,measurements:[]}))},
+ wl_ai_context:{...context,business_context:null},wl_my_role:name==="plant-viewer"?"viewer":"admin",
+ wl_recorder_board:{as_of:now,sites:[{...boardSample,customer:"Example Factory",site_id:SITE_ID,tenant_id:TENANT_ID,unassigned:0,open:2,recorders:planRows}]},
+ wl_my_staff_attendance_day:briefStaff,
+ wl_my_room_occupancy_v2:{schema:"room-occupancy-v2",site_id:name==="plant-empty"?SITE_2_ID:SITE_ID,date:briefDate,timezone:"Asia/Karachi",window:{schedule_configured:true},hour_slots:slots,rooms:[view]},
+ wl_analytics_studio:{can_manage:true,sites:[{id:SITE_ID,site_type:"manufacturing",operations_runtime_enabled:false,cameras:[]}]}},
+ routes:[{slug:name,path:"/home/?site="+SITE_ID+"&date="+briefDate+(name==="plant-shift"?"&shift=Morning":""),ready:name==="plant-viewer"?"Needs attention":"Management summary"}]}
+ }),
  ...["factory","ok","wrong","missing","retry","pending","denied","conflict"].map(kind=>({name:"brief-case-"+kind,overrides:{
    wl_my_role:kind==="denied"?"viewer":"admin",
    wl_analytics_studio:{can_manage:true,sites:[{id:SITE_ID,operations_runtime_enabled:false,cameras:planRows.flatMap(r=>r.cameras.map(c=>({id:c.id,rules:[]})))}]},
@@ -1716,7 +1728,7 @@ try {
         finally{release()}
       }
       try {
-        const ready=route.slug==="home"?page.locator("#management-attention h2").filter({hasText:route.ready}):page.getByText(route.ready, { exact: false }).first();
+        const ready=["home","plant-viewer"].includes(route.slug)?page.locator("#management-attention h2").filter({hasText:route.ready}):page.getByText(route.ready, { exact: false }).first();
         await ready.waitFor({ state: "visible", timeout: 15000 });
       } catch (error) {
         // Preserve the failure AND capture diagnostics for the remaining routes.
@@ -2166,12 +2178,32 @@ try {
           await area.getByText("Loading & dispatch",{exact:true}).waitFor({timeout:4000});
         }
       }
-      if(route.slug==="brief-case-factory"||route.slug==="plant-links"){
-        const isHome=route.slug==="plant-links";
-        if(isHome)await page.getByText("11:00 · 37 grouped sightings").waitFor({timeout:5000});
-        const target=page.getByRole("link",{name:isHome?"Factory overview":"Report for "+briefDate,exact:true}).first();
-        const u=new URL(await target.getAttribute("href"),BASE);
-        if(u.searchParams.get("site")!==SITE_ID||(isHome?u.searchParams.get("overview")!=="factory":u.searchParams.get("date")!==briefDate))throw Error("Wrong factory scope");
+      if(route.slug.startsWith("plant-")){
+        if(route.slug==="plant-viewer"){
+          if(await page.locator('[aria-label="Factory navigation"]').count())throw Error("Viewer leaked manager controls");
+        }else{
+          if(await page.locator(".ow-bottom:visible").count()!==(viewport.name==="mobile"?1:0)||await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error("Factory layout overflow");
+          if(viewport.name==="mobile"){
+            await page.getByRole("button",{name:"More",exact:true}).click({timeout:3000});
+            await page.getByRole("navigation",{name:"Factory navigation"}).getByText("Workforce",{exact:true}).waitFor({timeout:3000});
+            await page.getByRole("button",{name:"Close WatchLog navigation"}).click({timeout:3000});
+          }
+          await page.getByText("44 complete · 2 partial · 2 missing",{exact:true}).waitFor({timeout:4000});
+          if(route.slug==="plant-shift"){
+            await page.getByText(/11:00 · Completed · 9 people/).waitFor({timeout:4000});
+            if(await page.getByText("Daily register",{exact:true}).count()!==2)throw Error("Shift included full day");
+          }else if(route.slug==="plant-empty")await page.getByText("Operating hours unconfirmed",{exact:true}).waitFor({timeout:3000});
+          else{
+            await page.getByRole("button",{name:"Production",exact:true}).click({timeout:4000});
+            await page.getByText(/17:00 · Completed · 3 people/).waitFor({timeout:4000});
+            const u=new URL(await page.getByRole("link",{name:"Review day"}).getAttribute("href"),BASE);
+            if(u.searchParams.get("site")!==SITE_ID||u.searchParams.get("date")!==briefDate)throw Error("Lost factory scope");
+          }
+        }
+      }
+      if(route.slug==="brief-case-factory"){
+        const u=new URL(await page.getByRole("link",{name:"Report for "+briefDate,exact:true}).first().getAttribute("href"),BASE);
+        if(u.searchParams.get("site")!==SITE_ID||u.searchParams.get("date")!==briefDate)throw Error("Wrong factory scope");
       }
       if(route.slug==="brief-case-factory"){
         const proof=page.getByRole("region",{name:"Daily report evidence"});
@@ -2626,6 +2658,7 @@ try {
       const expected = [...(route.expect || []), ...(viewport.name === "desktop" ? route.expectDesktop || [] : [])];
       for (const needle of expected) if (!has(needle)) pageErrors.push(`missing expected text: ${needle}`);
       for (const needle of route.forbid || []) if (has(needle)) pageErrors.push(`forbidden text shown: ${needle}`);
+      if(route.slug.startsWith("plant-"))await page.evaluate(()=>window.scrollTo(0,0));
       const filename = `${route.slug}-${viewport.name}.png`;
       await page.screenshot({ path: path.join(OUT, filename), fullPage: true });
       manifest.push({

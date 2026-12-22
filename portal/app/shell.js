@@ -14,7 +14,7 @@ function siteState(s){
 }
 
 // Signal Ledger owner navigation: quiet ink foundation, site-aware, owner-first jobs, then More.
-export function Nav({active,email,right,discovery,currentSiteId=""}){
+export function Nav({factoryMenu,factoryShortcuts,active,email,right,discovery,currentSiteId=""}){
   const[platform,setPlatform]=useState(null);
   const[ownSites,setSites]=useState([]);
   const sites=discovery?.sites??ownSites;
@@ -96,7 +96,7 @@ export function Nav({active,email,right,discovery,currentSiteId=""}){
   return <>
     <div className="ow-topbar">
       <a href={withSite("/home/",siteId)} aria-label="WatchLog Home"><Mark size={20}/><b>WatchLog</b></a>
-      <span>{currentSite?.name||""}</span><a className="ow-mobile-attention" aria-label="Safety and security" href={withSite("/notifications/",siteId)}><PortalIcon name="Attention"/></a>
+      <span>{currentSite?.name||""}</span>{!factoryMenu&&<a className="ow-mobile-attention" aria-label="Safety and security" href={withSite("/notifications/",siteId)}><PortalIcon name="Attention"/></a>}
     </div>
     {mobileOpen&&<button type="button" className="ow-scrim" onClick={()=>setMobileOpen(false)} aria-label="Close navigation"/>}
     <aside id="site-navigation" className={"ow-nav"+(mobileOpen?" open":"")} aria-busy={!navReady||!!discovery?.pending} aria-label="WatchLog">
@@ -105,6 +105,7 @@ export function Nav({active,email,right,discovery,currentSiteId=""}){
         <button type="button" className="ow-nav-close" onClick={()=>setMobileOpen(false)} aria-label="Close WatchLog navigation">×</button>
       </div>
 
+      {factoryMenu||<>
       <div className="ow-nav-label">{sites.length>1?"Sites":"Site"}</div>
       <div className="ow-nav-sites">
         {!navReady||discovery?.pending?<div className="ow-nav-skel" aria-hidden="true"/>:(discovery?.failed??navError)?<button type="button" className="ow-btn quiet" onClick={()=>location.reload()}>Retry loading sites</button>:sites.length?sites.map(s=>{
@@ -130,6 +131,7 @@ export function Nav({active,email,right,discovery,currentSiteId=""}){
         <a href={withSite("/setup/",siteId)} aria-current={active==="Setup"?"page":undefined} className={"ow-nav-link"+(active==="Setup"?" active":"")}><PortalIcon name="Setup"/><span>Help &amp; Support</span></a>
       </nav>
 
+      </>}
       {active==="WatchLog AI"&&<>
         <div className="ow-nav-label">Recent conversations</div>
         <div className="ow-nav-recent">
@@ -152,10 +154,12 @@ export function Nav({active,email,right,discovery,currentSiteId=""}){
       </div>
     </aside>
     <nav className="ow-bottom" aria-label="WatchLog mobile navigation">
+      {factoryMenu?factoryShortcuts:<>
       <a href={withSite("/home/",siteId)} aria-current={active==="Home"?"page":undefined} className={active==="Home"?"active":""}><PortalIcon name="Home"/><span>Home</span></a>
       <a href={withSite("/analytics/",siteId)} aria-current={active==="Analytics"?"page":undefined} className={active==="Analytics"?"active":""}><PortalIcon name="Insights"/><span>Insights</span></a>
       <a href={withSite("/ai/",siteId)} aria-current={active==="WatchLog AI"?"page":undefined} className={active==="WatchLog AI"?"active":""}><PortalIcon name="Ask"/><span>Ask</span></a>
       <a href={withSite("/reports/?view=yesterday",siteId)} aria-current={active==="Reports"?"page":undefined} className={active==="Reports"?"active":""}><PortalIcon name="Reports"/><span>Reports</span></a>
+      </>}
       <button type="button" aria-controls="site-navigation" aria-expanded={mobileOpen} className={MORE_ACTIVE.has(active)||["Notifications"].includes(active)?"active":""} onClick={()=>setMobileOpen(true)}><PortalIcon name="More"/><span>More</span></button>
     </nav>
   </>;
