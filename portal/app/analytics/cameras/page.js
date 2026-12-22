@@ -123,7 +123,7 @@ function Camera({c,site,expanded=false}){
   </summary>
   <div className={s.details}>
    <p>{c.device} · {c.connected==null?"Connection unconfirmed":c.connected?"Recorder connected":"Check connection"}{c.staleSync?" · Inventory freshness unconfirmed":""}</p>
-   {c.restricted?<p>Image review is restricted. No measurement is suggested.</p>:<>
+   {c.restricted?<p>This view is restricted. No measurement is suggested.</p>:<>
     {c.labels.includes("attendance")&&<p><b>{c.clock?"Possible clock-in point":"Supporting view"}</b> · Confirm the terminal and queue are visible. Match its time to the register before reviewing discrepancies.</p>}
     <p>Saved area · {c.purpose&&c.purpose!=="custom"?String(c.purpose).replaceAll("_"," "):"Not specified"}</p>
     {c.mismatch&&<Notice tone="warn">This camera is marked as reception. Confirm the clock-in location before relying on this view.</Notice>}

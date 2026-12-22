@@ -134,7 +134,7 @@ def check():
 
     # Owner-first customer hierarchy: Home tells first, Attention prioritizes, Incident Review handles
     # grouped incident episodes and lifecycle actions, while Ask WatchLog remains a primary question layer.
-    assert 'location.replace("/home/")' in DASH
+    assert 'location.replace("/home/"+location.search+location.hash)' in DASH
     for token in ('["Home","/home/","Home"]','["Attention","/notifications/","Notifications"]','["Insights","/analytics/","Analytics"]','["Reports","/reports/?view=yesterday","Reports"]','["Ask WatchLog","/ai/","WatchLog AI"]'):
         assert token.replace(" ","") in NAV.replace(" ","").replace("\n","")
     assert '["Incidents","/incidents/","Incidents"]' not in NAV

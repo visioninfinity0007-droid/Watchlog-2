@@ -36,7 +36,7 @@ export function reportReadiness(snapshot,site,date){
   if(measured&&state!=="reviewed")return {state,measured:false,label,security,ineligible:state==="ineligible",
     title:"Limited business results for "+label,
     body:"Some measurements were saved. They describe only the observations shown below. Activity for the full day is unknown.",
-    availability:security?"Security events are available separately.":"Check the saved observations before comparing dates."};
+    availability:security?"Security events are available separately.":"Check coverage before comparing dates."};
   const none=state==="empty"&&m&&!measured&&r?.schema==="review-completeness-v1"&&r.status==="provisional"&&
     Number.isSafeInteger(r.expected_hours)&&r.expected_hours>0&&r.saved_hours===0&&r.qualified_hours===0&&
     Number.isSafeInteger(r.expected_quarter_hours)&&r.expected_quarter_hours>0&&r.complete_quarter_hours===0&&
