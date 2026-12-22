@@ -1,6 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {supabase,say} from "../../lib/supabase";
+import {factoryLink} from "../factory-route.mjs";
 import {requireTenant} from "../shell";
 import {clearRememberedSite,rememberSite,selectedSiteId} from "../site-context";
 
@@ -38,7 +39,8 @@ export default function useCustomerSettings(){
     if(next){
       const row=list.find(s=>String(s.id)===String(next));
       rememberSite(next,row?.name||"");
-      history.replaceState(null,"",`/settings/?site=${encodeURIComponent(next)}${location.hash==="#service-proposals"?"#service-proposals":""}`);
+      const anchor=["#service-proposals","#operating-calendar"].includes(location.hash)?location.hash:"";
+      history.replaceState(null,"",factoryLink("/settings/"+anchor,next,"",location.search));
     }else{
       clearRememberedSite();
       history.replaceState(null,"","/settings/");

@@ -75,7 +75,10 @@ export default function BusinessCalendar({siteId}){
  supabase().rpc("wl_my_business_calendar",{p_site_id:siteId}).then(r=>{if(live)setState({site:siteId,data:r.data,error:!!r.error||!validCalendar(r.data,siteId)})}).catch(()=>{if(live)setState({site:siteId,data:null,error:true})});
  return()=>{live=false};},[siteId,attempt]);
  if(!siteId)return null;
- return <Section title="Operating calendar" note="Working days, shifts, breaks and exceptions for this site.">
+ useEffect(()=>{
+  if(state.site===siteId&&location.hash==="#operating-calendar")document.getElementById("operating-calendar")?.scrollIntoView({block:"center"});
+ },[siteId,state.site]);
+ return <Section id="operating-calendar" title="Operating calendar" note="Working days, shifts, breaks and exceptions for this site.">
  {state.saved&&state.site===siteId&&<Notice tone="ok">Calendar saved. Existing reports are unchanged.</Notice>}
  {state.site!==siteId?<Loading label="Loading the operating calendar"/>:state.error?<Empty title="Operating calendar unavailable"><button type="button" className="ow-btn quiet" onClick={()=>retry(x=>x+1)}>Retry calendar</button></Empty>:<CalendarEditor key={siteId+":"+state.data.revision} siteId={siteId} data={state.data} onSaved={data=>setState({site:siteId,data,error:false,saved:true})}/>}
  </Section>;

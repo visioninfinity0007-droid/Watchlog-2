@@ -774,3 +774,21 @@ body:has(.ow){background:var(--ow-paper)}
 .ow .ow-register tr td:before{content:attr(data-label);font-weight:600}
 .ow .ow-register tr td:empty{display:none}
 }
+
+/* Scoped to a confirmed factory, including nested customer routes. */
+.ow:has(> .ow-nav[data-factory=yes]){--ow-nav:#151b2c;--ow-paper:#f6f7fd;--ink:#151b35;--accent:#5630b6;background:#f6f7fd}
+.ow:has(> .ow-nav[data-factory=yes]) .ow-main{background:#f6f7fd;line-height:1.48;overflow-wrap:anywhere}
+.ow:has(> .ow-nav[data-factory=yes]) .ow-work>.ow-sec{background:white;border:1px solid #dce0ef;border-radius:14px;padding:clamp(14px,1.4vw,24px);margin-bottom:16px;min-width:0}
+.ow:has(> .ow-nav[data-factory=yes]) .ow-head h1{font-size:clamp(22px,2vw,32px);letter-spacing:-.035em}
+.ow:has(> .ow-nav[data-factory=yes]) .ow-work{min-width:0}
+.ow:has(> .ow-nav[data-factory=yes]) .ow-main :is(a,button,summary):focus-visible{outline:3px solid #997de6;outline-offset:2px}
+.ow:has(> .ow-nav[data-factory=yes]) :target{scroll-margin-block:76px}
+@media(max-width:760px){
+ .ow:has(> .ow-nav[data-factory=yes]) .ow-main{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+ .ow:has(> .ow-nav[data-factory=yes]) .ow-head{flex-wrap:wrap;gap:10px}
+ .ow:has(> .ow-nav[data-factory=yes]) .ow-work :is(button,select){min-height:42px;max-width:100%}
+}
+#factory-tasks:empty{display:none}
+.factory-actions{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}
+.factory-actions a{display:flex;align-items:center;background:#fff;color:#423568;border:1px solid #d8d9e7;padding:8px 14px;border-radius:9px;font-weight:600;min-height:42px}
+.factory-actions a:hover,.factory-actions a:focus-visible{background:#f1eeff;border-color:#785cc1}

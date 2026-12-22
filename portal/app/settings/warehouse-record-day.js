@@ -17,7 +17,7 @@ export default function WarehouseRecordDay({siteId}){
  {error&&<Notice tone="bad">{error}</Notice>}
  {d&&d.status!=="stored_records_only"&&<Notice>{({not_applicable:"Requires a warehouse or dark-store profile.",calendar_unconfirmed:"Completed scheduled operating date not confirmed.",limit_exceeded:"Record limit exceeded; no partial count shown."})[d.status]}</Notice>}
  {d?.status==="stored_records_only"&&<><p>Operating window (UTC): {new Date(d.window_start).toISOString()} to {new Date(d.window_end).toISOString()}.</p>
- {!d.sources.length&&<p>No source configured. Ask your administrator to verify the site and record provider before interpreting activity.</p>}
+ {!d.sources.length&&<p>No source configured. Ask your administrator to verify the site and records contact before interpreting activity.</p>}
  {d.sources.map((r,i)=><div key={r.id} className="ow-rows" style={{marginBottom:16}}><h3>Business record source {i+1} — {r.enabled?"Enabled":"Not enabled"}</h3>
  {r.state==="no_records"?<p>No stored records for this window. Check the source connection and date before interpreting activity.</p>:<><p>Latest stored record revisions in this window: {r.record_count}.</p>{Object.entries(kinds).map(([k,label])=><p key={k}>{label}: {r.kinds[k]}</p>)}</>}
  </div>)}</>}

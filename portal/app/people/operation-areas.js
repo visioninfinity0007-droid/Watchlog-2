@@ -3,7 +3,7 @@ import {useState} from "react";
 import {operationAreas} from "./operation-areas.mjs";
 import s from "./daily-brief.module.css";
 
-const images={recent:"Within 24h",older:"Over 24h old",unknown:"No confirmed image"};
+const images={recent:"Within 24h",older:"Over 24h old",unknown:"Coverage unknown"};
 export default function OperationAreas({board,site,timezone,retry}){
  const [issuesOnly,filter]=useState(false);
  const areas=operationAreas(board);
@@ -12,7 +12,7 @@ export default function OperationAreas({board,site,timezone,retry}){
  try{
    if(timezone&&Number.isFinite(board?.asOf))stamp=new Intl.DateTimeFormat("en-GB",{timeZone:timezone,day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(board.asOf);
  }catch{}
- const shown=areas?.filter(a=>!issuesOnly||a.status!=="Recent images");
+ const shown=areas?.filter(a=>!issuesOnly||a.status!=="Recent coverage");
  return <section id="operations" aria-label="Operations coverage">
   <div className={s.bar}><h2>Operations</h2><a href={link("/analytics/cameras/")}>Camera plan</a></div>
   {!areas?<p role="status">Camera status unavailable. <button type="button" className="ow-btn quiet small" onClick={retry}>Retry cameras</button></p>:<>
@@ -21,7 +21,7 @@ export default function OperationAreas({board,site,timezone,retry}){
      <span>{stamp?"Camera check · "+stamp+" site time":"Check time unavailable"}</span>
      <button type="button" className="ow-btn quiet small" aria-pressed={issuesOnly} onClick={()=>filter(x=>!x)}>{issuesOnly?"Show all areas":"Needs checks"}</button>
    </div>
-   {!shown.length&&<p role="status">All listed areas have recent images. Activity remains unverified.</p>}
+   {!shown.length&&<p role="status">Recent coverage across all listed areas. Activity remains unconfirmed.</p>}
    {shown.map(a=><details key={a.key} className={s.area}>
     <summary>
      <strong>{a.label}</strong>
@@ -36,7 +36,7 @@ export default function OperationAreas({board,site,timezone,retry}){
     <div className={s.areaMore}>
      {a.views.map(c=><div key={c.id}>
        <b>{c.name}</b><span>{c.device} · Ch {c.channel}</span>
-       <span>{images[c.imageState]||images.unknown}{c.connected===false?" · Disconnected":c.connected==null?" · Connection unknown":c.stale?" · Check sync":""}</span>
+       <span>{images[c.imageState]||images.unknown}{c.connected===false?" · Disconnected":c.connected==null?" · Connection unknown":c.stale?" · Check connection":""}</span>
      </div>)}
      {a.selected>0&&<p>{a.rules===null?"Rule status unavailable":a.rules+" with enabled rules"} · Recent means within 24h.</p>}
      <p>Verify activity against the {a.source.toLowerCase()}.</p>

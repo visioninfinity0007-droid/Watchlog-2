@@ -279,7 +279,7 @@ export default function Analytics(){
     if(id===siteId||!sites.some(s=>s.id===id))return;setBusy(true);setSiteId(id);
     const row=sites.find(x=>String(x.id)===String(id));
     rememberSite(id,row?.name||"");
-    const q=new URLSearchParams({site:id,days:String(days)});history.replaceState(null,"","/analytics/?"+q);
+    const q=new URLSearchParams(location.search);if(q.get("site")!==id){q.delete("date");q.delete("shift")}q.set("site",id);q.set("days",String(days));history.replaceState(null,"","/analytics/?"+q);
   }
 
   const site=useMemo(()=>sites.find(x=>String(x.id)===String(siteId))||null,[sites,siteId]);

@@ -30,16 +30,17 @@ export default function CustomerAI(){
     if(!c.booting&&c.messages.length){endRef.current?.scrollIntoView({behavior:c.busy?"smooth":"auto",block:"end"})}
   },[c.booting,c.messages.length,c.busy]);
 
+  const [factoryId,identify]=useState(null);
   const ctx=c.ctx||{},cams=(ctx.cameras||[]).filter(isCountedCamera),faults=ctx.faults||[],connected=Boolean(ctx.connectivity?.agent_online),seen=Boolean(ctx.connectivity?.last_seen),healthy=cameraSummary(ctx).working,recorder=[ctx.recorder?.vendor,ctx.recorder?.model].filter(Boolean).join(" ")||"Not identified",steps=ctx.onboarding?.steps||[];
   const setupOpen=steps.filter(s=>!s.done);
 
   return <div className="ow">
-    <Nav active="WatchLog AI" email={c.email} currentSiteId={c.siteId}/>
+    <Nav onFactory={identify} active="WatchLog AI" email={c.email} currentSiteId={c.siteId}/>
     <div className={`${styles.workspace} ${railCollapsed?styles.workspaceCollapsed:""}`}>
       <main id="main" className={styles.main} aria-busy={c.booting}>
         {c.booting?<HeaderLoader/>:<CustomerHeader site={c.site} ctx={c.ctx} styles={styles}/>}
         <section className={styles.chat} role="log" aria-live="polite" aria-relevant="additions text" aria-label="WatchLog conversation">
-          {c.booting?<ChatLoader/>:c.messages.length?<div className={styles.thread}>{c.messages.map((m,i)=><CustomerMessage key={m.id||i} message={m} siteId={c.siteId} timezone={c.site?.timezone} styles={styles}/>)}{c.busy&&<div className={`${styles.message} ${styles.assistant}`} role="status" aria-label="WatchLog is preparing a response"><div className={styles.avatar}><Mark size={14}/></div><div className={styles.thinking}><span>Preparing an answer</span><i aria-hidden="true"/></div></div>}<div ref={endRef}/></div>:<CustomerWelcome site={c.site} ctx={c.ctx} send={c.send} styles={styles}/>}
+          {c.booting?<ChatLoader/>:c.messages.length?<div className={styles.thread}>{c.messages.map((m,i)=><CustomerMessage key={m.id||i} message={m} siteId={c.siteId} timezone={c.site?.timezone} styles={styles}/>)}{c.busy&&<div className={`${styles.message} ${styles.assistant}`} role="status" aria-label="WatchLog is preparing a response"><div className={styles.avatar}><Mark size={14}/></div><div className={styles.thinking}><span>Preparing an answer</span><i aria-hidden="true"/></div></div>}<div ref={endRef}/></div>:<CustomerWelcome factory={!!c.siteId&&factoryId===c.siteId} site={c.site} ctx={c.ctx} send={c.send} styles={styles}/>}
         </section>
         {c.error&&<div className={styles.error} role="alert">{c.error}</div>}
         {c.booting?<ComposerLoader/>:<CustomerComposer chat={c} styles={styles}/>}

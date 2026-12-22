@@ -141,7 +141,7 @@ function Camera({c,site,expanded=false}){
  </details>
 }
 
-const imageText={recent:"Seen in 24h",older:"Over 24h old",unknown:"No confirmed image",restricted:"Review restricted"};
+const imageText={recent:"Seen in 24h",older:"Over 24h old",unknown:"Coverage unknown",restricted:"Review restricted"};
 function ChannelMap({plan,site}){
  const [active,pick]=useState(null);
  return <details className={s.map} onToggle={e=>{if(!e.currentTarget.open)pick(null)}}>
@@ -153,7 +153,7 @@ function ChannelMap({plan,site}){
     return <section key={g.id} aria-label={"Recorder "+g.number+" channels"}>
      <div className={s.caption}>
       <strong>R{g.number} · {g.name||"Recorder"}</strong>
-      <span>{g.connection===null?"Connection unknown":g.connection?"Connected":"Disconnected"}{g.stale?" · Check sync":""}</span>
+      <span>{g.connection===null?"Connection unknown":g.connection?"Connected":"Disconnected"}{g.stale?" · Check connection":""}</span>
      </div>
      {g.channels.length?<small>{g.selected} of {g.channels.length} selected · {g.eligible?g.recent+" of "+g.eligible+" eligible views recent":"No eligible views"}</small>:<small>No channels mapped</small>}
      <div className={s.tiles}>{g.channels.map(c=>

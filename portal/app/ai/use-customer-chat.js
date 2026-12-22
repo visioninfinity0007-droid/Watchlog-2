@@ -1,4 +1,5 @@
 "use client";
+import {factoryLink} from "../factory-route.mjs";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {supabase,say} from "../../lib/supabase";
 import {rememberSite,selectedSiteId} from "../site-context";
@@ -95,7 +96,7 @@ export default function useCustomerChat(){
     const id=r.data.conversation_id||conversationId;
     if(id&&!conversationId){
       setConversationId(id);
-      history.replaceState(null,"",`/ai/?site=${encodeURIComponent(siteId)}&conversation=${encodeURIComponent(id)}`);
+      history.replaceState(null,"",factoryLink(`/ai/?conversation=${encodeURIComponent(id)}`,siteId,"",location.search));
     }
     setMessages(m=>[...m,{role:"assistant",content:r.data.answer,payload:r.data||{},id:`reply-${Date.now()}`}]);
     loadContext(siteId);

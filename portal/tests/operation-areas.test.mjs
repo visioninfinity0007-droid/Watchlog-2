@@ -14,12 +14,12 @@ test("selected evidence excludes unselected and restricted inputs",()=>{
   {...cam,id:"unselected",monitored:false},{...cam,id:"private",restricted:true}]);
  assert.deepEqual([area.total,area.selected,area.recent,area.old,area.unknown,area.rules],[4,3,1,1,1,null]);
  assert.deepEqual(area.views.map(c=>c.id),["c","b","d"]);
- assert.equal(area.status,"Image unconfirmed");
+ assert.equal(area.status,"Coverage unknown");
 });
 test("recent images do not mask disconnection, stale sync or old evidence",()=>{
- assert.equal(stock([cam]).status,"Recent images");
+ assert.equal(stock([cam]).status,"Recent coverage");
  assert.equal(stock([{...cam,connected:false}]).status,"Check connection");
  assert.equal(stock([{...cam,connected:null}]).status,"Check recorder");
  assert.equal(stock([{...cam,staleSync:true}]).status,"Check recorder");
- assert.equal(stock([{...cam,imageState:"older"}]).status,"Older images");
+ assert.equal(stock([{...cam,imageState:"older"}]).status,"Coverage out of date");
 });
