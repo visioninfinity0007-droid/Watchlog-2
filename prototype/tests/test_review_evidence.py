@@ -6,10 +6,13 @@ from pathlib import Path
 
 SRC = (Path(__file__).resolve().parents[1] / "review_connector" / "server.py").read_text(encoding="utf-8")
 
-def load(name, call):
+def load(name, call, **context):
     node = next(n for n in ast.parse(SRC).body if isinstance(n, ast.AsyncFunctionDef) and n.name == name)
     node.decorator_list = []
     ns = {"_call": call, "base64": base64, "Image": lambda **kw: kw}
+    from types import SimpleNamespace
+    ns["os"] = SimpleNamespace(getenv=lambda key: None)
+    ns.update(context)
     exec(compile(ast.Module(body=[node], type_ignores=[]), "review_test", "exec"), ns)
     return ns[name]
 
@@ -76,13 +79,17 @@ def test_hour_sampling_separates_same_channel_and_name_on_two_recorders():
             return [n] * len(counts)
     async def call(sql, *args):
         if "wl_review_hour(" in sql:
-            return {"stills": [{"event_id": 1, "camera_id": "a", "camera": "Camera 01", "channel": "1", "captured_at": "2026-11-28T06:00:00Z", "capture_source": "periodic"}, {"event_id": 2, "camera_id": "b", "camera": "Camera 01", "channel": "1", "captured_at": "2026-11-28T06:01:00Z", "capture_source": "periodic"}]}
+            return {"hour_start":args[1], "hour_end":"2026-11-28T07:00:00Z", "stills": [{"event_id": 1, "camera_id": "a", "camera": "Camera 01", "channel": "1", "captured_at": "2026-11-28T06:00:00Z", "capture_source": "periodic"}, {"event_id": 2, "camera_id": "b", "camera": "Camera 01", "channel": "1", "captured_at": "2026-11-28T06:01:00Z", "capture_source": "periodic"}]}
         if "wl_review_event_context(" in sql:
             return {"recent_moments": [], "notes": []}
         return []
     node = next(n for n in ast.parse(SRC).body if isinstance(n, ast.AsyncFunctionDef) and n.name == "get_hour")
     node.decorator_list = []
-    ns = {"_call": call, "defaultdict": defaultdict, "review_budget": Budget}
+    async def intervals(site, start, end):
+        assert (site, start, end) == ("site", "2026-11-28T06:00:00Z", "2026-11-28T07:00:00Z")
+        return []
+    ns = {"_call": call, "defaultdict": defaultdict, "review_budget": Budget,
+          "_review_views": lambda site: None, "get_intervals": intervals}
     exec(compile(ast.Module(body=[node], type_ignores=[]), "hour_test", "exec"), ns)
     result = asyncio.run(ns["get_hour"]("site", "2026-11-28T06:00:00Z", 1))
     assert {c["camera_id"] for c in result["cameras"]} == {"a", "b"}
@@ -189,3 +196,20 @@ def test_pipeline_diagnostic_calls_only_read_only_scoped_rpc():
     result=asyncio.run(load("get_pipeline_diagnostic",call)("site","2026-12-07"))
     assert calls==[("select public.wl_review_pipeline_diagnostic(%s::uuid,%s::date)",("site","2026-12-07"))]
     assert result["saved_report"]["status"]=="missing"
+
+
+def test_selected_stills_reject_unlisted_expired_and_future_views():
+    from datetime import datetime, timezone, timedelta
+    from types import SimpleNamespace
+    now = datetime.now(timezone.utc)
+    async def call(sql, *args):
+        if "wl_review_hour(" in sql:
+            return {"site_id":"factory","stills":[{"event_id":i,"camera_id":"other" if i==2 else "selected"} for i in range(1,5)]}
+        eid = args[0]
+        at = now - timedelta(hours={1:1,2:1,3:49,4:-1}[eid])
+        return {"site_id":"factory","event_id":eid,"captured_at":at.isoformat(),"image_b64":"/9j/2Q=="}
+    get = load("get_stills", call, os=SimpleNamespace(getenv=lambda key:"configured"),
+               _review_views=lambda site: {"selected"} if site=="factory" else set())
+    results = asyncio.run(get([1,2,3,4]))
+    assert len(results)==5 and "status: available" in results[0]
+    assert results[2:] == [f"event_id {i} | status: unavailable" for i in (2,3,4)]
