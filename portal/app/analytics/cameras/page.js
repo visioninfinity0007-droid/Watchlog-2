@@ -5,7 +5,7 @@ import {supabase} from "../../../lib/supabase";
 import {OwnerPage,Section,Lead,Notice,Loading,Empty,SiteSelect} from "../../owner/ui";
 import {siteChoices} from "../../owner/site-response.mjs";
 import {selectedSiteId} from "../../site-context";
-import {buildPlan,ruleName,uses} from "./plan.mjs";
+import {buildPlan,ruleName,uses,recorderMap} from "./plan.mjs";
 import s from "./plan.module.css";
 
 function link(path,site,extra={}){return path+"?"+new URLSearchParams({site,...extra})}
@@ -71,16 +71,18 @@ function Inventory({site,plan,task,refresh}){
    <a href={link("/people/",site)+"#staff-source"}>Staff attendance</a><a href={link("/people/",site,{brief:"1"})}>Daily People brief</a><a href={link("/reports/",site,{view:"yesterday"})}>Daily report</a>
   </nav>
   <Lead tone="unknown" title={rows.length?selected+" of "+rows.length+" mapped cameras selected":"No mapped cameras yet"}
-    body={rows.length?"Choose a task to see possible views. Suggestions come from saved names and areas. Confirm each view on site before using it.":"Check the installation and recorder connections."}
+    body={rows.length?"Choose a task. Confirm suggested views on site.":"Check the installation and recorder connections."}
     action={<button className="ow-btn quiet small" onClick={refresh}>Refresh plan</button>}/>
   {unassigned>0&&<Notice tone="warn">{unassigned} cameras have no active recorder link. <a href={link("/site-health/",site)}>Review connections</a></Notice>}
   {rows.length>0&&<>
    <div className={s.metrics}>
-    <div><strong>{plan.site.recorders.length}</strong>Recorders</div><div><strong>{current}</strong>Channels with an image in 24h</div>
-    <div><strong>{allKnown?enabled:"Unknown"}</strong>Channels with enabled rules</div><div><strong>{rows.filter(c=>c.labels.includes("review")).length}</strong>Need a location</div>
+    <div><strong>{plan.site.recorders.length}</strong>Recorders</div><div><strong>{current}</strong>Recent views · 24h</div>
+    <div><strong>{allKnown?enabled:"Unknown"}</strong>With enabled rules</div><div><strong>{rows.filter(c=>c.labels.includes("review")).length}</strong>Need a location</div>
    </div>
+   {plan.runtime===false&&<Notice>Business analytics are off. <a href={link("/analytics/studio/",site)}>Check settings</a></Notice>}
    {!allKnown&&<Notice>Some camera rules could not be confirmed. Refresh the plan before relying on rule totals.</Notice>}
-   <Section title="What do you want to check?" note="A gate can support more than one review. Task counts can overlap.">
+   <ChannelMap plan={plan} site={site} key={site}/>
+   <Section title="What do you want to check?" note="One view can support several tasks.">
     <div className={s.tasks}>{["all",...Object.keys(uses)].map(k=><button key={k} type="button" aria-pressed={use===k} onClick={()=>{select(k);go(0)}}>
       <span>{k==="all"?"All cameras":uses[k][0]}</span><strong>{k==="all"?rows.length:rows.filter(c=>c.labels.includes(k)).length}</strong>
     </button>)}</div>
@@ -110,14 +112,14 @@ function Inventory({site,plan,task,refresh}){
  </div>
 }
 
-function Camera({c,site}){
+function Camera({c,site,expanded=false}){
  const label="R"+c.number+" · Channel "+c.channel;
  const selected=c.monitored?"Selected":"Not selected";
- return <details className={s.camera}>
+ return <details className={s.camera} open={expanded||undefined}>
   <summary>
    <span><small>{label}</small><strong>{c.name}</strong></span>
    <span>{c.labels.map(k=>uses[k][0]).join(" · ")}</span>
-   <span>{selected}<small>{c.restricted?"Review restricted":c.recent?"Image within 24h":"No recent image confirmed"}</small></span>
+   <span>{selected}<small>{imageText[c.imageState]}</small></span>
   </summary>
   <div className={s.details}>
    <p>{c.device} · {c.connected==null?"Connection unconfirmed":c.connected?"Recorder connected":"Check connection"}{c.staleSync?" · Inventory freshness unconfirmed":""}</p>
@@ -127,7 +129,7 @@ function Camera({c,site}){
     {c.mismatch&&<Notice tone="warn">This camera is marked as reception. Confirm the clock-in location before relying on this view.</Notice>}
     {c.labels.map(k=><p key={k}>{uses[k][1]}</p>)}
     <p><b>Saved rules</b> · {!c.rules?"Unavailable":!c.rules.length?"None configured":c.rules.map(r=>ruleName(r)+(r.enabled?" (enabled)":" (paused)")).join(", ")}</p>
-    {!c.activity&&<p>Active measurements are unconfirmed. A saved image alone does not establish coverage.</p>}
+    {!c.activity&&<p>Measurements unconfirmed.</p>}
     <nav className="ow-next" aria-label={"Actions for "+label}>
       {c.canEdit&&<a href={link("/analytics/studio/",site,{camera:c.id})}>Review rules for {label}</a>}
       <a href={link("/setup/",site,{step:"cameras",camera:c.id})}>Review camera and area</a>
@@ -136,5 +138,30 @@ function Camera({c,site}){
     </nav>
    </>}
   </div>
+ </details>
+}
+
+const imageText={recent:"Seen in 24h",older:"Over 24h old",unknown:"No confirmed image",restricted:"Review restricted"};
+function ChannelMap({plan,site}){
+ const [active,pick]=useState(null);
+ return <details className={s.map} onToggle={e=>{if(!e.currentTarget.open)pick(null)}}>
+  <summary>Camera map · {plan.rows.length} channels</summary>
+  <div className={s.legend}>{Object.entries(imageText).map(([key,label])=>
+    <span key={key} data-image={key}>{label}</span>)}</div>
+  {recorderMap(plan).map(g=>{
+    const chosen=g.channels.find(c=>c.id===active);
+    return <section key={g.id} aria-label={"Recorder "+g.number+" channels"}>
+     <div className={s.caption}>
+      <strong>R{g.number} · {g.name||"Recorder"}</strong>
+      <span>{g.connection===null?"Connection unknown":g.connection?"Connected":"Disconnected"}{g.stale?" · Check sync":""}</span>
+     </div>
+     {g.channels.length?<small>{g.selected} of {g.channels.length} selected · {g.eligible?g.recent+" of "+g.eligible+" eligible views recent":"No eligible views"}</small>:<small>No channels mapped</small>}
+     <div className={s.tiles}>{g.channels.map(c=>
+      <button type="button" key={c.id} data-image={c.imageState} aria-pressed={active===c.id}
+       aria-label={"R"+g.number+" channel "+c.channel+" · "+c.name+" · "+imageText[c.imageState]+" · "+(c.monitored?"Selected":"Not selected")}
+       title={c.name} onClick={()=>pick(chosen===c?null:c.id)}>{c.channel}</button>)}</div>
+     {chosen&&<Camera key={chosen.id} site={site} c={chosen} expanded/>}
+    </section>
+  })}
  </details>
 }
