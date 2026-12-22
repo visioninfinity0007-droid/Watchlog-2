@@ -1,5 +1,5 @@
 "use client";
-import {HomeActivity} from "../people/factory-charts";
+import FactoryHome from "./factory-home";
 import {alertDestination,alertList,sameSite,siteChoices,scopedRows} from "../owner/site-response.mjs";
 import {reportNotice} from "../owner/report-notice.mjs";
 
@@ -172,7 +172,7 @@ export default function CustomerHome(){
         const r=await sb.rpc("wl_analytics_studio");
         if(!live||r.error||r.data?.can_manage!==true||!siteChoices(r.data.sites))return;
         const selected=r.data.sites.find(s=>s.id===siteId);
-        if(selected&&sameSite(selected,siteId))setFactoryAccess({id:siteId,type:selected.site_type});
+        if(selected&&sameSite(selected,siteId))setFactoryAccess({id:siteId,type:selected.site_type,studio:r.data});
       }catch{}
     })();
     return()=>{live=false};
@@ -411,6 +411,10 @@ export default function CustomerHome(){
   const restaurantView=restaurantComposer;
 
 
+  if(site&&factoryAccess?.id===siteId&&factoryAccess.type==="manufacturing"&&!restaurantView&&
+    (!ctx?.business_context?.site_type||profile.key==="factory"))
+    return <FactoryHome key={siteId} studio={factoryAccess.studio} alerts={!busy&&attentionKnown?attention:null}
+      {...{site,sites,email,choose,brief,busy,partial,error,reportState}}/>;
   return <OwnerPage active="Home" discovery={{sites,pending:busy&&!siteId,failed:!!error&&!siteId&&!sites.length}} email={email} siteId={siteId}
     kicker={["Home",site?.timezone?"Site time "+site.timezone.replace(/^.*\//,"").replace(/_/g," "):null]}
     title={site?.name||(busy?"Loading your sites…":error?"Sites unavailable":"Your sites")}
@@ -420,14 +424,6 @@ export default function CustomerHome(){
     {partial&&<Notice>Some parts of this overview could not be refreshed. Available information is shown.</Notice>}
     {(partial||error)&&<button className="ow-btn quiet" onClick={()=>location.reload()}>Retry overview</button>}
     {busy?<Loading label="Loading WatchLog overview"/>:!siteId?error?null:<Section title="Set up your first site"><a className="ow-btn" href="/setup/">Start setup</a></Section>:<>
-      {factoryAccess?.id===siteId&&(profile.key==="factory"||(!ctx?.business_context?.site_type&&factoryAccess.type==="manufacturing"))&&<nav className="ow-next" aria-label="Factory management">
-        <a className="ow-btn" href={withSite("/people/?overview=factory",siteId)}>Factory overview</a>
-        <a href={withSite("/people/?brief=1",siteId)}>Workforce</a>
-        <a href={withSite("/people/?overview=factory",siteId)+"#operations"}>Operations</a>
-        <a href={withSite("/incidents/",siteId)}>Security</a>
-        <a href={withSite("/reports/",siteId)}>Reports</a>
-        <a href={withSite("/settings/",siteId)}>Settings</a>
-      </nav>}
       <Lead tone={leadTone} title={title} body={body} action={cta} meta={coverageStatus}/>
       <Section first id="management-attention" title="Needs attention" count={attention.length||null} action={<a href={withSite("/notifications/",siteId)}>View all</a>}>
         {!attentionKnown&&<p role="status">The alert list could not be fully verified. Check Safety &amp; Security before acting.</p>}
@@ -439,7 +435,6 @@ export default function CustomerHome(){
         :<Empty title={!attentionKnown?"Attention information is unavailable":currentCoverage===null||currentCoverage<100?"No reviewed items currently listed":"No items awaiting review"}>An empty list is not confirmation of site safety or complete monitoring. Anything WatchLog cannot verify stays marked as not verified.</Empty>}
       </Section>
 
-      {factoryAccess?.id===siteId&&factoryAccess.type==="manufacturing"&&<HomeActivity key={siteId} site={siteId} timezone={tz}/>}
       {siteId&&<ManagementGoals key={siteId} siteId={siteId}/>}
       <Section title="What changed" note="Only confirmed business observations support comparisons." action={<a href={reportHref}>{needsSetup?"Finish site setup":readiness?"Open saved report":"Check report status"}</a>}>
         {reportState==="older"&&<p role="status">The latest completed day has no saved report yet. Showing an earlier date.</p>}
