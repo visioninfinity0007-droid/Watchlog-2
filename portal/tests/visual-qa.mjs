@@ -1679,9 +1679,9 @@ await fs.rm(OUT, { recursive: true, force: true });
 await fs.mkdir(OUT, { recursive: true });
 
 const factoryFixture=scenarios.find(x=>x.name==="plant-links").overrides;
-const factoryDestinations=["factory/?area=production","factory/?area=warehouse","factory/?area=dispatch","factory/?area=vehicles","people/","people/?tab=people","analytics/","analytics/cameras/","analytics/studio/","analytics/schedules/","incidents/","reports/?view=yesterday","reports/delivery/","ai/","settings/","settings/account/","setup/","site-health/","archive/","team/","control-room/","business-profile/","notifications/"];
+const factoryDestinations=["factory/?area=production","factory/?area=warehouse","factory/?area=dispatch","factory/?area=vehicles","people/","people/?tab=people","analytics/","analytics/cameras/","analytics/studio/","analytics/schedules/","incidents/","reports/?view=yesterday","reports/?view=week&returnDate="+briefDate,"reports/?view=monthly&returnDate="+briefDate,"reports/delivery/","ai/","settings/","settings/account/","setup/","site-health/","archive/","team/","control-room/","business-profile/","notifications/"];
 scenarios.push({name:"plant-journeys",overrides:factoryFixture,routes:factoryDestinations.map((dest,i)=>({
- slug:"journey-"+i,path:"/"+dest+(dest.includes("?")?"&":"?")+"site="+SITE_ID+"&date="+briefDate+"&shift=Morning"
+ slug:"journey-"+i,path:"/"+dest+(dest.includes("?")?"&":"?")+"site="+SITE_ID+(dest.includes("returnDate=")?"":"&date="+briefDate)+"&shift=Morning"
 }))});
 
 const browser = await chromium.launch({ headless: true });
@@ -1735,7 +1735,7 @@ try {
           await menu.waitFor({state:"attached",timeout:12000});
           for(const a of await menu.locator("a").all()){
             const url=new URL(await a.getAttribute("href"),BASE);
-            if(url.searchParams.get("site")!==SITE_ID||url.searchParams.get("date")!==briefDate||url.searchParams.get("shift")!=="Morning")throw Error("Scope lost "+url.pathname);
+            if(url.searchParams.get("site")!==SITE_ID||(url.searchParams.get("date")||url.searchParams.get("returnDate"))!==briefDate||url.searchParams.get("shift")!=="Morning")throw Error("Scope lost "+url.pathname);
           }
           if(await menu.locator("a[href^='/factory/']").count()!==4)throw Error("Missing department links");
           if(route.path.startsWith("/factory/"))await page.getByText("Daily results",{exact:true}).waitFor({timeout:5000});

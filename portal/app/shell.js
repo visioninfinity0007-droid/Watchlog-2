@@ -16,7 +16,7 @@ function siteState(s){
 }
 
 // Signal Ledger owner navigation: quiet ink foundation, site-aware, owner-first jobs, then More.
-export function Nav({factory,active,email,right,discovery,currentSiteId=""}){
+export function Nav({onFactory,factory,active,email,right,discovery,currentSiteId=""}){
   const[platform,setPlatform]=useState(null);
   const[ownSites,setSites]=useState([]);
   const sites=discovery?.sites??ownSites;
@@ -111,6 +111,7 @@ export function Nav({factory,active,email,right,discovery,currentSiteId=""}){
   const args=match&&currentSite?{site:currentSite,company:factory?.company,
     manager:!!factory||match.manager&&["owner","admin"].includes(role),path:location.pathname,
     search:factory?.date?"?"+new URLSearchParams({site:siteId,date:factory.date,shift:factory.shift||""}):location.search}:null;
+  useEffect(()=>{onFactory?.(args?.site.id||null)},[args?.site.id,onFactory]);
   const factoryMenu=args?<FactoryNavigation {...args}/>:waiting?<div className="ow-nav-skel" aria-label="Loading navigation"/>:
     unavailable?<button className="ow-btn" onClick={()=>{resolve(null);retry(n=>n+1)}}>Reload navigation</button>:null;
   const factoryShortcuts=args?<FactoryNavigation {...args} compact/>:null;

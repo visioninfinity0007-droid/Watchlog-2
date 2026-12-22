@@ -125,7 +125,12 @@ export default function useReport(){
     try{
       const params=new URLSearchParams(location.search);
       params.set("view",next);
-      params.delete("date");
+      const day=params.get("date")||params.get("returnDate");
+      params.delete("date");params.delete("returnDate");
+      if(day&&!invalidCalendarLink(new URLSearchParams({date:day}))){
+        if(next==="yesterday"){params.set("date",day);setRequestedReportDate(day)}
+        else params.set("returnDate",day);
+      }
       history.replaceState(null,"",location.pathname+"?"+params.toString()+(location.hash||""));
     }catch{}
   }

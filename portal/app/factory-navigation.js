@@ -50,7 +50,7 @@ export function FactoryTasks({site,manager,path,search}){
      if(!/^\/(home|factory|people|analytics|incidents|notifications|reports|settings|setup|team|control-room|ai|archive|site-health|business-profile)\//.test(raw))return;
      const current=new URLSearchParams(location.search);
      if(current.has("site")&&current.get("site")!==id)return;
-     a.href=factoryLink(raw,id,"",location.search);
+     a.setAttribute("href",factoryLink(raw,id,"",location.search));
    };
    const events=["click","auxclick","contextmenu"];
    events.forEach(k=>document.addEventListener(k,scope,true));

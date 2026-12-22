@@ -1,6 +1,6 @@
 const paths={
  production:["Production","production_zone","assembly"],
- warehouse:["Warehouse & packing","warehouse","finished_goods","packing","receiving"],
+ warehouse:["Warehouse & packing","warehouse","storage","raw_materials","finished_goods","packing","receiving"],
  dispatch:["Loading & dispatch","loading","loading_dock","dispatch"],
  vehicles:["Vehicles & parking","parking","vehicle_gate"]
 };
@@ -21,9 +21,14 @@ export function factoryLink(destination,id,from,search){
    const v=src.getAll(key);
    if(v.length===1&&ok(v[0])&&!q.has(key))q.set(key,v[0]);
   };
-  add("date",d=>/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().startsWith(d));
+  const reportPeriod=target.pathname==="/reports/"&&q.has("view")&&q.get("view")!=="yesterday";
+  const dateKey=src.has("date")?"date":"returnDate";
+  const dates=src.getAll(dateKey),d=dates[0];
+  const validDate=d=>/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().startsWith(d);
+  if(dates.length===1&&validDate(d)&&!q.has("date")&&!q.has("returnDate"))
+   q.set(reportPeriod?"returnDate":"date",d);
   add("shift",s=>s.length>0&&s.length<=60&&!/[<>\u0000-\u001f]/.test(s));
-  if(from===target.pathname){
+  if(from===target.pathname&&!q.has("queue")){
    for(const k of ["filter","days","category","severity","status","period","area","use"])add(k,v=>/^[a-z0-9_-]{1,40}$/i.test(v));
   }
  }
