@@ -133,11 +133,11 @@ try{
   fixtures.wl_my_room_occupancy_v2=p=>({schema:"room-occupancy-v2",site_id:site,date,timezone:"Asia/Karachi",window:{state:"scheduled",schedule_configured:true},hour_slots:hours,rooms:[],metrics:[],availability:{schema:"room-review-availability-v1",expected_hours:3,saved_hours:0,qualified_room_hours:0,eligible_cameras:5,generic_role_cameras:5,configured_metrics:[{key:"people_entered",label:"Entry movements"}]}});
   fixtures.wl_my_saved_interval_views=p=>{check(p.p_site===site&&p.p_date===date,"exact scoped interval read");return {schema:"saved-interval-views-v1",site_id:mode==="foreign"?"foreign":site,date,status:mode==="governed"?"governed_source_required":"available",expected_intervals:12,saved_intervals:mode==="missing"?0:2,complete_intervals:0,views:mode==="missing"||mode==="governed"?[]:[{camera_id:"77777777-7777-4777-8777-777777777777",label:"Fixture office area",peak:6,sample_average:3.5,sample_count:4,represented_intervals:2}]};};
   const url="/home/?site="+site;
-  await nav(url,"No qualified camera observations were saved");await capture("interval-missing");
-  mode="saved";await nav(url+"&qa=saved","Peak seen at once: 6");check(await until("4 qualified observations across 2 quarter-hours"),"actual sample denominator");check(await until("2 of 12 completed operating quarter-hours"),"partial coverage");check(await until("Entry movements: Not confirmed"),"directional metric remains unknown");await capture("interval-saved");
-  mode="foreign";await nav(url+"&qa=foreign","Saved interval observations could not be verified");check(!await ev('document.body.innerText.includes("Peak seen at once: 6")'),"foreign suppressed");await capture("interval-foreign");
-  mode="governed";await nav(url+"&qa=governed","Requires an approved governed reporting source");await capture("interval-governed");
-  mode="saved";await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});await nav(url+"&qa=mobile","4 qualified observations across 2 quarter-hours");await capture("interval-mobile");
+  await nav(url,"No confirmed counts for this period.");await capture("interval-missing");
+  mode="saved";await nav(url+"&qa=saved","Peak seen at once: 6");check(await until("Observed in 2 periods of 15 minutes."),"actual period denominator");check(await until("average in observed views: 3.5"),"sample average");check(await until("2 of 12 periods have a record. 0 were fully reviewed."),"partial coverage");check(await until("Entry movements: Not confirmed"),"directional metric remains unknown");await capture("interval-saved");
+  mode="foreign";await nav(url+"&qa=foreign","Activity could not be confirmed. Refresh to try again.");check(!await ev('document.body.innerText.includes("Peak seen at once: 6")'),"foreign suppressed");await capture("interval-foreign");
+  mode="governed";await nav(url+"&qa=governed","Open the approved daily report for this date.");await capture("interval-governed");
+  mode="saved";await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});await nav(url+"&qa=mobile","Observed in 2 periods of 15 minutes.");await capture("interval-mobile");
   check(runtimeErrors.length===0,"no runtime exceptions");check(unexpectedRequests.length===0,"all RPCs configured: "+JSON.stringify(unexpectedRequests));check(shots.every(s=>s.width<=s.viewport+1),"no horizontal overflow");
   await writeFile(join(dir,"audit.json"),JSON.stringify({shots,runtimeErrors,unexpectedRequests},null,2));console.log("INTERVAL VIEW ACCEPTANCE",shots.length,dir);
  }else if(process.env.WL_REPORT_PRIORITY_ONLY==="1"){
@@ -151,15 +151,15 @@ try{
   fixtures.wl_my_saved_interval_views=p=>({schema:"saved-interval-views-v1",site_id:site,date:p.p_date,status:"available",expected_intervals:12,saved_intervals:0,complete_intervals:0,views:[]});
   fixtures.wl_my_room_occupancy_v2=p=>({schema:"room-occupancy-v2",site_id:site,date:date,timezone:"Asia/Karachi",window:{state:"scheduled",schedule_configured:true},hour_slots:hours,rooms:[],metrics:[],availability:{schema:"room-review-availability-v1",expected_hours:3,saved_hours:0,qualified_room_hours:0,eligible_cameras:5,generic_role_cameras:5,configured_metrics:[{key:"people_entered",label:"People entered the office"},{key:"people_left",label:"People left the office"}]}});
   await nav("/home/?site="+site,"0 of 11 operating hours");
-  check(await until("0 of 44 operating quarter-hours"),"saved quarter gap");
-  check(await until("No saved hourly observations"),"room reason");
+  check(await until("0 of 44 15-minute periods have complete reviews."),"saved quarter gap");
+  check(await until("No confirmed activity for the 3 completed operating hours"),"room reason");
   check(await until("People entered the office: Not confirmed"),"configured metric not measured");
   check(await ev('(()=>{const a=document.querySelector("#management-attention"),b=document.querySelector(\'section[aria-label="What changed"]\');return !!(a&&b&&(a.compareDocumentPosition(b)&4))})()'),"urgent precedes saved brief");
   await capture("home-missing-interpretation");
   const url="/reports/?view=yesterday&date="+date+"&site="+site;
   await nav(url,"0 of 11 operating hours");
   check(await until("100% of scheduled operating time verified"),"monitoring not interpretation");
-  check(await until("0 of 44 operating quarter-hours"),"report precise completeness");
+  check(await until("0 of 44 15-minute periods have complete reviews."),"report precise completeness");
   check(!await ev('document.body.innerText.includes("Unqualified count")'),"unqualified metric hidden");
   await capture("report-missing-interpretation");
   reviewed=true;
@@ -167,15 +167,15 @@ try{
   check(await until("4 people in one view on 2026-11-25; 2 people in one view on 2026-11-24"),"comparable saved pair");
   await capture("home-reviewed-comparison");
   reviewed=false;strict=true;
-  await nav("/home/?site="+site+"&qa=strict","Business measurements use saved hourly results only");
-  check(await until("Configured measures not confirmed: Entry movements; Exit movements"),"Home configured gap");
-  check(await until("4 of 44 operating quarter-hours are represented"),"Home frozen quarter lineage");await capture("home-strict-hour-receipts");
-  await nav(url+"&qa=strict","Business measurements use saved hourly results only");
-  check(await until("1 independently saved hours were excluded"),"report mixed-source exclusion");await capture("report-strict-hour-receipts");
+  await nav("/home/?site="+site+"&qa=strict","Results reflect the report date. Later changes are excluded.");
+  check(await until("Still unconfirmed · Entry movements; Exit movements"),"Home configured gap");
+  check(await until("4 of 44 15-minute periods are covered by this report."),"Home frozen quarter lineage");await capture("home-strict-hour-receipts");
+  await nav(url+"&qa=strict","Results reflect the report date. Later changes are excluded.");
+  check(await until("Hours excluded (1) to keep comparisons consistent."),"report mixed-source exclusion");await capture("report-strict-hour-receipts");
   strict=false;
   await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await nav("/home/?site="+site+"&qa=mobile","0 of 11 operating hours");await capture("home-mobile");
-  await nav(url+"&qa=mobile","0 of 44 operating quarter-hours");await capture("report-mobile");
+  await nav(url+"&qa=mobile","0 of 44 15-minute periods have complete reviews.");await capture("report-mobile");
   check(runtimeErrors.length===0,"no runtime exceptions");check(unexpectedRequests.length===0,"all RPCs configured: "+JSON.stringify(unexpectedRequests));check(shots.every(s=>s.width<=s.viewport+1),"no horizontal overflow");
   await writeFile(join(dir,"audit.json"),JSON.stringify({shots,runtimeErrors,unexpectedRequests},null,2));console.log("REPORT PRIORITY ACCEPTANCE",shots.length,dir);
  }else if(process.env.WL_GOAL_REPORT_ONLY==="1"){
