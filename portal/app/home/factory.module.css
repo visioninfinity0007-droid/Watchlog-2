@@ -58,7 +58,7 @@
 .list a{display:grid;gap:4px;padding:9px 0;border-top:1px solid #edf0f6}
 .list progress{height:7px;width:100%;accent-color:var(--accent)}
 @media(max-width:1280px){.cards{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:760px){.shell .page{padding-top:58px;padding-bottom:28px}.controls span{margin-left:0}.controls button{margin-left:auto}}
+@media(max-width:760px){.shell .page{padding-top:58px;padding-bottom:calc(90px + env(safe-area-inset-bottom))}.controls span{margin-left:0}.controls button{margin-left:auto}}
 @media(max-width:700px){
 .cards,.controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .controls :is(select,input){width:100%;height:44px;padding:4px;font-size:13px}

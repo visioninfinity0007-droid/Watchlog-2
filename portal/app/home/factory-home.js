@@ -140,7 +140,9 @@ export default function FactoryHome({site,sites,studio,email,choose,alerts,brief
  const missing=slots.filter(h=>h.phase==="Completed"&&h.peak==null).length;
  const issue=partial||error||data&&(!plan||!staff||!visits||!room||!period||!history);
  return <div className={"ow "+s.shell}>
- <Nav active="Home" email={email} currentSiteId={id} discovery={{sites}} factoryMenu={menu}/>
+ <Nav active="Home" email={email} currentSiteId={id} discovery={{sites}} factoryMenu={menu} factoryShortcuts={
+ [["Overview","Home",link("/home/")],["Workforce","Team",people],["Security","Shield",link("/incidents/")],["Reports","Reports",reports]].map(([label,icon,url],i)=>
+ <a key={label} href={url} className={i===0?"active":""} aria-current={i===0?"page":undefined}><SymbolIcon name={icon}/><span>{label}</span></a>)}/>
  <main className={"ow-main "+s.page} id="main">
  <header className={s.top}><SymbolIcon name="Factory"/><div><h1>{company}</h1>Factory overview · {site.name}</div>
  <a href={link("/notifications/")} aria-label="Notifications"><Icon name="Notifications" size={24}/>{!!alerts?.length&&<b>{alerts.length}</b>}</a>

@@ -2182,9 +2182,9 @@ try {
         if(route.slug==="plant-viewer"){
           if(await page.locator('[aria-label="Factory navigation"]').count())throw Error("Viewer leaked manager controls");
         }else{
-          if(await page.locator(".ow-bottom:visible").count()||await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error("Factory layout overflow");
+          if(await page.locator(".ow-bottom:visible").count()!==(viewport.name==="mobile"?1:0)||await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error("Factory layout overflow");
           if(viewport.name==="mobile"){
-            await page.getByRole("button",{name:/^Menu/}).click({timeout:3000});
+            await page.getByRole("button",{name:"More",exact:true}).click({timeout:3000});
             await page.getByRole("navigation",{name:"Factory navigation"}).getByText("Workforce",{exact:true}).waitFor({timeout:3000});
             await page.getByRole("button",{name:"Close WatchLog navigation"}).click({timeout:3000});
           }
