@@ -664,6 +664,22 @@ async function installFixture(page, overrides = {}, discovery) {
       }
       let data = Object.prototype.hasOwnProperty.call(fixture, name) ? fixture[name] : null;
       if(discovery&&req.method()==="POST"){
+        if(discovery.mode.startsWith("staff-link-")){
+          if(["wl_approve_staff_attendance_source","wl_record_staff_attendance_day"].includes(name))throw Error("Unexpected attendance write");
+          if(name==="wl_my_staff_attendance_day"){
+            const args=req.postDataJSON();
+            if(args.p_site!==SITE_ID||args.p_date!==briefDate)throw Error("Attendance scope lost");
+          }
+        }
+        if(discovery.mode.startsWith("shift-preview-")){
+          if(name==="wl_save_business_calendar")throw Error("Calendar preview attempted a write");
+          if(name==="wl_my_business_calendar"){
+            if(req.postDataJSON().p_site_id!==SITE_ID)throw Error("Unscoped calendar");
+            if(discovery.mode==="shift-preview-retry"&&!discovery.wrongCalendar){
+              discovery.wrongCalendar=true;data={...data,site_id:SITE_2_ID};
+            }
+          }
+        }
         if(discovery.mode.startsWith("goal-check-")){
           const kind=discovery.mode.slice(11);
           if(name==="wl_my_goal_ticket"||name==="wl_set_goal_automation"){
@@ -683,7 +699,17 @@ async function installFixture(page, overrides = {}, discovery) {
             data={site_id:kind==="scope"&&!discovery.wrongGoalSeen?(discovery.wrongGoalSeen=true,SITE_2_ID):SITE_ID,tickets:kind==="duplicate"?[t,t]:[t]};
           }
         }
+        if(discovery.mode==="brief-case-factory"&&name==="wl_my_report_snapshot"){
+          const arg=req.postDataJSON();
+          if(arg.p_site_id!==SITE_ID||arg.p_date!==briefDate)throw Error("Wrong saved day request");
+          const step=discovery.proofStep=(discovery.proofStep||0)+1;
+          data=step===3?null:{site_id:step===2?SITE_2_ID:SITE_ID,report_date:briefDate,payload:{meta:{site_id:SITE_ID,date:briefDate},
+            business_measurements:{site_id:SITE_ID,date:briefDate,schema:"business-measurements-v1",measurements:[],window:{source:step===1?"unconfigured":"calendar"}},
+            review_completeness:{schema:"review-completeness-v1",status:step===1?"not_eligible":"provisional",
+              expected_hours:8,saved_hours:3,qualified_hours:2,expected_quarter_hours:32,complete_quarter_hours:10}}};
+        }
         if(discovery.mode==="brief-case-factory"){
+          if(name==="wl_my_headcount")data={date:briefDate,hours:[{hour:0,visitors:0},{hour:12,visitors:42},{hour:13,visitors:21}]};
           const p=req.postDataJSON();
           if(name==="wl_my_site_recorder_coverage"){
             if(p.p_site_id!==SITE_ID||p.p_from!=="2026-09-29T19:00:00.000Z"||p.p_to!=="2026-09-30T19:00:00.000Z")throw Error("Wrong coverage boundary");
@@ -693,7 +719,7 @@ async function installFixture(page, overrides = {}, discovery) {
             discovery.coverageSeen=true;
           }
           if(name==="wl_my_visit_day"&&p.p_date)data={...data,date:p.p_date,active_date:p.p_date};
-          if(name==="wl_my_staff_attendance_day"&&p.p_date)data={...data,date:p.p_date,attendance:{...data.attendance,date:p.p_date,site_id:p.p_date==="2026-09-29"?SITE_2_ID:SITE_ID}};
+          if(name==="wl_my_staff_attendance_day"&&p.p_date)data={...data,date:p.p_date,attendance:{...data.attendance,...(p.p_date==="2026-09-28"?{confirmed_present:10,confirmed_absent:2,unresolved:0,status:"reconciled"}:{}),date:p.p_date,site_id:p.p_date==="2026-09-29"?SITE_2_ID:SITE_ID}};
         }
         if(discovery.mode==="brief-case-retry"&&name==="wl_my_staff_attendance_day"&&!discovery.briefAttempt){discovery.briefAttempt=true;data=null}
         if(discovery.mode==="plan-check-retry"&&name==="wl_recorder_board"&&!discovery.tried){discovery.tried=true;data=null}
@@ -1356,10 +1382,38 @@ const planRows=Array.from({length:5},(_,i)=>({id:"box"+i,name:"Unit "+(i+1),prim
 const briefDate="2026-09-30";
 const briefStaff={site_id:SITE_ID,date:briefDate,source_revision:2,source_enabled:true,can_approve:false,can_record:true,source_kind:"attendance_system",valid_from:"2026-09-01",
  attendance:{schema:"staff-attendance-report-v1",site_id:SITE_ID,date:briefDate,source_revision:2,revision:1,source_kind:"attendance_system",scheduled:12,confirmed_present:9,confirmed_absent:2,unresolved:1,status:"incomplete"}};
+const gateRecords=Array.from({length:25},(_,i)=>({id:"gate-"+(100+i),category:["visitor","temporary_worker","contractor","recruitment","other"][i%5],
+  arrived_at:"2026-09-30T06:00:00Z",departed_at:i%2?null:"2026-09-30T06:20:00Z"}));
 const scenarios = [
- {name:"plant-links",overrides:{wl_ai_context:{...context,business_context:null},wl_my_role:"admin",wl_analytics_studio:{can_manage:true,sites:[{id:SITE_ID,site_type:"manufacturing",cameras:[]}]}},routes:[{slug:"plant-links",path:"/home/?site="+SITE_ID,ready:"Factory overview"}]},
+ ...["mapped","conflict","empty"].map(kind=>({name:"factory-security-"+kind,overrides:{
+    wl_my_role:"admin",wl_recorder_board:{as_of:now,sites:[{...boardSample,site_id:SITE_ID,tenant_id:TENANT_ID,unassigned:0,open:kind==="mapped"?5:0,
+      recorders:planRows.map((r,i)=>i?r:{...r,cameras:r.cameras.map((c,j)=>j===0?{...c,id:queueCamera,open:kind==="empty"?0:3}:j===4?{...c,open:kind==="mapped"?1:0}:c)})}]}},
+    routes:[{slug:"factory-security-"+kind,path:"/people/?overview=factory&site="+SITE_ID+"&date="+briefDate,ready:"Security and reliability now"}]})),
+ ...["mixed","unavailable"].map(kind=>({name:"area-check-"+kind,overrides:{
+  wl_my_role:"admin",wl_recorder_board:kind==="unavailable"?null:{as_of:now,sites:[{...boardSample,site_id:SITE_ID,tenant_id:TENANT_ID,unassigned:0,
+  recorders:planRows.map((r,i)=>({...r,connected:i!==1,cameras:r.cameras.map((c,j)=>j===0?{...c,name:"Stock room",monitored:i<2,capture:i===1?null:now}:j===1?{...c,name:"FG Loading"}:c)}))}]},
+  wl_analytics_studio:{can_manage:true,sites:[{id:SITE_ID,operations_runtime_enabled:false,cameras:[]}]}},
+  routes:[{slug:"area-check-"+kind,path:"/people/?overview=factory&site="+SITE_ID+"&date="+briefDate+"#operations",ready:kind==="mixed"?"Warehouse & packing":"Retry cameras"}]})),
+ ...["busy","closed","overview"].map(kind=>({name:"visit-map-"+kind,overrides:{
+   wl_my_role:"admin",wl_my_visit_day:{...rpcData.wl_my_visit_day,records:gateRecords,recorded_visits:25,open_visits:12,can_register:false,
+    can_close:kind==="busy",status:kind==="closed"?"closed":"awaiting_close",completeness:kind==="closed"?"incomplete":null,closed_at:kind==="closed"?now:null}},
+    routes:[{slug:"visit-map-"+kind,path:"/people/?site="+SITE_ID+"&date="+briefDate+(kind==="overview"?"&overview=factory":"&category=contractor#recorded-visits"),
+    ready:kind==="overview"?"Security and reliability now":"Showing 1–5 of 5"}]})),
+ ...["admin","owner","missing","wrong"].map(kind=>({name:"staff-link-"+kind,overrides:{
+   wl_my_role:kind==="owner"?"owner":"admin",
+   wl_my_staff_attendance_day:kind==="missing"?{...briefStaff,source_enabled:false,source_revision:0,can_record:false,source_kind:null,valid_from:null,attendance:{site_id:SITE_ID,date:briefDate,schema:"staff-attendance-report-v1",status:"not_confirmed"}}:
+    {...briefStaff,can_approve:kind==="owner",site_id:kind==="wrong"?SITE_2_ID:SITE_ID}
+ },routes:[{slug:"staff-link-"+kind,path:"/people/?site="+SITE_ID+"&date="+briefDate+"#staff-source",
+    ready:kind==="wrong"?"Attendance source could not be verified":kind==="missing"?"Ask the account owner to approve": "12 scheduled"}]})),
+ ...["empty","approved","retry"].map(kind=>({name:"shift-preview-"+kind,overrides:{
+  wl_my_role:kind==="approved"?"viewer":"admin",
+  wl_my_business_calendar:{schema:"business-calendar-v1",site_id:SITE_ID,local_date:"2026-10-01",timezone:"Asia/Karachi",can_edit:kind!=="approved",revision:kind==="approved"?2:0,effective_from:kind==="approved"?"2026-09-01":null,
+    weekly:kind==="approved"?{1:[{start:480,end:720},{start:780,end:1020}],7:[{start:1320,end:1560}]}:{},exceptions:{}}},
+  routes:[{slug:"shift-preview-"+kind,path:"/settings/?site="+SITE_ID,ready:kind==="approved"?"Approved from 2026-09-01":kind==="retry"?"Retry calendar":"Hours unconfirmed"}]})),
+ {name:"plant-links",overrides:{wl_my_headcount:{date:"2026-10-01",hours:[{hour:11,visitors:37}]},wl_ai_context:{...context,business_context:null},wl_my_role:"admin",wl_analytics_studio:{can_manage:true,sites:[{id:SITE_ID,site_type:"manufacturing",cameras:[]}]}},routes:[{slug:"plant-links",path:"/home/?site="+SITE_ID,ready:"Factory overview"}]},
  ...["factory","ok","wrong","missing","retry","pending","denied","conflict"].map(kind=>({name:"brief-case-"+kind,overrides:{
    wl_my_role:kind==="denied"?"viewer":"admin",
+   wl_analytics_studio:{can_manage:true,sites:[{id:SITE_ID,operations_runtime_enabled:false,cameras:planRows.flatMap(r=>r.cameras.map(c=>({id:c.id,rules:[]})))}]},
    wl_my_visit_day:kind==="pending"?{...rpcData.wl_my_visit_day,recorded_visits:1,open_visits:1,records:[{id:"r1",category:"contractor",arrived_at:now,departed_at:null}]}:rpcData.wl_my_visit_day,
    wl_my_staff_attendance_day:kind==="missing"?{...briefStaff,source_enabled:false,can_record:false,attendance:{...briefStaff.attendance,status:"not_confirmed"}}:
      {...briefStaff,attendance:{...briefStaff.attendance,site_id:kind==="wrong"?SITE_2_ID:SITE_ID,scheduled:kind==="conflict"?13:12}},
@@ -1750,6 +1804,28 @@ try {
         await page.getByText("No matching tickets in the returned queue.").first().waitFor({timeout:6000});
         if(discovery.ticketSite!==SITE_ID)throw Error("Wrong site on recovery");
       }
+      if(route.slug==="visit-map-overview"){
+        const jump=page.getByRole("link",{name:/^Contractor, 5 recorded, 2 missing/});
+        const target=new URL(await jump.getAttribute("href",{timeout:5000}),BASE);
+        if(target.searchParams.get("site")!==SITE_ID||target.searchParams.get("date")!==briefDate||target.searchParams.get("category")!=="contractor"||target.hash!=="#recorded-visits")throw Error("Gate category scope");
+      }
+      if(["visit-map-busy","visit-map-closed"].includes(route.slug)){
+        const block=page.locator("#recorded-visits"),rows=block.locator("li");
+        const click=name=>block.getByRole("button",{name,exact:true}).click({timeout:4000});
+        if(await rows.count()!==5)throw Error("Unfiltered visit list");
+        if(route.slug==="visit-map-closed"&&await block.getByRole("button",{name:"Record departure"}).count())throw Error("Closed visit action");
+        await click("Show missing departures");
+        if(await rows.count()!==2)throw Error("Missing departures mismatch");
+        const search=block.getByRole("searchbox");
+        await search.fill("GATE-117");
+        if(await rows.count()!==1)throw Error("Reference mismatch");
+        await search.fill("gate-102");
+        await block.getByText("No matching visits.",{exact:false}).waitFor({timeout:4000});
+        if(route.slug==="visit-map-busy"&&!await page.getByRole("button",{name:"Close reviewed register"}).isDisabled())throw Error("Filter bypassed day close");
+        await click("Clear filters");await click("Next");await click("Next");
+        if(await rows.count()!==5||await block.evaluate(el=>el.scrollWidth>el.clientWidth+1))throw Error("Last visit page layout");
+        await click("Previous");
+      }
       if(["visit-cycle","visit-recover"].includes(route.slug)){
         const click=name=>page.getByRole("button",{name,exact:true}).click({timeout:5000});
         await click("Record arrival");
@@ -1854,6 +1930,29 @@ try {
       if(route.slug==="review-pending"){
         await page.getByRole("button",{name:"Approve",exact:true}).first().click({timeout:5000});
         await page.getByText("The updated state could not be confirmed.",{exact:false}).first().waitFor({timeout:6000});
+      }
+      if(route.slug.startsWith("shift-preview-")){
+        const week=page.getByRole("group",{name:"Weekly shift preview"});
+        if(route.slug==="shift-preview-retry"){
+          if(await week.count())throw Error("Foreign calendar visible");
+          await page.getByRole("button",{name:"Retry calendar"}).click();
+        }
+        await week.waitFor({timeout:5000});
+        if(await week.evaluate(el=>el.scrollWidth>el.clientWidth+1))throw Error("Shift preview overflow");
+        if(route.slug==="shift-preview-approved"){
+          await week.getByText("22:00–02:00 +1",{exact:true}).waitFor({timeout:3000});
+          if(await page.getByRole("button",{name:"Approve operating calendar"}).count())throw Error("Viewer approval");
+        }else{
+          if(await week.locator("summary").filter({hasText:"Not set"}).count()!==7)throw Error("Unconfirmed week labelled closed");
+          const monday=week.locator("details").first();
+          await monday.locator("summary").click();
+          const add=monday.getByRole("button",{name:"Add operating interval"});
+          await add.click();await add.click();
+          await monday.getByText("Check the times",{exact:true}).waitFor({timeout:3000});
+          if(await page.getByRole("button",{name:"Approve operating calendar"}).isEnabled())throw Error("Overlapping shifts allowed");
+          await monday.getByRole("button",{name:"Remove interval"}).last().click();
+          await monday.getByText("09:00–17:00",{exact:true}).waitFor({timeout:3000});
+        }
       }
       if(route.slug==="pilot-switch"){
         await page.getByText("Prepare association pilot",{exact:true}).click();
@@ -2031,17 +2130,78 @@ try {
           await page.getByText("Recipient resumed.",{exact:true}).waitFor({timeout:5000});
         }
       }
+      if(route.slug.startsWith("factory-security-")){
+        const block=page.getByRole("region",{name:"Factory security",exact:true});
+        const queue=block.getByRole("link",{name:/Unresolved · all dates/});
+        const total=route.slug.endsWith("mapped")?"5":route.slug.endsWith("empty")?"0":"Unknown";
+        await queue.getByText(total,{exact:true}).waitFor({timeout:4000});
+        const u=new URL(await queue.getAttribute("href"),BASE);
+        if(u.searchParams.get("site")!==SITE_ID||u.searchParams.get("queue")!=="unresolved"||u.searchParams.has("camera"))throw Error("All-site queue scope");
+        const h=new URL(await block.getByRole("link",{name:/Incident history/}).getAttribute("href"),BASE);
+        if(h.searchParams.get("site")!==SITE_ID||h.searchParams.get("reportDay")!==briefDate||h.searchParams.has("queue"))throw Error("Security date scope");
+        if(total==="5"){
+          await block.locator("summary").click();
+          const link=block.locator('a[href*="camera="]');
+          if(await link.count()!==1||await link.getAttribute("href")!==queueUrl)throw Error("Camera queue mismatch");
+          if(await block.getByText(/Private label|Restricted channel/).count())throw Error("Restricted camera shown");
+          await block.getByText("2 outside the listed views.").waitFor({timeout:4000});
+        }else if(await block.locator("details").count())throw Error("Unsupported camera breakdown");
+        if(await block.evaluate(el=>el.scrollWidth>el.clientWidth+1))throw Error("Security summary overflow");
+      }
+      if(route.slug.startsWith("area-check-")){
+        const area=page.getByRole("region",{name:"Operations coverage"});
+        if(route.slug==="area-check-unavailable"){
+          if(await area.locator("details").count())throw Error("False totals for missing inventory");
+        }else{
+          const stock=area.locator("details").filter({hasText:"Warehouse & packing"});
+          await stock.locator("summary").click({timeout:4000});
+          await stock.getByText("2 / 5 selected · 1 recent",{exact:true}).waitFor({timeout:4000});
+          await stock.getByText("No confirmed image · Disconnected",{exact:true}).waitFor({timeout:4000});
+          const href=new URL(await stock.getByRole("link",{name:/Review warehouse/}).getAttribute("href"),BASE);
+          if(href.searchParams.get("site")!==SITE_ID||href.searchParams.get("use")!=="stock")throw Error("Area link scope");
+          if(await area.evaluate(el=>el.scrollWidth>el.clientWidth+1))throw Error("Area overflow");
+          await area.getByRole("button",{name:"Needs checks"}).click();
+          if(await area.getByText("Loading & dispatch",{exact:true}).count())throw Error("Healthy area in checks");
+          await area.getByRole("button",{name:"Show all areas"}).click();
+          await area.getByText("Loading & dispatch",{exact:true}).waitFor({timeout:4000});
+        }
+      }
       if(route.slug==="brief-case-factory"||route.slug==="plant-links"){
         const isHome=route.slug==="plant-links";
+        if(isHome)await page.getByText("11:00 · 37 grouped sightings").waitFor({timeout:5000});
         const target=page.getByRole("link",{name:isHome?"Factory overview":"Report for "+briefDate,exact:true}).first();
         const u=new URL(await target.getAttribute("href"),BASE);
         if(u.searchParams.get("site")!==SITE_ID||(isHome?u.searchParams.get("overview")!=="factory":u.searchParams.get("date")!==briefDate))throw Error("Wrong factory scope");
       }
       if(route.slug==="brief-case-factory"){
+        const proof=page.getByRole("region",{name:"Daily report evidence"});
+        await proof.getByText("Saved report · business results unavailable",{exact:true}).waitFor({timeout:6000});
+        if(await proof.locator("progress").count())throw Error("Unconfigured report showed coverage");
+        await proof.getByRole("button",{name:"Check again"}).click();
+        await proof.getByRole("button",{name:"Retry report"}).click({timeout:5000});
+        await proof.getByText("No report saved for this day").waitFor({timeout:4000});
+        await proof.getByRole("button",{name:"Check again"}).click();
+        await proof.getByText("10 / 32",{exact:true}).waitFor({timeout:4000});
+        if(await proof.locator("progress").count()!==2||await proof.evaluate(el=>el.scrollWidth>el.clientWidth+1))throw Error("Report preview layout");
+        const plot=page.getByRole("region",{name:"Hourly camera activity"});
+        await plot.getByText("12:00 · 42 grouped sightings").waitFor({timeout:6000});
+        await plot.getByRole("button",{name:"AM",exact:true}).click();
+        await plot.getByText("00:00 · 0 grouped sightings").waitFor({timeout:3000});
+        await plot.getByRole("button",{name:"01:00 no record"}).click();
+        await plot.getByText("01:00 · No record").waitFor({timeout:3000});
+        await plot.getByRole("button",{name:"PM",exact:true}).click();
+        if(await plot.evaluate(el=>el.scrollWidth>el.clientWidth+1))throw Error("Chart overflow");
+        await page.getByText(/Business analytics are off/).waitFor({timeout:4000});
+        if(await page.locator("#register-arrival, #register-closing").count())throw Error("Entry form in overview");
+        const staffLink=new URL(await page.locator('article a[href$="#staff-source"]').first().getAttribute("href"),BASE);
+        if(staffLink.searchParams.get("date")!==briefDate||staffLink.searchParams.get("site")!==SITE_ID)throw Error("Attendance scope lost");
+        if(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1))throw Error("Factory overview overflow");
         await page.getByRole("button",{name:"Review seven days"}).click({timeout:5000});
         await page.getByText("13:00:00 – 13:01:00 · 3 of 16 cameras unverified").waitFor({timeout:8000});
         await page.getByText("Staff · Unavailable",{exact:true}).waitFor({timeout:4000});
         const history=page.getByRole("region",{name:"Factory review by date"});
+        await history.getByText("83%",{exact:true}).waitFor({timeout:3000});
+        await history.getByRole("figure",{name:"Where camera gaps occurred"}).waitFor({timeout:4000});
         if(await history.getByRole("link").count()!==7)throw Error("Incomplete week");
         await page.evaluate(()=>{const body=document.body,add=body.appendChild.bind(body);body.appendChild=n=>{const v=add(n);if(n instanceof HTMLIFrameElement){n.contentWindow.print=()=>{};delete body.appendChild}return v}});
         await page.getByRole("button",{name:"Print or save review"}).click({timeout:3000});
@@ -2053,12 +2213,32 @@ try {
         await page.locator('iframe[title="Print review"]').waitFor({state:"detached",timeout:4000});
         await page.getByText(/Full-day coverage could not be verified/).waitFor({timeout:6000});
         await page.getByRole("button",{name:"Close seven-day review"}).click();
+        await history.getByRole("button",{name:"Review seven days",expanded:false}).waitFor({timeout:3000});
+        if(await history.locator("a,figure").count()||await history.getByRole("button",{name:"Print or save review"}).count())throw Error("Closed review still visible");
       }
       if(route.slug==="brief-case-retry"){
         await page.getByRole("button",{name:"Recheck sources"}).click({timeout:5000});
         await page.getByText("9 present of 12 scheduled").first().waitFor({timeout:5000});
       }
       if(route.slug==="brief-case-wrong"&&await page.getByText(/8 unidentified sightings|9 present of 12 scheduled/).count())throw Error("Conflicting day shown");
+      if(route.slug.startsWith("staff-link-")){
+        const panel=page.locator("#staff-source");
+        const figure=panel.getByRole("figure",{name:"Attendance from the register"});
+        const edit=panel.getByText("Approve or revise attendance source",{exact:true});
+        if((await edit.count())!==(route.slug==="staff-link-owner"?1:0))throw Error("Source approval role");
+        if(["staff-link-admin","staff-link-owner"].includes(route.slug)){
+          await figure.waitFor({timeout:4000});
+          if(await figure.evaluate(el=>el.scrollWidth>el.clientWidth+1))throw Error("Attendance figure overflow");
+          const inputs=panel.locator('input[type="number"]');
+          for(const [i,n] of ["12","9","2","0"].entries())await inputs.nth(i).fill(n,{timeout:3000});
+          await panel.getByText("1 short of scheduled").waitFor({timeout:3000});
+          await inputs.last().fill("1");
+          await panel.getByText("Counts match").waitFor({timeout:3000});
+          if(await panel.getByRole("button",{name:"Record attendance revision"}).isEnabled())throw Error("Missing source reference accepted");
+          await panel.getByRole("button",{name:"Hide attendance source"}).click();
+          if(await figure.count()||new URL(page.url()).hash)throw Error("Attendance close failed");
+        }else if(await figure.count()||await panel.locator("form").count())throw Error("Unverified attendance visible");
+      }
       if(route.slug==="brief-case-ok"){
         const brief=page.getByRole("article",{name:"Daily People brief"});
         await brief.getByText("8 unidentified sightings").waitFor({timeout:5000});
@@ -2072,6 +2252,17 @@ try {
         await page.getByText("16 of 80 mapped cameras selected").first().waitFor({timeout:5000});
       }
       if(route.slug==="plan-check-ok"){
+        const toggle=page.getByText("Camera map · 80 channels",{exact:true});
+        await toggle.click({timeout:5000});
+        const map=page.getByRole("region",{name:"Recorder 2 channels",exact:true});
+        if(await map.getByRole("button").count()!==16||await map.evaluate(el=>el.scrollWidth>el.clientWidth+1))throw Error("Recorder grid failed");
+        await map.getByRole("button",{name:/^R2 channel 3 · Delivery gate/}).click();
+        await map.getByText("R2 · Channel 3",{exact:true}).waitFor({timeout:3000});
+        if(await map.getByRole("link",{name:/Review rules/}).count())throw Error("Unselected camera rule action");
+        await map.getByRole("button",{name:/^R2 channel 5 · Restricted channel/}).click();
+        await map.getByText("Image review is restricted.",{exact:false}).waitFor({timeout:3000});
+        if(await map.locator("a").count()||await map.getByText("Private label").count())throw Error("Restricted camera leak");
+        await toggle.click();
         const list=page.locator("#plan-list");
         if(await list.getByText("Private label").count())throw Error("Restricted label shown");
         await list.getByRole("button",{name:"Next",exact:true}).click({timeout:5000});

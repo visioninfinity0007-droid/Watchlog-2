@@ -3,6 +3,7 @@ import {useEffect,useState,useRef} from "react";
 import {supabase} from "../../lib/supabase";
 import {validAttendanceDay} from "../reports/attendance-report-model.mjs";
 import {Notice,Loading} from "../owner/ui";
+import {RegisterBars} from "./factory-charts";
 import s from "./daily-brief.module.css";
 
 const shift=(day,n)=>new Date(Date.parse(day+"T00:00:00Z")+n*86400000).toISOString().slice(0,10);
@@ -37,11 +38,11 @@ async function coverage(day,board){
    end=b;duration+=b-a;
  }
  if(Math.abs(duration/1000-x.any_unverified_seconds)>0.2||(!duration&&x.any_unverified_seconds))return null;
- return {windows:x.impact_windows,seconds:duration/1000,cameras:x.camera_count};
+ return {from,to,windows:x.impact_windows,seconds:duration/1000,cameras:x.camera_count};
 }
 function summary(date,v,a){
  const t=a?.attendance;
- return {date,visits:!v?"Unavailable":v.status==="closed"&&v.completeness==="reviewed"?v.recorded_visits+" reviewed":
+ return {date,entries:v?.recorded_visits,present:t?.confirmed_present,scheduled:t?.scheduled,visits:!v?"Unavailable":v.status==="closed"&&v.completeness==="reviewed"?v.recorded_visits+" reviewed":
   v.recorded_visits?v.recorded_visits+" recorded, incomplete":"No entries confirmed",
   open:v?.open_visits||null,attendance:!a?"Unavailable":t.status==="not_confirmed"?"Unconfirmed":t.confirmed_present+" of "+t.scheduled+" present · "+t.confirmed_absent+" absent · "+t.unresolved+" unresolved",
   reviewed:v?.status==="closed"&&v.completeness==="reviewed",reconciled:t?.status==="reconciled",failed:!v||!a};
@@ -49,7 +50,8 @@ function summary(date,v,a){
 export default function FactoryWeek({day,staff,board,validate,siteName}){
  const printFrame=useRef(null);
 
- const [attempt,start]=useState(0),[result,set]=useState(null);
+ const [attempt,start]=useState(0),[snapshot,set]=useState(null);
+ const result=attempt?snapshot:null;
  const site=day.site_id,date=day.date;
  useEffect(()=>()=>{printFrame.current?.remove();printFrame.current=null},[day,attempt,staff,board]);
  useEffect(()=>{
@@ -71,7 +73,7 @@ export default function FactoryWeek({day,staff,board,validate,siteName}){
  const gaps=result?.gaps;
  function printReview(e){
    const panel=e.currentTarget.closest("section").cloneNode(true);
-   panel.querySelectorAll("button").forEach(b=>b.remove());
+   panel.querySelectorAll("button,figure").forEach(b=>b.remove());
    panel.querySelectorAll("a").forEach(a=>a.replaceWith(a.textContent));
    const frame=document.createElement("iframe");
    printFrame.current?.remove();
@@ -94,24 +96,31 @@ export default function FactoryWeek({day,staff,board,validate,siteName}){
  return <section className={s.history} aria-label="Factory review by date">
   <h2>Seven-day register review</h2>
   <p>{siteName} · Week ending {date} · {day.timezone}</p>
-  <p>Compare recorded visits and staff registers by date. A missing register cannot establish absence.</p>
-  <div className="ow-next"><button type="button" className="ow-btn quiet" onClick={()=>start(attempt?0:1)}>{attempt?"Close seven-day review":"Review seven days"}</button>
-   {result&&<button type="button" className="ow-btn quiet" onClick={()=>start(x=>x+1)}>Refresh seven days</button>}
+  <p>Missing records do not establish absence.</p>
+  <div className="ow-next"><button type="button" className="ow-btn quiet" aria-expanded={!!attempt} onClick={()=>{set(null);start(attempt?0:1)}}>{attempt?"Close seven-day review":"Review seven days"}</button>
+   {result&&<button type="button" className="ow-btn quiet" onClick={()=>{set(null);start(x=>x+1)}}>Refresh seven days</button>}
    {result?.days&&<button type="button" className="ow-btn quiet" onClick={printReview}>Print or save review</button>}</div>
   {!!attempt&&!result&&<Loading label="Checking daily registers"/>}
   {result?.failed&&<Notice>Week unavailable. Refresh seven days.</Notice>}
   {result?.days&&<>
    <strong>{result.days.filter(d=>d.reviewed).length} reviewed visit days · {result.days.filter(d=>d.reconciled).length} reconciled attendance days</strong>
    {result.days.some(d=>d.failed)&&<Notice>Some records could not be verified. Refresh the week or open the affected day.</Notice>}
+   <RegisterBars days={result.days}/>
    {result.days.map(d=><div className={s.day} key={d.date}>
     <a href={"/people/?"+new URLSearchParams({site,date:d.date,overview:"factory"})}>{d.date}</a>
     <span>Visits · {d.visits}{d.open?" · "+d.open+" departures missing":""}</span>
     <span>Staff · {d.attendance}</span>
    </div>)}
    <h3>Monitoring gaps · {date}</h3>
-   <p>Local calendar day only. Camera coverage cannot confirm business activity.</p>
+   <p>Calendar day · coverage only.</p>
    {!gaps?<Notice>Full-day coverage could not be verified. Check the site and recorder history.</Notice>:gaps.pending?<p>The calendar day has not ended.</p>:<>
      <strong>{gaps.seconds?Math.ceil(gaps.seconds)+" seconds with gaps across the monitored site":"No reported gaps for the monitored views"}</strong>
+     {gaps.windows.length>0&&<figure aria-label="Where camera gaps occurred" style={{margin:0}}>
+       <div className={s.gapPlot} aria-hidden="true">
+        {gaps.windows.map(w=><i key={w.start} style={{left:"min(calc(100% - 2px), "+100*(Date.parse(w.start)-gaps.from)/(gaps.to-gaps.from)+"%)",width:100*(Date.parse(w.end)-Date.parse(w.start))/(gaps.to-gaps.from)+"%"}}/>)}
+       </div>
+       <figcaption className={s.gapLabels}><span>Day start</span><span>Gaps in amber</span><span>Day end</span></figcaption>
+     </figure>}
      {gaps.windows.map(w=><p key={w.start}>{time(w.start)} – {time(w.end)} · {w.affected_camera_count} of {gaps.cameras} cameras unverified</p>)}
    </>}
   </>}

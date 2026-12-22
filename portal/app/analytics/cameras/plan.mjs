@@ -5,7 +5,8 @@ export const uses={
  flow:["Entry and exit","Confirm which direction leads inside. Compare a counted crossing in each direction with the gate log."],
  visitors:["Visitor desk","Use the register for arrivals and departures. Compare waiting activity separately."],
  vehicles:["Vehicles","Confirm the gate or parking boundary. Compare arrivals and departures with the vehicle log."],
- loading:["Loading and stock","Mark the loading area. Verify each object category with a manual tally before estimating movement."],
+ loading:["Loading & dispatch","Check movement against dispatch slips."],
+ stock:["Warehouse & packing","Compare stock movements with the warehouse log."],
  floor:["Work areas","Check area activity against the shift plan. A sighting does not establish individual productivity."],
  review:["Needs a location","Confirm the physical input and give it a unique area name before selecting a measurement."],
  excluded:["Excluded","Respect the site’s image review restrictions."]
@@ -25,10 +26,11 @@ function suggest(name,purpose){
  if(/\b(gate|entrance|entry|exit|turnstile)\b/.test(text))labels.push("flow");
  if(/\b(reception|visitor|front desk)\b/.test(text))labels.push("visitors");
  if(/\b(parking|gate|vehicle|driveway|car park)\b/.test(text))labels.push("vehicles");
- if(/\b(loading|dispatch|warehouse|wh|store|stock|finished goods|receiving|packing|dock)\b/.test(text))labels.push("loading");
+ if(/\b(loading|dispatch|receiving|dock)\b/.test(text))labels.push("loading");
+ if(/\b(warehouse|wh|store|stock|finish(?:ed)? goods|packing)\b/.test(text))labels.push("stock");
  if(/\b(assembly|assy|moulding|molding|finishing|mixing|printing|production|deptt|department|work\s*shop|machine|extruder|dipping|coating|autoclave|cnc|crusher)\b/.test(text)&&!labels.includes("attendance"))labels.push("floor");
  if(!labels.length){
-   const areas={entrance:["flow"],exit:["flow"],gate:["flow","vehicles"],reception:["visitors"],parking:["vehicles"],loading_dock:["loading"],dispatch:["loading"],storage:["loading"],production_zone:["floor"],assembly:["floor"]};
+   const areas={entrance:["flow"],exit:["flow"],gate:["flow","vehicles"],reception:["visitors"],parking:["vehicles"],loading_dock:["loading"],dispatch:["loading"],storage:["stock"],production_zone:["floor"],assembly:["floor"]};
    if(Object.hasOwn(areas,purpose))return areas[purpose];
  }
  return labels.length?labels:["review"];
@@ -58,14 +60,27 @@ export function buildPlan(board,studio,id){
      const purpose=known?meta.purpose:null;
      const labels=c.excluded!==false?["excluded"]:suggest(c.name,purpose);
      const restricted=labels.includes("excluded"),ageImage=asOf-Date.parse(c.capture);
+     const imageState=restricted?"restricted":!(ageImage>=0)?"unknown":ageImage<=86400000?"recent":"older";
      const rules=known&&!restricted?meta.rules:null;
-     rows.push({id:c.id,recorder:r.id,number:index+1,channel,name:restricted?"Restricted channel":c.name||"Unnamed camera",labels,restricted,connected,
+     rows.push({id:c.id,open:c.open,recorder:r.id,number:index+1,channel,name:restricted?"Restricted channel":c.name||"Unnamed camera",labels,restricted,connected,
        clock:labels.includes("attendance")&&/machine|terminal|clock/i.test(c.name),monitored:c.monitored,primary:r.primary===true,device:r.name||"Recorder "+(index+1),
-       recent:!restricted&&ageImage>=0&&ageImage<=86400000,staleSync:!(asOf>=Date.parse(r.sync)&&asOf-Date.parse(r.sync)<=86400000),
+       imageState,recent:imageState==="recent",staleSync:!(asOf>=Date.parse(r.sync)&&asOf-Date.parse(r.sync)<=86400000),
        purpose:restricted?null:purpose,rules,canEdit:!!rules&&studio?.can_manage===true&&c.monitored,
-       activity:known&&meta.analytics_enabled===true&&config.operations_runtime_enabled===true&&c.monitored,
+       activity:!!rules?.some(r=>r.enabled)&&meta.analytics_enabled===true&&config.operations_runtime_enabled===true&&c.monitored,
        mismatch:labels.includes("attendance")&&purpose==="reception"});
    }
  }
- return {rows,site,asOf,hasSettings:!!config,unassigned:site.unassigned};
+ return {rows,site,asOf,runtime:typeof config?.operations_runtime_enabled==="boolean"?config.operations_runtime_enabled:null,hasSettings:!!config,unassigned:site.unassigned};
+}
+
+export function recorderMap(plan){
+ const groups=new Map(plan.site.recorders.map((r,i)=>[r.id,{id:r.id,number:i+1,name:r.name,channels:[]}]));
+ for(const c of plan.rows)groups.get(c.recorder).channels.push(c);
+ return Array.from(groups.values(),g=>{
+   const channels=g.channels.sort((a,b)=>a.channel.localeCompare(b.channel,"en",{numeric:true}));
+   const first=channels[0],usable=channels.filter(c=>!c.restricted);
+   return {...g,connection:first?.connected??null,stale:first?.staleSync??true,
+     selected:channels.filter(c=>c.monitored).length,eligible:usable.length,
+     recent:usable.filter(c=>c.recent).length};
+ });
 }

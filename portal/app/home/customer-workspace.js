@@ -1,4 +1,5 @@
 "use client";
+import {HomeActivity} from "../people/factory-charts";
 import {alertDestination,alertList,sameSite,siteChoices,scopedRows} from "../owner/site-response.mjs";
 import {reportNotice} from "../owner/report-notice.mjs";
 
@@ -313,7 +314,7 @@ export default function CustomerHome(){
   const completedMetrics=((latestReport&&latestReport.payload&&latestReport.payload.metrics)||[]).slice(0,4);
   const completedHighlights=((latestReport&&latestReport.payload&&latestReport.payload.highlights)||[]).slice(0,3);
   // Phase 28: one registry selects the profile and its composer for every site type, restaurant included.
-  const profile=selectSiteProfile({restaurantConfig,contextType:ctx&&ctx.business_context&&ctx.business_context.site_type,studioType:site&&site.site_type});
+  const profile=selectSiteProfile({restaurantConfig,contextType:ctx&&ctx.business_context&&ctx.business_context.site_type,studioType:factoryAccess?.id===siteId&&factoryAccess.type==="manufacturing"?"manufacturing":site&&site.site_type});
   const restaurantComposer=profile.composer==="restaurant";
   const businessProfile=profile.composer==="business";
   const day=businessProfile?deriveSiteDay({profile,daily,cameras:(ctx&&ctx.cameras)||[],hours:ctx&&ctx.business_context,coverage:coverageTruth(daily&&daily.coverage)}):null;
@@ -438,6 +439,7 @@ export default function CustomerHome(){
         :<Empty title={!attentionKnown?"Attention information is unavailable":currentCoverage===null||currentCoverage<100?"No reviewed items currently listed":"No items awaiting review"}>An empty list is not confirmation of site safety or complete monitoring. Anything WatchLog cannot verify stays marked as not verified.</Empty>}
       </Section>
 
+      {factoryAccess?.id===siteId&&factoryAccess.type==="manufacturing"&&<HomeActivity key={siteId} site={siteId} timezone={tz}/>}
       {siteId&&<ManagementGoals key={siteId} siteId={siteId}/>}
       <Section title="What changed" note="Only confirmed business observations support comparisons." action={<a href={reportHref}>{needsSetup?"Finish site setup":readiness?"Open saved report":"Check report status"}</a>}>
         {reportState==="older"&&<p role="status">The latest completed day has no saved report yet. Showing an earlier date.</p>}
