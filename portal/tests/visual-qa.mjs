@@ -2242,12 +2242,12 @@ try {
             await page.getByRole("spinbutton",{name:/Target/}).fill("92",{timeout:4000});
             await page.getByRole("button",{name:"Save team goal"}).click({timeout:3000});
             await page.getByText("Team goal · 92 %",{exact:true}).waitFor({timeout:4000});
-            await page.getByText(/11:00 · Completed · 9 people/).waitFor({timeout:4000});
+            await page.getByText(/11:00 · Hour ended · 9 people/).waitFor({timeout:4000});
             if(await page.getByText("Daily register ›",{exact:true}).count()!==2)throw Error("Shift included full day");
           }else if(route.slug==="plant-empty")await page.getByText("Operating hours unconfirmed",{exact:true}).waitFor({timeout:3000});
           else{
             await page.getByRole("button",{name:"Production",exact:true}).click({timeout:4000});
-            await page.getByText(/17:00 · Completed · 3 people/).waitFor({timeout:4000});
+            await page.getByText(/17:00 · Hour ended · 3 people/).waitFor({timeout:4000});
             const u=new URL(await page.getByRole("link",{name:"Review day"}).getAttribute("href"),BASE);
             if(u.searchParams.get("site")!==SITE_ID||u.searchParams.get("date")!==briefDate)throw Error("Lost factory scope");
           }
