@@ -34,7 +34,7 @@ export default function CameraPlan(){
     if(!live)return;
     if(b.error)throw Error();
     const plan=buildPlan(b.data,a?.error?null:a?.data,site);
-    set({email,sites,site,plan,initial:planFilters(q,plan.site.recorders)});
+    set({email,sites,site,plan,initial:planFilters(q,plan.site.recorders,plan.rows)});
    }catch{if(live)set({email,failed:true})}
   })();
   return()=>{live=false};
@@ -46,7 +46,7 @@ export default function CameraPlan(){
    state.invalid?<Empty title="This site is unavailable"><a href="/setup/">Choose an assigned site</a></Empty>:
    state.empty?<Empty title="No assigned site"><a href="/setup/">Open setup</a></Empty>:
    state.failed?<Notice tone="bad">The camera list could not be verified. <button className="ow-btn quiet small" onClick={refresh}>Retry camera plan</button></Notice>:
-   !state.initial?<Notice>These camera filters are unavailable. <a href={planUrl(location.href,state.site,"all","","all")}>Reset filters</a></Notice>:
+   !state.initial?<Notice>These camera filters are unavailable. <a href={planUrl(location.href,state.site,"all","","all",true)}>Reset filters</a></Notice>:
    <Inventory {...state} refresh={refresh}/>}
  </OwnerPage>
 }
@@ -58,6 +58,11 @@ function Inventory({site,plan,initial,refresh}){
    if(location.href!==href)history.replaceState(history.state,"",href);
  },[site,use,device,filter]);
  const {rows,hasSettings,unassigned}=plan;
+ if(initial.focus)return <div className={s.plan}>
+   <a className="ow-btn quiet" href={planUrl(location.href,site,use,"","all",true)}>All views · {uses[use][0]}</a>
+   <Camera site={site} c={initial.focus} expanded/>
+   <button className="ow-btn quiet" onClick={refresh}>Refresh plan</button>
+ </div>;
  const suggested=rows.filter(c=>c.labels.includes("attendance")).sort((a,b)=>Number(b.clock)-Number(a.clock));
  const selected=rows.filter(c=>c.monitored).length;
  const current=rows.filter(c=>c.recent).length;

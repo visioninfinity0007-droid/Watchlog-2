@@ -12,3 +12,12 @@ test("unavailable and ambiguous selections require explicit reset",()=>{
   assert.equal(planFilters(new URLSearchParams(q),[{id:"r"}]),null);
  }
 });
+test("department drill-down checks exact camera and purpose in the authorized plan",()=>{
+ const q=new URLSearchParams("viewCamera=b&use=loading");
+ const c={id:"b",labels:["loading"]};
+ assert.equal(planFilters(q,[],[c]).focus,c);
+ for(const other of [{...c,id:"a"},{...c,restricted:true},{...c,labels:["stock"]}]){
+  assert.equal(planFilters(q,[],[other]),null);
+ }
+ assert.equal(new URL(planUrl("https://example.test/?"+q,"a","all","","all",true)).search,"?site=a");
+});

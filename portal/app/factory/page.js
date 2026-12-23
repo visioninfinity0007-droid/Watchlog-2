@@ -86,11 +86,11 @@ function Department({id,area,date,today,shift,site,sites,room,plan,metrics,email
  <p>{advice}</p>
  <a className="ow-link" href={href("/reports/?view=yesterday")}>Review full day</a>
  </Section>
- <Section title="Current coverage" action={<a href={href("/analytics/cameras/")}>Camera plan</a>}>
+ <Section title="Current coverage" action={<a href={href("/analytics/cameras/?use="+key)}>Camera plan</a>}>
  {!plan?<Notice>Coverage unavailable. Refresh to try again.</Notice>:!views.length?<p>No matching locations confirmed. Check the area assignments.</p>:<>
  <p>Suggested locations · Confirm each view before using it for decisions.</p>
  {views.map(v=><Row key={v.id} title={v.name} body={!v.monitored?"Outside monitoring":v.connected===false?"Connection lost":v.connected==null?"Connection unconfirmed":v.recent?"Recent coverage":"Coverage gap"}
- action={<a href={href("/site-health/")}>Check status</a>}/>)}</>}
+ action={<a href={href("/analytics/cameras/?use="+key+"&viewCamera="+encodeURIComponent(v.id))}>Check status</a>}/>)}</>}
  </Section>
  </OwnerPage>
 }
