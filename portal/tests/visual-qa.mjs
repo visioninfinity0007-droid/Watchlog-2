@@ -1422,6 +1422,7 @@ const scenarios = [
  const slots=Array.from({length:12},(_,i)=>({key:new Date(Date.parse("2026-09-30T01:00Z")+i*3600000).toISOString().replace(".000",""),date:briefDate,label:(i+6)+":00",shift:i<6?"Morning":"Afternoon"}));
  const view={camera_id:"a",room:"Assembly",purpose:"assembly",hours:Object.fromEntries(slots.map((h,i)=>[h.key,{max:[2,4,7,10,12,9,null,15,16,14,9,3][i]}]))};
  return {name,overrides:{
+ ...(name==="plant-empty"?{wl_sites:[{...sites[0],site_type:undefined}],wl_my_last_completed_business_date:null}:{}),
  wl_factory_home_targets:name==="plant-empty"?null:{site_id:SITE_ID,targets:[{metric:"attendance",target:95,revision:1}]},
  wl_my_saved_interval_views:{schema:"saved-interval-views-v1",site_id:SITE_ID,date:briefDate,status:"available",expected_intervals:48,saved_intervals:46,complete_intervals:44,views:[]},
  wl_my_saved_report_period:{schema:"saved-report-period-v1",site_id:SITE_ID,end_date:briefDate,days_requested:7,saved_days:0,qualified_days:0,completed_scheduled_days:0,days:Array.from({length:7},(_,i)=>({date:"2026-09-"+(30-i),status:"missing",report_id:null,measurements:[]}))},
@@ -2233,7 +2234,11 @@ try {
           }
           await page.getByText("44 complete · 2 incomplete · 2 missing",{exact:true}).waitFor({timeout:4000});
           if(route.slug!=="plant-empty")await page.getByText("Team goal · 95 %",{exact:true}).waitFor({timeout:3500});
-          else await page.getByText("Reload goals",{exact:true}).waitFor({timeout:3500});
+          else {
+            await page.getByText("Reload goals",{exact:true}).waitFor({timeout:3500});
+            await page.getByText("No scheduled business day has ended yet.",{exact:true}).waitFor({timeout:4000});
+            if(await page.getByText("Earlier report unavailable.",{exact:true}).count())throw Error("Null completed date misreported as an outage");
+          }
           if(route.slug==="plant-shift"){
             const dayLink=new URL(await page.getByRole("link",{name:"Review day"}).getAttribute("href"),BASE);
             for(const [k,v] of Object.entries({site:SITE_ID,date:briefDate,shift:"Morning"}))
