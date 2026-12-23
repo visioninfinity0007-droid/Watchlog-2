@@ -55,3 +55,12 @@ test("goal preview only uses reconciled staff and matching reviewed measurements
  period.days[0].status="provisional";
  assert.equal(targets().length,3);
 });
+
+import {completedWeekEnd} from "../app/home/factory-model.mjs";
+test("weekly comparisons end on completed site dates only",()=>{
+ assert.equal(completedWeekEnd("2026-01-01","2026-01-01"),"2025-12-31");
+ assert.equal(completedWeekEnd("2024-03-01","2024-03-01"),"2024-02-29");
+ assert.equal(completedWeekEnd("2026-12-21","2026-12-23"),"2026-12-21");
+ assert.equal(completedWeekEnd("2026-12-24","2026-12-23"),null);
+ assert.equal(completedWeekEnd("2026-02-29","2026-12-23"),null);
+});

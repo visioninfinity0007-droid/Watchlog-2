@@ -48,8 +48,13 @@ export function plot(x,category,shift,camera,now){
 import {validIntervalViews} from "../owner/saved-interval-views.mjs";
 import {validSavedPeriod} from "../reports/saved-period-model.mjs";
 
-export function historySources(intervals,week,id,date){
- const period=validSavedPeriod(week,id,7)&&week.end_date===date?week:null;
+export function completedWeekEnd(date,today){
+ const day=Date.parse(date);
+ if(!Number.isFinite(day)||!Number.isFinite(Date.parse(today))||date>today||new Date(day).toISOString().slice(0,10)!==date)return null;
+ return date===today?new Date(day-86400000).toISOString().slice(0,10):date;
+}
+export function historySources(intervals,week,id,date,endDate=date){
+ const period=validSavedPeriod(week,id,7)&&week.end_date===endDate?week:null;
  const valid=validIntervalViews(intervals,id,date)&&intervals.views.every(r=>sameSite(r,id)&&(!r.date||r.date===date));
  const history=valid?intervals:null;
  return {history,period,reviewed:period?.days.filter(d=>d.status==="reviewed").length,

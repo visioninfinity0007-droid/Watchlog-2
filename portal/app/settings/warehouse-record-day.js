@@ -9,7 +9,7 @@ export default function WarehouseRecordDay({siteId}){
  supabase().rpc("wl_my_warehouse_record_day",{p_site:siteId,p_date:date}).then(r=>{if(!live)return;if(r.error||!validWarehouseDay(r.data,siteId,date)){setError("Stored record reconciliation could not be verified.");return;}setResult(r.data);}).catch(()=>{if(live)setError("Stored records unavailable.");});return()=>{live=false};
  },[open,date,siteId,refresh]);
  const d=validWarehouseDay(result,siteId,date)?result:null;
- return <Section title="Warehouse record reconciliation" note="Private management view of stored source records, not inventory balances or proof of complete business activity.">
+ return <Section title="Warehouse record reconciliation" note="Compare recorded movements with the warehouse register. Check stock balances separately.">
  <button className="ow-btn quiet" type="button" onClick={()=>setOpen(v=>!v)}>{open?"Hide warehouse reconciliation":"Inspect warehouse records"}</button>
  {open&&<><label className="ow-field">Warehouse business date<input type="date" value={date} onChange={e=>{setDate(e.target.value);setResult(null);setError("");}}/></label>
  <button className="ow-btn quiet small" type="button" disabled={!date} onClick={()=>setRefresh(n=>n+1)}>Refresh warehouse records</button>

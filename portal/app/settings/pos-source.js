@@ -24,26 +24,26 @@ export default function PosSource({siteId,role}){
    setNote(enabled?"POS source approval recorded.":"POS source approval revoked.");setRefresh(n=>n+1);
   }catch{setData(null);setSupp(null);setError("Approval could not be confirmed. Refresh before retrying.");}finally{setBusy(false);}
  }
- return <Section title="POS business records" note="Private transaction-source receipts for owners and administrators, separate from camera observations.">
+ return <Section title="POS business records" note="Owners and administrators can compare recorded sales with the daily report.">
  <button className="ow-btn quiet" type="button" disabled={busy} onClick={()=>setOpen(v=>!v)}>{open?"Hide POS source":"Manage POS source"}</button>
  {open&&<><p>Choose a business date to inspect current source approval and its recorded results. Approval does not connect a vendor.</p>
  <label className="ow-field">Business date<input type="date" value={date} disabled={busy} onChange={e=>{setDate(e.target.value);setData(null);setSupp(null);setNote("");setError("");}}/></label>
  <button className="ow-btn quiet small" type="button" disabled={!date||busy} onClick={()=>setRefresh(n=>n+1)}>Refresh POS records</button>
- {!date?<p>Choose a business date to compare source receipts with the saved report.</p>:!error&&!d?<p role="status">Checking the point-of-sale source and saved report…</p>:null}
+ {!date?<p>Choose a business date to compare sales records with the saved report.</p>:!error&&!d?<p role="status">Checking the point-of-sale source and saved report…</p>:null}
  {error&&<Notice tone="bad">{error}</Notice>}{note&&<Notice>{note}</Notice>}
- {d&&<><p>{d.enabled?"Approved POS source (revision "+d.source_revision+")":"No POS source enabled for new receipts."}</p>
+ {d&&<><p>{d.enabled?"Approved POS source (revision "+d.source_revision+")":"No sales records are connected."}</p>
  {(!d.can_approve||role!=="owner")&&<p>Only an authorized account owner can approve or revoke a source. Check its reference and currency with the owner.</p>}
  {d.can_approve&&role==="owner"&&<form className="ow-form" onSubmit={e=>approve(e,true)}>
  <h3>Approve or revoke POS source</h3>
- <label className="ow-field">Authorized source reference (UUID)<input required value={source} disabled={busy||d.source_revision>0} onChange={e=>setSource(e.target.value.trim())} autoComplete="off"/></label>
+ <label className="ow-field">Approved sales system ID<input required value={source} disabled={busy||d.source_revision>0} onChange={e=>setSource(e.target.value.trim())} autoComplete="off"/></label>
  <label className="ow-field">Currency code<input required maxLength={3} value={code} disabled={busy||d.source_revision>0} onChange={e=>setCode(e.target.value.toUpperCase())}/></label>
  <label className="ow-field">Approval reason (no credentials or customer details)<textarea required maxLength={200} value={reason} disabled={busy} onChange={e=>setReason(e.target.value)}/></label>
  <label><input type="checkbox" checked={attest} disabled={busy} onChange={e=>setAttest(e.target.checked)}/> I confirm this source is authorized for aggregate financial processing and its retention arrangements are approved.</label>
  <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button className="ow-btn" type="submit" disabled={busy||!uuid(source)||!currency(code)||!attest||reason.trim().length<4}>Approve POS source</button>{d.enabled&&<button type="button" className="ow-btn quiet" disabled={busy||!attest||reason.trim().length<4} onClick={e=>approve(e,false)}>Revoke POS source</button>}</div>
  </form>}
- <h3>Latest source receipt for {date}</h3><div className="ow-rows">{receiptLines(d.receipt).map((line,i)=><p key={i}>{line}</p>)}</div>
+ <h3>Latest sales records for {date}</h3><div className="ow-rows">{receiptLines(d.receipt).map((line,i)=><p key={i}>{line}</p>)}</div>
  </>}
- {s&&<><h3>Private saved-report supplement</h3><p>{s.report_revision===null?"No saved financial supplement for this date.":"Frozen with saved report revision "+s.report_revision+"; later source corrections do not replace completed supplements."}</p>{s.report_revision!==null&&<div className="ow-rows">{receiptLines(s.receipt).map((line,i)=><p key={i}>{line}</p>)}</div>}<p>Excluded from general reports and automated deliveries.</p></>}
+ {s&&<><h3>Financial details for management</h3><p>{s.report_revision===null?"No saved financial supplement for this date.":"Saved with report version "+s.report_revision+" · Later corrections do not change this report."}</p>{s.report_revision!==null&&<div className="ow-rows">{receiptLines(s.receipt).map((line,i)=><p key={i}>{line}</p>)}</div>}<p>Excluded from general reports and automated deliveries.</p></>}
  </>}
  </Section>;
 }

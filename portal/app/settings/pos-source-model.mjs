@@ -16,8 +16,8 @@ export function validSupplement(s,site,date){
  return !!s&&s.schema==="pos-report-supplement-v1"&&s.site_id===site&&s.date===date&&(s.report_revision===null?s.receipt===null:integer(s.report_revision,1)&&validReceipt(s.receipt));
 }
 export function receiptLines(r){
- if(!validReceipt(r)||!r)return ["No verified source receipt for this date."];
- const lines=["Source receipt revision "+r.revision+"; approval revision "+r.source_revision+".","Operating window (UTC): "+new Date(r.window_start).toISOString()+" to "+new Date(r.window_end).toISOString()+"."];
+ if(!validReceipt(r)||!r)return ["No confirmed sales records for this date."];
+ const lines=["Sales record version "+r.revision+" · Approval version "+r.source_revision+".","Operating window (UTC): "+new Date(r.window_start).toISOString()+" to "+new Date(r.window_end).toISOString()+"."];
  if(r.state!=="source_complete")return [...lines,"Source completeness not confirmed. Sales and refunds are unknown."];
  // Retain exact integer minor units across currencies; never assume 2 decimals.
  return [...lines,"Source records marked complete: "+r.sale_records+" sale records; "+r.refund_records+" refund records.","Gross sales: "+r.gross_sales_minor.toLocaleString("en-PK")+" "+r.currency+" minor units.","Refunds: "+r.refund_minor.toLocaleString("en-PK")+" "+r.currency+" minor units.","Source-reported amounts, not independently audited revenue."];
