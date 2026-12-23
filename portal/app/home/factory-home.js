@@ -186,13 +186,13 @@ export default function FactoryHome({site,sites,studio,email,choose,alerts,brief
  <option value="">All views</option>{areas.map(r=><option key={r.camera_id} value={r.camera_id}>{r.room}</option>)}</select>}>
  <div id="activity" className={s.tabs}>{Object.keys(categories).map(k=><button key={k} aria-pressed={group===k} onClick={()=>{filter(k);focus("");pick("")}}>{k}</button>)}</div>
  {slots.length&&selected.length?<><div className={s.graph}>
- {slots.map((h,i)=><button key={h.key} title={h.label+" · "+h.phase} aria-label={h.label+" · "+h.phase+" · "+(h.peak??"No count")} aria-pressed={active===h} onClick={()=>pick(h.key)}>
+ {slots.map((h,i)=><button key={h.key} title={h.label+" · "+(h.phase==="Completed"?"Hour ended":h.phase)} aria-label={h.label+" · "+(h.phase==="Completed"?"Hour ended":h.phase)+" · "+(h.peak??"No count")} aria-pressed={active===h} onClick={()=>pick(h.key)}>
  <small>{h.peak??""}</small><i data-phase={h.phase} style={h.peak!=null?{height:Math.max(2,h.peak/max*98),background:"currentColor"}:undefined}/>
  <small>{slots.length<=8||i%Math.ceil(slots.length/6)===0?h.label:""}</small></button>)}</div>
  <div className={s.key}>Peak people in one view · Hatched bars mark missing counts</div>
  {active&&<details><summary>{active.label} · View observations</summary>
  {selected.map(r=><p key={r.camera_id}>{r.room} · {plot(room,group,shift,r.camera_id,Date.now()).find(h=>h.key===active.key)?.peak??"No count"}</p>)}</details>}
- <p>{active?active.label+" · "+active.phase+" · "+(active.peak==null?"No count":active.peak+" people at peak in one view"):"No activity confirmed"} · <a href={reports}>Review day</a></p></>:
+ <p>{active?active.label+" · "+(active.phase==="Completed"?"Hour ended":active.phase)+" · "+(active.peak==null?"No count":active.peak+" people at peak in one view"):"No activity confirmed"} · <a href={reports}>Review day</a></p></>:
  <div className={s.empty}>
  {sources&&<div className={s.readiness}>{sources.slice(0,4).map(a=><a key={a.key} href={operations}>
  <span>{a.label}</span><progress aria-label={a.label+" monitored views with recent coverage"} max={a.selected||1} value={a.recent}/>
@@ -252,7 +252,7 @@ export default function FactoryHome({site,sites,studio,email,choose,alerts,brief
  {summary?.pairs.map((r,i)=><p key={i}>{r.label} · {r.current} vs {r.previous} {r.unit} on {summary.previousDate}</p>)}
  {brief.date&&brief.date!==date?<><strong>Latest saved · {brief.date}</strong>
  {brief.rows.length?brief.rows.map((r,i)=><p key={i}>{r.label} · {r.value} {r.unit}</p>):<p>Business results unavailable</p>}
- {brief.pairs.map((r,i)=><p key={i}>{r.label} · {r.current} vs {r.previous} {r.unit} on {brief.previousDate}</p>)}</>:<p>{busy?"Checking reports…":reportState==="failed"?"Earlier report unavailable.":""}</p>}
+ {brief.pairs.map((r,i)=><p key={i}>{r.label} · {r.current} vs {r.previous} {r.unit} on {brief.previousDate}</p>)}</>:<p>{busy?"Checking reports…":reportState==="failed"?"Earlier report unavailable.":reportState==="first-day"?"No scheduled business day has ended yet.":""}</p>}
  <p><a href={link("/people/",{overview:"factory"})}>Seven-day register review</a></p></Panel>
  <Panel icon="Insights" title="Management goals"><div id="goals" tabIndex={-1}/>
  <Targets id={id} options={dailyTargets(staff,history,period,summary)}/>
