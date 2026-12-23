@@ -503,7 +503,7 @@ export default function CustomerReports(){
     monthly:`Explain the last 30 days for this ${place}, separating working and non-working patterns and what to check next.`
   }:officePrompts;
   const prompt=r.isRestaurant?(prompts[r.view]||prompts.daily):r.isOffice?(typePrompts[r.view]||typePrompts.daily):(r.view==="yesterday"?"Explain the last completed business-day report for this site.":"Explain this management report and tell me the priority action.");
-  const periodHint=r.view==="daily"?"Today, in progress":r.view==="yesterday"?(r.snapshot?.report_date?dateLabel(r.snapshot.report_date):"Last completed day"):r.view==="week"?"Last 7 days":r.view==="monthly"?"Last 30 days":"Executive summary";
+  const periodHint=r.view==="daily"?"Today, in progress":r.view==="yesterday"?(r.snapshot?.report_date?dateLabel(r.snapshot.report_date):r.resolvedDate||r.requestedReportDate||"Last completed day"):r.view==="week"?"Last 7 days":r.view==="monthly"?"Last 30 days":"Executive summary";
 
   let reportBody=null;
   if(r.isRestaurant){
@@ -585,12 +585,12 @@ export default function CustomerReports(){
         <div className="ow-row-main">
           <strong>{missing?"Report not available":Number.isSafeInteger(r.snapshot?.revision)?"Saved revision "+r.snapshot.revision:"Saved report"} · {r.resolvedDate}</strong>
           <p>{readiness?.state==="reviewed"?"All expected operating periods are represented.":readiness?.ineligible?"This report was not eligible for business measurements.":readiness?.state==="partial"?"Incomplete day. A recorded zero applies only to the observations shown.":readiness?.state==="empty"?"Missing observations cannot be counted as zero.":"Full-day observations could not be confirmed."}</p>
-          <p className="ow-muted">Check this date for an updated report. This does not request a new review or send a report.</p>
+          <p className="ow-muted">Check for updates without sending a report.</p>
           {r.refresh.message&&<p role={r.refresh.failed?"alert":"status"}>{r.refresh.message}</p>}
         </div>
         <button type="button" className="ow-btn quiet small" disabled={r.refresh.busy} onClick={r.checkSavedDay}>{r.refresh.busy?"Checking saved report…":r.refresh.failed?"Retry saved report":"Check for updates"}</button>
       </section>}
-      {missing&&<Notice>No saved report for {reportDate||"the last completed day"}. Check again after the day closes and the report is prepared.</Notice>}
+      {missing&&<Notice>No saved report for {reportDate||"the last completed day"}. Check the operating calendar or choose an earlier date.</Notice>}
       <nav className="ow-next" aria-label="Report actions">
         <a href={"/analytics/?site="+encodeURIComponent(r.siteId)}>Business Insights</a>
         {r.view==="yesterday"&&reportDate&&<a href={"/people/?brief=1&site="+encodeURIComponent(r.siteId)+"&date="+encodeURIComponent(reportDate)}>Open daily People brief</a>}

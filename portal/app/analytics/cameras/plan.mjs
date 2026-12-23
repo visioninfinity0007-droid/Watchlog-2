@@ -84,3 +84,27 @@ export function recorderMap(plan){
      recent:usable.filter(c=>c.recent).length};
  });
 }
+
+export const statuses={all:"Any status",on:"Selected",off:"Not selected",recent:"Recent view",rule:"Enabled rule",check:"Needs checks"};
+export function planFilters(q,recorders,rows=[]){
+ const one=(key,fallback)=>q.has(key)?q.getAll(key).length===1?q.get(key):null:fallback;
+ const task=one("use","all"),device=one("recorder",""),filter=one("cameraStatus","all");
+ if((task!=="all"&&!Object.hasOwn(uses,task))||!Object.hasOwn(statuses,filter)||
+    (device!==""&&!recorders.some(r=>r.id===device)))return null;
+ if(q.has("viewCamera")){
+  const focus=rows.find(c=>c.id===one("viewCamera",null)&&!c.restricted&&c.labels.includes(task));
+  if(!focus||device||filter!=="all")return null;
+  return {task,device,filter,focus};
+ }
+ return {task,device,filter};
+}
+export function planUrl(href,site,task,device,filter,clear=false){
+ const url=new URL(href);
+ if(clear)url.searchParams.delete("viewCamera");
+ url.searchParams.set("site",site);
+ for(const [key,value,empty] of [["use",task,"all"],["recorder",device,""],["cameraStatus",filter,"all"]]){
+   if(value===empty)url.searchParams.delete(key);
+   else url.searchParams.set(key,value);
+ }
+ return url.href;
+}

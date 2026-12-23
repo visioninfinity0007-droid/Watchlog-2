@@ -226,7 +226,10 @@ export default function CustomerHome(){
     if(!current())return;
     const reportDate=!resolved.error&&resolved.data?String(resolved.data):"";
     let displayedDate="";
-    if(!reportDate){setPartial(true);setReportState("failed")}
+    if(!reportDate){
+      if(studioType==="manufacturing"&&!resolved.error&&resolved.data===null)setReportState("first-day");
+      else{setPartial(true);setReportState("failed")}
+    }
     if(reportDate){
       const[snap,windowResult]=await Promise.all([
         sb.rpc("wl_my_report_snapshot",{p_site_id:id,p_date:reportDate}),
