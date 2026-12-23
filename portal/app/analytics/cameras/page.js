@@ -5,7 +5,7 @@ import {supabase} from "../../../lib/supabase";
 import {OwnerPage,Section,Lead,Notice,Loading,Empty,SiteSelect} from "../../owner/ui";
 import {siteChoices} from "../../owner/site-response.mjs";
 import {selectedSiteId} from "../../site-context";
-import {buildPlan,ruleName,uses,recorderMap} from "./plan.mjs";
+import {buildPlan,ruleName,uses,planFilters,planUrl,statuses,recorderMap} from "./plan.mjs";
 import s from "./plan.module.css";
 
 function link(path,site,extra={}){return path+"?"+new URLSearchParams({site,...extra})}
@@ -26,7 +26,7 @@ export default function CameraPlan(){
     const list=await sb.rpc("wl_sites");if(!live)return;
     if(list.error||!siteChoices(list.data))throw Error();
     sites=list.data;
-    const q=new URLSearchParams(location.search),ids=q.getAll("site"),tasks=q.getAll("use");
+    const q=new URLSearchParams(location.search),ids=q.getAll("site");
     if(ids.length&&(ids.length!==1||!sites.some(x=>x.id===ids[0]))){set({email,invalid:true});return}
     if(!sites.length){set({email,empty:true});return}
     site=ids[0]||sites.find(x=>x.id===selectedSiteId())?.id||sites[0].id;
@@ -34,7 +34,7 @@ export default function CameraPlan(){
     if(!live)return;
     if(b.error)throw Error();
     const plan=buildPlan(b.data,a?.error?null:a?.data,site);
-    set({email,sites,site,plan,task:tasks.length===1&&Object.hasOwn(uses,tasks[0])?tasks[0]:"all"});
+    set({email,sites,site,plan,initial:planFilters(q,plan.site.recorders)});
    }catch{if(live)set({email,failed:true})}
   })();
   return()=>{live=false};
@@ -46,12 +46,17 @@ export default function CameraPlan(){
    state.invalid?<Empty title="This site is unavailable"><a href="/setup/">Choose an assigned site</a></Empty>:
    state.empty?<Empty title="No assigned site"><a href="/setup/">Open setup</a></Empty>:
    state.failed?<Notice tone="bad">The camera list could not be verified. <button className="ow-btn quiet small" onClick={refresh}>Retry camera plan</button></Notice>:
+   !state.initial?<Notice>These camera filters are unavailable. <a href={planUrl(location.href,state.site,"all","","all")}>Reset filters</a></Notice>:
    <Inventory {...state} refresh={refresh}/>}
  </OwnerPage>
 }
 
-function Inventory({site,plan,task,refresh}){
- const [use,select]=useState(task),[query,search]=useState(""),[device,choose]=useState(""),[filter,pick]=useState("all"),[page,go]=useState(0);
+function Inventory({site,plan,initial,refresh}){
+ const [use,select]=useState(initial.task),[query,search]=useState(""),[device,choose]=useState(initial.device),[filter,pick]=useState(initial.filter),[page,go]=useState(0);
+ useEffect(()=>{
+   const href=planUrl(location.href,site,use,device,filter);
+   if(location.href!==href)history.replaceState(history.state,"",href);
+ },[site,use,device,filter]);
  const {rows,hasSettings,unassigned}=plan;
  const suggested=rows.filter(c=>c.labels.includes("attendance")).sort((a,b)=>Number(b.clock)-Number(a.clock));
  const selected=rows.filter(c=>c.monitored).length;
@@ -97,7 +102,7 @@ function Inventory({site,plan,task,refresh}){
      <label>Find a camera<input type="search" placeholder="Name, area or channel" value={query} onChange={e=>{search(e.target.value);go(0)}}/></label>
      <label>Recorder<select aria-label="Recorder" value={device} onChange={e=>{choose(e.target.value);go(0)}}><option value="">All recorders</option>
       {plan.site.recorders.map((r,i)=><option key={r.id} value={r.id}>R{i+1} · {r.name} ({r.cameras.length})</option>)}</select></label>
-     <label>Show<select aria-label="Show" value={filter} onChange={e=>{pick(e.target.value);go(0)}}>{Object.entries({all:"Any status",on:"Selected",off:"Not selected",recent:"Recent image",rule:"Enabled rule",check:"Needs checks"}).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label>
+     <label>Show<select aria-label="Show" value={filter} onChange={e=>{pick(e.target.value);go(0)}}>{Object.entries(statuses).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label>
      <button className="ow-btn quiet small" onClick={reset}>Reset filters</button>
     </div>
     <p className={s.count} role="status">{visible.length?("Showing "+(page*10+1)+"–"+(page*10+slice.length)+" of "+visible.length+" cameras"):"No matching cameras. Reset filters to see all views."}</p>
