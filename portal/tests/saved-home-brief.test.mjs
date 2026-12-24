@@ -13,3 +13,14 @@ test("provisional, missing, different denominator, foreign scope and stale revis
  }
  assert.equal(savedHomeBrief(snap,"foreign",date,period).rows.length,0);
 });
+
+test("provisional day overrides a stale comparison and preserves a measured zero",()=>{
+ const s=structuredClone(snap);
+ s.payload.review_completeness={schema:"review-completeness-v1",status:"provisional"};
+ const result=savedHomeBrief(s,site,date,period);
+ assert.equal(result.limited,true);
+ assert.equal(result.rows[0].value,0);
+ assert.deepEqual(result.pairs,[]);
+ s.payload.review_completeness.status="reviewed";
+ assert.equal(savedHomeBrief(s,site,date,period).limited,false);
+});
