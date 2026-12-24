@@ -9,7 +9,10 @@ export function savedHomeBrief(snapshot,site,date,period){
  if(!m)return {...unavailable,date};
  const rows=m.rows.slice(0,3);
  const explanation=savedReviewExplanation(snapshot.payload)||(!rows.length?["No qualified business measurements were saved for this period."]:[]);
- const out={date,rows,pairs:[],previousDate:null,explanation};
+ const review=snapshot.payload?.review_completeness;
+ const limited=review?.schema==="review-completeness-v1"&&review.status!=="reviewed";
+ const out={date,rows,pairs:[],previousDate:null,explanation,limited};
+ if(limited)return out;
  if(!validSavedPeriod(period,site,7)||period.end_date!==date)return out;
  const current=period.days[0],previous=period.days.slice(1).find(d=>d.calendar_state!=="closed");
  if(current.report_id!==snapshot.report_id||current.revision!==snapshot.revision||current.status!=="reviewed"||current.calendar_state!=="scheduled"||previous?.status!=="reviewed"||previous.calendar_state!=="scheduled")return out;

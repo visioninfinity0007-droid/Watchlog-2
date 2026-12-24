@@ -421,7 +421,7 @@ export default function CustomerHome(){
   if(site&&factoryAccess?.id===siteId&&factoryAccess.type==="manufacturing"&&!restaurantView&&
     (!ctx?.business_context?.site_type||profile.key==="factory"))
     return <FactoryHome key={siteId} studio={factoryAccess.studio} alerts={!busy&&attentionKnown?attention:null}
-      {...{site,sites,email,choose,brief,busy,partial,error,reportState:reportResult}}/>;
+      {...{site,sites,email,choose,brief,busy,profileMissing:!busy&&!ctx,error,reportState:reportResult}}/>;
   return <OwnerPage active="Home" discovery={{sites,pending:busy&&!siteId,failed:!!error&&!siteId&&!sites.length}} email={email} siteId={siteId}
     kicker={["Home",site?.timezone?"Site time "+site.timezone.replace(/^.*\//,"").replace(/_/g," "):null]}
     title={site?.name||(busy?"Loading your sites…":error?"Sites unavailable":"Your sites")}

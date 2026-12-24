@@ -77,7 +77,7 @@ function Targets({options,id}){
  </form>
 }
 
-export default function FactoryHome({site,sites,studio,email,choose,alerts,brief,busy,partial,error,reportState}){
+export default function FactoryHome({site,sites,studio,email,choose,alerts,brief,busy,profileMissing,error,reportState}){
  const id=site.id,tz=site.timezone;
  const [data,set]=useState(null),[group,filter]=useState("All areas"),[camera,focus]=useState("");
  const [hour,pick]=useState("");
@@ -158,8 +158,8 @@ export default function FactoryHome({site,sites,studio,email,choose,alerts,brief
  const summary=data?.saved;
  const current=slots.filter(h=>h.phase==="Completed").length;
  const missing=slots.filter(h=>h.phase==="Completed"&&h.peak==null).length;
- const gaps=data?[!plan&&"camera coverage",!staff&&"staff register",!visits&&"visit register",!room&&"area counts",!period&&"weekly results",!history&&"daily coverage",!busy&&!alerts&&"alerts",data.reportFailed&&"selected report"].filter(Boolean):[];
- const issue=partial||error||gaps.length>0;
+ const gaps=data?[profileMissing&&"site profile",reportState==="failed"&&"earlier report",!plan&&"camera coverage",!staff&&"staff register",!visits&&"visit register",!room&&"area counts",!period&&"weekly results",!history&&"daily coverage",!busy&&!alerts&&"alerts",data.reportFailed&&"selected report"].filter(Boolean):[];
+ const issue=error||gaps.length>0;
  return <div className={"ow "+s.shell}>
  <Nav active="Home" email={email} currentSiteId={id} discovery={{sites}} factory={{id,company,date,shift}}/>
  <main className={"ow-main "+s.page} id="main">
@@ -246,11 +246,12 @@ export default function FactoryHome({site,sites,studio,email,choose,alerts,brief
  {period?<><div className={s.week}>{period.days.slice().reverse().map(d=><a key={d.date} href={link("/reports/",{date:d.date,view:"yesterday"},false)} data-state={d.status} aria-label={d.date+" · "+d.status} title={d.status}>{d.date.slice(-2)}</a>)}</div>
  <small>{data.reviewed} reviewed · {period.saved_days-data.reviewed} without final results · {7-period.saved_days} missing{data.latest?" · Latest reviewed "+data.latest:""}</small></>:<small>Weekly review unavailable</small>}
  </div>
- <strong>{date} · {summary?.rows.length?"Confirmed results":summary?"Business results unavailable":data.reportFailed?"Report unavailable":date===today?"Today · awaiting the daily report":"No saved report"}</strong>
+ <strong>{date} · {summary?.rows.length?summary.limited?"Limited observations · full day unknown":"Saved measurements":summary?"Business results unavailable":data.reportFailed?"Report unavailable":date===today?"Today · awaiting the daily report":"No saved report"}</strong>
  {summary?.rows.map((r,i)=><p key={i}>{r.label} · {r.value} {r.unit} across {r.denominator} {r.denominator_unit}</p>)}
  {av&&av.expected_hours>0&&<p>{av.qualified_room_hours} of {av.expected_hours} hours with observed activity · {av.expected_hours-av.saved_hours} without confirmed coverage</p>}
  {summary?.pairs.map((r,i)=><p key={i}>{r.label} · {r.current} vs {r.previous} {r.unit} on {summary.previousDate}</p>)}
- {brief.date&&brief.date!==date?<><strong>Latest saved · {brief.date}</strong>
+ {brief.date&&brief.date!==date?<><strong><a href={link("/reports/",{date:brief.date,view:"yesterday"},false)}>Latest saved · {brief.date}</a></strong>
+ {brief.limited&&<p>Limited observations · full day unknown</p>}
  {brief.rows.length?brief.rows.map((r,i)=><p key={i}>{r.label} · {r.value} {r.unit}</p>):<p>Business results unavailable</p>}
  {brief.pairs.map((r,i)=><p key={i}>{r.label} · {r.current} vs {r.previous} {r.unit} on {brief.previousDate}</p>)}</>:<p>{busy?"Checking reports…":reportState==="failed"?"Earlier report unavailable.":reportState==="first-day"?"No scheduled business day has ended yet.":""}</p>}
  <p><a href={link("/people/",{overview:"factory"})}>Seven-day register review</a></p></Panel>
