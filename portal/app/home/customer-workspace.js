@@ -183,7 +183,11 @@ export default function CustomerHome(){
   const[analytics,setAnalytics]=useState(null);
   const[restaurantConfig,setRestaurantConfig]=useState(null);
   const[latestReport,setLatestReport]=useState(null);
-  const[reportState,setReportState]=useState("loading");
+  const[reportResult,setReportState]=useState("loading");
+  // The site list omits site_type. Resolve a successful null date only after
+  // the scoped studio response identifies this site's reporting experience.
+  const waitingForDay=reportResult==="first-day";
+  const reportState=waitingForDay?"failed":reportResult;
   const[latestReportDate,setLatestReportDate]=useState("");
   const[reportWindow,setReportWindow]=useState(null);
   const[officePeriod,setOfficePeriod]=useState(null);
@@ -227,7 +231,7 @@ export default function CustomerHome(){
     const reportDate=!resolved.error&&resolved.data?String(resolved.data):"";
     let displayedDate="";
     if(!reportDate){
-      if(studioType==="manufacturing"&&!resolved.error&&resolved.data===null)setReportState("first-day");
+      if(!resolved.error&&resolved.data===null)setReportState("first-day");
       else{setPartial(true);setReportState("failed")}
     }
     if(reportDate){
@@ -417,15 +421,15 @@ export default function CustomerHome(){
   if(site&&factoryAccess?.id===siteId&&factoryAccess.type==="manufacturing"&&!restaurantView&&
     (!ctx?.business_context?.site_type||profile.key==="factory"))
     return <FactoryHome key={siteId} studio={factoryAccess.studio} alerts={!busy&&attentionKnown?attention:null}
-      {...{site,sites,email,choose,brief,busy,partial,error,reportState}}/>;
+      {...{site,sites,email,choose,brief,busy,partial,error,reportState:reportResult}}/>;
   return <OwnerPage active="Home" discovery={{sites,pending:busy&&!siteId,failed:!!error&&!siteId&&!sites.length}} email={email} siteId={siteId}
     kicker={["Home",site?.timezone?"Site time "+site.timezone.replace(/^.*\//,"").replace(/_/g," "):null]}
     title={site?.name||(busy?"Loading your sites…":error?"Sites unavailable":"Your sites")}
     actions={siteId&&<><AskBar siteId={siteId} placeholder={"Ask WatchLog about "+((site&&site.name)||"this site")+"…"}/><SiteSelect sites={sites} value={siteId} onChange={choose}/></>}
     rail={busy||!siteId?null:rail}>
     {error&&<div role="alert"><Notice tone="bad">{error}</Notice></div>}
-    {partial&&<Notice>Some parts of this overview could not be refreshed. Available information is shown.</Notice>}
-    {(partial||error)&&<button className="ow-btn quiet" onClick={()=>location.reload()}>Retry overview</button>}
+    {(partial||waitingForDay)&&<Notice>Some parts of this overview could not be refreshed. Available information is shown.</Notice>}
+    {(partial||waitingForDay||error)&&<button className="ow-btn quiet" onClick={()=>location.reload()}>Retry overview</button>}
     {busy?<Loading label="Loading WatchLog overview"/>:!siteId?error?null:<Section title="Set up your first site"><a className="ow-btn" href="/setup/">Start setup</a></Section>:<>
       <Lead tone={leadTone} title={title} body={body} action={cta} meta={coverageStatus}/>
       <Section first id="management-attention" title="Needs attention" count={attention.length||null} action={<a href={withSite("/notifications/",siteId)}>View all</a>}>
