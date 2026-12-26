@@ -13,7 +13,7 @@ import ReviewSetup from "./review-setup";
 import s from "./customer.module.css";
 
 const COPY={1:["Understand your business","Confirm the business profile once, then continue with camera connection."],2:["Connect the camera system","Install WatchLog at the site and I’ll find the camera system and cameras."],3:["Choose the cameras that matter","Name the cameras you use and tell WatchLog what each one watches."],4:["Review the monitoring plan","I’ll recommend a practical setup based on this site and its cameras."],5:["Finish setup","Review the current plan before WatchLog begins monitoring this site."],6:["Review site readiness","Check camera health and confirm which measurements are active."]};
-const STEPS=[[1,"Business profile"],[2,"Connect cameras"],[3,"Choose cameras"],[4,"Recommendation"],[5,"Approve"]];
+const STEPS=[[1,"Business profile"],[2,"Connect cameras"],[3,"Choose cameras"],[4,"Review plan"],[5,"Approve"]];
 
 function StepLedger({stage}){
   return <ol className={s.steps} aria-label="Setup progress">

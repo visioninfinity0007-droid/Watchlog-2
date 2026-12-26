@@ -1134,7 +1134,7 @@ const routes = [
   { slug: "activity-rules", path: `/analytics/studio/?site=${SITE_ID}`, ready: "Activity Rules" },
   { slug: "camera-settings", path: `/site-control/?site=${SITE_ID}`, ready: "Camera channels" },
   { slug: "account", path: `/settings/account/?site=${SITE_ID}`, ready: "Account and plan" },
-  { slug: "control-room-all-sites", path: `/control-room/advanced/?site=${SITE_ID}`, ready: "See what needs attention across every site." },
+  { slug: "control-room-all-sites", path: "/control-room/advanced/", ready: "See what needs attention across every site." },
   { slug: "operations-report", path: `/control-room/reports/?site=${SITE_ID}`, ready: "operations report" },
   { slug: "evidence", path: `/incidents/evidence/?site=${SITE_ID}`, ready: "Camera evidence" },
 ];
@@ -1680,8 +1680,17 @@ await fs.rm(OUT, { recursive: true, force: true });
 await fs.mkdir(OUT, { recursive: true });
 
 const factoryFixture=scenarios.find(x=>x.name==="plant-links").overrides;
-const factoryDestinations=["factory/?area=production","factory/?area=warehouse","factory/?area=dispatch","factory/?area=vehicles","people/","people/?tab=people","analytics/","analytics/cameras/","analytics/studio/","analytics/schedules/","incidents/","reports/?view=yesterday","reports/?view=week&returnDate="+briefDate,"reports/?view=monthly&returnDate="+briefDate,"reports/delivery/","ai/","settings/","settings/account/","setup/","site-health/","archive/","team/","control-room/","business-profile/","notifications/","setup/?help=1","site-control/","executive/?days=30","operations/","dashboard/"];
-scenarios.push({name:"plant-journeys",overrides:{...factoryFixture,wl_analytics_studio:{...factoryFixture.wl_analytics_studio,sites:[{id:SITE_2_ID,name:"Other site",site_type:"office_commercial",cameras:[]},...factoryFixture.wl_analytics_studio.sites]}},routes:factoryDestinations.map((dest,i)=>({
+for(const kind of ["manager","foreign","viewer"]){
+ const name="estimate-"+kind;
+ const snapshot={...gapSnapshot,payload:{...gapSnapshot.payload,business_measurements:{...gapSnapshot.payload.business_measurements,
+  measurements:[{key:"area",label:"Peak people seen at once · Packing",value:1,unit:"people in one view",denominator:2,denominator_unit:"qualified camera observations"}]}}};
+ scenarios.push({name,overrides:{...factoryFixture,wl_my_role:kind==="viewer"?"viewer":"owner",wl_my_report_snapshot:snapshot,
+  wl_analytics_studio:{...factoryFixture.wl_analytics_studio,can_manage:kind!=="viewer"},
+  wl_factory_estimate_day:{site_id:kind==="foreign"?SITE_2_ID:SITE_ID,date:dayKey,source:"local_estimate",hours:[{start_at:dayKey+"T04:00:00Z",peak:6,estimated:2}]}},
+  routes:[{slug:name,path:"/reports/?site="+SITE_ID+"&view=yesterday&date="+dayKey,ready:kind==="manager"?"Estimated activity":"Activity by area",expect:["1 person in one view",...(kind==="manager"?["09:00 PKT","6 people"]:[])],forbid:kind==="manager"?[]:["Estimated activity"]}]});
+}
+const factoryDestinations=["factory/?area=production","factory/?area=warehouse","factory/?area=dispatch","factory/?area=vehicles","people/","people/?tab=people","analytics/","analytics/cameras/","analytics/studio/","analytics/schedules/","incidents/","reports/?view=yesterday","reports/?view=week&returnDate="+briefDate,"reports/?view=monthly&returnDate="+briefDate,"reports/delivery/","ai/","settings/","settings/account/","setup/","site-health/","archive/","team/","control-room/","business-profile/","notifications/","setup/?help=1","site-control/","executive/?days=30","operations/","dashboard/","incidents/evidence/","control-room/advanced/","control-room/reports/"];
+scenarios.push({name:"plant-journeys",overrides:{...factoryFixture,wl_analytics_studio:{...factoryFixture.wl_analytics_studio,sites:[{id:SITE_2_ID,name:"Other site",site_type:"office_commercial",cameras:[]},...factoryFixture.wl_analytics_studio.sites.map(site=>({...site,name:sites[0].name}))]}},routes:factoryDestinations.map((dest,i)=>({
  slug:"journey-"+i,path:"/"+dest+(dest.includes("?")?"&":"?")+"site="+SITE_ID+(dest.includes("returnDate=")?"":"&date="+briefDate)+"&shift=Morning"
 }))});
 
@@ -1741,6 +1750,8 @@ try {
             if(url.searchParams.get("site")!==SITE_ID||(url.searchParams.get("date")||url.searchParams.get("returnDate"))!==briefDate||url.searchParams.get("shift")!=="Morning")throw Error("Scope lost "+url.pathname);
           }
           if(await menu.locator("a[href^='/factory/']").count()!==4)throw Error("Missing department links");
+          if(route.path.startsWith("/control-room/advanced/"))await page.getByRole("heading",{name:"What needs attention at "+sites[0].name}).waitFor({timeout:6000});
+          if(route.path.startsWith("/control-room/reports/"))await page.getByRole("heading",{name:sites[0].name+" operations report"}).waitFor({timeout:6000});
           if(route.path.startsWith("/analytics/schedules/")){
             const selected=page.getByRole("combobox",{name:"Site",exact:true});
             if(await selected.inputValue({timeout:5000})!==SITE_ID)throw Error("Wrong site for schedules");
@@ -1748,7 +1759,24 @@ try {
           if(route.path.startsWith("/setup/?help="))await page.getByText("What needs attention?",{exact:true}).waitFor({timeout:6000});
           if(route.path.startsWith("/executive/")&&new URL(page.url()).searchParams.get("view")!=="monthly")throw Error("Invalid report period");
           if(route.path.startsWith("/factory/"))await page.getByText("Daily results",{exact:true}).waitFor({timeout:5000});
-          if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2))throw Error("Layout exceeds screen");
+          const layout=await page.evaluate(()=>{
+            const main=document.querySelector("main");
+            if(!main)return "Main region missing";
+            if(document.documentElement.scrollWidth>innerWidth+2)return "Layout exceeds screen";
+            if(/Times use undefined|undefined · location type/.test(main.innerText))return "Site label missing";
+            for(const el of main.querySelectorAll(".ow-tabs,.factory-actions,.ow-note")){
+              if(!el.clientWidth)continue;
+              if(el.scrollWidth>el.clientWidth+2)return "Hidden controls in "+el.className;
+              if(innerWidth<=760){
+                for(const a of el.querySelectorAll("a,button")){
+                  const box=a.getBoundingClientRect();
+                  if(box.width&&box.height<40)return "Short touch target in "+el.className;
+                }
+              }
+            }
+            return "";
+          });
+          if(layout)throw Error(layout);
         };
         try{await check();await page.reload({waitUntil:"domcontentloaded"});await check()}
         catch(e){console.error("Navigation",route.slug,viewport.name,page.url(),String(e).slice(0,90));pageErrors.push(route.slug+" lost site navigation or period")}
@@ -2074,6 +2102,7 @@ try {
         const html=await download.evaluate(async a=>(await fetch(a.href)).text());
         if(!html.includes("1 provisional")||!html.includes("5 missing")||!html.includes("0 people"))throw Error("Print qualification missing");
         await page.getByLabel("Select report date").selectOption("2026-09-28");
+        if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2))throw Error("Saved report comparison overflows");
       }
       if(route.slug==="report-link"){
         const href=await page.getByRole("link",{name:"Review incident 872",exact:true}).evaluate(a=>a.href);
@@ -2441,6 +2470,11 @@ try {
       if(route.slug==="observation-retry"){
         await page.getByRole("button",{name:"Reload People"}).click();
         await page.getByText("6 unidentified",{exact:false}).first().waitFor({timeout:8000});
+      }
+      if(route.slug==="report-gap"||route.slug.startsWith("estimate-")){
+        const status=page.getByRole("region",{name:"Saved report status"});
+        const readable=await status.locator(".ow-row-main").evaluate(el=>el.clientWidth>=170&&el.scrollWidth<=el.clientWidth+2);
+        if(!readable)throw Error("Report status text clipped");
       }
       if(route.slug==="observation-counts"||route.slug==="report-gap"){
         const list=route.slug==="report-gap"?["Visit register for "+dayKey,"Camera observations for "+dayKey]:["Compare recorded visits","Open report for "+dayKey];

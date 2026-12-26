@@ -154,7 +154,12 @@ mcp = FastMCP(
     instructions=(
         "WatchLog camera-review tools for the operator's scheduled routines. Hourly: list_sites, then for each site "
         "check hourly_mode. For intervals follow the authorized quarter-hour routine only. Inspect offered frames "
-        "with get_stills in batches of up to six. The clock aggregates saved quarters. For legacy use get_hour "
+        "with get_stills in batches of up to six. Save each claimed quarter before starting the next. "
+        "Check get_intervals after any uncertain save. Only if still pending with your own live claim, "
+        "retry the same reviewed observations once. Never submit empty observations to clear a failure. "
+        "Check all four statuses with get_review_quarters. For authorized recovery only, "
+        "retry listed expired claims after current work, at most two across the run. Obtain a fresh claim "
+        "before inspecting any offered evidence. The clock aggregates saved quarters. For legacy use get_hour "
         "and save_hour_review. Daily: get_day "
         "for yesterday's business date, compile, then publish_day_report. Follow get_rules for every sentence an owner "
         "may read, and its incident_guide (what to look for at every site and how loud to be) in every review. "
@@ -313,7 +318,41 @@ def _review_views(site):
     return {str(UUID(v)) for v in ids}
 
 
+def _trace_review(fn):
+    """Keep private inputs, images, OAuth and claim tokens out of service logs."""
+    import functools
+    import logging
+    logger = logging.getLogger("watchlog.review")
+    logger.setLevel(logging.INFO)
+
+    @functools.wraps(fn)
+    async def traced(*args, **kwargs):
+        site = kwargs.get("site_id", args[0] if args else None)
+        if fn.__name__ in ("list_sites", "get_stills") or not isinstance(site, str):
+            scope = "batch"
+        else:
+            scope = hashlib.sha256(site.lower().encode()).hexdigest()[:12]
+        result = "failed"
+        try:
+            value = await fn(*args, **kwargs)
+            result = "returned"
+            if isinstance(value, dict):
+                if value.get("ok") is False:
+                    result = "refused"
+                elif fn.__name__ == "claim_interval" and value.get("ok") is True:
+                    result = "claimed" if value.get("frames") else "no_frames"
+                elif fn.__name__ == "save_interval" and value.get("ok") is True:
+                    result = "saved"
+            elif fn.__name__ == "get_stills" and isinstance(value, list):
+                result = "unavailable" if any(isinstance(x, str) and x.endswith("| status: unavailable") for x in value) else "returned"
+            return value
+        finally:
+            logger.info("review stage=%s scope=%s outcome=%s", fn.__name__, scope, result)
+    return traced
+
+
 @mcp.tool(annotations=READ)
+@_trace_review
 async def list_sites() -> list[dict]:
     """Check hourly_mode before work. For intervals, claim and save each settled
     quarter, inspect only offered IDs, then verify persistence. The clock saves the
@@ -324,7 +363,24 @@ async def list_sites() -> list[dict]:
     return rows
 
 
+def _review_manifest_scope(manifest, site_id, allowed):
+    """Limit camera descriptions to the same site and selection as offered frames."""
+    if allowed is None:
+        return manifest
+    if not isinstance(manifest, dict) or manifest.get("site_id") != site_id:
+        raise ValueError("Review site does not match the camera plan")
+    cameras = manifest.get("cameras")
+    if not isinstance(cameras, list):
+        raise ValueError("Camera plan unavailable")
+    visible = [c for c in cameras if c.get("camera_id") in allowed]
+    if len({c["camera_id"] for c in visible}) != len(visible):
+        raise ValueError("Ambiguous camera plan")
+    return {**manifest, "cameras": visible, "selected_cameras": len(allowed),
+            "configured_selection": len(visible)}
+
+
 @mcp.tool(annotations=READ)
+@_trace_review
 async def get_rules(site_id: str) -> dict:
     """The WatchLog rules for any sentence an owner may read, the incident guide (what every review looks for at
     every site - a gun pointed at someone, a fight, a break-in, fire or smoke, a person down, someone in a
@@ -340,10 +396,13 @@ async def get_rules(site_id: str) -> dict:
             "site": {k: s[k] for k in ("tenant", "site", "site_type", "timezone", "open_time", "close_time", "overnight", "working_days")},
             "custom_metrics": await _call("select public.wl_review_custom_metrics(%s::uuid)", site_id),
             "business_calendar": await _call("select public.wl_review_calendar(%s::uuid)", site_id),
-            "analytics_manifest": await _call("select public.wl_review_manifest(%s::uuid)", site_id)}
+            "analytics_manifest": _review_manifest_scope(
+                await _call("select public.wl_review_manifest(%s::uuid)", site_id),
+                site_id, _review_views(site_id))}
 
 
 @mcp.tool(annotations=WRITE)
+@_trace_review
 async def claim_interval(site_id: str, interval_start_utc: str) -> dict:
     """Claim one completed 15-minute UTC interval. Review only its offered frame IDs.
     A failed claim is not permission to work. Claims expire; retries are bounded.
@@ -352,13 +411,27 @@ async def claim_interval(site_id: str, interval_start_utc: str) -> dict:
     result = await _call("select public.wl_review_claim_interval(%s::uuid,%s::timestamptz)",site_id,interval_start_utc)
     if allowed is not None and result.get("ok"):
         frames = [r for r in result["frames"] if r.get("camera_id") in allowed]
-        result = {**result, "frames": frames, "selected_cameras": len(allowed),
+        result = {**result, "frames": frames,
+                  "manifest": _review_manifest_scope(result.get("manifest"), site_id, allowed),
+                  "selected_cameras": len(allowed),
                   "represented_cameras": len({r["camera_id"] for r in frames}),
                   "selected_samples": len(frames)}
     return result
 
 
+def _confirmed_quarter(receipt, site, start, observations, rows):
+    if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict):
+        return False
+    row = rows[0]
+    return (receipt.get("site_id") == site
+            and _wl36_utc(receipt.get("interval_start")) == _wl36_utc(start) == _wl36_utc(row.get("interval_start"))
+            and receipt.get("status") in ("partial", "complete", "unavailable")
+            and row.get("status") == receipt["status"] and bool(row.get("reviewed_at"))
+            and row.get("observations") == observations)
+
+
 @mcp.tool(annotations=WRITE)
+@_trace_review
 async def save_interval(site_id: str, interval_start_utc: str, claim_token: str, observations: list[dict]) -> dict:
     """Save one observation per camera with clear reviewed views: camera_id, event_ids,
     sample_count, people_max and people_avg. No identities or demographics. Omit unclear
@@ -370,14 +443,25 @@ async def save_interval(site_id: str, interval_start_utc: str, claim_token: str,
     receipt = await _call("select public.wl_review_save_interval(%s::uuid,%s::timestamptz,%s::uuid,%s::jsonb)",
                        site_id,interval_start_utc,claim_token,json.dumps(observations))
     if allowed is not None and receipt.get("ok"):
-        return {**receipt, **_selection_counts(observations, allowed)}
+        try:
+            rows = await _call(
+                "select public.wl_review_interval_status(%s::uuid,%s::timestamptz,%s::timestamptz + interval '15 minutes')",
+                site_id, interval_start_utc, interval_start_utc)
+            confirmed = _confirmed_quarter(receipt,site_id,interval_start_utc,observations,rows)
+        except Exception:
+            confirmed = False
+        if not confirmed:
+            return {"ok": False, "reason": "save_unconfirmed_check_get_intervals_before_retry"}
+        return {**receipt, "read_back": True, **_selection_counts(observations, allowed)}
     return receipt
 
 
 def _selection_counts(rows, allowed):
     # Site status remains authoritative. A represented camera may still lack samples.
+    represented = {r["camera_id"] for r in rows if r["camera_id"] in allowed}
     return {"selected_cameras": len(allowed),
-            "reviewed_cameras": len({r["camera_id"] for r in rows}),
+            "reviewed_cameras": len(represented),
+            "selected_cameras_without_observations": len(allowed - represented),
             "selected_reviewed_samples": sum(r["sample_count"] for r in rows)}
 
 
@@ -389,8 +473,9 @@ def _scoped_quarter(row, allowed):
 
 
 @mcp.tool(annotations=READ)
+@_trace_review
 async def get_recoverable_intervals(site_id: str, limit: int = 2) -> list:
-    """Find oldest missing or retryable completed intervals with usable evidence, excluding
+    """Find prioritized missing or retryable completed intervals with usable evidence, excluding
     the latest completed interval, completed work, live claims and exhausted retries.
     Read-only discovery; call claim_interval before inspecting or saving any offered interval.
     Do not claim more than two recovery intervals across one scheduled run."""
@@ -398,8 +483,11 @@ async def get_recoverable_intervals(site_id: str, limit: int = 2) -> list:
 
 
 @mcp.tool(annotations=READ)
+@_trace_review
 async def get_intervals(site_id: str, from_utc: str, to_utc: str) -> list:
     """List persisted 15-minute observations, including explicit missing intervals.
+    Status applies to the full site. For a shortlist, reviewed_cameras counts
+    represented views, not complete samples. A saved partial result is not missing.
     Complete means the offered sample was reviewed, not continuous camera coverage."""
     allowed = _review_views(site_id)
     rows = await _call("select public.wl_review_interval_status(%s::uuid,%s::timestamptz,%s::timestamptz)",site_id,from_utc,to_utc)
@@ -434,6 +522,7 @@ async def get_interval_hour_inputs(site_id: str, hour_start_utc: str) -> dict:
 
 
 @mcp.tool(annotations=WRITE)
+@_trace_review
 async def save_interval_hour(site_id: str, hour_start_utc: str, source_hash: str) -> dict:
     """Opt-in pilot only; save the exact server-derived provisional hour once.
     Requires a fresh matching source fence and no conflicting legacy review or
@@ -503,6 +592,7 @@ async def get_hour(site_id: str, hour_start_utc: str, max_stills_per_camera: int
 
 
 @mcp.tool(annotations=READ)
+@_trace_review
 async def get_stills(event_ids: list[int]) -> list:
     """Up to 6 camera stills by event_id. Each reference returns a status; only successful
     references are followed by an image. Unavailable references never establish a verdict."""
@@ -1256,7 +1346,22 @@ async def _quarter_status(site, start, end):
     return [result[key] for key in sorted(result)]
 
 
+def _expired_quarters(candidates, end):
+    """Offer only earlier, expired same-day attempts. Current hour is handled separately."""
+    from datetime import datetime, timedelta
+    found=set()
+    for r in candidates:
+        if r.get("status")!="pending" or r.get("attempts") not in (1,2) or not r.get("available_references"):
+            continue
+        start=datetime.fromisoformat(_wl36_utc(r["interval_start"]).replace("Z","+00:00"))
+        if (start<end-timedelta(hours=1) and start.minute%15==0 and not start.second and not start.microsecond
+                and (start+timedelta(hours=5)).date()==(end+timedelta(hours=5)).date()):
+            found.add(_wl36_utc(start))
+    return sorted(found)[:2]
+
+
 @mcp.tool(annotations=READ)
+@_trace_review
 async def get_review_quarters(site_id: str) -> dict:
     """Four settled 15-minute UTC slots for the last full hour. Read-only.
     Check site rules and business windows. A missing slot requires a successful
@@ -1266,7 +1371,14 @@ async def get_review_quarters(site_id: str) -> dict:
     _interval_hour_enabled(site_id)
     end = (datetime.now(timezone.utc)-timedelta(minutes=5)).replace(minute=0,second=0,microsecond=0)
     rows = await _quarter_status(site_id, end-timedelta(hours=1), end)
-    return {"site_id": site_id, "quarters": rows, "saved": sum(r["saved"] for r in rows)}
+    report={"site_id": site_id, "quarters": rows, "saved": sum(r["saved"] for r in rows)}
+    if _clock_writer(site_id) and _review_views(site_id):
+        try:
+            candidates=await get_recoverable_intervals(site_id,2)
+            report["expired_claims_utc"]=_expired_quarters(candidates,end)
+        except Exception:
+            report["recovery_status"]="unavailable"
+    return report
 
 
 async def _reconcile_site(site, tenant, end):
@@ -1280,12 +1392,17 @@ async def _reconcile_site(site, tenant, end):
     current = rows[-1]
     reviewed = current["saved"] and current["status"] in ("complete", "partial")
     hour = _wl36_utc(end.replace(minute=0)-timedelta(hours=1))
+    state = await _write_checked_hour(site,tenant,hour,write)
+    return reviewed,state
+
+
+async def _write_checked_hour(site,tenant,hour,write):
     inputs = await get_interval_hour_inputs(site, hour)
     if inputs.get("ok") is False:
         if inputs.get("reason") == "awaiting_four_saved_intervals":
-            return reviewed, "waiting"
+            return "waiting"
         if inputs.get("reason") in ("outside_full_operating_hour","governed_or_disabled_source"):
-            return reviewed, "ineligible"
+            return "ineligible"
         raise ValueError("Interval inputs unavailable")
     fence = inputs.get("source_hash")
     if (inputs.get("ok") is not True or inputs.get("saved_intervals") != 4
@@ -1294,13 +1411,53 @@ async def _reconcile_site(site, tenant, end):
             or len(fence) != 32 or any(c not in "0123456789abcdef" for c in fence)):
         raise ValueError("Unverified interval source")
     if not write:
-        return reviewed, "ready"
+        return "ready"
     receipt = await save_interval_hour(site, hour, fence)
     if (not isinstance(receipt, dict) or receipt.get("ok") is not True or not receipt.get("id")
             or receipt.get("source_hash") != fence or str(receipt.get("site_id")) != site
             or _wl36_utc(receipt["hour_start"]) != hour):
         raise ValueError("Unconfirmed hour save")
-    return reviewed, "already_saved" if receipt.get("already_saved") is True else "hours_saved"
+    return "already_saved" if receipt.get("already_saved") is True else "hours_saved"
+
+
+def _late_hours(rows,end):
+    """Only recently recovered same-day quarters. Never backfill a published day."""
+    from datetime import datetime, timedelta
+    current=end.replace(minute=0,second=0,microsecond=0)-timedelta(hours=1)
+    candidates={}
+    for row in rows:
+        if row.get("status") not in ("partial","complete") or not row.get("reviewed_at"):
+            continue
+        slot=datetime.fromisoformat(_wl36_utc(row["interval_start"]).replace("Z","+00:00"))
+        saved=datetime.fromisoformat(_wl36_utc(row["reviewed_at"]).replace("Z","+00:00"))
+        hour=slot.replace(minute=0,second=0,microsecond=0)
+        if (hour<current and end-hour<=timedelta(hours=24)
+                and end-timedelta(minutes=45)<=saved<end+timedelta(minutes=20)
+                and saved>=hour+timedelta(hours=1, minutes=45)
+                and str(row.get("business_date"))==(end+timedelta(hours=5)).date().isoformat()):
+            candidates[hour]=max(saved,candidates.get(hour,saved))
+    return [_wl36_utc(h) for h in sorted(candidates,key=candidates.get,reverse=True)[:2]]
+
+
+async def _repair_recent_hours(site,tenant,end):
+    from datetime import timedelta
+    if not _clock_writer(site) or not _review_views(site):
+        return 0
+    manifest=await _call("select public.wl_review_manifest(%s::uuid)",site)
+    if not isinstance(manifest,dict) or str(manifest.get("tenant_id"))!=tenant or str(manifest.get("site_id"))!=site:
+        raise ValueError("Site scope changed")
+    rows=await get_intervals(site,_wl36_utc(end-timedelta(hours=24)),_wl36_utc(end))
+    repaired=0
+    failed=False
+    for hour in _late_hours(rows,end):
+        try:
+            if await _write_checked_hour(site,tenant,hour,True)=="hours_saved":
+                repaired+=1
+        except Exception:
+            failed=True
+    if failed:
+        raise ValueError("Late hour reconciliation incomplete")
+    return repaired
 
 
 @mcp.custom_route("/intervals/tick", methods=["POST"])
@@ -1324,6 +1481,10 @@ async def interval_tick(request: Request) -> Response:
             continue
         totals["reviewed" if reviewed else "unreviewed"] += 1
         totals[state] += 1
+        try:
+            totals["hours_saved"] += await _repair_recent_hours(site,tenant,end)
+        except Exception:
+            totals["errors"] += 1
     return _wl36_reply({"ok": not totals["errors"], **totals}, 503 if totals["errors"] else 200)
 
 

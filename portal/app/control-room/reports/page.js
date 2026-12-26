@@ -5,6 +5,7 @@ import { supabase, say } from "../../../lib/supabase";
 import { requireTenant } from "../../shell";
 import { OwnerPage, Lead, Section, Metrics, Status, RailSection, Stat, Summary, HBars, AskLinks, Empty, Loading, Notice } from "../../owner/ui";
 import { customerOverview, customerStudio, customerHealth } from "../../owner/customer-cameras";
+import { factoryLink } from "../../factory-route.mjs";
 import { siteDateTime } from "../../time";
 
 const WINDOWS = [1, 7, 30];
@@ -67,6 +68,14 @@ export default function ControlRoomReports() {
   const [email, setEmail] = useState("");
   const [days, setDays] = useState(7);
   const [siteId, setSiteId] = useState("");
+  function chooseSite(id) {
+    const url = new URL(location.href);
+    const retained = [...url.searchParams].filter(([key]) => key !== "camera" && key !== "site");
+    const params = new URLSearchParams(retained);
+    if (id) params.set("site", id);
+    url.search = params.toString();
+    location.assign(url.href);
+  }
   const [cameraId, setCameraId] = useState("");
   const [studio, setStudio] = useState(null);
   const [overview, setOverview] = useState(null);
@@ -90,7 +99,16 @@ export default function ControlRoomReports() {
       return;
     }
     const sites = studioResponse.data?.sites || [];
-    const selectedSite = siteId ? sites.find((site) => site.id === siteId) : null;
+    const ids = new URLSearchParams(location.search).getAll("site");
+    const selectedSite = ids.length === 1 && ids[0] ? sites.find(s => s.id === ids[0]) : null;
+    if (ids.length && !selectedSite) {
+      setStudio(null);
+      setOverview(null);
+      setAnalytics(null);
+      setError("This location could not be verified. Choose a site from Overview.");
+      return;
+    }
+    setSiteId(selectedSite?.id || "");
     const analyticsResponse = await sb.rpc("wl_analytics_overview", {
       p_days: days,
       p_site_id: selectedSite?.id || null,
@@ -105,7 +123,7 @@ export default function ControlRoomReports() {
     setAnalytics(analyticsResponse.data || { summary: {}, by_rule: [], daily: [] });
     setError("");
     setStamp(siteDateTime(new Date()));
-  }, [days, siteId]);
+  }, [days]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -157,7 +175,7 @@ export default function ControlRoomReports() {
   const title = selectedCamera
     ? `${selectedCamera.name || `Camera ${selectedCamera.channel}`} report`
     : selectedSite
-      ? `${selectedSite.name} report`
+      ? `${selectedSite.name} operations report`
       : "Collective operations report";
   const ready = Boolean(overview && analytics);
 
@@ -215,7 +233,7 @@ export default function ControlRoomReports() {
     kicker={["Cameras & Evidence", windowLabel(days)]}
     title={title}
     actions={<>
-      <a className="ow-btn quiet" href="/control-room/">Back to Control Room</a>
+      <a className="ow-btn quiet" href={siteId ? factoryLink("/control-room/",siteId,location.pathname,location.search) : "/control-room/"}>Back to Control Room</a>
       <button type="button" className="ow-btn quiet" onClick={() => window.print()}>Print / save PDF</button>
     </>}
     rail={rail}
@@ -230,7 +248,7 @@ export default function ControlRoomReports() {
       {WINDOWS.map((windowDays) => <button key={windowDays} type="button" role="tab" aria-selected={days === windowDays} className="ow-tab" onClick={() => setDays(windowDays)}>{windowLabel(windowDays)}</button>)}
     </div>
     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: 12, marginBottom: 20 }}>
-      <label className="ow-field" style={{ flex: "1 1 200px" }}>Site<select value={siteId} onChange={(event) => { setSiteId(event.target.value); setCameraId(""); }}><option value="">All sites</option>{sites.map((site) => <option key={site.id} value={site.id}>{site.name}</option>)}</select></label>
+      <label className="ow-field" style={{ flex: "1 1 200px" }}>Site<select value={siteId} onChange={(event) => { chooseSite(event.target.value); }}><option value="">All sites</option>{sites.map((site) => <option key={site.id} value={site.id}>{site.name}</option>)}</select></label>
       <label className="ow-field" style={{ flex: "1 1 240px" }}>Camera<select value={cameraId} onChange={(event) => setCameraId(event.target.value)}><option value="">All cameras in scope</option>{availableCameras.map((camera) => <option key={camera.id} value={camera.id}>{camera.siteName ? `${camera.siteName} · ` : ""}{camera.name || `Camera ${camera.channel}`}</option>)}</select></label>
       <button type="button" className="ow-btn quiet" onClick={load}>Refresh</button>
     </div>

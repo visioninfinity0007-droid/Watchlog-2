@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {registers,projection,plot} from "../app/home/factory-model.mjs";
+import {recorderCoverage,registers,projection,plot} from "../app/home/factory-model.mjs";
 const id="plant",date="2026-09-30",tz="Asia/Karachi";
 const key="2026-09-30T06:00:00Z",now=Date.parse(key);
 const slot={key,label:"11 AM",shift:"First"};
@@ -63,4 +63,17 @@ test("weekly comparisons end on completed site dates only",()=>{
  assert.equal(completedWeekEnd("2026-12-21","2026-12-23"),"2026-12-21");
  assert.equal(completedWeekEnd("2026-12-24","2026-12-23"),null);
  assert.equal(completedWeekEnd("2026-02-29","2026-12-23"),null);
+});
+
+test("recorder status uses actual checks, never channel totals or page refresh time",()=>{
+ const row={checked:key,connected:true,cameras:Array(16).fill({})};
+ const plan={asOf:now,site:{recorders:[row,{...row,connected:false}]}};
+ assert.deepEqual(recorderCoverage(plan,now),{total:2,unknown:0,offline:1,latest:now});
+ assert.equal(recorderCoverage(plan,now+900001).offline,null);
+ assert.equal(recorderCoverage({...plan,asOf:now+3600000},now+3600000).unknown,2);
+ for(const checked of [null,"invalid",new Date(now+90000).toISOString()]){
+  const x=recorderCoverage({asOf:now,site:{recorders:[row,{...row,checked}]}},now);
+  assert.equal(x.unknown,1);assert.equal(x.offline,null);
+ }
+ assert.equal(recorderCoverage(null,now),null);
 });

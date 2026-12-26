@@ -76,3 +76,16 @@ export function dailyTargets(staff,history,period,saved){
  }
  return targets;
 }
+
+// Board generation time is not a recorder health check.
+export function recorderCoverage(plan,now){
+ const list=plan?.site?.recorders;
+ if(!Array.isArray(list)||!list.length||!Number.isFinite(now)||!Number.isFinite(plan.asOf))return null;
+ const checks=list.map(r=>Date.parse(r.checked));
+ const verified=list.filter((r,i)=>Number.isFinite(checks[i])&&checks[i]<=plan.asOf&&checks[i]<=now+60000&&
+   now-checks[i]<=900000&&plan.asOf-checks[i]<=900000&&typeof r.connected==="boolean");
+ const latest=checks.filter(t=>Number.isFinite(t)&&t<=plan.asOf&&t<=now+60000);
+ const unknown=list.length-verified.length;
+ return {total:list.length,unknown,offline:unknown?null:verified.filter(r=>!r.connected).length,
+   latest:latest.length?Math.max(...latest):null};
+}
