@@ -381,6 +381,8 @@ function AreaMeasures({rows}){
  return <div className="ow-area-measures">{rows.map((r,i)=><div key={r.key||i}>
    <strong>{r.label}</strong>
    <div>{r.value} {r.value===1?r.unit.replace(/^people\b/,"person"):r.unit}</div>
+   <small className="ow-muted">Based on {/(?:observations?|snapshots?|images?|frames?)$/i.test(r.denominator_unit)
+    ?plural(r.denominator,"observation","observations"):r.denominator+" "+r.denominator_unit}</small>
    <span aria-hidden="true"><i style={{width:(100*r.value/(maxima.get(r.unit)||1))+"%"}}/></span>
  </div>)}</div>;
 }
