@@ -10,7 +10,7 @@ import {dateKey} from "../owner/industry-measurements.mjs";
 import {alertDestination} from "../owner/site-response.mjs";
 import ManagementGoals from "../owner/management-goals";
 import {operationAreas} from "../people/operation-areas.mjs";
-import {completedWeekEnd,dailyTargets,historySources,categories,projection,plot,registers} from "./factory-model.mjs";
+import {recorderCoverage,completedWeekEnd,dailyTargets,historySources,categories,projection,plot,registers} from "./factory-model.mjs";
 import s from "./factory.module.css";
 
 function SymbolIcon({name}){
@@ -135,6 +135,10 @@ export default function FactoryHome({site,sites,studio,email,choose,alerts,brief
  const selected=areas.filter(r=>!camera||camera===r.camera_id);
  const rows=plan?.rows;
  const runtime=plan?.runtime;
+ const [clock,setClock]=useState(null);
+ useEffect(()=>{setClock(Date.now());const timer=setInterval(()=>setClock(Date.now()),60000);return()=>clearInterval(timer)},[]);
+ const coverage=recorderCoverage(plan,clock);
+ const coverageLink=link("/site-health/");
  const settingsById=new Map((studio.sites.find(site=>site.id===id)?.cameras||[]).map(c=>[c.id,c]));
  const setup=[];
  if(!room?.window?.schedule_configured)setup.push(["Confirm operating hours",settings+"#operating-calendar"]);
@@ -150,7 +154,7 @@ export default function FactoryHome({site,sites,studio,email,choose,alerts,brief
  ["Factory","Views with activity",activeAreas.length&&activeAreas.every(a=>a.length&&a.every(h=>h.peak!=null))?activeAreas.filter(a=>a.some(h=>h.peak>0)).length:null,"Completed hours · "+group.toLowerCase(),"#areas","Unconfirmed"],
  ["Truck","Vehicle entries",null,"Check gate activity",link("/factory/",{area:"vehicles"}),"Log needed"],
  ["Box","Dispatches",null,"Check loading activity",link("/factory/",{area:"dispatch"}),"Log needed"],
- ["Shield","Open incidents",Number.isSafeInteger(plan?.site.open)&&plan.site.open>=0?plan.site.open:null,"Review current queue",link("/incidents/",{},false),"Unavailable"]
+ ["Shield","Open incidents",Number.isSafeInteger(plan?.site.open)&&plan.site.open>=0?plan.site.open:null,"Review current queue",link("/incidents/"),"Unavailable"]
  ];
  const av=room?.availability?.schema==="room-review-availability-v1"&&["expected_hours","saved_hours","qualified_room_hours"].every(k=>Number.isSafeInteger(room.availability[k])&&room.availability[k]>=0)&&room.availability.qualified_room_hours<=room.availability.saved_hours&&room.availability.saved_hours<=room.availability.expected_hours?room.availability:null;
  const measured=slots.filter(h=>h.peak!=null);
@@ -172,10 +176,11 @@ export default function FactoryHome({site,sites,studio,email,choose,alerts,brief
  <select aria-label="Activity shift" disabled={!shifts.length&&!shift} value={shift} onChange={e=>location.assign(home+"&date="+date+"&shift="+encodeURIComponent(e.target.value))}>
  <option value="">{shifts.length?"All shifts":"Full day"}</option>{shifts.map(v=><option key={v}>{v}</option>)}
  </select>
- <span>{tz} · {runtime===false?"Activity tracking paused":"Operating status unconfirmed"}</span>
+ <span>{tz} · {runtime===false?"Live activity tracking paused":runtime===true?"Activity tracking enabled":"Tracking status unknown"}</span>
  <button aria-label="Refresh overview" onClick={()=>location.reload()}><SymbolIcon name="Refresh"/></button></div>
  {!date&&!requested?<p role="status">Checking business date…</p>:invalid||data&&shift&&!shifts.includes(shift)?<p role="alert">Date or shift unavailable. <a href={home}>Return to today</a></p>:!data?<p role="status">Checking factory records…</p>:<>
  {issue&&<p role="alert">{gaps.length?"Unavailable · "+gaps.join(", ")+".":"Some site details could not be confirmed."} <button onClick={()=>location.reload()}>Retry overview</button></p>}
+ {coverage?.unknown>0&&<p role="status" className={s.gapNotice}>Current coverage unconfirmed for {coverage.unknown} of {coverage.total} recorders. <a href={coverageLink}>Check site connection</a></p>}
  {!!setup.length&&<details className={s.setup}><summary>{setup[0][0]} <span>View {setup.length} steps</span></summary>
  {setup.map(([name,url])=><a key={name} href={url}>{name} ›</a>)}</details>}
  {shift&&<small>Activity and departments · {shift}. Registers and reports cover the full day.</small>}
@@ -206,7 +211,7 @@ export default function FactoryHome({site,sites,studio,email,choose,alerts,brief
  {!best&&rows?.some(r=>r.monitored)&&<a href={operations}><SymbolIcon name="Site health"/>{rows.filter(r=>r.monitored&&r.recent).length} of {rows.filter(r=>r.monitored).length} monitored views had coverage in the last 24 hours</a>}
  {best&&<a href="#areas"><SymbolIcon name="Insights"/>{best.label} · Peak of {best.peak} in one view</a>}
  {!!missing&&<a href={reports}><SymbolIcon name="Reports"/>{missing} of {current} past hours without a count</a>}
- {plan?.site.open>0&&<a href={link("/incidents/",{},false)}><SymbolIcon name="Shield"/>{plan.site.open} open incidents now</a>}
+ {plan?.site.open>0&&<a href={link("/incidents/")}><SymbolIcon name="Shield"/>{plan.site.open} open incidents now</a>}
  </div>
  <p>{present!=null&&!shift?present+" confirmed present in the staff register.":"Attendance unconfirmed for this period."}</p>
  {arrivals!=null&&!shift&&<p>{arrivals} visitor arrivals recorded.</p>}
@@ -229,28 +234,29 @@ export default function FactoryHome({site,sites,studio,email,choose,alerts,brief
  {!!staff?.attendance.unresolved&&!shift&&<a href={people+"#staff-source"}>{staff.attendance.unresolved} {staff.attendance.unresolved===1?"attendance entry needs review":"attendance entries need review"}</a>}</div></Panel>
  <Panel icon="Site health" title="Monitoring coverage" action={<a href={cameras}>Plan</a>}>
  <div className={s.stats}>{[
- ["Mapped",rows?.length],["Monitored",rows?.filter(r=>r.monitored).length],["Offline now",rows?.length&&rows.every(r=>r.connected!=null)?rows.filter(r=>r.connected===false).length:null],
- ["Activity tracking",plan?.hasSettings&&runtime!=null&&rows.every(r=>r.restricted||!r.monitored||r.rules&&typeof settingsById.get(r.id)?.analytics_enabled==="boolean")?rows.filter(r=>r.activity).length:null],
+ ["Mapped",rows?.length],["Selected views",rows?.filter(r=>r.monitored).length],["Recorders offline",coverage?.offline],
+ ["Views with tracking",plan?.hasSettings&&runtime!=null&&rows.every(r=>r.restricted||!r.monitored||r.rules&&typeof settingsById.get(r.id)?.analytics_enabled==="boolean")?rows.filter(r=>r.activity).length:null],
  ["Hours expected",av?.expected_hours],["Hours with counts",av?.qualified_room_hours]
  ].map(([k,v])=><div key={k}><b data-empty={v==null}>{v??"Unknown"}</b><small>{k}</small></div>)}</div>
- <small>{plan?"Camera check · "+new Date(plan.asOf).toLocaleTimeString("en-GB",{timeZone:tz}):"Camera check unavailable"}</small>
- <small>Current monitoring · Coverage for {date}</small></Panel>
+ <small>{coverage?.latest!=null?"Latest recorder check · "+new Date(coverage.latest).toLocaleString("en-GB",{timeZone:tz,day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"Recorder check unavailable"}</small>
+ <small>Activity hours · {date}</small></Panel>
  <Panel wide icon="Reports" title="Reports" action={<a href={reports}>Open selected day</a>}>
  <div id="review-history" className={s.history}>
- <strong>Coverage by 15-minute period</strong>
- {history?.status==="available"&&history.expected_intervals>0?<><progress value={history.complete_intervals} max={history.expected_intervals}/>
+ <strong>Site-wide coverage by 15-minute period</strong>
+ {history?.status==="available"&&history.expected_intervals>0?<><progress aria-label="Complete site-wide periods" value={history.complete_intervals} max={history.expected_intervals}/>
  <small>{history.complete_intervals} complete · {history.saved_intervals-history.complete_intervals} incomplete · {history.expected_intervals-history.saved_intervals} missing</small>
- {!!history.views.length&&<details><summary>People observed by area</summary>{history.views.map(v=><p key={v.camera_id}>{v.label} · peak {v.peak} across {v.represented_intervals} intervals</p>)}</details>}</>:
+ {!!history.views.length&&<details><summary>People observed by area · {history.views.length} {history.views.length===1?"view":"views"}</summary>
+ <small>Each area shows its own peak. A partial period can still have observations.</small>{history.views.map(v=><p key={v.camera_id}>{v.label} · peak {v.peak} across {v.represented_intervals} intervals</p>)}</details>}</>:
  <small>{history?.status==="calendar_unconfirmed"?"Confirm operating hours":history?.status==="governed_source_required"?"Review the approved report":history?"No completed periods yet":"Coverage unavailable · refresh overview"}</small>}
  <strong>Week ending {weekEnd}</strong>
- {period?<><div className={s.week}>{period.days.slice().reverse().map(d=><a key={d.date} href={link("/reports/",{date:d.date,view:"yesterday"},false)} data-state={d.status} aria-label={d.date+" · "+d.status} title={d.status}>{d.date.slice(-2)}</a>)}</div>
+ {period?<><div className={s.week}>{period.days.slice().reverse().map(d=><a key={d.date} href={link("/reports/",{date:d.date,view:"yesterday"})} data-state={d.status} aria-label={d.date+" · "+d.status} title={d.status}>{d.date.slice(-2)}</a>)}</div>
  <small>{data.reviewed} reviewed · {period.saved_days-data.reviewed} without final results · {7-period.saved_days} missing{data.latest?" · Latest reviewed "+data.latest:""}</small></>:<small>Weekly review unavailable</small>}
  </div>
  <strong>{date} · {summary?.rows.length?summary.limited?"Limited observations · full day unknown":"Saved measurements":summary?"Business results unavailable":data.reportFailed?"Report unavailable":date===today?"Today · awaiting the daily report":"No saved report"}</strong>
  {summary?.rows.map((r,i)=><p key={i}>{r.label} · {r.value} {r.unit} across {r.denominator} {r.denominator_unit}</p>)}
  {av&&av.expected_hours>0&&<p>{av.qualified_room_hours} of {av.expected_hours} hours with observed activity · {av.expected_hours-av.saved_hours} without confirmed coverage</p>}
  {summary?.pairs.map((r,i)=><p key={i}>{r.label} · {r.current} vs {r.previous} {r.unit} on {summary.previousDate}</p>)}
- {brief.date&&brief.date!==date?<><strong><a href={link("/reports/",{date:brief.date,view:"yesterday"},false)}>Latest saved · {brief.date}</a></strong>
+ {brief.date&&brief.date!==date?<><strong><a href={link("/reports/",{date:brief.date,view:"yesterday"})}>Latest saved · {brief.date}</a></strong>
  {brief.limited&&<p>Limited observations · full day unknown</p>}
  {brief.rows.length?brief.rows.map((r,i)=><p key={i}>{r.label} · {r.value} {r.unit}</p>):<p>Business results unavailable</p>}
  {brief.pairs.map((r,i)=><p key={i}>{r.label} · {r.current} vs {r.previous} {r.unit} on {brief.previousDate}</p>)}</>:<p>{busy?"Checking reports…":reportState==="failed"?"Earlier report unavailable.":reportState==="first-day"?"No scheduled business day has ended yet.":""}</p>}

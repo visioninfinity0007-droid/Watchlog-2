@@ -92,7 +92,19 @@ export default function ControlRoom() {
   const [analyticsError, setAnalyticsError] = useState("");
   const [email, setEmail] = useState("");
   const [stamp, setStamp] = useState("");
-  const [selectedSite, setSelectedSite] = useState("all");
+  const [selectedSite, showSite] = useState("all");
+  function setSelectedSite(name) {
+    const matches = studio?.sites?.filter(s => s.name === name) || [];
+    if (name !== "all" && matches.length !== 1) {
+      setError("Choose a location with a unique name.");
+      return;
+    }
+    const url = new URL(location.href);
+    if (name === "all") url.searchParams.delete("site");
+    else url.searchParams.set("site", matches[0].id);
+    url.searchParams.delete("camera");
+    location.assign(url.href);
+  }
   const [shots, setShots] = useState({});
   const [isFullscreen, setIsFullscreen] = useState(false);
   const cameraShotLoads = useRef(new Set());
@@ -136,10 +148,19 @@ export default function ControlRoom() {
     }
 
     const sites = customerStudio(studioResponse.data || { sites: [] }).sites || [];
-    const selected = selectedSite === "all" ? null : sites.find((site) => site.name === selectedSite);
+    const ids = new URLSearchParams(location.search).getAll("site");
+    const selected = ids.length === 1 && ids[0] ? sites.find(s => s.id === ids[0]) : null;
+    if (ids.length && (!selected?.name || selected.name === "all" || sites.filter(s => s.name === selected.name).length !== 1)) {
+      setData(null);
+      setStudio(null);
+      setAnalytics(null);
+      setError("This location could not be verified. Choose a site from Overview.");
+      return;
+    }
+    showSite(selected?.name || "all");
     let analyticsResult = { summary: {}, by_rule: [], daily: [] };
     let analyticsRpcError = null;
-    if (selectedSite === "all" || selected?.id) {
+    if (!ids.length || selected?.id) {
       const response = await sb.rpc("wl_analytics_overview", {
         p_days: 1,
         p_site_id: selected?.id || null,
@@ -155,7 +176,7 @@ export default function ControlRoom() {
     setError("");
     setAnalyticsError(analyticsRpcError ? say(analyticsRpcError) : "");
     setStamp(new Date().toISOString());
-  }, [selectedSite]);
+  }, []);
 
   useEffect(() => {
     load();
@@ -177,7 +198,7 @@ export default function ControlRoom() {
     const silentCameras = health.silent_cameras || [];
     const faults24 = health.faults_24h || [];
 
-    const names = new Set();
+    const names = new Set((studio?.sites || []).map(s => s.name).filter(Boolean));
     agents.forEach((agent) => agent?.site && names.add(agent.site));
     offlineAgents.forEach((agent) => agent?.site && names.add(agent.site));
     silentCameras.forEach((camera) => camera?.site && names.add(camera.site));
@@ -239,13 +260,14 @@ export default function ControlRoom() {
       onlineConnections,
       silentCount: filteredSilent.length,
     };
-  }, [data, selectedSite]);
+  }, [data, selectedSite, studio]);
 
   const cameraInventory = useMemo(() => {
     const healthById = new Map((healthDetails?.cameras || []).map((camera) => [camera.id, camera]));
     const healthByName = new Map((healthDetails?.cameras || []).map((camera) => [`${camera.site}::${camera.camera}`, camera]));
     const cameras = [];
     for (const site of studio?.sites || []) {
+      if (selectedSite !== "all" && site.name !== selectedSite) continue;
       for (const camera of site.cameras || []) {
         const health = healthById.get(camera.id) || healthByName.get(`${site.name}::${camera.name}`) || null;
         const recentCount = model.allRecent.filter((event) => eventSite(event) === site.name && event.camera === camera.name).length;
@@ -253,7 +275,7 @@ export default function ControlRoom() {
       }
     }
     return cameras;
-  }, [healthDetails, model.allRecent, studio]);
+  }, [healthDetails, model.allRecent, studio, selectedSite]);
 
   const camerasBySite = useMemo(() => {
     const grouped = new Map();
@@ -450,7 +472,7 @@ export default function ControlRoom() {
     <button type="button" className="ow-btn quiet" onClick={load}>Refresh</button>
   </>;
 
-  if (!data && !error) return <OwnerPage active="Control Room" email={email} kicker={["Control Room", scopeLabel]} title="See what needs attention across every site." actions={headActions}>
+  if (!data && !error) return <OwnerPage active="Control Room" email={email} kicker={["Control Room", scopeLabel]} title={askSiteId ? "What needs attention at "+scopeLabel : "See what needs attention across every site."} actions={headActions}>
     <Loading label="Loading Control Room" />
   </OwnerPage>;
 
@@ -511,9 +533,9 @@ export default function ControlRoom() {
     { value: eventValue ?? "Not available", muted: eventValue === null, label: selectedSite === "all" ? "Events in 24 hours" : "Recent site events" },
   ]} />;
 
-  return <OwnerPage active="Control Room" email={email}
+  return <OwnerPage active="Control Room" email={email} siteId={askSiteId}
     kicker={["Control Room", scopeLabel, updatedText]}
-    title="See what needs attention across every site."
+    title={askSiteId ? "What needs attention at "+scopeLabel : "See what needs attention across every site."}
     actions={headActions}
     rail={rail}
     summary={summary}>

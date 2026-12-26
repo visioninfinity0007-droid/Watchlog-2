@@ -43,13 +43,13 @@ export default function Schedules(){
   return <OwnerPage active="Analytics" email={email} siteId={siteId}
     kicker={["Insights",site?.name]}
     title="Schedules"
-    actions={sites.length>1?<select value={siteId} disabled={busy} onChange={(e)=>choose(e.target.value)} aria-label="Site">{sites.map((s)=><option key={s.id} value={s.id}>{s.name}</option>)}</select>:null}>
+    actions={sites.length>1?<select value={siteId} disabled={busy} onChange={(e)=>choose(e.target.value)} aria-label="Site">{sites.map((s,i)=><option key={s.id} value={s.id}>{s.name?.trim()||"Site "+(i+1)}</option>)}</select>:null}>
     <nav className="ow-tabs" aria-label="Insights sections"><a className="ow-tab" href={withSite("/analytics/",siteId)}>Overview</a><a className="ow-tab" href={withSite("/analytics/studio/",siteId)}>Activity Rules</a><a className="ow-tab active" aria-current="page" href={withSite("/analytics/schedules/",siteId)}>Schedules</a></nav>
     {error&&<Notice tone="bad">{error}</Notice>}
     {note&&<Notice tone="ok">{note}</Notice>}
     {site&&!canManage&&<Notice>You have read-only access. An Owner or Admin can change activity rule schedules.</Notice>}
     {!studio?(error?<nav className="ow-next"><button className="ow-btn" onClick={load}>Retry</button><a href="/home/">Choose site</a></nav>:<Loading label="Loading schedules"/>):!site?<Empty title="No site available."/>:<div className="ow-grid2">
-      <Section first title="Saved schedules" count={schedules.length||null} note={"Times use "+site.name+"’s local time"+(site.timezone?" ("+site.timezone+")":"")+"."}>
+      <Section first title="Saved schedules" count={schedules.length||null} note={"Times use "+(site.name?.trim()||"this site")+"’s local time"+(site.timezone?" ("+site.timezone+")":"")+"."}>
         {schedules.length?<div className="ow-rows">{schedules.map((s)=><Row key={s.id} compact tone={editing===s.id?"info":"neutral"} title={s.name}
           meta={[s.timezone,Number(s.rule_count||0)+" activity rule"+(Number(s.rule_count||0)===1?"":"s")]}
           action={canManage?<><button type="button" className="ow-btn quiet small" onClick={()=>edit(s)}>Edit</button><button type="button" className="ow-btn danger small" onClick={()=>remove(s)} disabled={busy||Number(s.rule_count||0)>0} title={Number(s.rule_count||0)>0?"Used by activity rules":undefined}>Delete</button></>:null}/>)}</div>

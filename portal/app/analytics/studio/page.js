@@ -93,7 +93,7 @@ export default function ActivityRules(){
   return <OwnerPage active="Analytics" email={email} siteId={siteId}
     kicker={["Insights",site?.name]}
     title="Activity Rules"
-    actions={sites.length>1?<select aria-label="Choose site" value={siteId} disabled={busy} onChange={e=>changeContext(e.target.value,"")}><option disabled value="">Choose site</option>{sites.map((s)=><option key={s.id} value={s.id}>{s.name}</option>)}</select>:null}>
+    actions={sites.length>1?<select aria-label="Choose site" value={siteId} disabled={busy} onChange={e=>changeContext(e.target.value,"")}><option disabled value="">Choose site</option>{sites.map((s,i)=><option key={s.id} value={s.id}>{s.name?.trim()||"Site "+(i+1)}</option>)}</select>:null}>
     <nav className="ow-tabs" aria-label="Insights sections"><a className="ow-tab" href={"/analytics/?site="+encodeURIComponent(siteId)}>Overview</a><a className="ow-tab active" aria-current="page" href={"/analytics/studio/?"+new URLSearchParams({site:siteId,camera:cameraId})}>Activity Rules</a><a className="ow-tab" href={"/analytics/schedules/?site="+encodeURIComponent(siteId)}>Schedules</a></nav>
     {error&&<Notice tone="bad">{error}</Notice>}
     {note&&<Notice tone="ok">{note}</Notice>}
@@ -102,9 +102,9 @@ export default function ActivityRules(){
     {studio&&!canManage&&<Notice>You have read-only access. An Owner or Admin can change camera purposes, schedules and activity rules.</Notice>}
 
     {!studio?(error?null:<Loading label="Loading activity rules"/>):!site?error?null:<Empty title="No site yet.">Add a site in Account before creating activity rules.</Empty>:<>
-      <Section first title="Camera" note={site.name+" · location type and what each camera watches"}>
+      <Section first title="Camera" note={(site.name?.trim()||"This site")+" · location type and what each camera watches"}>
         <div className={styles.form}>
-          <label className="ow-field">Location type<select value={site.site_type||""} disabled={busy||!canManage} onChange={(e)=>setSiteType(e.target.value)}>{!site.site_type&&<option value="" disabled>Not set</option>}{siteTypes.map((x)=><option key={x.key} value={x.key}>{x.label}</option>)}</select></label>
+          <label className="ow-field">Location type<select value={site.site_type||""} disabled={busy||!canManage||!siteTypes.length} onChange={(e)=>setSiteType(e.target.value)}>{!site.site_type&&<option value="" disabled>Not set</option>}{site.site_type&&!siteTypes.some(x=>x.key===site.site_type)&&<option disabled value={site.site_type}>{site.site_type==="manufacturing"?"Factory":"Current location type"}</option>}{siteTypes.map((x)=><option key={x.key} value={x.key}>{x.label}</option>)}</select></label>
           <label className="ow-field">Camera{cameras.length?<select value={cameraId} disabled={busy} onChange={e=>changeContext(siteId,e.target.value)}><option disabled value="">Choose camera</option>{cameras.map((c)=><option key={c.id} value={c.id}>{(c.name||`Camera ${c.channel}`)+(c.analytics_enabled?"":" · activity monitoring off")}</option>)}</select>:<small>No cameras are connected yet.</small>}</label>
           {camera&&<>
             <label className="ow-field">Camera name<input defaultValue={camera.name||""} key={camera.id+"-name"} disabled={!canManage} onBlur={(e)=>{if(e.target.value!==camera.name)saveCameraProfile({name:e.target.value});}}/></label>

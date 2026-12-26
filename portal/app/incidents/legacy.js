@@ -1,4 +1,5 @@
 "use client";
+import {factoryLink} from "../factory-route.mjs";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase, say } from "../../lib/supabase";
@@ -61,7 +62,7 @@ export default function Incidents(){
   return <OwnerPage active="Control Room" email={email} siteId={site||undefined}
     kicker={["Cameras & Evidence",siteName||"All sites"]}
     title="Camera evidence"
-    actions={<a className="ow-btn quiet" href={site?withSite("/control-room/",site):"/control-room/"}>Cameras</a>}>
+    actions={<a className="ow-btn quiet" href={site?factoryLink("/control-room/",site,location.pathname,location.search):"/control-room/"}>Cameras</a>}>
     {err&&<Notice tone="bad">{err}</Notice>}
     <div className={styles.filters} role="group" aria-label="Camera evidence filters">
       <label className="ow-field">Site<select value={site} onChange={(e)=>setSite(e.target.value)}><option value="">All sites</option>{sites.map((s)=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>

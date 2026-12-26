@@ -1,4 +1,5 @@
 "use client";
+import {factorySite} from "../factory-route.mjs";
 import {savedReviewExplanation} from "../owner/review-availability.mjs";
 import {useEffect,useState} from "react";
 import RichText from "../rich-text";
@@ -344,6 +345,46 @@ function CustomMetrics({items}){
 }
 
 
+function RecentActivity({siteId,date}){
+ const [hours,setHours]=useState([]);
+ useEffect(()=>{
+  let live=true;
+  (async()=>{
+   const sb=supabase();
+   const role=await sb.rpc("wl_my_role");
+   if(!live||role.error||!["owner","admin"].includes(role.data))return;
+   const profile=await sb.rpc("wl_analytics_studio");
+   if(!live||profile.error||!profile.data?.can_manage||!factorySite(profile.data,siteId))return;
+   const {data,error}=await sb.rpc("wl_factory_estimate_day",{p_site:siteId,p_date:date});
+   if(!live||error||data?.source!=="local_estimate"||data.site_id!==siteId||data.date!==date||!Array.isArray(data.hours))return;
+   const rows=data.hours.filter(h=>Number.isSafeInteger(h?.peak)&&h.peak>0&&h.peak<=500&&
+     Number.isInteger(h.estimated)&&h.estimated>0&&h.estimated<=4&&Number.isFinite(Date.parse(h.start_at))&&
+     new Date(Date.parse(h.start_at)+18000000).toISOString().slice(0,10)===date);
+   setHours(rows);
+  })().catch(()=>{if(live)setHours([])});
+  return ()=>{live=false};
+ },[siteId,date]);
+ if(!hours.length)return null;
+ const max=Math.max(...hours.map(h=>h.peak));
+ return <Section title="Estimated activity" note={"Separate from the saved report for "+dateLabel(date)+". Highest estimated number of people visible together in one area. Attendance and full-day totals remain unconfirmed."}>
+  {hours.map(h=><div className="ow-estimate" key={h.start_at}>
+   <time dateTime={h.start_at}>{new Intl.DateTimeFormat("en-GB",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Karachi"}).format(new Date(h.start_at))} PKT</time>
+   <span aria-hidden="true"><i style={{width:(100*h.peak/max)+"%"}}/></span>
+   <strong>{plural(h.peak,"person","people")}</strong>
+  </div>)}
+ </Section>;
+}
+
+function AreaMeasures({rows}){
+ const maxima=new Map();
+ for(const r of rows)maxima.set(r.unit,Math.max(maxima.get(r.unit)||0,r.value));
+ return <div className="ow-area-measures">{rows.map((r,i)=><div key={r.key||i}>
+   <strong>{r.label}</strong>
+   <div>{r.value} {r.value===1?r.unit.replace(/^people\b/,"person"):r.unit}</div>
+   <span aria-hidden="true"><i style={{width:(100*r.value/(maxima.get(r.unit)||1))+"%"}}/></span>
+ </div>)}</div>;
+}
+
 function FrozenBusinessReport({snapshot,siteId,measurements,windowData,state}){
  const p=snapshot.payload,concerns=savedConcernStatus(p),incidents=concerns.rows,actions=p.action_items||[],priority=p.priority_actions||[];
  const explanation=savedReviewExplanation(p);
@@ -366,9 +407,9 @@ function FrozenBusinessReport({snapshot,siteId,measurements,windowData,state}){
   </Section>
   {(actions.length>0||priority.length>0)&&<PriorityActions items={actions} fallback={priority} siteId={siteId} reportId={snapshot.report_id} reportDate={measurements.date}/>}
   <Section id="saved-security" title="Recorded security concerns">{concerns.message&&<p role="status">{concerns.message}</p>}{incidents.length?<ReportIncidents items={incidents} siteId={siteId} snapshot={snapshot}/>:!concerns.message?<Empty title="No individual concern details saved."/>:null}</Section>
-  {explanation&&<Section title="What could not be verified"><div className="notice warn" role="status"><b>What is still missing</b>{explanation.map((line,i)=><p key={i}>{line}</p>)}</div></Section>}
-  <Section title={state==="reviewed"?"Business activity we could verify":"Saved measurements for observed periods"} note={"Saved report for "+dateLabel(measurements.date)+". Figures describe represented observations, not unique people, attendance or complete site totals."}>
-   {measurements.rows.length?<div className="ow-rows">{measurements.rows.map(r=><Row key={r.key} title={r.label} body={r.value+" "+r.unit} meta={[r.denominator+" "+r.denominator_unit]}/>)}</div>:<Empty title="No qualified measurements were available when this report was saved."/>}
+  {explanation&&<Section title="Coverage gaps"><div className="notice warn" role="status">{explanation.map((line,i)=><p key={i}>{line}</p>)}</div></Section>}
+  <Section title={state==="reviewed"?"Business activity we could verify":"Activity by area"} note={"Saved report for "+dateLabel(measurements.date)+". Figures cover observed periods only. Repeat sightings are possible. Check the register for attendance."}>
+   {measurements.rows.length?<AreaMeasures rows={measurements.rows}/>:<Empty title="No qualified measurements were available when this report was saved."/>}
   </Section>
   <Section title="Monitoring availability"><p>{ratio===null?"Coverage not verified":Math.round(ratio*10000)/100+"% of "+(c.coverage_basis==="camera_time"?"camera time":"scheduled operating time")+" verified"}. This measures time covered, not completed business observations. Missing time remains unknown.</p><Ledger ratio={ratio}/></Section>
   <Section title="Saved operating observations" note="From this saved report only.">{Array.isArray(p.site_insights)&&p.site_insights.length?<InsightCards items={p.site_insights}/>:<Empty title={state==="empty"?"No operating observations were saved.":"No separate operating notes are available."}/>}</Section>
@@ -579,9 +620,9 @@ export default function CustomerReports(){
     {r.busy?<Loading label="Preparing your report"/>:!r.siteId?r.error?null:<Section title="No sites available"><a href="/setup/">Set up a site</a></Section>:setup?<Empty title="Reporting hasn’t started for this site." action={<a className="ow-btn" href={withSite("/setup/",r.siteId)}>Finish site setup</a>}>Connect the installation and confirm camera monitoring before reviewing business results.</Empty>:r.error&&!readiness?null:<>
       {readiness&&frozenOnly&&<Lead tone={readiness.measured?"info":"unknown"} title={readiness.title}
         body={readiness.body+" "+readiness.availability}
-        meta={<p>Saved report · {reportDate} · {frozen?.coverage?Math.round(frozen.coverage.coverage_ratio*100)+"% monitoring availability":"Monitoring availability unknown"}. Monitoring alone cannot confirm business activity. Delivery is tracked separately.</p>}
+        meta={<p>{frozen?.coverage?Math.round(frozen.coverage.coverage_ratio*100)+"% monitoring availability":"Monitoring availability unknown"}.</p>}
         action={readiness.security&&frozen?<a className="ow-btn quiet" href="#saved-security">Review security events</a>:<a className="ow-btn quiet" href={withSite("/analytics/studio/",r.siteId)}>Review measurements</a>}/>}
-      {!r.error&&r.resolvedDate&&r.view==="yesterday"&&(missing||frozenOnly)&&<section className="ow-row" aria-label="Saved report status">
+      {!r.error&&r.resolvedDate&&r.view==="yesterday"&&(missing||frozenOnly)&&<section className="ow-row ow-report-status" aria-label="Saved report status">
         <div className="ow-row-main">
           <strong>{missing?"Report not available":Number.isSafeInteger(r.snapshot?.revision)?"Saved revision "+r.snapshot.revision:"Saved report"} · {r.resolvedDate}</strong>
           <p>{readiness?.state==="reviewed"?"All expected operating periods are represented.":readiness?.ineligible?"This report was not eligible for business measurements.":readiness?.state==="partial"?"Incomplete day. A recorded zero applies only to the observations shown.":readiness?.state==="empty"?"Missing observations cannot be counted as zero.":"Full-day observations could not be confirmed."}</p>
@@ -596,6 +637,7 @@ export default function CustomerReports(){
         {r.view==="yesterday"&&reportDate&&<a href={"/people/?brief=1&site="+encodeURIComponent(r.siteId)+"&date="+encodeURIComponent(reportDate)}>Open daily People brief</a>}
         {r.view==="yesterday"&&reportDate&&<a href={"/people/?site="+encodeURIComponent(r.siteId)+"&date="+encodeURIComponent(reportDate)}>Daily register · {reportDate}</a>}
       </nav>
+      {r.view==="yesterday"&&!r.error&&r.resolvedDate&&<RecentActivity key={r.siteId+":"+r.resolvedDate} siteId={r.siteId} date={r.resolvedDate}/>}
       {!missing&&lead&&<Lead tone={lead.tone} title={lead.title} body={lead.body} meta={lead.meta?<p className="ow-muted" style={{margin:0}}>{lead.meta}</p>:null} action={(r.snapshot?.payload?.action_items?.length||r.snapshot?.payload?.priority_actions?.length)?<a className="ow-btn quiet" href="#recommended-action">Recommended action</a>:null}/>}
       {!missing&&!frozenOnly&&<VisualKpis items={[
         {label:"Reporting period",value:periodHint,note:"Selected report window"},
@@ -606,7 +648,7 @@ export default function CustomerReports(){
       {!missing&&reportBody}
       {r.view==="yesterday"&&!frozenUnavailable&&visitReportLines(r.snapshot,r.siteId).length>0&&<Section title="Reception visit register" note="Saved register summary, separate from camera observations."><div className="ow-rows">{visitReportLines(r.snapshot,r.siteId).map((line,i)=><p key={i}>{line}</p>)}</div></Section>}
       {r.view==="yesterday"&&!frozenUnavailable&&goalReportLines(r.snapshot,r.siteId).length>0&&<Section title="Management goals" note="Approved targets and recorded closeouts as saved in this report."><div className="ow-rows">{goalReportLines(r.snapshot,r.siteId).map((line,i)=><p key={i}>{line}</p>)}</div></Section>}
-      {r.view==="yesterday"&&!frozenUnavailable&&attendanceReportLines(r.snapshot,r.siteId).length>0&&<Section title="Source-supplied staff attendance" note="Approved attendance records saved with this report, separate from camera observations."><div className="ow-rows">{attendanceReportLines(r.snapshot,r.siteId).map((line,i)=><p key={i}>{line}</p>)}</div></Section>}
+      {r.view==="yesterday"&&!frozenUnavailable&&attendanceReportLines(r.snapshot,r.siteId).length>0&&<Section title="Staff attendance records" note="Approved attendance records saved with this report, separate from camera observations."><div className="ow-rows">{attendanceReportLines(r.snapshot,r.siteId).map((line,i)=><p key={i}>{line}</p>)}</div></Section>}
     </>}
   </OwnerPage>;
 }
