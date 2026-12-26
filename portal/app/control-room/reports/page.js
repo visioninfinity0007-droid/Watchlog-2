@@ -70,9 +70,10 @@ export default function ControlRoomReports() {
   const [siteId, setSiteId] = useState("");
   function chooseSite(id) {
     const url = new URL(location.href);
-    if (id) url.searchParams.set("site", id);
-    else url.searchParams.delete("site");
-    url.searchParams.delete("camera");
+    const retained = [...url.searchParams].filter(([key]) => key !== "camera" && key !== "site");
+    const params = new URLSearchParams(retained);
+    if (id) params.set("site", id);
+    url.search = params.toString();
     location.assign(url.href);
   }
   const [cameraId, setCameraId] = useState("");
