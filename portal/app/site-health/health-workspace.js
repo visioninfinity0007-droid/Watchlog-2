@@ -377,6 +377,7 @@ export default function HealthWorkspace(){
         :<Empty title="Today's coverage is not verified yet.">Unverified time is not treated as quiet time.</Empty>}
       </Section>
 
+      <details className="wl-fold"><summary>Camera health and recording · {cams.length} listed</summary>
       <Section title="Cameras" count={cams.length||null} note="Health and recording are shown separately so one confirmed state never hides an unknown one.">
         {cams.length?<table className="ow-table">
           <thead><tr><th>Camera</th>{multiRecorder&&<th>Recorder</th>}<th>Area</th><th>Health</th><th>Recording</th><th>Action</th></tr></thead>
@@ -391,6 +392,7 @@ export default function HealthWorkspace(){
         </table>:<Empty title="No monitored cameras yet." action={<a className="ow-btn quiet small" href={withSite("/setup/?step=cameras",siteId)}>Choose cameras</a>}/>}
       </Section>
 
+      </details>
       <Section title={multiRecorder?"Recorders":"Camera system"} count={multiRecorder?recorderRows.length:null}>
         <div className="ow-rows">
           {recorderRows.length?recorderRows.map(r=>{const v=recorderView(r),last=r.last_known_state?recorderView({state:r.last_known_state,issue:r.last_known_issue}):null;return <Row key={r.id} compact tone={v.tone} title={r.name} body={last&&last.tone!=="unknown"?"Site connection lost · last known: "+last.label.toLowerCase()+".":v.body} meta={[r.camera_count+" camera"+(r.camera_count===1?"":"s"),r.checked_at?"Checked "+ago(r.checked_at):"Not verified yet"]} action={<Status tone={v.tone}>{v.label}</Status>}/>}):<Row compact tone={system.identified?"verified":"unknown"} title="Recorder" body={system.identified?"Camera system identity confirmed":"Not identified yet"} action={<Status tone={system.identified?"verified":"unknown"}>{system.identified?"Confirmed":"Not confirmed"}</Status>}/>}

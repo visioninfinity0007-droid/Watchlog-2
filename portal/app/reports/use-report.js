@@ -1,5 +1,6 @@
 "use client";
 import {scopedWindow,scopedReport} from "./report-readiness.mjs";
+import {projection as checkedActivity} from "../home/factory-model.mjs";
 import {useEffect,useState} from "react";
 import {supabase,say} from "../../lib/supabase";
 import {requireTenant} from "../shell";
@@ -350,12 +351,18 @@ export default function useReport(){
         return;
       }
 
-      const prompt=PROMPTS[view]||PROMPTS.daily;
-      const r=await sb.functions.invoke("watchlog-ai",{body:{prompt,site_id:siteId,conversation_id:null}});
-      if(!live)return;
+      // Unclassified sites use scoped, structured results only.
+      if(view==="daily"){
+        const zone=site?.timezone||context?.timezone;
+        if(!zone){setError("Confirm the site time zone to see today's activity.");setBusy(false);return}
+        const day=dateInZone(zone);
+        const result=await sb.rpc("wl_my_room_occupancy_v2",{p_site_id:siteId,p_date:day});
+        if(!live)return;
+        const activity=!result.error&&checkedActivity(result.data,siteId,day,zone);
+        if(!activity)setError("Today's activity could not be verified for this site.");
+        else setOfficeDay(activity);
+      }
       setBusy(false);
-      if(r.error||r.data?.error){setError(r.data?.message||say(r.error)||"WatchLog could not load this report.");return}
-      setAnswer(r.data.answer||"");
     })().catch(()=>{if(live){setBusy(false);setError("Unable to load report. Please retry.")}});
     return()=>{live=false};
   },[siteId,site?.timezone,view,requestedReportDate]);

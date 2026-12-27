@@ -73,3 +73,35 @@ th{text-align:left;font-weight:600}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
+
+/* Tenant workflow controls */
+.wl-period,.wl-days{display:grid;gap:10px;margin:14px 0;grid-template-columns:repeat(3,minmax(0,1fr))}
+.wl-period>div{display:grid;align-content:start;gap:6px;background:#f4f5fa;border-radius:12px;padding:14px;color:#45516a;font-size:14px;overflow-wrap:anywhere}
+.wl-period strong{font-size:22px;font-variant-numeric:tabular-nums;color:#19213b}
+.wl-period progress{width:100%;height:9px;accent-color:#437a80}
+.wl-days{grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.wl-days button{min-height:44px;border:1px solid #ccd3e0;border-radius:8px;background:white;color:#273650;font:inherit;cursor:pointer}
+.wl-days [data-state=reviewed]{background:#e2f6ed}
+.wl-days [data-state=provisional]{background:#fff2da}
+.wl-days [data-state=missing]{border-style:dashed;color:#57647b}
+.wl-days [aria-pressed=true]{outline:2px solid #6746b8;outline-offset:0}
+.wl-fold{margin-block:12px;border:1px solid #dfe3ec;border-radius:12px;background:#fff;padding:0 16px}
+.wl-fold>summary{cursor:pointer;min-height:46px;line-height:1.5;padding:12px 0;font-size:15px;font-weight:600;color:#343757}
+.wl-fold[open]{padding-bottom:12px}
+.wl-target,.ow-linkbtn.wl-target{min-height:44px;display:inline-flex;align-items:center;padding-inline:6px}
+.wl-category{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-block:12px}
+.wl-category select{min-height:44px;border:1px solid #ccd3e0;border-radius:8px;padding:0 12px;background:white;color:inherit;font:inherit}
+#saved-measurements,#saved-security{scroll-margin-top:90px}
+@media(max-width:760px){
+ .wl-days{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .wl-period{gap:6px}
+ .wl-period>div{padding:9px 6px;font-size:12px}
+ .wl-period strong{font-size:17px}
+ .wl-fold{padding-inline:10px}
+ body:has(.ow-nav[data-factory=yes]) main :is(.ow-btn,.ow-tab,.ow-next a,.ow-row-act a,.ow-linkbtn){min-height:44px;white-space:normal}
+ body:has(.ow-nav[data-factory=yes]) main :is(.ow-tabs,.ow-next){flex-wrap:wrap}
+}
+.wl-trend{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.wl-trend>div{min-height:110px;display:flex;flex:1 0 42px;max-width:76px;flex-direction:column;justify-content:flex-end;align-items:center;gap:5px}
+.wl-trend i{width:70%;height:64px;background:repeating-linear-gradient(135deg,#e6e8f2 0 3px,transparent 3px 6px);border-radius:5px 5px 0 0}
+.wl-trend small{font-size:12px}

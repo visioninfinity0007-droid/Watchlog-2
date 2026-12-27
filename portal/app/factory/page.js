@@ -61,6 +61,8 @@ function Department({id,area,date,today,shift,site,sites,room,plan,metrics,email
  const slots=plot(room&&{...room,rooms},"All areas",shift,focus,Date.now());
  const confirmed=slots.filter(x=>x.peak!=null),max=Math.max(1,...confirmed.map(x=>x.peak));
  const peak=confirmed.reduce((a,b)=>!a||a.peak<b.peak?b:a,null);
+ const selectedViews=views.filter(v=>v.monitored);
+ const recentViews=selectedViews.filter(v=>v.connected===true&&v.recent);
  const results=metrics.filter(m=>keys.includes(m.key));
  const gaps=slots.filter(h=>h.phase==="Completed"&&h.peak==null).length;
  const shifts=[...new Set(room?.hour_slots.map(h=>h.shift).filter(Boolean))];
@@ -83,14 +85,18 @@ function Department({id,area,date,today,shift,site,sites,room,plan,metrics,email
  </Section>
  <Section title="Daily results">
  {results.length?results.map(m=><Row key={m.key} title={m.label} body={m.value+" "+m.unit}/>):<p>No confirmed totals for {date}. Check the {register.toLowerCase()}.</p>}
- <p>{advice}</p>
- <a className="ow-link" href={href("/reports/?view=yesterday")}>Review full day</a>
+ <small>{advice}</small>
  </Section>
  <Section title="Current coverage" action={<a href={href("/analytics/cameras/?use="+key)}>Camera plan</a>}>
  {!plan?<Notice>Coverage unavailable. Refresh to try again.</Notice>:!views.length?<p>No matching locations confirmed. Check the area assignments.</p>:<>
- <p>Suggested locations · Confirm each view before using it for decisions.</p>
+ <div className="wl-period">
+ <div><strong>{views.length}</strong>Suggested locations</div>
+ <div><strong>{selectedViews.length}</strong>Selected<progress aria-label="Selected locations" value={selectedViews.length} max={views.length}/></div>
+ <div><strong>{recentViews.length}</strong>Confirmed recent{selectedViews.length>0&&<progress aria-label="Recent locations" value={recentViews.length} max={selectedViews.length}/>}</div>
+ </div>
+ <details className="wl-fold"><summary>Check individual locations ({views.length})</summary>
  {views.map(v=><Row key={v.id} title={v.name} body={!v.monitored?"Outside monitoring":v.connected===false?"Connection lost":v.connected==null?"Connection unconfirmed":v.recent?"Recent coverage":"Coverage gap"}
- action={<a href={href("/analytics/cameras/?use="+key+"&viewCamera="+encodeURIComponent(v.id))}>Check status</a>}/>)}</>}
+ action={<a className="wl-target" aria-label={"Check status of "+v.name} href={href("/analytics/cameras/?use="+key+"&viewCamera="+encodeURIComponent(v.id))}>Check status</a>}/>)}</details></>}
  </Section>
  </OwnerPage>
 }

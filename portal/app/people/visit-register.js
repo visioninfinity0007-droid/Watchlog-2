@@ -110,9 +110,9 @@ export default function VisitRegister(){
         {scope.can_register?<form className="ow-form" onSubmit={register}><label className="ow-field">Visit category<select disabled={busy||Boolean(request.current?.site===siteId&&request.current.date===scope.date)} value={category} onChange={e=>setCategory(e.target.value)}>{Object.entries(CATEGORIES).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><div><button type="submit" className="ow-btn" disabled={busy}>{request.current?.site===siteId&&request.current.date===scope.date&&request.current.category===category?"Retry same arrival":"Record arrival"}</button></div></form>:<p className="ow-muted">Arrivals can only be recorded for the current unclosed register. {scope.active_date&&scope.active_date!==scope.date&&<button type="button" className="ow-btn quiet small" disabled={busy} onClick={()=>selectDay(scope.active_date)}>Go to active register</button>}</p>}
       </Section>
       {!busy&&request.current?.site===siteId&&request.current.date===scope.date&&<Notice>Previous arrival unconfirmed. Check the register first. Retry the same category to reuse its reference, or start a different arrival after checking. <button type="button" className="ow-btn quiet small" onClick={()=>{request.current=null;setNote("Ready for a new arrival.");setRefresh(n=>n+1)}}>Start a new arrival</button></Notice>}
-      <Section id="recorded-visits" title="Recorded visits" count={scope.records.length} note="Site time · Choose a category to filter.">
-        {scope.records.length?<VisitList key={siteId+":"+scope.date} scope={scope} busy={busy} format={siteDateTime}
-           depart={id=>mutate("wl_depart_visit",{p_site:siteId,p_visit:id},"Departure recorded.")}/>:<Empty title="No visit records for this date.">This does not establish that nobody visited.</Empty>}
+      <Section id="recorded-visits" title="Recorded visits" count={scope.records.length} note="Site time">
+        <VisitList key={siteId+":"+scope.date} scope={scope} busy={busy} format={siteDateTime}
+           depart={id=>mutate("wl_depart_visit",{p_site:siteId,p_visit:id},"Departure recorded.")}/>
       </Section>
       <Section id="register-closing" title="Daily closing" note="Closing applies to this register only. It does not certify attendance or camera coverage.">
         {scope.can_close&&scope.open_visits>0&&<Notice>Record the missing departures before closing as reviewed, or close as incomplete to retain the gaps.</Notice>}

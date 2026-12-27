@@ -67,7 +67,7 @@ export default function CustomerSetup(){
       <Stat label="WatchLog connection" value={connection}/>
       <Stat label="Camera system" value={cameraSystem}/>
       <Stat label="Cameras found" value={found}/>
-      <Stat label="Cameras monitored" value={b.cameras.length?String(monitored):null} muted={!b.cameras.length}/>
+      <Stat label="Cameras selected" value={b.cameras.length?String(monitored):null} muted={!b.cameras.length}/>
     </RailSection>
     <RailSection label="Help">
       <a className="ow-rail-link" href={withSite("/site-health/",b.siteId)}>System Health<i>→</i></a>
@@ -80,7 +80,7 @@ export default function CustomerSetup(){
   const summary=rail?<Summary items={[
     {value:stepNo?"Step "+stepNo+" of 5":!approved?"Review open":"Approved",label:"Setup"},
     {value:connection||"Not available",label:"WatchLog connection",muted:!online},
-    {value:b.cameras.length?String(monitored):"None yet",label:"Cameras monitored",muted:!b.cameras.length}
+    {value:b.cameras.length?String(monitored):"None yet",label:"Cameras selected",muted:!b.cameras.length}
   ]}/>:null;
 
   const help=typeof window!=="undefined"&&new URLSearchParams(location.search).get("help")==="1";
@@ -100,7 +100,7 @@ export default function CustomerSetup(){
       <div className="support-options">{topics.map(([topic,detail,action,url])=>
         <section key={topic}><h3>{topic}</h3><p>{detail}</p>
           <a href={link(url)}>{action} →</a>
-          <a href={link("/ai/?prompt="+encodeURIComponent(topic+". What can I check at this site?"))}>Ask WatchLog</a>
+          <a href={link("/ai/?prompt="+encodeURIComponent(topic+". What can I check at this site?"))} aria-label={"Ask WatchLog about "+topic}>Ask about this</a>
         </section>)}</div>
     </OwnerPage>
   }
