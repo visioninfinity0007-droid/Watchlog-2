@@ -29,14 +29,16 @@ export default function SiteList({settings}){
     <div className="ow-rows">
       {settings.sites.map(s=>{
         const[label,cls]=setupPill(s.setup_state,s.online);
-        const t=setupTone(cls);
+        const configured=["cameras_discovered","ready","recorder_connected","enrolled"].includes(s.setup_state);
+        const status=configured?(s.online===true?"Site connected":s.online===false?"Connection lost":"Connection unconfirmed"):label;
+        const t=configured?(s.online===true?"ok":"warn"):setupTone(cls);
         return <article role="button" tabIndex={0} aria-pressed={s.id===settings.siteId} className={"ow-row "+styles.site} key={s.id} onClick={()=>settings.choose(s.id)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();settings.choose(s.id)}}}>
           <i className={"ow-row-tick "+t} aria-hidden="true"/>
           <div className="ow-row-main">
             <h3>{s.name}</h3>
             <div className="ow-row-meta"><span>{(()=>{const n=s.monitored_cameras??s.cameras;return n==null?"Cameras not counted yet":n+" camera"+(n===1?"":"s")})()}</span><span>{s.timezone||"Timezone not set"}</span><span>Last activity {fmt(s.last_event,s.timezone)}</span></div>
           </div>
-          <div className="ow-row-act"><Status tone={t}>{label}</Status></div>
+          <div className="ow-row-act"><Status tone={t}>{status}</Status></div>
         </article>
       })}
     </div>
@@ -50,7 +52,7 @@ export default function SiteList({settings}){
         <div className="ow-rows">
           <details key={current.id} style={{overflowWrap:"anywhere",padding:"12px 0"}}>
             <summary>Review site name and time zone</summary>
-            <p>{current.name} · {current.timezone||"Time zone unconfirmed"} · Site ID {current.id}</p>
+            <p>{current.name} · {current.timezone||"Time zone unconfirmed"}</p>
             <p>For a correction, give support this site ID, the existing and proposed details, and when the change should take effect. Check operating hours and saved report dates before changing the time zone. No request is sent here.</p>
             <a href={withSite("/reports/",current.id)}>Check report dates</a>
           </details>
@@ -79,14 +81,15 @@ export default function SiteList({settings}){
       <Section title="Keep this site and its history">
         <SiteRecovery key={current.id} site={current}/>
       </Section>
-      <Section title="What do you want to change?">
-        <p style={{overflowWrap:"anywhere"}}><strong>{current.name}</strong> · {current.timezone||"Time zone unconfirmed"} · Site ID {current.id}</p>
+      <Section title="Connection and camera changes">
+        <p style={{overflowWrap:"anywhere"}}><strong>{current.name}</strong> · {current.timezone||"Time zone unconfirmed"}</p>
         <div className="ow-rows">
-          <Row title="Recover a connection or replace a computer" body="Keep this site and its history. Check the connection first. Ask support to confirm the old computer is disconnected before replacement." action={<a className="ow-btn quiet small" href={withSite("/site-health/",current.id)}>Check this connection</a>}/>
-          <Row title="Stop monitoring one camera" body={settings.canManage?"Changing camera selection also turns off its analytics. To recover, select the camera again and check its analytics separately.":"Ask the owner or admin to review camera selection."} action={settings.canManage?<a className="ow-btn quiet small" href={withSite("/setup/?step=cameras",current.id)}>Review camera selection</a>:null}/>
+          <Row title="Recover a connection or replace a computer" body="Keep your history. Confirm the old computer is disconnected before replacing it." action={<a className="ow-btn quiet small" href={withSite("/site-health/",current.id)}>Check this connection</a>}/>
+          <Row title="Stop monitoring one camera" body={settings.canManage?"Deselecting a camera stops its analytics. Recheck analytics after restoring it.":"Ask the owner or admin to review camera selection."} action={settings.canManage?<a className="ow-btn quiet small" href={withSite("/setup/?step=cameras",current.id)}>Review camera selection</a>:null}/>
         </div>
-        {!settings.canManage&&<p>Only an account owner or admin can remove a site.</p>}
+
       </Section>
+      {!settings.canManage&&<p>Only an account owner or admin can remove a site.</p>}
       {settings.canManage&&settings.sitesLoaded&&!settings.reviewRequired&&<Section title="Permanently remove this site">
         <div className="ow-rows">
           <Row tone="neutral" title={"Remove "+current.name} body="Disconnect WatchLog from this location and remove its cameras, monitoring history, reports, incidents and site chats from this account."

@@ -360,8 +360,7 @@ export default function CustomerIncidents(){
     {missing&&!error&&<Notice>The requested item was not found for this site {scope?"in this unresolved list":reportDay?"on this report date":"in the last 30 days"}. Choose another incident from the list.</Notice>}
     {error&&<Notice tone="bad">{error} <button type="button" className="ow-btn quiet small" onClick={()=>location.reload()}>Retry incident review</button> <a href={freshView("/incidents/")}>Open incident list</a></Notice>}
     {note&&<Notice>{note}</Notice>}
-    <CustomerTicketStatus key={siteId} siteId={siteId}/>
-    {rows===null?<Loading label="Checking recent incidents"/>:rows.length===0&&error?<Empty title="Security information is unavailable.">Check monitoring coverage and try again.</Empty> :rows.length===0&&!moment?<Empty title={scope?"No matching unresolved incidents in the last 90 days.":"No incidents listed in the "+periodLabel+"."} action={<a className="ow-btn quiet small" href={withSite("/site-health/",siteId)}>Check monitoring coverage</a>}>Check monitoring coverage before treating this as a complete security picture.</Empty>:<>
+    {rows===null?<Loading label="Checking recent incidents"/>:rows.length===0&&error?<Empty title="Security information is unavailable.">Check monitoring coverage and try again.</Empty> :rows.length===0&&!moment?<Empty title={scope?"No matching unresolved incidents in the last 90 days.":"No incidents listed in the "+periodLabel+"."} action={<a className="ow-btn quiet small" href={withSite("/site-health/",siteId)}>Check monitoring coverage</a>}>Gaps may hide incidents.</Empty>:<>
       {lead&&<Lead tone={lead.tone} title={lead.title} body={lead.body}/>}
       <section className={styles.layout}>
         <div className={styles.queue}>
@@ -426,5 +425,6 @@ export default function CustomerIncidents(){
         </>:<Empty title="Select an incident to review it."/>}</article>
       </section>
     </>}
+    <CustomerTicketStatus key={siteId} siteId={siteId}/>
   </OwnerPage>;
 }

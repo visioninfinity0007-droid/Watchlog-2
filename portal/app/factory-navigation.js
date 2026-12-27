@@ -63,11 +63,11 @@ export function FactoryTasks({site,manager,path,search}){
  const pages={
   "/people/":manager&&[["Gate register","/people/#recorded-visits"],["Staff attendance","/people/#staff-source"],["Employees","/people/?tab=people"],["Visitors","/people/?category=visitor#recorded-visits"],["Contractors","/people/?category=contractor#recorded-visits"],["Close day","/people/#register-closing"]],
   "/analytics/":[report,alerts,["Explain a change",ask("What changed at this site since the previous working day? Flag gaps in the comparison.")]],
-  "/incidents/":[alerts,["All alerts","/notifications/"],["Saved video","/archive/"],health],
   "/notifications/":[alerts,health,report],
+  "/incidents/":[alerts,["All alerts","/notifications/"],["Saved video","/archive/"]],
   "/archive/":[alerts,health],
-  "/reports/":[report,["Past week","/reports/?view=week"],["Monthly","/reports/?view=monthly"],manager&&["Report delivery","/reports/delivery/"]],
-  "/reports/delivery/":[report,["Site settings","/settings/"]],
+
+  "/reports/delivery/":[["Site settings","/settings/"]],
   "/settings/":manager&&[["Operating hours","/settings/#operating-calendar"],["Goals","/home/#goals"],["Camera plan","/analytics/cameras/"],["Team access","/team/"]],
   "/analytics/cameras/":[health,["View cameras","/control-room/"],manager&&["Monitoring rules","/analytics/studio/"]],
   "/analytics/studio/":manager&&[["Camera plan","/analytics/cameras/"],["Operating hours","/settings/#operating-calendar"]],

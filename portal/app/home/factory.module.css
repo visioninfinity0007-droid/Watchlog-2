@@ -153,3 +153,13 @@
 .gapNotice a{display:inline-flex;align-items:center;min-height:36px;font-weight:600}
 @media(max-width:760px){.gapNotice a{min-height:44px}}
 .menu>div>strong{color:#fff!important}
+
+.page .panel a,.page .panel summary{min-height:40px;display:inline-flex;align-items:center}
+.page .panel summary{display:list-item;cursor:pointer}
+.page .panel header a{font-weight:600}
+@media(max-width:760px){
+ .page .panel a,.page .panel summary{min-height:44px}
+ .page .graph button small:last-child{font-size:10px;white-space:nowrap;overflow:visible}
+ .page .panel header{margin-bottom:8px}
+ .page .panel .week a{display:grid}
+}

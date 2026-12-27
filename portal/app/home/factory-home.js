@@ -193,7 +193,7 @@ export default function FactoryHome({site,sites,studio,email,choose,alerts,brief
  {slots.length&&selected.length?<><div className={s.graph}>
  {slots.map((h,i)=><button key={h.key} title={h.label+" · "+(h.phase==="Completed"?"Hour ended":h.phase)} aria-label={h.label+" · "+(h.phase==="Completed"?"Hour ended":h.phase)+" · "+(h.peak??"No count")} aria-pressed={active===h} onClick={()=>pick(h.key)}>
  <small>{h.peak??""}</small><i data-phase={h.phase} style={h.peak!=null?{height:Math.max(2,h.peak/max*98),background:"currentColor"}:undefined}/>
- <small>{slots.length<=8||i%Math.ceil(slots.length/6)===0?h.label:""}</small></button>)}</div>
+ <small>{slots.length<=8||i%Math.ceil(slots.length/6)===0?h.label.replace(/:00\s*(AM|PM)$/i,"$1"):""}</small></button>)}</div>
  <div className={s.key}>Peak people in one view · Hatched bars mark missing counts</div>
  {active&&<details><summary>{active.label} · View observations</summary>
  {selected.map(r=><p key={r.camera_id}>{r.room} · {plot(room,group,shift,r.camera_id,Date.now()).find(h=>h.key===active.key)?.peak??"No count"}</p>)}</details>}
@@ -217,7 +217,7 @@ export default function FactoryHome({site,sites,studio,email,choose,alerts,brief
  {arrivals!=null&&!shift&&<p>{arrivals} visitor arrivals recorded.</p>}
  <p>{runtime===false?"Factory activity tracking is paused.":!av?.qualified_room_hours?measured.length?"Daily coverage unconfirmed.":"No verified observed activity.":av.qualified_room_hours+" hours with observed activity."}</p>
  <a href={setup[0]?.[1]||reports}>{setup[0]?.[0]||"Review report"} →</a></Panel>
- <Panel icon="Factory" title="Department views" action={<a href={operations}>View all</a>}>
+ <Panel icon="Factory" title="Department views" action={<a href={operations}>Compare departments</a>}>
  <div id="areas" className={s.list}>
  {selected.map(r=>{
  const peaks=plot(room,group,shift,r.camera_id,Date.now()).filter(h=>h.peak!=null);
@@ -227,12 +227,12 @@ export default function FactoryHome({site,sites,studio,email,choose,alerts,brief
  {!selected.length&&sources?.filter(a=>group==="All areas"||({floor:"Production",stock:"Warehouse",loading:"Logistics",vehicles:"Logistics",flow:"Security"})[a.key]===group).map(a=><a key={a.key} href={cameras}><strong>{a.label}</strong><small>{a.status} · {a.selected} selected</small>{a.selected>0&&<progress aria-label="Recent coverage" max={a.selected} value={a.recent}/>}</a>)}
  {!selected.length&&<a href={cameras}>Check {group==="All areas"?"department":group.toLowerCase()} assignments ›</a>}
  </div></Panel>
- <Panel icon="Notifications" title="Attention now" action={<a href={link("/notifications/")}>View all</a>}>
+ <Panel icon="Notifications" title={date===today?"Attention now":"Current alerts · live"} action={<a href={link("/notifications/")}>All alerts</a>}>
  <div className={s.list}>{alerts?.slice(0,5).map(a=><a key={a.kind+a.id} href={alertDestination(a,id,location.origin)?.href||link("/notifications/")}><strong>{a.title||a.kind}</strong>
  <small>{a.severity==="critical"?"Urgent":a.kind==="health"?"Check coverage":"Review"} · {Number.isFinite(Date.parse(a.created_at))?new Date(a.created_at).toLocaleString("en-GB",{timeZone:tz}):""}</small></a>)}
  {!alerts?.length&&<p>{!alerts?busy?"Checking alerts…":"Alerts unavailable":"No unread alerts requiring review"}</p>}
  {!!staff?.attendance.unresolved&&!shift&&<a href={people+"#staff-source"}>{staff.attendance.unresolved} {staff.attendance.unresolved===1?"attendance entry needs review":"attendance entries need review"}</a>}</div></Panel>
- <Panel icon="Site health" title="Monitoring coverage" action={<a href={cameras}>Plan</a>}>
+ <Panel icon="Site health" title="Monitoring coverage" action={<a href={cameras}>Camera plan</a>}>
  <div className={s.stats}>{[
  ["Mapped",rows?.length],["Selected views",rows?.filter(r=>r.monitored).length],["Recorders offline",coverage?.offline],
  ["Views with tracking",plan?.hasSettings&&runtime!=null&&rows.every(r=>r.restricted||!r.monitored||r.rules&&typeof settingsById.get(r.id)?.analytics_enabled==="boolean")?rows.filter(r=>r.activity).length:null],
@@ -253,12 +253,14 @@ export default function FactoryHome({site,sites,studio,email,choose,alerts,brief
  <small>{data.reviewed} reviewed · {period.saved_days-data.reviewed} without final results · {7-period.saved_days} missing{data.latest?" · Latest reviewed "+data.latest:""}</small></>:<small>Weekly review unavailable</small>}
  </div>
  <strong>{date} · {summary?.rows.length?summary.limited?"Limited observations · full day unknown":"Saved measurements":summary?"Business results unavailable":data.reportFailed?"Report unavailable":date===today?"Today · awaiting the daily report":"No saved report"}</strong>
- {summary?.rows.map((r,i)=><p key={i}>{r.label} · {r.value} {r.unit} across {r.denominator} {r.denominator_unit}</p>)}
+ {!!summary?.rows.length&&<details><summary>Measurements for {date}</summary>
+ {summary?.rows.map((r,i)=><p key={i}>{r.label} · {r.value} {r.unit} across {r.denominator} {/(images?|frames?|snapshots?)$/i.test(r.denominator_unit)?"observations":r.denominator_unit}</p>)}
+ </details>}
  {av&&av.expected_hours>0&&<p>{av.qualified_room_hours} of {av.expected_hours} hours with observed activity · {av.expected_hours-av.saved_hours} without confirmed coverage</p>}
  {summary?.pairs.map((r,i)=><p key={i}>{r.label} · {r.current} vs {r.previous} {r.unit} on {summary.previousDate}</p>)}
  {brief.date&&brief.date!==date?<><strong><a href={link("/reports/",{date:brief.date,view:"yesterday"})}>Latest saved · {brief.date}</a></strong>
  {brief.limited&&<p>Limited observations · full day unknown</p>}
- {brief.rows.length?brief.rows.map((r,i)=><p key={i}>{r.label} · {r.value} {r.unit}</p>):<p>Business results unavailable</p>}
+ {brief.rows.length?<details><summary>Earlier measurements</summary>{brief.rows.map((r,i)=><p key={i}>{r.label} · {r.value} {r.unit}</p>)}</details>:<p>Business results unavailable</p>}
  {brief.pairs.map((r,i)=><p key={i}>{r.label} · {r.current} vs {r.previous} {r.unit} on {brief.previousDate}</p>)}</>:<p>{busy?"Checking reports…":reportState==="failed"?"Earlier report unavailable.":reportState==="first-day"?"No scheduled business day has ended yet.":""}</p>}
  <p><a href={link("/people/",{overview:"factory"})}>Seven-day register review</a></p></Panel>
  <Panel icon="Insights" title="Management goals"><div id="goals" tabIndex={-1}/>

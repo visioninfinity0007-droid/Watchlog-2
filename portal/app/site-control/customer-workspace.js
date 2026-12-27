@@ -84,7 +84,7 @@ export default function CustomerControl(){
               <td><b>{cam.name}</b></td>
               <td className="ow-muted">{cam.channel??"—"}</td>
               <td className={cam.purpose?"":"ow-muted"}>{area(cam.purpose)}</td>
-              {canRecommend&&<td><a className="ow-linkbtn" href={askLink(null,{recorder:g.name,recorderId:g.recorderId,camera:cam.name,cameraId:cam.cameraId})}>Ask to change</a></td>}
+              {canRecommend&&<td><a className="ow-linkbtn wl-target" aria-label={"Ask about changes to "+cam.name+" on "+g.name} href={askLink(null,{recorder:g.name,recorderId:g.recorderId,camera:cam.name,cameraId:cam.cameraId})}>Ask to change</a></td>}
             </tr>)}
           </tbody>)}
         </table>:<Empty title="No cameras found yet.">Cameras appear here after WatchLog connects to the camera system.</Empty>}

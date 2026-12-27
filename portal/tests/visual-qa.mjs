@@ -1694,6 +1694,13 @@ scenarios.push({name:"plant-journeys",overrides:{...factoryFixture,wl_analytics_
  slug:"journey-"+i,path:"/"+dest+(dest.includes("?")?"&":"?")+"site="+SITE_ID+(dest.includes("returnDate=")?"":"&date="+briefDate)+"&shift=Morning"
 }))});
 
+scenarios.push({name:"audit-register",overrides:{...factoryFixture,wl_my_visit_day:rpcData.wl_my_visit_day},routes:[
+ {slug:"audit-register",path:"/people/?site="+SITE_ID+"&date="+briefDate+"&category=contractor#recorded-visits",ready:"No visit records for this date."}
+]});
+scenarios.push({name:"audit-period",overrides:{...factoryFixture,
+ wl_sites:[{...sites[0],site_type:undefined}],wl_my_site_context:{site_type:"other"},
+ wl_my_saved_report_period:periodFixture},
+ routes:[{slug:"audit-period",path:"/reports/?view=executive&site="+SITE_ID+"&returnDate="+briefDate,ready:"Executive summary",forbid:["internal software","No saved report date returned","Report report"]}]});
 const browser = await chromium.launch({ headless: true });
 const manifest = [];
 
@@ -2093,6 +2100,25 @@ try {
         }
         await page.getByText("Showing saved revision 3",{exact:false}).waitFor({timeout:5000});
         if(discovery.reads!==(route.slug==="saved-day-missing"?2:3))throw Error("Unexpected saved report read count");
+      }
+      if(route.slug==="audit-register"){
+        const category=page.getByRole("combobox",{name:"Filter visits"});
+        if(await category.inputValue({timeout:4500})!=="contractor")throw Error("Missing contractor scope");
+        await category.selectOption("visitor");
+        const url=new URL(page.url());
+        if(url.searchParams.get("site")!==SITE_ID||url.searchParams.get("date")!==briefDate||url.searchParams.get("category")!=="visitor")throw Error("Wrong visit category");
+        await page.getByRole("button",{name:"Clear filters"}).click({timeout:3000});
+        if(new URL(page.url()).searchParams.has("category"))throw Error("Stale category");
+      }
+      if(route.slug==="audit-period"){
+        const select=page.getByLabel("Select report date");
+        await select.waitFor({timeout:6000});
+        const strip=page.locator(".wl-days button");
+        if(await strip.count()!==7)throw Error("Expected seven daily choices");
+        await strip.last().click();
+        if(!(await strip.last().getAttribute("aria-label")).startsWith(await select.inputValue()))throw Error("Period selection mismatch");
+        await page.getByRole("tab",{name:"Completed day"}).click();
+        await page.waitForURL(url=>url.searchParams.get("date")===briefDate&&url.searchParams.get("site")===SITE_ID,{timeout:4500});
       }
       if(route.slug==="period-retry"){
         await page.getByRole("button",{name:"Compare saved reports"}).click({timeout:5000});

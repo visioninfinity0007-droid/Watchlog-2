@@ -40,6 +40,16 @@ export function VisitList({scope,busy,depart,format}){
    update(prev=>({...prev,page:0,...patch}));
  }
  return <div className={s.gateList}>
+  <label className="wl-category">Filter visits
+    <select disabled={busy} value={kind} onChange={e=>change({kind:e.target.value})}>
+      <option value="">All categories</option>
+      {Object.entries(visitKinds).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+    </select>
+  </label>
+  {!scope.records.length?<div role="status"><strong>{kind?visitKinds[kind]+" · ":""}No visit records for this date.</strong>
+    <p>{scope.date} · Arrivals are unconfirmed.</p>
+    {kind&&<button type="button" className="ow-btn quiet" onClick={()=>change({kind:""})}>Clear filters</button>}
+  </div>:<>
   <VisitBars records={scope.records} kind={kind} choose={kind=>change({kind})}/>
   <div className="ow-next">
    <label className="ow-field">Visit reference<input type="search" autoComplete="off" value={query} onChange={e=>change({query:e.target.value})}/></label>
@@ -47,6 +57,7 @@ export function VisitList({scope,busy,depart,format}){
    {(query||kind||pending)&&<button type="button" className="ow-btn quiet" onClick={()=>change({kind:"",query:"",pending:false})}>Clear filters</button>}
   </div>
   <p role="status">{kind?visitKinds[kind]+" · ":""}{matched?"Showing "+(index*10+1)+"–"+(index*10+items.length)+" of "+matched:pending&&!scope.open_visits?"Every listed visit has a departure.":"No matching visits."}</p>
+  </>}
   {items.length>0&&<ul>{items.map(r=><li key={r.id}>
    <div><strong>{visitKinds[r.category]}</strong><small>{r.id}</small></div>
    <div>Arrived <time dateTime={r.arrived_at}>{format(r.arrived_at,scope.timezone)}</time></div>
