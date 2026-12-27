@@ -396,7 +396,7 @@ function FrozenBusinessReport({snapshot,siteId,measurements,windowData,state}){
   {p.staff&&p.staff.date===measurements.date&&(p.staff.site_id==null||p.staff.site_id===siteId)&&
     (p.staff.site?.id==null||p.staff.site.id===siteId)&&<Section title="People in this saved report" note="Sightings can repeat. Use the register for attendance.">
       <p>{Number.isSafeInteger(p.staff.visitors)&&p.staff.visitors>0?<><strong>{p.staff.visitors.toLocaleString("en-PK")} sighting groups</strong> recorded.</>:"No positive sighting group count was saved. Footfall remains unknown."}</p>
-      {p.staff.on_list===0&&<p>Staff attendance unconfirmed.</p>}
+      {p.staff.on_list===0&&<p>Attendance cannot be inferred.</p>}
     </Section>}
   <Section title="Check the day against site records" note="Later changes leave this report unchanged.">
     {p.business_measurements?.window?.source==="unconfigured"&&<p role="status">Operating hours were not configured for this report. Confirm the calendar before comparing shifts.</p>}
