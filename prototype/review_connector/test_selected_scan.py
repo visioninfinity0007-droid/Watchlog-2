@@ -58,7 +58,7 @@ class ReviewScope(unittest.TestCase):
         import ast
         from pathlib import Path
         module = ast.parse(Path(__file__).with_name("server.py").read_text())
-        names = {"_expired_quarters","_late_hours","_write_checked_hour","_confirmed_quarter", "_wl36_utc", "_trace_review", "_selection_counts", "_scoped_quarter", "_review_manifest_scope"}
+        names = {"_review_recovery","_expired_quarters","_late_hours","_write_checked_hour","_confirmed_quarter", "_wl36_utc", "_trace_review", "_selection_counts", "_scoped_quarter", "_review_manifest_scope"}
         module.body = [n for n in module.body if isinstance(n, (ast.FunctionDef,ast.AsyncFunctionDef)) and n.name in names]
         cls.helpers = {"hashlib": hashlib}
         exec(compile(module, "server.py", "exec"), cls.helpers)
@@ -96,12 +96,28 @@ class ReviewScope(unittest.TestCase):
     def test_recovery_hints(self):
         expired=self.helpers["_expired_quarters"]
         end=instant("2026-01-01T10:00:00Z")
-        r=dict(interval_start="2026-01-01T05:15:00Z",status="pending",attempts=1,available_references=2)
-        self.assertEqual(expired([r,r],end),["2026-01-01T05:15:00.000Z"])
-        for edit in [dict(interval_start="2026-01-01T09:00:00Z"),dict(interval_start="2025-12-31T18:45:00Z"),
+        r=dict(interval_start="2026-01-01T05:15:00Z",status="pending",attempts=1,available_references=2,expired_selected=True)
+        self.assertEqual(expired([r,r],end,end),["2026-01-01T05:15:00.000Z"])
+        for edit in [dict(interval_start="2026-01-01T09:00:00Z"),dict(interval_start="2025-12-29T18:45:00Z"),dict(expired_selected=False),
                      dict(interval_start="2026-01-01T06:01:00Z"),dict(status="partial"),dict(status="complete"),
                      dict(status="missing"),dict(available_references=0),dict(attempts=3)]:
-            self.assertFalse(expired([dict(r,**edit)],end))
+            self.assertFalse(expired([dict(r,**edit)],end,end))
+
+    def test_previous_day_recovery(self):
+        from unittest.mock import patch, AsyncMock
+        end=instant("2026-01-01T10:00:00Z")
+        row=dict(interval_start="2025-12-31T05:15:00Z",status="pending",attempts=2,available_references=1)
+        self.assertFalse(self.helpers["_expired_quarters"]([row],end,end))
+        lookup=AsyncMock(return_value=[dict(row,expired_selected=True)])
+        with patch.dict(self.helpers,_clock_writer=lambda s:s=="a",_review_views=lambda s:["one"],get_recoverable_intervals=lookup):
+            recover=self.helpers["_review_recovery"]
+            self.assertEqual(asyncio.run(recover("other",end,end)),{})
+            result=asyncio.run(recover("a",end,end))
+            lookup.assert_awaited_once_with("a",2)
+            self.assertEqual(result["expired_claims_utc"],["2025-12-31T05:15:00.000Z"])
+            self.assertIn("claim_interval",result["recovery_guidance"])
+            lookup.side_effect=RuntimeError()
+            self.assertEqual(asyncio.run(recover("a",end,end)),{"recovery_status":"unavailable"})
 
     def test_late_recovery_window(self):
         late=self.helpers["_late_hours"]

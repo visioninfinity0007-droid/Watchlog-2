@@ -391,7 +391,11 @@ async def get_rules(site_id: str) -> dict:
     s = next((x for x in sites if x["site_id"] == site_id), None)
     if not s:
         raise ValueError("unknown or not permitted site")
-    return {"owner_text_rules": RULES.get("owner_text_rules"), "incident_guide": RULES.get("incident_guide"),
+    from datetime import datetime, timedelta, timezone
+    now=datetime.now(timezone.utc)
+    end=(now-timedelta(minutes=5)).replace(minute=0,second=0,microsecond=0)
+    recovery=await _review_recovery(site_id,end,now)
+    return {**recovery, "owner_text_rules": RULES.get("owner_text_rules"), "incident_guide": RULES.get("incident_guide"),
             "site_context": _brief(s["tenant"], s["site"]),
             "site": {k: s[k] for k in ("tenant", "site", "site_type", "timezone", "open_time", "close_time", "overnight", "working_days")},
             "custom_metrics": await _call("select public.wl_review_custom_metrics(%s::uuid)", site_id),
@@ -1346,16 +1350,18 @@ async def _quarter_status(site, start, end):
     return [result[key] for key in sorted(result)]
 
 
-def _expired_quarters(candidates, end):
-    """Offer only earlier, expired same-day attempts. Current hour is handled separately."""
+def _expired_quarters(candidates, end, now):
+    """Offer only expired attempts with retained selected evidence. Current hour is handled separately."""
     from datetime import datetime, timedelta
     found=set()
     for r in candidates:
-        if r.get("status")!="pending" or r.get("attempts") not in (1,2) or not r.get("available_references"):
+        if (r.get("expired_selected") is not True or r.get("status")!="pending"
+                or type(r.get("attempts")) is not int or r["attempts"] not in (1,2)
+                or type(r.get("available_references")) is not int or r["available_references"]<1):
             continue
         start=datetime.fromisoformat(_wl36_utc(r["interval_start"]).replace("Z","+00:00"))
         if (start<end-timedelta(hours=1) and start.minute%15==0 and not start.second and not start.microsecond
-                and (start+timedelta(hours=5)).date()==(end+timedelta(hours=5)).date()):
+                and now-timedelta(hours=48)<=start<=now-timedelta(minutes=15)):
             found.add(_wl36_utc(start))
     return sorted(found)[:2]
 
@@ -1372,13 +1378,27 @@ async def get_review_quarters(site_id: str) -> dict:
     end = (datetime.now(timezone.utc)-timedelta(minutes=5)).replace(minute=0,second=0,microsecond=0)
     rows = await _quarter_status(site_id, end-timedelta(hours=1), end)
     report={"site_id": site_id, "quarters": rows, "saved": sum(r["saved"] for r in rows)}
-    if _clock_writer(site_id) and _review_views(site_id):
-        try:
-            candidates=await get_recoverable_intervals(site_id,2)
-            report["expired_claims_utc"]=_expired_quarters(candidates,end)
-        except Exception:
-            report["recovery_status"]="unavailable"
+    report.update(await _review_recovery(site_id,end,datetime.now(timezone.utc)))
     return report
+
+
+async def _review_recovery(site_id,end,now):
+    if not _clock_writer(site_id) or not _review_views(site_id):
+        return {}
+    try:
+        candidates=await get_recoverable_intervals(site_id,2)
+        slots=_expired_quarters(candidates,end,now)
+    except Exception:
+        return {"recovery_status":"unavailable"}
+    if not slots:
+        return {"expired_claims_utc":[]}
+    return {"expired_claims_utc":slots,
+            "recovery_guidance": (
+                "Scheduled image review only. After current work, retry these expired slots, "
+                "at most two total per run. Obtain a fresh claim_interval for each slot. "
+                "Skip refused claims. Review only newly offered selected evidence. "
+                "Save actual observations with save_interval and verify via get_intervals. "
+                "Do not clear a failed review with an empty save. Never rewrite prior reports.")}
 
 
 async def _reconcile_site(site, tenant, end):
