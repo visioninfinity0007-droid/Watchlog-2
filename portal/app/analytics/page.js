@@ -1,4 +1,6 @@
 "use client";
+import SavedPeriod from "../reports/saved-period";
+import {factorySite} from "../factory-route.mjs";
 import {scopedWindow,scopedReport} from "../reports/report-readiness.mjs";
 
 import {useEffect,useMemo,useState} from "react";
@@ -167,6 +169,7 @@ export default function Analytics(){
   const[data,setData]=useState(null);
   const[officePeriod,setOfficePeriod]=useState(null);
   const[loadFailed,setLoadFailed]=useState(false);
+  const[factoryId,setFactoryId]=useState(null);
   const[siteCtx,setSiteCtx]=useState(null);
   const[siteDaily,setSiteDaily]=useState(null);
   const[siteDayDate,setSiteDayDate]=useState("");
@@ -202,6 +205,17 @@ export default function Analytics(){
   useEffect(()=>{if(!siteId)return;let live=true;(async()=>{
     setBusy(true);setError("");setLoadFailed(false);setData(null);setOfficePeriod(null);setSiteCtx(null);setSiteDaily(null);setSiteDayDate("");setRestaurantConfig(null);setRestaurantDay(null);setSnapshot(null);setWindowData(null);setReportDate("");
     const sb=supabase();
+    setFactoryId(null);
+    const studio=await sb.rpc("wl_analytics_studio").then(x=>x,()=>null);
+    if(!live)return;
+    if(!studio?.error&&factorySite(studio?.data,siteId)){
+      // Factory managers compare saved dates. Never derive events on a page read.
+      setFactoryId(siteId);
+      const last=await sb.rpc("wl_my_last_completed_business_date",{p_site_id:siteId});
+      if(!live)return;
+      if(!last.error&&/^\d{4}-\d{2}-\d{2}$/.test(last.data))setSiteDayDate(last.data);
+      setBusy(false);return;
+    }
     const [cfg,overview,ctx]=await Promise.all([
       sb.rpc("wl_restaurant_site_config",{p_site_id:siteId}),
       sb.rpc("wl_analytics_overview",{p_days:days,p_site_id:siteId}),
@@ -284,6 +298,7 @@ export default function Analytics(){
 
   const site=useMemo(()=>sites.find(x=>String(x.id)===String(siteId))||null,[sites,siteId]);
   const profile=selectSiteProfile({restaurantConfig,contextType:siteCtx?.business_context?.site_type,studioType:site?.site_type});
+  const factory=Boolean(siteId&&factoryId===siteId);
   const restaurantComposer=profile.composer==="restaurant";
   const business=profile.composer==="business";
   const period=restaurantComposer?restaurantPeriodView(windowData):null;
@@ -312,16 +327,22 @@ export default function Analytics(){
   </>;
 
   return <OwnerPage active="Analytics" email={email} siteId={siteId}
-    kicker={["Insights",days===1?"Latest business day":days===30?"Last 30 completed calendar days":restaurantComposer?"Last 7 completed calendar days":"Last 7 completed business days"]}
+    kicker={["Insights",days===1?"Latest business day":days===30?"Last 30 completed calendar days":factory||restaurantComposer?"Last 7 completed calendar days":"Last 7 completed business days"]}
     title="Business Insights"
     actions={<><SiteSelect sites={sites} value={siteId} onChange={choose}/>{<select aria-label="Choose insight period" value={days} onChange={e=>{if(siteId)setBusy(true);setDays(Number(e.target.value));history.replaceState(null,"","/analytics/?"+new URLSearchParams({site:siteId,days:e.target.value}))}}><option value={1}>Latest business day</option><option value={7}>7 completed days</option><option value={30}>30 completed calendar days</option></select>}<a className="ow-btn quiet" href={withSite("/analytics/studio/",siteId)}>What to measure</a></>}
     rail={<RailSection label="System health" action={<a href={withSite("/site-health/",siteId)}>Open</a>}><p className="ow-rail-note">Check connection and monitoring coverage separately.</p></RailSection>}>
     {!busy&&(error||loadFailed)&&<Notice tone="bad">{error||"Some measurements are unavailable. Check the source before drawing conclusions."} <button className="ow-btn quiet small" onClick={()=>location.reload()}>Retry insights</button> <a href={freshView("/analytics/?days=7")}>Open seven days</a></Notice>}
-    {!busy&&!error&&siteId&&days!==1&&<p role="status">{days===30?"Last 30 completed calendar days":restaurantComposer?"Last 7 completed calendar days":"Last 7 completed business days"}{op?.daily?.length?" · "+op.daily[0].date+" to "+op.daily.at(-1).date:""} · Site time. Gaps mean the result could not be verified.</p>}
+    {!busy&&!error&&siteId&&days!==1&&!factory&&<p role="status">{days===30?"Last 30 completed calendar days":restaurantComposer?"Last 7 completed calendar days":"Last 7 completed business days"}{op?.daily?.length?" · "+op.daily[0].date+" to "+op.daily.at(-1).date:""} · Site time. Gaps mean the result could not be verified.</p>}
     {!busy&&!error&&siteId&&<nav className="ow-next" aria-label="Insight actions"><a href={withSite(days===1?"/reports/?view=yesterday"+((reportDate||siteDayDate)?"&date="+encodeURIComponent(reportDate||siteDayDate):""):"/reports/?view="+(days===30?"monthly":"week"),siteId)}>Check report status</a><a href={withSite("/site-health/",siteId)}>Check coverage</a></nav>}
-    {!busy&&!error&&siteId&&(days===1?((reportDate||siteDayDate)?<RoomOccupancy key={siteId+":"+String(reportDate||siteDayDate)} siteId={siteId} date={reportDate||siteDayDate||undefined} profile={profile.key} first/>:<Section title="Latest completed business day"><Empty title="No completed business date could be established">Check the operating calendar in Settings.</Empty></Section>):<IndustryPeriod siteId={siteId} profile={profile.key} days={days} endDate={reportDate||siteDayDate} calendar={days===30||restaurantComposer}/>)}
-    {!busy&&!error&&siteId&&<WarehouseSourceHealth key={siteId} siteId={siteId} profile={profile.key} timezone={site?.timezone}/>}
+    {!busy&&!error&&factory&&days!==1&&<SavedPeriod key={siteId+":"+days} siteId={siteId} days={days} siteName={site?.name} automatic/>}
+    {!busy&&!error&&siteId&&(!factory||days===1)&&(days===1?((reportDate||siteDayDate)?<RoomOccupancy key={siteId+":"+String(reportDate||siteDayDate)} siteId={siteId} date={reportDate||siteDayDate||undefined} profile={profile.key} first/>:<Section title="Latest completed business day"><Empty title="No completed business date could be established">Check the operating calendar in Settings.</Empty></Section>):<IndustryPeriod siteId={siteId} profile={profile.key} days={days} endDate={reportDate||siteDayDate} calendar={days===30||restaurantComposer}/>)}
+    {!busy&&!error&&!factory&&siteId&&<WarehouseSourceHealth key={siteId} siteId={siteId} profile={profile.key} timezone={site?.timezone}/>}
     {!busy&&!error&&restaurantComposer&&siteId&&(days!==1||reportDate)&&<RestaurantSessions siteId={siteId} date={reportDate||undefined} days={days}/>}
-    {busy?<Loading label="Preparing management insights"/>:!siteId?error?null:<Empty title="No sites available"><a href="/setup/">Set up a site</a></Empty>:error?null:restaurantComposer?<Section title="Service-day reports" note="The historical restaurant summaries remain available. Combined customer totals require validated table calibration."><Row title="Open completed service day" body={reportDate||"No completed date available"} action={<a href={withSite("/reports/?view=yesterday"+(reportDate?"&date="+encodeURIComponent(reportDate):""),siteId)}>Open report</a>}/></Section>:<GenericInsights siteId={siteId} data={data} period={officePeriod} days={days} profile={profile} siteDay={siteDay} dayDate={siteDayDate} failed={loadFailed}/>}
+    {busy?<Loading label="Preparing management insights"/>:!siteId?error?null:<Empty title="No sites available"><a href="/setup/">Set up a site</a></Empty>:error?null:factory?<Section title="Compare with factory records" note="Use the attendance register for staffing and the dispatch log for completed loads.">
+      <nav className="ow-next" aria-label="Factory records">
+      <a href={withSite("/people/"+(days===1&&siteDayDate?"?date="+siteDayDate:""),siteId)}>Gate register</a>
+      <a href={withSite("/analytics/cameras/",siteId)}>Camera plan</a>
+      <a href={withSite("/settings/",siteId)+"#operating-calendar"}>Operating hours</a></nav>
+    </Section>:restaurantComposer?<Section title="Service-day reports" note="The historical restaurant summaries remain available. Combined customer totals require validated table calibration."><Row title="Open completed service day" body={reportDate||"No completed date available"} action={<a href={withSite("/reports/?view=yesterday"+(reportDate?"&date="+encodeURIComponent(reportDate):""),siteId)}>Open report</a>}/></Section>:<GenericInsights siteId={siteId} data={data} period={officePeriod} days={days} profile={profile} siteDay={siteDay} dayDate={siteDayDate} failed={loadFailed}/>}
   </OwnerPage>;
 }
