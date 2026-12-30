@@ -159,8 +159,19 @@ export default function useReport(){
     if(!resolvedSite){setBusy(false);return}
     const resolved=sites.find(s=>String(s.id)===String(resolvedSite))||null;
     rememberSite(resolvedSite,resolved?.name||"");
+    
+    // A current-day navigation context cannot select a completed report while the site is open.
+    let latest=false;
+    if(requestedView==="yesterday"&&resolved?.timezone&&requestedDate===dateInZone(resolved.timezone)){
+      const day=await sb.rpc("wl_my_business_day_v2",{p_site_id:resolvedSite,p_date:requestedDate}).then(x=>x,()=>null);
+      if(!live)return;
+      const d=day?.data;
+      if(!day?.error&&d?.site_id===resolvedSite&&d.date===requestedDate&&d.complete===false){
+        params.delete("date");setRequestedReportDate("");latest=true;
+      }
+    }
     setSiteId(resolvedSite);setSite(resolved);
-    if(requestedSite!==resolvedSite){
+    if(latest||requestedSite!==resolvedSite){
       params.set("site",resolvedSite);
       if(!params.get("view"))params.set("view",requestedView||"yesterday");
       history.replaceState(null,"",`${location.pathname}?${params.toString()}${location.hash||""}`);

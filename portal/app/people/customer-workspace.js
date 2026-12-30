@@ -1,4 +1,5 @@
 "use client";
+import {approvedHours} from "./approved-hours.mjs";
 import {sameSite,scopedRows,siteChoices} from "../owner/site-response.mjs";
 // People module (migration 0211): identifying people, attendance, headcount, productivity.
 // Owners and admins only. Faces are matched by WatchLog's own people worker against this tenant's
@@ -264,12 +265,13 @@ export default function CustomerPeople(){
     try{
     if(!siteId||!day)return;
     const sb=supabase();
-    const [a,h,s,r]=await Promise.all([sb.rpc("wl_my_attendance",{p_site_id:siteId,p_date:day}),sb.rpc("wl_my_headcount",{p_site_id:siteId,p_date:day}),
+    const [a,h,s,r,calendar]=await Promise.all([sb.rpc("wl_my_attendance",{p_site_id:siteId,p_date:day}),sb.rpc("wl_my_headcount",{p_site_id:siteId,p_date:day}),
                                      sb.rpc("wl_my_face_sightings",{p_site_id:siteId,p_date:day,p_status:"possible"}),
-                                     sb.rpc("wl_my_people_recognition",{p_site_id:siteId,p_from:day,p_to:day})]);
+                                     sb.rpc("wl_my_people_recognition",{p_site_id:siteId,p_from:day,p_to:day}),
+                                     sb.rpc("wl_my_business_day_v2",{p_site_id:siteId,p_date:day}).then(v=>v,()=>null)]);
     if(ticket!==requests.current.today)return;
     if(!verifiedRecognition(r.data,siteId)||!scopedRows(h.data?.hours,siteId)||!h.data.hours.every(x=>Number.isInteger(x.hour)&&x.hour>=0&&x.hour<24&&Number.isSafeInteger(x.staff)&&x.staff>=0)||new Set(h.data.hours.map(x=>x.hour)).size!==h.data.hours.length||![a,h,r].every(v=>sameSite(v.data,siteId))||!scopedRows(s.data,siteId)||a.error||!scopedRows(a.data?.people,siteId)||a.data.date!==day||h.error||h.data?.date!==day||s.error||!Array.isArray(s.data)||r.error||r.data?.from!==day||r.data?.to!==day){setError("Observations could not be verified for the selected day.");return}
-    setAttendance(a.data);setHeadcount(h.data||null);setPossible((s.data||[]).filter(x=>!x.confirmed));setDayRec(r.error?null:r.data);
+    setAttendance({...a.data,approvedHours:approvedHours(calendar?.error?null:calendar?.data,siteId,day)});setHeadcount(h.data||null);setPossible((s.data||[]).filter(x=>!x.confirmed));setDayRec(r.error?null:r.data);
     }catch{if(ticket===requests.current.today)setError("Could not load the selected period.")}
   },[siteId,day]);
   const loadProductivity=useCallback(async()=>{
@@ -392,7 +394,8 @@ export default function CustomerPeople(){
   const staff=listed.filter(p=>p.role==="staff");
   const ready=listed.filter(p=>Number(p.templates)>0).length;
 
-  const scheduled=Boolean(attendance?.open&&attendance?.close);
+  const approved=attendance?.approvedHours;
+  const scheduled=Boolean(!approved&&attendance?.open&&attendance?.close);
   const rangeScheduled=productivity?.working_hours!=null;
   const summary=enabled&&people?<Summary items={[
     {value:String(listed.length),label:"People on the list"},
@@ -515,14 +518,14 @@ export default function CustomerPeople(){
           <Summary items={[
             {value:!staff.length?"No staff list":!dayRec?.named&&!dayRec?.named_body?"No matches":headcount?.staff_today==null?"Not available":String(headcount.staff_today),label:"Staff matches",note:"Distinct staff profiles"},
             {value:dayRec?.faces_clear?dayRec.visitors.toLocaleString("en-PK"):"Unavailable",label:"Unidentified sightings",note:"Repeated views can count again"},
-            {value:attendance.open&&attendance.close?clock12(attendance.open)+"–"+clock12(attendance.close):"Not set",label:"Working hours"},
+            {value:approved||(scheduled?clock12(attendance.open)+"–"+clock12(attendance.close):"Unconfirmed"),label:"Working hours"},
           ]}/>
           <Section title="Review this day" note="Camera sightings cannot establish entry, exit, shift attendance or time on site. Compare the same date with records entered by your team.">
-            {!scheduled&&<p role="status">Operating hours are unconfirmed. Shift and after-hours results are unavailable.</p>}
+            {!scheduled&&<p role="status">{approved?"Site hours shown. Check the register for shift attendance.":"Operating hours are unconfirmed. Shift and after-hours results are unavailable."}</p>}
             <nav className="ow-next" aria-label="People follow-up">
               <a href={"/people/?site="+encodeURIComponent(siteId)+"&date="+day+"#recorded-visits"}>Compare recorded visits</a>
               <a href={"/reports/?view=yesterday&site="+encodeURIComponent(siteId)+"&date="+day}>Open report for {day}</a>
-              {!scheduled&&<a href={"/business-profile/?site="+encodeURIComponent(siteId)}>Review working hours</a>}
+              {!scheduled&&<a href={"/settings/?site="+encodeURIComponent(siteId)+"&date="+day+"#operating-calendar"}>Review working hours</a>}
               <button type="button" className="ow-btn quiet small" onClick={loadToday}>Refresh observations</button>
             </nav>
           </Section>
@@ -532,8 +535,8 @@ export default function CustomerPeople(){
               body="See each camera view and confirm or correct. WatchLog learns the face."
               action={<button type="button" className="ow-btn small" onClick={()=>setTab("checks")}>Check names</button>}/></div>
           </Section>}
-          <Section first={!possible.length} title={"Staff observations · "+calendarDate(day)} note={!scheduled?"Site time · operating calendar unconfirmed":(attendance.working_day?"Working day":"Not a working day")+" · site time · from the moments WatchLog recognised each face"}>
-            {!(attendance.people||[]).length?<Empty title="No staff on the list yet.">Add staff on the People tab.</Empty>
+          <Section first={!possible.length} title={"Staff observations · "+calendarDate(day)} note={approved?"Site time · "+approved:!scheduled?"Site time · operating calendar unconfirmed":(attendance.working_day?"Working day":"Not a working day")+" · site time · from the moments WatchLog recognised each face"}>
+            {!(attendance.people||[]).length?<Empty title="No staff on the list yet."><button type="button" className="ow-btn quiet" onClick={()=>setTab("people")}>Open employee list</button></Empty>
             :<div className="ow-scroll-x" role="region" aria-label="Staff observations" tabIndex={0}><table className="ow-table">
               <thead><tr><th>Name</th><th>First recognised</th><th>Last recognised</th><th>First-to-last sighting span</th><th>After closing</th><th>Times recognised</th><th>Days recognised this month</th><th>Status</th></tr></thead>
               <tbody>{attendance.people.map(p=>{const rp=(dayRec?.people||[]).find(x=>x.person_id===p.person_id);return <tr key={p.person_id}><td><b>{p.name}</b></td>
@@ -559,7 +562,7 @@ export default function CustomerPeople(){
           {value:rangeScheduled?String(productivity.working_days):"Unconfirmed",label:"Working days"},
           rangeRec?{value:rangeRec.faces_clear?rangeRec.named.toLocaleString("en-PK"):"Unavailable",label:"Face matches"}:null,
         ].filter(Boolean)}/>
-        <Section first title={"Staff · "+calendarDate(productivity.from)+" – "+calendarDate(productivity.to)} note={!rangeScheduled?"Working hours unavailable for this range":productivity.working_days+" working days · site time · built only from the moments WatchLog recognised a face"}>
+        <Section first title={"Staff · "+calendarDate(productivity.from)+" – "+calendarDate(productivity.to)} note={!rangeScheduled?"Shift comparisons unavailable for this range. Open Staff observed to check each day.":productivity.working_days+" working days · site time · built only from the moments WatchLog recognised a face"}>
           {!(productivity.people||[]).length?<Empty title="No staff on the list yet."/>
           :<div className="ow-scroll-x" role="region" aria-label="Presence history" tabIndex={0}><table className="ow-table">
             <thead><tr><th>Name</th><th>Days recognised</th><th>First-to-last sighting span</th><th>Span during working hours</th><th>Span outside working hours</th><th>Days seen outside hours</th><th>Times recognised</th><th>Last recognised</th></tr></thead>
