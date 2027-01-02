@@ -633,7 +633,7 @@ export default function CustomerCameraView() {
     >
       {error && <Notice tone="bad">{error} <button type="button" className="ow-btn quiet" onClick={()=>location.reload()}>Retry camera views</button></Notice>}
 
-      {ctx && <Inventory key={siteId} ctx={ctx} site={siteId} recorders={recorderSummary?.recorders}/>}
+      {ctx && <Inventory key={siteId} ctx={ctx} site={siteId} recorders={recorderRows}/>}
       {!ctx ? (
         error?null:resolved&&!siteId?<Empty title="No site assigned yet" action={<a href="/setup/">Open setup</a>}/>:<Loading label="Checking this site's cameras" />
       ) : cameras.length === 0 ? (
