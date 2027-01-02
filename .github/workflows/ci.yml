@@ -552,7 +552,7 @@ jobs:
           createdb -h localhost -U postgres module_fixtures
           cat prototype/tests/module_setup.sql prototype/supabase/migrations/0329_module_planning.sql prototype/supabase/migrations/0330_lock_unreleased_modules.sql prototype/tests/module_checks.sql | psql -h localhost -U postgres -d module_fixtures -v ON_ERROR_STOP=1
       - name: Operations, commercial locks, role and tenant isolation on the complete migration chain
-        run: python prototype/tests/e2e_operations_pg.py
+        run: python prototype/tests/e2e_operations_pg.py --commercial
       - name: Management report integration — executive report + completeness truth (0050)
         run: python prototype/tests/e2e_report_pg.py
       - name: Archive scan integration — bounded scan + recovered-provenance + separation (0051)
