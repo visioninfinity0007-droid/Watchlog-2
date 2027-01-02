@@ -1561,7 +1561,7 @@ const scenarios = [
   {name:"month-scope",overrides:{...restaurantOverrides,wl_my_report_window:{site_id:SITE_ID,days:30,period:{start_service_date:"2026-09-01",end_service_date:dayKey},saved_reports:[]}},routes:[{slug:"month-scope",path:`/analytics/?site=${SITE_ID}&days=30`,ready:"Service-day reports",expect:["Last 30 completed calendar days"],forbid:["Retry insights"]}]},
   {name:"period-mismatch",overrides:{...restaurantOverrides,wl_my_report_window:{...restaurantOverrides.wl_my_report_window,site_id:SITE_2_ID}},routes:[{slug:"period-mismatch",path:`/analytics/?site=${SITE_ID}&days=7`,ready:"Insights did not match the selected site and period.",forbid:["Service-day reports","Completed service days"]}]},
   {name:"wrong-day",overrides:{...restaurantOverrides,wl_restaurant_day:{enabled:true,service_date:"2025-04-22"}},routes:[{slug:"wrong-day",path:`/reports/?site=${SITE_ID}&view=yesterday&date=${dayKey}`,ready:"Service-day records did not match this site and date.",forbid:["When was it busiest?"]}]},
-  {name:"source-review",overrides:{wl_my_crm_share_status:null,wl_my_association_pilot:null},routes:[{slug:"source-review",path:`/settings/?site=${SITE_ID}`,ready:"Retry contact details",expect:["Select a completed operating date","Choose a business date to compare sales records with the saved report."],forbid:["No source configured.","Monitoring was not activated."]}]},
+  {name:"source-review",overrides:{wl_my_crm_share_status:null,wl_my_association_pilot:null},routes:[{slug:"source-review",path:`/settings/?site=${SITE_ID}`,ready:"Retry contact details",expect:["Choose a business date to compare sales records with the saved report."],forbid:["Select a completed operating date","No source configured.","Monitoring was not activated."]}]},
   {name:"owner-plan",overrides:accountPlan,routes:[{slug:"owner-plan",path:`/settings/account/?site=${SITE_ID}`,ready:"Cancellation requested",expect:["Draft price","Before changing service"],forbid:["Cancel at period end","Your history stays available","Choose example"]}]},
   {name:"documents-unavailable",overrides:{...accountPlan,wl_customer_documents:null},routes:[{slug:"documents-unavailable",path:"/settings/account/",ready:"Retry documents",forbid:["No invoices have been added"]}]},
   {name:"account-failed",overrides:{...accountPlan,wl_trial_status:null},routes:[{slug:"account-failed",path:"/settings/account/",ready:"Retry account details",forbid:["Loading your account","No plans are listed","No sites yet."]}]},
@@ -2524,7 +2524,8 @@ try {
         const link=await page.getByRole("link",{name:"Review cameras",exact:true}).first().getAttribute("href",{timeout:5000});
         const q=new URL(link,page.url()).searchParams;
         if(q.get("site")!==SITE_ID||q.get("step")!=="cameras")throw Error("Camera site or setup step lost");
-        for(const name of ["Inspect warehouse records","Manage POS source"])await page.getByRole("button",{name,exact:true}).click({timeout:5000});
+        if(await page.getByRole("button",{name:"Inspect warehouse records",exact:true}).count())throw Error("Unreleased warehouse controls visible");
+        await page.getByRole("button",{name:"Manage POS source",exact:true}).click({timeout:5000});
         if(await page.getByText("Site Association pilot",{exact:true}).count())throw Error("Pilot leaked to unrelated site");
       }
       if(route.slug==="month-scope"&&(discovery.windowArgs?.p_days!==30||discovery.windowArgs.p_site_id!==SITE_ID||discovery.windowArgs.p_end_date!==dayKey))throw Error("Wrong service date or period");
