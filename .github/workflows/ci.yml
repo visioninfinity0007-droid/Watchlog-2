@@ -533,7 +533,25 @@ jobs:
         run: python prototype/tests/e2e_incident_pg.py
       - name: Migration runner integrity — CRLF idempotence + fail-closed drift (disposable Postgres)
         run: python prototype/tests/test_apply_migrations_pg.py
-      - name: Operations Intelligence integration — rule versioning + incident lifecycle + authz (0049)
+      - name: Preserve pre-lock feature contracts in a second disposable database
+        run: |
+          set -eu
+          export PGPASSWORD=postgres SUPABASE_DB_NAME=legacy_module_contracts
+          createdb -h localhost -U postgres "$SUPABASE_DB_NAME"
+          psql -h localhost -U postgres -d "$SUPABASE_DB_NAME" -v ON_ERROR_STOP=1 -f prototype/supabase/ci_prelude.sql
+          export WATCHLOG_MIGRATIONS_DIR="$RUNNER_TEMP/legacy_module_contracts"
+          mkdir "$WATCHLOG_MIGRATIONS_DIR"
+          for migration in prototype/supabase/migrations/*.sql; do
+            if [[ "${migration##*/}" < 0330 ]]; then cp "$migration" "$WATCHLOG_MIGRATIONS_DIR/"; fi
+          done
+          python prototype/supabase/apply_migrations.py
+      - name: Planning, duplicate events, suspension and camera scope on isolated fixtures
+        run: |
+          set -eu
+          export PGPASSWORD=postgres
+          createdb -h localhost -U postgres module_fixtures
+          cat prototype/tests/module_setup.sql prototype/supabase/migrations/0329_module_planning.sql prototype/supabase/migrations/0330_lock_unreleased_modules.sql prototype/tests/module_checks.sql | psql -h localhost -U postgres -d module_fixtures -v ON_ERROR_STOP=1
+      - name: Operations, commercial locks, role and tenant isolation on the complete migration chain
         run: python prototype/tests/e2e_operations_pg.py
       - name: Management report integration — executive report + completeness truth (0050)
         run: python prototype/tests/e2e_report_pg.py
@@ -544,6 +562,8 @@ jobs:
       - name: Agent config governance integration — governance travels to the runtime (0056)
         run: python prototype/tests/e2e_config_governance_pg.py
       - name: Operations rule authoring integration — every primitive Studio->RPC->DB->config->engine (0057)
+        env:
+          SUPABASE_DB_NAME: legacy_module_contracts
         run: python prototype/tests/e2e_operations_authoring_pg.py
       - name: Incident evidence integration — bounded stills + rule-authorized footage, authz + idempotency (0058)
         run: python prototype/tests/e2e_incident_evidence_pg.py
@@ -649,10 +669,16 @@ jobs:
       - name: Operations ticket lifecycle and authorization
         run: python prototype/tests/e2e_operations_ticket_core_pg.py
       - name: Scoped warehouse lease and persistence contract
+        env:
+          SUPABASE_DB_NAME: legacy_module_contracts
         run: python prototype/tests/e2e_warehouse_integration_pg.py
       - name: Per-camera commercial entitlement and activation contract
+        env:
+          SUPABASE_DB_NAME: legacy_module_contracts
         run: python prototype/tests/e2e_camera_feature_entitlements_pg.py
       - name: Daily non-biometric visit register and closeout contract
+        env:
+          SUPABASE_DB_NAME: legacy_module_contracts
         run: python prototype/tests/e2e_people_visit_register_pg.py
       - name: Measurable management goal contract
         run: python prototype/tests/e2e_management_goals_pg.py
@@ -671,6 +697,8 @@ jobs:
       - name: Owner day reads do not re-derive finished days (0189)
         run: python prototype/tests/e2e_owner_day_rederive_pg.py
       - name: Recent people detected — confirmed moments with their recorder view (0190)
+        env:
+          SUPABASE_DB_NAME: legacy_module_contracts
         run: python prototype/tests/e2e_recent_people_pg.py
       - name: Day facts from person detections within working hours; rooms by current camera name (0191)
         run: python prototype/tests/e2e_day_facts_pg.py
@@ -711,18 +739,32 @@ jobs:
       - name: Alarm views kept 30 days, five-minute checks the plan's period (0210)
         run: python prototype/tests/e2e_alarm_view_retention_pg.py
       - name: People module - identification, attendance, headcount, productivity (0211)
+        env:
+          SUPABASE_DB_NAME: legacy_module_contracts
         run: python prototype/tests/e2e_people_module_pg.py
       - name: People module in the day facts and daily report (0212)
+        env:
+          SUPABASE_DB_NAME: legacy_module_contracts
         run: python prototype/tests/e2e_people_in_reports_pg.py
       - name: People module accuracy gate — checks, camera views, strictness (0213)
+        env:
+          SUPABASE_DB_NAME: legacy_module_contracts
         run: python prototype/tests/e2e_people_accuracy_pg.py
       - name: People module figures as planned — month attendance, staffed hours, time away (0214)
+        env:
+          SUPABASE_DB_NAME: legacy_module_contracts
         run: python prototype/tests/e2e_people_figures_pg.py
       - name: People module self-enrolment by invite link — consent, approval, tenant isolation (0215)
+        env:
+          SUPABASE_DB_NAME: legacy_module_contracts
         run: python prototype/tests/e2e_people_self_enrolment_pg.py
       - name: People module follow the visit - glimpses, visit naming, basis shown to owners (0218)
+        env:
+          SUPABASE_DB_NAME: legacy_module_contracts
         run: python prototype/tests/e2e_people_follow_visit_pg.py
       - name: Home people figures per day - busiest moment, men/women, staff, while closed (0219)
+        env:
+          SUPABASE_DB_NAME: legacy_module_contracts
         run: python prototype/tests/e2e_people_period_pg.py
       - name: Reporting truth - recorder outages are unverified; routines see missed hours (0220)
         run: python prototype/tests/e2e_reporting_truth_pg.py
