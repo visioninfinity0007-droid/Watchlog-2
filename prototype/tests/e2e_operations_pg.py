@@ -76,8 +76,8 @@ def main() -> None:
             "insert into monitoring_rules (tenant_id, site_id, camera_id, name, rule_type, analytic_key, "
             "object_classes, severity, enabled, sensitive, review_required, confidence_min, "
             "cooldown_seconds, dwell_seconds, actions) "
-            "values (%s,%s,%s,%s,%s,'custom', %s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb) returning id",
-            tenant, site, cam, kw.get("name", "Ops rule"), kw.get("rule_type", "zone_dwell"),
+            "values (%s,%s,%s,%s,%s,%s, %s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb) returning id",
+            tenant, site, cam, kw.get("name", "Ops rule"), kw.get("rule_type", "zone_dwell"), kw.get("key","custom"),
             kw.get("object_classes", ["person"]), kw.get("severity", "attention"),
             kw.get("enabled", True), kw.get("sensitive", False), kw.get("review_required", False),
             kw.get("confidence_min"), kw.get("cooldown_seconds"), kw.get("dwell_seconds"),
@@ -158,9 +158,46 @@ def main() -> None:
         denied_cross = True
     assert denied_cross, "a foreign tenant must NOT read another site's operations incidents"
 
+    if "--commercial" in sys.argv:
+        # Current release: the API itself must refuse all unreleased module calls.
+        locked_functions = """wl_my_recent_people wl_my_warehouse_health wl_my_people_settings wl_set_people_module wl_add_person wl_update_person wl_add_person_photo wl_remove_person wl_my_people wl_my_attendance wl_my_people_productivity wl_set_people_strictness wl_create_people_invite wl_my_person_photos wl_my_people_invites wl_revoke_people_invite wl_people_invite_info wl_people_invite_submit wl_my_people_period wl_my_visit_day wl_register_visit wl_depart_visit wl_close_visit_day wl_my_people_checks wl_my_people_accuracy wl_my_people_recognition wl_my_people_intelligence wl_my_staff_attendance_day wl_approve_staff_attendance_source wl_record_staff_attendance_day wl_my_warehouse_record_day""".split()
+        checks = qa("select proname,has_function_privilege('authenticated',oid,'EXECUTE'),"
+                    "has_function_privilege('anon',oid,'EXECUTE') from pg_proc "
+                    "where pronamespace='public'::regnamespace and proname=any(%s)",locked_functions)
+        assert set(locked_functions)=={f[0] for f in checks}
+        assert all(not registered and not anon for _,registered,anon in checks)
+        for actor,sql,args in [
+            (owner,"select wl_my_people(%s)",[site]),
+            (owner,"select wl_my_visit_day(%s,current_date)",[site]),
+            (owner,"select wl_module_plan(%s,'production')",[site]),
+            (owner_b,"select wl_module_plan(%s,'vehicles')",[site]),
+            (viewer,"select wl_module_plan(%s,'dispatch')",[site]),
+            (owner_b,"select wl_module_activity(%s,'vehicles',current_date)",[site]),
+            (owner,"select * from module_licenses",[]),
+        ]:
+            try:
+                as_user(actor,sql,*args)
+            except psycopg.errors.InsufficientPrivilege:
+                pass
+            else:
+                raise AssertionError("unexpected access: "+sql)
+        for module in ("dispatch","vehicles"):
+            plan=as_user(owner,"select wl_module_plan(%s,%s)",site,module)[0]
+            assert plan["state"]=="coming" and plan["choices"]==[]
+            day=as_user(owner,"select wl_module_activity(%s,%s,current_date)",site,module)[0]
+            assert not day["configured"] and not day["periods"]
+
     # 9. Rule governance setter (0053): owner sets confidence/cooldown/actions/sensitive; version bumps
     if q("select exists(select 1 from pg_proc where proname='wl_set_rule_governance')")[0]:
-        gr = make_rule(tenant, site, cam, name="Governed", rule_type="zone_entry")
+        if "--commercial" in sys.argv:
+            locked = make_rule(tenant, site, cam, name="Not released", rule_type="zone_entry")
+            try:
+                as_user(owner,"select wl_set_rule_governance(%s,0.85)",locked)
+            except psycopg.errors.InsufficientPrivilege:
+                pass
+            else:
+                raise AssertionError("tenant edited an unreleased rule")
+        gr = make_rule(tenant, site, cam, name="Governed", rule_type="zone_entry", key="boundary_monitoring" if "--commercial" in sys.argv else "custom")
         v0 = q("select rule_version from monitoring_rules where id=%s", gr)[0]
         gov = as_user(owner, "select wl_set_rule_governance(%s,%s::numeric,%s::int,%s::jsonb,%s::jsonb,%s,%s)",
                       gr, 0.85, 300, json.dumps([{"type": "capture_still"}]), json.dumps({}), True, True)[0]

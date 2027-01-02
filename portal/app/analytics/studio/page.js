@@ -59,9 +59,9 @@ export default function ActivityRules(){
   useEffect(()=>{load(false).catch(()=>setError("Unable to load camera settings."));},[]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sites=studio?.sites||[],site=sites.find((s)=>s.id===siteId)||null,cameras=site?.cameras||[],camera=cameras.find((c)=>c.id===cameraId)||null,rules=camera?.rules||[],schedules=site?.schedules||[],canManage=studio?.can_manage===true;
-  const featureState=key=>featureAvailability(featureScope,siteId,cameraId,key);
+  const featureState=key=>["after_hours","boundary_monitoring","site_health"].includes(key)?featureAvailability(featureScope,siteId,cameraId,key):"coming";
   const available=key=>featureCanActivate(featureState(key));
-  const statusFor=r=>!r.enabled?"Paused":!camera?.analytics_enabled?"Camera monitoring off":available(r.analytic_key)?"Enabled":featureLabels[featureState(r.analytic_key)];
+  const statusFor=r=>!r.enabled?"Paused":!camera?.analytics_enabled?"Camera monitoring off":available(r.analytic_key)?"Enabled":(featureLabels[featureState(r.analytic_key)]||"Coming soon");
   const analyticsByKey=useMemo(()=>{const map={};for(const a of catalog?.analytics||[])map[a.key]=a;return map;},[catalog]);
   const recommended=useMemo(()=>{const sitePack=catalog?.packs?.[site?.site_type]||[],purposePack=catalog?.purpose_recommendations?.[camera?.purpose]||[];if(!purposePack.length)return sitePack;if(!sitePack.length)return purposePack;const intersection=purposePack.filter((key)=>sitePack.includes(key));return intersection.length?intersection:purposePack;},[catalog,site?.site_type,camera?.purpose]);
 
@@ -166,7 +166,7 @@ export default function ActivityRules(){
 
         <Section title="Suggested for this camera" count={suggestions.length||null} note="Based on the location type and what this camera watches.">
           <div className="ow-rows">
-            {suggestions.map((key)=><Row key={key} compact tone="neutral" title={LABELS[key]||analyticsByKey[key]?.label} body={analyticsByKey[key]?.note||"Add this rule"} meta={[featureLabels[featureState(key)]]}
+            {suggestions.map((key)=><Row key={key} compact tone="neutral" title={LABELS[key]||analyticsByKey[key]?.label} body={analyticsByKey[key]?.note||"Add this rule"} meta={[(featureLabels[featureState(key)]||"Coming soon")]}
               action={canManage?<button type="button" className="ow-btn quiet small" disabled={!camera.analytics_enabled||!available(key)} onClick={()=>startAnalytic(key)}>Add</button>:null}/>)}
             <Row compact tone="neutral" title="System Health" body="Always included. WatchLog separately watches site connectivity, quiet cameras and camera-system issues." meta={["Always on"]}/>
           </div>
@@ -175,7 +175,7 @@ export default function ActivityRules(){
 
         {!!primitives.length&&<Section title="Build a custom rule" note="Only the settings needed for that activity are shown.">
           <div className="ow-rows">{primitives.map((p)=><Row key={p.key} compact tone="neutral" title={LABELS[p.key]||METHOD_LABELS[p.rule_type]||p.label}
-            meta={[featureLabels[featureState(p.key)],needsExtendedRuntime(p.key)&&!hasExtended?"WatchLog update required":p.geometry==="line"?"Crossing line":p.geometry==="polygon"?"Camera area":"Schedule"]}
+            meta={[(featureLabels[featureState(p.key)]||"Coming soon"),needsExtendedRuntime(p.key)&&!hasExtended?"WatchLog update required":p.geometry==="line"?"Crossing line":p.geometry==="polygon"?"Camera area":"Schedule"]}
             action={canManage?<button type="button" className="ow-btn quiet small" disabled={!camera.analytics_enabled||!available(p.key)} onClick={()=>startPrimitive(p)}>Add</button>:null}/>)}</div>
         </Section>}
       </>:<Empty title="Choose a connected camera to create activity rules."/>}

@@ -6,7 +6,7 @@ import SiteList from "./site-list";
 import SiteQuotes from "../owner/site-quotes";
 import PosSource from "./pos-source";
 import AssociationPilot from "./association-pilot";
-import WarehouseRecordDay from "./warehouse-record-day";
+
 import useCustomerSettings from "./use-customer-settings";
 import {OwnerPage,Section,Row,Notice,Loading} from "../owner/ui";
 
@@ -32,7 +32,6 @@ export default function CustomerSettingsV2(){
       {s.siteId&&["owner","admin"].includes(s.role)&&<SiteQuotes key={"quotes:"+s.siteId} siteId={s.siteId} siteName={s.current?.name} role={s.role}/>}
       {s.siteId&&["owner","admin"].includes(s.role)&&<PosSource key={"pos:"+s.siteId} siteId={s.siteId} role={s.role}/>}
       {s.sitesLoaded&&s.current?.id===s.siteId&&s.siteId&&["owner","admin"].includes(s.role)&&<AssociationPilot key={"association:"+s.siteId+":"+s.role} siteId={s.siteId} role={s.role}/>}
-      {s.siteId&&["owner","admin"].includes(s.role)&&<WarehouseRecordDay key={"warehouse-records:"+s.siteId} siteId={s.siteId}/>}
       <AccountContactSharing key={"contact:"+s.siteId} siteId={s.siteId} role={s.role}/>
       <Section title="Account and team" note="Team access and billing apply to the entire account. The business profile belongs to the selected site.">
         <div className="ow-rows">

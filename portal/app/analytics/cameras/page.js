@@ -63,16 +63,17 @@ function Inventory({site,plan,initial,refresh}){
    <Camera site={site} c={initial.focus} expanded/>
    <button className="ow-btn quiet" onClick={refresh}>Refresh plan</button>
  </div>;
- const suggested=rows.filter(c=>c.labels.includes("attendance")).sort((a,b)=>Number(b.clock)-Number(a.clock));
+ const allowed=["all","loading","vehicles","review","excluded"];
  const selected=rows.filter(c=>c.monitored).length;
  const current=rows.filter(c=>c.recent).length;
  const enabled=rows.filter(c=>c.rules?.some(r=>r.enabled)).length;
  const allKnown=hasSettings&&rows.every(c=>c.restricted||c.rules);
- const match=c=>!query.trim()||[c.name,c.device,"R"+c.number,"Channel "+c.channel,c.purpose,...c.labels.map(k=>uses[k][0])].join(" ").toLowerCase().includes(query.trim().toLowerCase());
+ const match=c=>!query.trim()||[c.name,c.device,"R"+c.number,"Channel "+c.channel,c.purpose,...c.labels.filter(k=>["vehicles","loading","review","excluded"].includes(k)).map(k=>uses[k][0])].join(" ").toLowerCase().includes(query.trim().toLowerCase());
  const visible=rows.filter(c=>(use==="all"||c.labels.includes(use))&&(!device||device===c.recorder)&&match(c)&&
   (filter==="all"||filter==="on"&&c.monitored||filter==="off"&&!c.monitored||filter==="recent"&&c.recent||filter==="rule"&&c.rules?.some(r=>r.enabled)||filter==="check"&&(c.staleSync||c.connected!==true||!c.recent||c.mismatch)));
  const reset=()=>{select("all");choose("");pick("all");search("");go(0)};
  if(use==="attendance")visible.sort((a,b)=>Number(b.clock)-Number(a.clock));
+ if(!allowed.includes(use))return <Notice>🔒 Coming soon. <button onClick={reset}>View all cameras</button></Notice>;
  const slice=visible.slice(page*10,(page+1)*10);
  function move(i){go(i);document.getElementById("plan-list")?.focus()}
  return <div className={s.plan}>
@@ -93,14 +94,10 @@ function Inventory({site,plan,initial,refresh}){
    {!allKnown&&<Notice>Some camera rules could not be confirmed. Refresh the plan before relying on rule totals.</Notice>}
    <ChannelMap plan={plan} site={site} key={site}/>
    <Section title="What do you want to check?" note="One view can support several tasks.">
-    <div className={s.tasks}>{["all",...Object.keys(uses)].map(k=><button key={k} type="button" aria-pressed={use===k} onClick={()=>{select(k);go(0)}}>
+    <div className={s.tasks}>{allowed.map(k=><button key={k} type="button" aria-pressed={use===k} onClick={()=>{select(k);go(0)}}>
       <span>{k==="all"?"All cameras":uses[k][0]}</span><strong>{k==="all"?rows.length:rows.filter(c=>c.labels.includes(k)).length}</strong>
     </button>)}</div>
-    {use==="all"?<div className={s.tip}>
-      <strong>Where to check attendance</strong>
-      <p>{suggested.length?suggested.map(c=>"R"+c.number+" · "+c.channel+" "+c.name+(c.clock?" (clock-in point to confirm)":" (supporting view)")).join(" / "):"No clock-in view identified."}</p>
-      <p>{uses.attendance[1]}</p>
-    </div>:<div className={s.tip}><strong>{uses[use][0]}</strong><p>{uses[use][1]}</p></div>}
+    <p className={s.tip}>{use==="all"?"Names suggest possible uses. Check the view before choosing a service.":uses[use][1]}</p>
    </Section>
    <section id="plan-list" tabIndex={-1} aria-label="Camera shortlist">
     <div className={s.tools}>
@@ -128,23 +125,19 @@ function Camera({c,site,expanded=false}){
  return <details className={s.camera} open={expanded||undefined}>
   <summary>
    <span><small>{label}</small><strong>{c.name}</strong></span>
-   <span>{c.labels.map(k=>uses[k][0]).join(" · ")}</span>
+   <span>{c.labels.filter(k=>["vehicles","loading","review","excluded"].includes(k)).map(k=>uses[k][0]).join(" · ")}</span>
    <span>{selected}<small>{imageText[c.imageState]}</small></span>
   </summary>
   <div className={s.details}>
    <p>{c.device} · {c.connected==null?"Connection unconfirmed":c.connected?"Recorder connected":"Check connection"}{c.staleSync?" · Inventory freshness unconfirmed":""}</p>
    {c.restricted?<p>This view is restricted. No measurement is suggested.</p>:<>
-    {c.labels.includes("attendance")&&<p><b>{c.clock?"Possible clock-in point":"Supporting view"}</b> · Confirm the terminal and queue are visible. Match its time to the register before reviewing discrepancies.</p>}
     <p>Saved area · {c.purpose&&c.purpose!=="custom"?String(c.purpose).replaceAll("_"," "):"Not specified"}</p>
-    {c.mismatch&&<Notice tone="warn">This camera is marked as reception. Confirm the clock-in location before relying on this view.</Notice>}
-    {c.labels.map(k=><p key={k}>{uses[k][1]}</p>)}
+    {c.labels.filter(k=>["vehicles","loading","review"].includes(k)).map(k=><p key={k}>{uses[k][1]}</p>)}
     <p><b>Saved rules</b> · {!c.rules?"Unavailable":!c.rules.length?"None configured":c.rules.map(r=>ruleName(r)+(r.enabled?" (enabled)":" (paused)")).join(", ")}</p>
     {!c.activity&&<p>Measurements unconfirmed.</p>}
     <nav className="ow-next" aria-label={"Actions for "+label}>
       {c.canEdit&&<a href={link("/analytics/studio/",site,{camera:c.id})}>Review rules for {label}</a>}
       <a href={link("/setup/",site,{step:"cameras",camera:c.id})}>Review camera and area</a>
-      {c.labels.includes("attendance")&&<a href={link("/people/",site)+"#staff-source"}>Check attendance source</a>}
-      {c.labels.includes("visitors")&&<a href={link("/people/",site)+"#recorded-visits"}>Check registered visits</a>}
     </nav>
    </>}
   </div>

@@ -10,16 +10,17 @@ export function FactoryNavigation({site,company,manager,compact=false,search="",
     aria-current={selected?"page":undefined} className={selected?"active":undefined}>
     {icon&&<PortalIcon name={icon} size={compact?19:21}/>}<span>{label}</span></a>;
  const home=link("Overview","/home/","Home");
- const workforce=manager?link("Workforce","/people/","Team"):link("Activity","/people/?tab=today","Insights");
+ const workforce=link("Workforce · Locked","/people/","Team");
  const security=link("Security","/incidents/","Attention",path.startsWith("/incidents/")||path==="/notifications/");
  const reports=link("Reports","/reports/?view=yesterday","Reports",path.startsWith("/reports/"));
- if(compact)return <>{home}{workforce}{security}{reports}</>;
+ if(compact)return <>{home}{manager?link("Cameras","/control-room/","Control Room"):workforce}{security}{reports}</>;
  return <nav className={s.menu} aria-label={manager?"Factory navigation":"Site navigation"}>
   <div><PortalIcon name="Insights" size={22}/><strong>{company||site.name}<small>{company&&company!==site.name?site.name:"Factory overview"}</small></strong></div>
-  {home}{workforce}
+  {home}
   {manager&&<details open><summary><PortalIcon name="Control Room" size={20}/>Operations</summary>
-   {Object.entries(sections).map(([k,[label]])=>link(label,"/factory/?area="+k,null,path==="/factory/"&&area===k))}
+   {["dispatch","vehicles","production","warehouse"].map(k=>link(sections[k][0]+(["production","warehouse"].includes(k)?" · Locked":""),"/factory/?area="+k,null,path==="/factory/"&&area===k))}
   </details>}
+  {workforce}
   {link("Business insights","/analytics/","Insights")}
   {security}{reports}{link("Ask WatchLog","/ai/","Ask")}
   <details open={["/settings/","/team/","/analytics/studio/","/analytics/cameras/","/settings/account/","/business-profile/","/site-health/","/control-room/","/archive/","/site-control/","/analytics/schedules/"].includes(path)}>
@@ -61,7 +62,6 @@ export function FactoryTasks({site,manager,path,search}){
  const ask=prompt=>"/ai/?prompt="+encodeURIComponent(prompt);
  const alerts=["Open incidents","/incidents/?queue=unresolved"],health=["Check coverage","/site-health/"],report=["Daily report","/reports/?view=yesterday"];
  const pages={
-  "/people/":manager&&[["Gate register","/people/#recorded-visits"],["Staff attendance","/people/#staff-source"],["Employees","/people/?tab=people"],["Visitors","/people/?category=visitor#recorded-visits"],["Contractors","/people/?category=contractor#recorded-visits"],["Close day","/people/#register-closing"]],
   "/analytics/":[report,alerts,["Explain a change",ask("What changed at this site since the previous working day? Flag gaps in the comparison.")]],
   "/notifications/":[alerts,health,report],
   "/incidents/":[alerts,["All alerts","/notifications/"],["Saved video","/archive/"]],
