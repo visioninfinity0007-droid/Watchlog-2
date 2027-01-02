@@ -668,8 +668,8 @@ async function installFixture(page, overrides = {}, discovery) {
           const a=req.postDataJSON();
           if(a.p_site!==SITE_ID||discovery.mode==="plant-viewer")throw Error("Wrong goal scope");
           if(a.p_metric){
-            if(a.p_metric!=="attendance"||a.p_target!==92||a.p_expected!==1)throw Error("Wrong target payload");
-            data={site_id:SITE_ID,targets:[{metric:"attendance",target:92,revision:2}]};
+            if(a.p_metric!=="dispatches"||a.p_target!==92||a.p_expected!==1)throw Error("Wrong target payload");
+            data={site_id:SITE_ID,targets:[{metric:"dispatches",target:92,revision:2}]};
           }
         }
         if(discovery.mode.startsWith("staff-link-")){
@@ -1423,7 +1423,7 @@ const scenarios = [
  const view={camera_id:"a",room:"Assembly",purpose:"assembly",hours:Object.fromEntries(slots.map((h,i)=>[h.key,{max:[2,4,7,10,12,9,null,15,16,14,9,3][i]}]))};
  return {name,overrides:{
  ...(name==="plant-empty"?{wl_sites:[{...sites[0],site_type:undefined}],wl_my_last_completed_business_date:null}:{}),
- wl_factory_home_targets:name==="plant-empty"?null:{site_id:SITE_ID,targets:[{metric:"attendance",target:95,revision:1}]},
+ wl_factory_home_targets:name==="plant-empty"?null:{site_id:SITE_ID,targets:[{metric:"dispatches",target:95,revision:1}]},
  wl_my_saved_interval_views:{schema:"saved-interval-views-v1",site_id:SITE_ID,date:briefDate,status:"available",expected_intervals:48,saved_intervals:46,complete_intervals:44,views:[]},
  wl_my_saved_report_period:{schema:"saved-report-period-v1",site_id:SITE_ID,end_date:briefDate,days_requested:7,saved_days:0,qualified_days:0,completed_scheduled_days:0,days:Array.from({length:7},(_,i)=>({date:"2026-09-"+(30-i),status:"missing",report_id:null,measurements:[]}))},
  wl_ai_context:{...context,business_context:null},wl_my_role:name==="plant-viewer"?"viewer":"admin",
@@ -1431,7 +1431,7 @@ const scenarios = [
  wl_my_staff_attendance_day:briefStaff,
  wl_my_room_occupancy_v2:{schema:"room-occupancy-v2",site_id:name==="plant-empty"?SITE_2_ID:SITE_ID,date:briefDate,timezone:"Asia/Karachi",window:{schedule_configured:true},hour_slots:slots,rooms:[view]},
  wl_analytics_studio:{can_manage:true,sites:[{id:SITE_ID,site_type:"manufacturing",operations_runtime_enabled:false,cameras:[]}]}},
- routes:[{slug:name,path:"/home/?site="+SITE_ID+"&date="+briefDate+(name==="plant-shift"?"&shift=Morning":""),ready:name==="plant-viewer"?"Needs attention":"Management summary"}]}
+ routes:[{slug:name,path:"/home/?site="+SITE_ID+"&date="+briefDate+(name==="plant-shift"?"&shift=Morning":""),ready:name==="plant-viewer"?"Needs attention":"Plan camera coverage"}]}
  }),
  ...["factory","ok","wrong","missing","retry","pending","denied","conflict"].map(kind=>({name:"brief-case-"+kind,overrides:{
    wl_my_role:kind==="denied"?"viewer":"admin",
@@ -1745,6 +1745,22 @@ try {
 
     for (const route of scenario.routes) {
       const target = BASE + route.path;
+      if(route.path.startsWith("/people/")&&!route.slug.startsWith("journey-")){
+        const forbidden=[];
+        const watch=req=>{if(/rpc\/wl_(?:my_people|my_staff|register_visit|my_visit|add_person|set_people)/.test(req.url()))forbidden.push(req.url())};
+        page.on("request",watch);
+        await page.goto(target,{waitUntil:"domcontentloaded"});
+        const main=page.locator("main");
+        await main.getByText("🔒 Coming soon",{exact:true}).waitFor({timeout:10000});
+        const back=new URL(await main.getByRole("link",{name:"Back to overview"}).getAttribute("href"),BASE);
+        if(back.pathname!=="/home/"||forbidden.length||await main.locator("form, input, button").count()||await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error("Locked workforce access or layout regression");
+        page.off("request",watch);
+        const filename=route.slug+"-"+viewport.name+".png";
+        await page.screenshot({path:path.join(OUT,filename),fullPage:true});
+        manifest.push({route:route.slug,viewport:viewport.name,url:target,screenshot:filename,pageErrors:[...pageErrors]});
+        pageErrors.length=0;
+        continue;
+      }
       await page.goto(target, { waitUntil: "domcontentloaded" });
       if(route.slug.startsWith("journey-")){
         const check=async()=>{
@@ -1765,7 +1781,7 @@ try {
           }
           if(route.path.startsWith("/setup/?help="))await page.getByText("What needs attention?",{exact:true}).waitFor({timeout:6000});
           if(route.path.startsWith("/executive/")&&new URL(page.url()).searchParams.get("view")!=="monthly")throw Error("Invalid report period");
-          if(route.path.startsWith("/factory/"))await page.getByText("Daily results",{exact:true}).waitFor({timeout:5000});
+          if(route.path.startsWith("/factory/"))await page.getByText(/area=(production|warehouse)/.test(route.path)?"🔒 Coming soon":"Choose cameras and areas",{exact:true}).waitFor({timeout:5000});
           const layout=await page.evaluate(()=>{
             const main=document.querySelector("main");
             if(!main)return "Main region missing";
@@ -2284,32 +2300,21 @@ try {
           if(await page.locator(".ow-bottom:visible").count()!==(viewport.name==="mobile"?1:0)||await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error("Factory layout overflow");
           if(viewport.name==="mobile"){
             await page.getByRole("button",{name:"More",exact:true}).click({timeout:3000});
-            await page.getByRole("navigation",{name:"Factory navigation"}).getByText("Workforce",{exact:true}).waitFor({timeout:3000});
+            await page.getByRole("navigation",{name:"Factory navigation"}).getByText("Workforce · Locked",{exact:true}).waitFor({timeout:3000});
             await page.getByRole("button",{name:"Close WatchLog navigation"}).click({timeout:3000});
           }
-          await page.getByText("44 complete · 2 incomplete · 2 missing",{exact:true}).waitFor({timeout:4000});
-          if(route.slug!=="plant-empty")await page.getByText("Team goal · 95 %",{exact:true}).waitFor({timeout:3500});
-          else {
-            await page.getByText("Reload goals",{exact:true}).waitFor({timeout:3500});
-            await page.getByText("No scheduled business day has ended yet.",{exact:true}).waitFor({timeout:4000});
-            if(await page.getByText("Earlier report unavailable.",{exact:true}).count())throw Error("Null completed date misreported as an outage");
+          const links=page.getByRole("link",{name:"Plan camera coverage"});
+          if(await links.count()!==2)throw Error("Expected both module planners");
+          for(const [i,area] of ["dispatch","vehicles"].entries()){
+            const url=new URL(await links.nth(i).getAttribute("href"),BASE);
+            if(url.searchParams.get("area")!==area||url.searchParams.get("site")!==SITE_ID||url.searchParams.get("date")!==briefDate||route.slug==="plant-shift"&&url.searchParams.get("shift")!=="Morning")throw Error("Lost module scope");
           }
+          if(route.slug==="plant-empty")await page.getByText("Reload goals",{exact:true}).waitFor({timeout:5000});
+          else await page.getByText("Team goal · 95 loads",{exact:true}).waitFor({timeout:5000});
           if(route.slug==="plant-shift"){
-            const dayLink=new URL(await page.getByRole("link",{name:"Review day"}).getAttribute("href"),BASE);
-            for(const [k,v] of Object.entries({site:SITE_ID,date:briefDate,shift:"Morning"}))
-              if(dayLink.searchParams.get(k)!==v)throw Error("Factory shift link lost "+k);
-            await page.getByText(/Registers and reports cover the full day/).waitFor({timeout:3000});
             await page.getByRole("spinbutton",{name:/Target/}).fill("92",{timeout:4000});
             await page.getByRole("button",{name:"Save team goal"}).click({timeout:3000});
-            await page.getByText("Team goal · 92 %",{exact:true}).waitFor({timeout:4000});
-            await page.getByText(/11:00 · Hour ended · 9 people/).waitFor({timeout:4000});
-            if(await page.getByText("Daily register ›",{exact:true}).count()!==2)throw Error("Shift included full day");
-          }else if(route.slug==="plant-empty")await page.getByText("Operating hours unconfirmed",{exact:true}).waitFor({timeout:3000});
-          else{
-            await page.getByRole("button",{name:"Production",exact:true}).click({timeout:4000});
-            await page.getByText(/17:00 · Hour ended · 3 people/).waitFor({timeout:4000});
-            const u=new URL(await page.getByRole("link",{name:"Review day"}).getAttribute("href"),BASE);
-            if(u.searchParams.get("site")!==SITE_ID||u.searchParams.get("date")!==briefDate)throw Error("Lost factory scope");
+            await page.getByText("Team goal · 92 loads",{exact:true}).waitFor({timeout:4000});
           }
         }
       }
@@ -2411,8 +2416,10 @@ try {
         if(await list.getByText("Private label").count())throw Error("Restricted label shown");
         await list.getByRole("button",{name:"Next",exact:true}).click({timeout:5000});
         await list.getByText("Page 2 of 8").waitFor({timeout:5000});
-        await page.getByRole("button",{name:/Attendance review/}).click({timeout:5000});
-        await list.locator("summary").click({timeout:5000});
+        if(await page.getByRole("button",{name:/Attendance review/}).count())throw Error("Unreleased task offered");
+        await list.getByRole("button",{name:"Reset filters"}).click();
+        await list.getByRole("searchbox").fill("Attendance terminal");
+        await list.locator("summary").first().click({timeout:5000});
         const u=new URL(await list.getByRole("link",{name:/Review rules/}).getAttribute("href"),BASE);
         if(u.searchParams.get("site")!==SITE_ID||u.searchParams.get("camera")!=="v0-0")throw Error("Camera route");
         await list.getByRole("button",{name:"Reset filters"}).click();

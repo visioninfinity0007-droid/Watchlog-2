@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase, say } from "../../lib/supabase";
 import { cameraAction, cameraStatus, cameraStatusView, cameraSummary, isCountedCamera, recordingView as cameraRecordingView } from "../../lib/camera-status";
 import { requireTenant } from "../shell";
-import RecentPeople from "./recent-people";
+import Inventory from "./inventory";
 import { rememberSite, selectedSiteId, withSite } from "../site-context";
 import {
   OwnerPage,
@@ -549,7 +549,7 @@ export default function CustomerCameraView() {
   const summary = ctx && cameras.length ? (
     <Summary items={[
       ...(multiRecorder ? [{ value: `${recorderHealthy}/${recorderRows.length}`, label: "Recorders available", muted: recorderHealthy !== recorderRows.length }] : []),
-      { value: connected ? `${healthy}/${withVideo.length}` : "—", label: "Cameras working", muted: !connected },
+      { value: connected ? `${healthy}/${withVideo.length}` : "—", label: "Monitored cameras working", muted: !connected },
       { value: String(needsAttention), label: "Need attention" },
       { value: coverage === null ? "Not verified" : coverage + "%", label: "Coverage today", muted: coverage === null, ledger: coverage === null ? null : coverage / 100 },
     ]} />
@@ -633,6 +633,7 @@ export default function CustomerCameraView() {
     >
       {error && <Notice tone="bad">{error} <button type="button" className="ow-btn quiet" onClick={()=>location.reload()}>Retry camera views</button></Notice>}
 
+      {ctx && <Inventory key={siteId} ctx={ctx} site={siteId} recorders={recorderSummary?.recorders}/>}
       {!ctx ? (
         error?null:resolved&&!siteId?<Empty title="No site assigned yet" action={<a href="/setup/">Open setup</a>}/>:<Loading label="Checking this site's cameras" />
       ) : cameras.length === 0 ? (
@@ -646,6 +647,7 @@ export default function CustomerCameraView() {
         <>
           {lead && <Lead tone={lead.tone} title={lead.title} body={lead.body} action={lead.action} />}
 
+          <h2>Monitored views</h2>
           {cameraGroups.map((group, gi) => (
             <Section
               key={group.key}
@@ -660,7 +662,7 @@ export default function CustomerCameraView() {
             </Section>
           ))}
 
-          <RecentPeople siteId={siteId} tz={tz} styles={styles} />
+
 
           <Section title="Ask WatchLog" className="ow-narrow-only">
             <AskLinks siteId={siteId} prompts={["Are all my cameras recording right now?", "Which cameras need attention, and why?"]} />

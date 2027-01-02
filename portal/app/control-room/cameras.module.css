@@ -40,3 +40,15 @@
 .person figcaption span{color:var(--ow-muted)}
 .person figcaption em{font-style:normal;color:var(--ow-ink)}
 .thumb :global(.ow-zoom){height:100%}
+
+.inventory{margin:16px 0 24px;padding:clamp(12px,2vw,22px);background:var(--ow-raised,#fff);border:1px solid var(--ow-line,#ddd);border-radius:14px;font-size:14px}
+.inventory h2{font-size:19px}
+.inventory p{margin:8px 0;color:var(--ow-muted)}
+.inventory ul{list-style:none;padding:0;margin:0}
+.inventory li{display:grid;grid-template-columns:1fr 1fr minmax(110px,auto);gap:6px 14px;align-items:center;border-top:1px solid var(--ow-line,#ddd);padding:11px 0;overflow-wrap:anywhere}
+.inventory li [data-state="Online"]{color:#157246}
+.inventory li [data-state="Offline"]{color:#ad352b}
+.tools{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px;margin-top:14px}
+.tools label{display:grid;gap:4px;flex:1 1 165px;min-width:0}
+.tools select,.tools input{border:1px solid var(--ow-line-strong,#bbb);border-radius:8px;padding:8px;min-height:42px;background:white;color:#202034;width:100%;min-width:0;font:inherit}
+@media(max-width:680px){.inventory li{grid-template-columns:1fr auto}.inventory li span:first-of-type{grid-row:2;grid-column:1/-1;font-size:13px}.tools label{flex-basis:100%}}
